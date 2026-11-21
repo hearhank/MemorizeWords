@@ -248,6 +248,20 @@ export struct CardView {
             .width('100%')
         }
         .width('100%')
+
+        Column({ space: 6 }) {
+          Text('Example')
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .width('100%')
+          TappableText({
+            text: this.exampleText(),
+            fontSize: 16,
+            color: this.entryExample().length > 0 ? Palette.ink : Palette.sub,
+            onWord: (word: string) => this.onOpenWord(word)
+          })
+        }
+        .width('100%')
       } else {
         Column({ space: 6 }) {
           Text('This word is not in the shared dictionary yet.')
@@ -412,6 +426,16 @@ export struct CardView {
   private entryMeaning(): string {
     const entry = this.entry();
     return entry ? entry.meaning : '';
+  }
+
+  private entryExample(): string {
+    const entry = this.entry();
+    return entry ? entry.example : '';
+  }
+
+  private exampleText(): string {
+    const example = this.entryExample();
+    return example.length > 0 ? example : '[This is an example sentence.]';
   }
 
   private phonemeGroup(): string {

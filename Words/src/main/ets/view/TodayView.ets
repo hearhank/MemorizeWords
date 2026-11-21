@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { Library, Unit } from '../model/Models';
+import { Library, SessionCard, Unit } from '../model/Models';
 import { masteredCount } from '../logic/Scheduler';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
 
@@ -10,6 +10,7 @@ export struct TodayView {
   onStudy: () => void = () => {};
   onPractice: () => void = () => {};
   onOpenWords: () => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
   onToast: (message: string) => void = () => {};
 
   private childName(): string {
@@ -63,6 +64,21 @@ export struct TodayView {
     return child ? this.store.todaySessions(child.id) : 0;
   }
 
+  private streak(): number {
+    const child = this.store.activeChild();
+    return child ? this.store.streak(child.id) : 0;
+  }
+
+  private soundsDue(): number {
+    const child = this.store.activeChild();
+    return child ? this.store.duePhonemeCount(child.id) : 0;
+  }
+
+  private weak(): SessionCard[] {
+    const child = this.store.activeChild();
+    return child ? this.store.weakCards(child.id, 6) : [];
+  }
+
   private maxSessions(): number {
     return this.store.settings().maxSessionsPerDay;
   }
@@ -99,7 +115,7 @@ export struct TodayView {
         if (!this.hasLibrary()) {
           EmptyState({
             title: 'No word library yet',
-            body: 'Add a library from the Words tab, or import a text file with one word per line.'
+            body: 'A parent can add a library in Settings: Settings > Word libraries.'
           })
           AppButton({ label: 'Go to Words', onTap: () => this.onOpenWords() })
         } else if (this.done()) {
@@ -150,6 +166,24 @@ export struct TodayView {
               this.stat(`${this.sessionsToday()}`, 'Sessions today')
             }
             .width('100%')
+
+            Row({ space: 8 }) {
+              Text(`${this.streak()} day streak`)
+                .fontSize(11)
+                .fontColor(Palette.primary)
+                .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                .backgroundColor(Palette.primarySoft)
+                .borderRadius(9)
+              if (this.soundsDue() > 0) {
+                Text(`${this.soundsDue()} sounds due`)
+                  .fontSize(11)
+                  .fontColor(Palette.warning)
+                  .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                  .backgroundColor(Palette.warningSoft)
+                  .borderRadius(9)
+              }
+            }
+            .width('100%')
           }
           .width('100%')
           .padding(18)
@@ -163,6 +197,30 @@ export struct TodayView {
             fg: Palette.primary,
             onTap: () => this.onPractice()
           })
+
+          if (this.weak().length > 0) {
+            Column({ space: 8 }) {
+              Text('Words to revisit')
+                .fontSize(13)
+                .fontColor(Palette.sub)
+                .width('100%')
+              Flex({ wrap: FlexWrap.Wrap }) {
+                ForEach(this.weak(), (card: SessionCard) => {
+                  Text(card.word)
+                    .fontSize(13)
+                    .fontColor(Palette.primary)
+                    .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                    .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(9)
+                    .margin({ right: 6, bottom: 6 })
+                    .onClick(() => this.onOpenWord(card.word))
+                }, (card: SessionCard, index: number) => `${index}_${card.key}`)
+              }
+              .width('100%')
+            }
+            .width('100%')
+          }
 
           Text('Today the first round is new words. Later rounds mix new words with review.')
             .fontSize(12)

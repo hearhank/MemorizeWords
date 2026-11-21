@@ -18,6 +18,7 @@ export struct DictionaryView {
   @State formIpa: string = '';
   @State formPos: string = '';
   @State formMeaning: string = '';
+  @State formExample: string = '';
   @State editingOriginal: string = '';
 
   private entries(): DictEntry[] {
@@ -39,6 +40,7 @@ export struct DictionaryView {
     this.formIpa = '';
     this.formPos = '';
     this.formMeaning = '';
+    this.formExample = '';
   }
 
   private startEdit(entry: DictEntry): void {
@@ -48,6 +50,7 @@ export struct DictionaryView {
     this.formIpa = entry.ipa;
     this.formPos = entry.pos;
     this.formMeaning = entry.meaning;
+    this.formExample = entry.example;
   }
 
   private async save(): Promise<void> {
@@ -56,14 +59,15 @@ export struct DictionaryView {
       return;
     }
     if (this.mode === 'add') {
-      const ok = await this.store.addWord(this.formWord, this.formIpa, this.formPos, this.formMeaning);
+      const ok = await this.store.addWord(this.formWord, this.formIpa, this.formPos, this.formMeaning, this.formExample);
       if (!ok) {
         this.onToast('This word already exists');
         return;
       }
       this.onToast('Word added');
     } else {
-      const ok = await this.store.updateWord(this.editingOriginal, this.formWord, this.formIpa, this.formPos, this.formMeaning);
+      const ok = await this.store.updateWord(this.editingOriginal, this.formWord, this.formIpa, this.formPos,
+        this.formMeaning, this.formExample);
       if (!ok) {
         this.onToast('Could not update this word');
         return;
@@ -185,6 +189,12 @@ export struct DictionaryView {
                 .fontSize(12)
                 .fontColor(Palette.sub)
                 .width('100%')
+              if (entry.example.length > 0) {
+                Text(`[${entry.example}]`)
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+              }
             }
             .width('100%')
             .padding(12)
@@ -262,6 +272,19 @@ export struct DictionaryView {
           .padding({ left: 14, right: 14 })
           .onChange((value: string) => {
             this.formMeaning = value;
+          })
+
+        Text('Example sentence')
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .width('100%')
+        TextInput({ placeholder: 'I eat an apple every day.', text: this.formExample })
+          .height(46)
+          .borderRadius(12)
+          .backgroundColor(Palette.surface)
+          .padding({ left: 14, right: 14 })
+          .onChange((value: string) => {
+            this.formExample = value;
           })
 
         AppButton({

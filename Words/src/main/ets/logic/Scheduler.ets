@@ -22,6 +22,7 @@ import {
   normWord,
   todayKey
 } from '../model/Models';
+import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -45,7 +46,8 @@ export function ensureReview(state: AppState, childId: string, kind: ItemKind, k
     lastGrade: -1,
     goodStreak: 0,
     mastered: false,
-    lastAt: 0
+    lastAt: 0,
+    lapses: 0
   };
   state.reviews.push(created);
   return created;
@@ -60,6 +62,7 @@ export function applyGrade(review: ReviewState, grade: Grade, now: number): void
     review.intervalDays = 0;
     review.goodStreak = 0;
     review.mastered = false;
+    review.lapses += 1;
     review.dueAt = now + 10 * 60 * 1000;
     return;
   }
@@ -329,6 +332,71 @@ export function dueWordCount(state: AppState, childId: string, now: number): num
   return dueWordKeys(state, childId, now).length;
 }
 
+export function duePhonemeSymbols(state: AppState, childId: string, now: number): string[] {
+  return state.reviews
+    .filter((r: ReviewState) =>
+      r.childId === childId && r.kind === ItemKind.PHONEME && r.dueAt > 0 && r.dueAt <= now)
+    .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt)
+    .map((r: ReviewState) => r.key);
+}
+
+export function phonemeCard(symbol: string): SessionCard {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  return {
+    kind: ItemKind.PHONEME,
+    key: symbol,
+    word: displayPhoneme(symbol),
+    ipa: '',
+    pos: 'sound',
+    meaning: info ? info.description : 'Listen and say this sound.'
+  };
+}
+
+export function weakWordCards(state: AppState, childId: string, limit: number): SessionCard[] {
+  const weak = state.reviews
+    .filter((r: ReviewState) => r.childId === childId && r.kind === ItemKind.WORD && r.lapses > 0)
+    .sort((a: ReviewState, b: ReviewState) => b.lapses - a.lapses);
+  const cards: SessionCard[] = [];
+  for (const review of weak) {
+    if (cards.length >= limit) {
+      break;
+    }
+    const entry = findEntry(state, review.key);
+    if (entry) {
+      cards.push(toCard(entry));
+    }
+  }
+  return cards;
+}
+
+function dateKeyOffset(days: number): string {
+  const d = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const mm = m < 10 ? `0${m}` : `${m}`;
+  const dd = day < 10 ? `0${day}` : `${day}`;
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+export function streakDays(state: AppState, childId: string): number {
+  const active = (offset: number): boolean =>
+    state.days.some((d: DayState) => d.childId === childId && d.date === dateKeyOffset(offset) && d.sessions > 0);
+  let start = 0;
+  if (!active(0)) {
+    if (!active(1)) {
+      return 0;
+    }
+    start = 1;
+  }
+  let count = 0;
+  let offset = start;
+  while (offset < 3650 && active(offset)) {
+    count += 1;
+    offset += 1;
+  }
+  return count;
+}
+
 function toCard(entry: DictEntry): SessionCard {
   return {
     kind: ItemKind.WORD,
@@ -363,7 +431,11 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     return { cards: [], reason: REASON_NO_LIBRARY };
   }
   advanceIfComplete(state, childId, now);
-  if (allDone(state, childId)) {
+  const soundCards: SessionCard[] = [];
+  for (const symbol of duePhonemeSymbols(state, childId, now).slice(0, 3)) {
+    soundCards.push(phonemeCard(symbol));
+  }
+  if (allDone(state, childId) && soundCards.length === 0) {
     return { cards: [], reason: REASON_ALL_DONE };
   }
   const day = getDayState(state, childId, todayKey());
@@ -372,11 +444,11 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
   }
   const cursor = ensureCursor(state, childId, now);
   if (!cursor) {
-    return { cards: [], reason: REASON_NO_LIBRARY };
+    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_NO_LIBRARY };
   }
   const unit = findUnit(state, childId, cursor.libraryId, cursor.unitId);
   if (!unit) {
-    return { cards: [], reason: REASON_ALL_DONE };
+    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_ALL_DONE };
   }
 
   const due = dueWordKeys(state, childId, now);
@@ -420,7 +492,7 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
   }
 
   if (picked.length === 0) {
-    return { cards: [], reason: REASON_NO_CARDS };
+    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
   }
   const cards: SessionCard[] = [];
   for (const key of picked) {
@@ -429,7 +501,8 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
       cards.push(toCard(entry));
     }
   }
-  return { cards: cards, reason: cards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
+  const all = soundCards.concat(cards);
+  return { cards: all, reason: all.length > 0 ? REASON_NONE : REASON_NO_CARDS };
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -484,7 +557,7 @@ export function buildQuiz(state: AppState, childId: string, now: number): QuizPl
     if (!entry) {
       continue;
     }
-    const mode = i % 3;
+    const mode = i % 4;
     const pool = state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
     if (mode === 0) {
       const distractors = shuffle(pool).slice(0, 3);
@@ -520,6 +593,37 @@ export function buildQuiz(state: AppState, childId: string, now: number): QuizPl
         options: options,
         correctIndex: correct
       });
+    } else if (mode === 3) {
+      const symbols = ipaPhonemes(entry.ipa);
+      const others = symbols.length > 0
+        ? shuffle(pool.filter((e: DictEntry) => !containsPhoneme(e.ipa, symbols[0])))
+        : [];
+      if (symbols.length > 0 && others.length >= 3) {
+        const options = shuffle([entry.word, others[0].word, others[1].word, others[2].word]);
+        let correct = 0;
+        for (let j = 0; j < options.length; j++) {
+          if (normWord(options[j]) === normWord(entry.word)) {
+            correct = j;
+          }
+        }
+        questions.push({
+          type: 'sound',
+          key: normWord(entry.word),
+          prompt: displayPhoneme(symbols[0]),
+          hint: '',
+          options: options,
+          correctIndex: correct
+        });
+      } else {
+        questions.push({
+          type: 'spelling',
+          key: normWord(entry.word),
+          prompt: entry.meaning,
+          hint: entry.ipa,
+          options: [],
+          correctIndex: -1
+        });
+      }
     } else {
       questions.push({
         type: 'spelling',

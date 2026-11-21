@@ -12,6 +12,7 @@ import { CardView } from './../view/CardView';
 import { SoundPracticeView } from './../view/SoundPracticeView';
 import { PinView } from './../view/PinView';
 import { LibraryDetailView } from './../view/LibraryDetailView';
+import { LibraryManageView } from './../view/LibraryManageView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
 import { SettingsView } from './../view/SettingsView';
@@ -214,6 +215,40 @@ struct Index {
     }
   }
 
+  private async importBackup(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const picked = await FileService.pickBackup(context);
+      if (!picked) {
+        return;
+      }
+      const preview = this.store.previewBackup(picked.text);
+      if (!preview) {
+        this.toast('This file is not a Memorize backup');
+        return;
+      }
+      const message = `${preview.children} learners, ${preview.libraries} libraries, ` +
+        `${preview.dictionary} words.\n\nSkip existing keeps local data and adds only new items. ` +
+        `Overwrite replaces all local data.`;
+      const result = await this.getUIContext().getPromptAction().showDialog({
+        title: 'Import backup',
+        message: message,
+        buttons: [
+          { text: 'Cancel', color: '#6B7590' },
+          { text: 'Skip existing', color: '#4F7CFF' },
+          { text: 'Overwrite', color: '#E5484D' }
+        ]
+      });
+      if (result.index === 1 || result.index === 2) {
+        const ok = await this.store.applyBackup(picked.text, result.index === 2);
+        this.toast(ok ? 'Backup imported' : 'Could not import this backup');
+        this.bump();
+      }
+    } catch (error) {
+      this.toast('Could not import the backup');
+    }
+  }
+
   build() {
     Stack() {
       if (!this.ready) {
@@ -311,6 +346,18 @@ struct Index {
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
+      } else if (this.route === 'library-manage') {
+        LibraryManageView({
+          revision: this.revision,
+          libraryId: this.routeLibraryId,
+          onBack: () => {
+            this.route = 'settings';
+            this.bump();
+          },
+          onImportUnits: (libraryId: string) => this.importWords(libraryId),
+          onChange: () => this.bump(),
+          onToast: (message: string) => this.toast(message)
+        })
       } else if (this.route === 'unit') {
         UnitDetailView({
           revision: this.revision,
@@ -343,7 +390,12 @@ struct Index {
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message),
           onImportWords: () => this.importWords(''),
-          onImportIntoLibrary: (libraryId: string) => this.importWords(libraryId),
+          onImportBackup: () => this.importBackup(),
+          onManageLibrary: (libraryId: string) => {
+            this.routeLibraryId = libraryId;
+            this.route = 'library-manage';
+            this.bump();
+          },
           onExportBackup: () => {
             this.exportBackup();
           },
@@ -457,6 +509,7 @@ struct Index {
               this.tab = 2;
               this.bump();
             },
+            onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'main'),
             onToast: (message: string) => this.toast(message)
           })
         }

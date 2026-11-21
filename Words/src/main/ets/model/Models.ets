@@ -50,6 +50,7 @@ export interface ReviewState {
   goodStreak: number;
   mastered: boolean;
   lastAt: number;
+  lapses: number;
 }
 
 export interface DayState {

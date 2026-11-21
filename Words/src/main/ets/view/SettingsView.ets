@@ -11,7 +11,8 @@ export struct SettingsView {
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
   onImportWords: () => Promise<void> = async () => {};
-  onImportIntoLibrary: (libraryId: string) => Promise<void> = async () => {};
+  onImportBackup: () => Promise<void> = async () => {};
+  onManageLibrary: (libraryId: string) => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenDictionary: () => void = () => {};
 
@@ -24,6 +25,7 @@ export struct SettingsView {
   @State libraryRenamingId: string = '';
   @State libraryRenameText: string = '';
   @State libraryDeletingId: string = '';
+  @State libraryMergingId: string = '';
   @State lang: string = 'en';
   @State wordsPerSession: number = 12;
   @State roundsPerDay: number = 10;
@@ -205,9 +207,28 @@ export struct SettingsView {
     this.refreshLists();
   }
 
-  private async importUnitsInto(libraryId: string): Promise<void> {
-    await this.onImportIntoLibrary(libraryId);
+  private copyLibrary(libraryId: string): void {
+    this.store.copyLibrary(libraryId);
     this.refreshLists();
+    this.onToast(this.t('Library copied', '词库已复制'));
+    this.onChange();
+  }
+
+  private mergeInto(sourceId: string, targetId: string): void {
+    this.store.mergeLibrary(sourceId, targetId);
+    this.libraryMergingId = '';
+    this.refreshLists();
+    this.onToast(this.t('Libraries merged', '词库已合并'));
+    this.onChange();
+  }
+
+  private async importBackup(): Promise<void> {
+    await this.onImportBackup();
+    this.refreshLists();
+  }
+
+  private otherLibraries(sourceId: string): Library[] {
+    return this.libraryList.filter((l: Library) => l.id !== sourceId);
   }
 
   build() {
@@ -383,15 +404,25 @@ export struct SettingsView {
                 .width('100%')
 
                 Row({ space: 14 }) {
+                  Text(this.t('Manage', '管理'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => this.onManageLibrary(library.id))
                   Text(this.t('Rename', '重命名'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => this.startLibraryRename(library))
-                  Text(this.t('Add units', '添加单元'))
+                  Text(this.t('Copy', '复制'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => this.copyLibrary(library.id))
+                  Text(this.t('Merge', '合并'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => {
-                      this.importUnitsInto(library.id);
+                      this.libraryMergingId = library.id;
+                      this.libraryDeletingId = '';
+                      this.libraryRenamingId = '';
                     })
                   Text(this.t('Delete', '删除'))
                     .fontSize(12)
@@ -399,9 +430,39 @@ export struct SettingsView {
                     .onClick(() => {
                       this.libraryDeletingId = library.id;
                       this.libraryRenamingId = '';
+                      this.libraryMergingId = '';
                     })
                 }
                 .width('100%')
+
+                if (this.libraryMergingId === library.id) {
+                  Column({ space: 6 }) {
+                    Text(this.t('Merge this library into:', '把这个词库合并到：'))
+                      .fontSize(12)
+                      .fontColor(Palette.sub)
+                      .width('100%')
+                    if (this.otherLibraries(library.id).length === 0) {
+                      Text(this.t('Add another library first.', '请先添加另一个词库。'))
+                        .fontSize(12)
+                        .fontColor(Palette.sub)
+                        .width('100%')
+                    }
+                    ForEach(this.otherLibraries(library.id), (target: Library) => {
+                      Text(target.name)
+                        .fontSize(13)
+                        .fontColor(Palette.primary)
+                        .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                        .onClick(() => this.mergeInto(library.id, target.id))
+                    }, (target: Library) => target.id)
+                    Text(this.t('Cancel', '取消'))
+                      .fontSize(12)
+                      .fontColor(Palette.sub)
+                      .onClick(() => {
+                        this.libraryMergingId = '';
+                      })
+                  }
+                  .width('100%')
+                }
 
                 if (this.libraryRenamingId === library.id) {
                   Row({ space: 8 }) {
@@ -493,6 +554,14 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Data', '数据') })
+            AppButton({
+              label: this.t('Import backup', '导入备份'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => {
+                this.importBackup();
+              }
+            })
             AppButton({
               label: this.t('Export backup', '导出备份'),
               bg: Palette.primarySoft,

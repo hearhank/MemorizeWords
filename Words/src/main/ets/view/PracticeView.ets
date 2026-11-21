@@ -281,6 +281,9 @@ export struct PracticeView {
     if (type === 'meaning') {
       return 'Choose the word that matches';
     }
+    if (type === 'sound') {
+      return 'Choose the word with this sound';
+    }
     return 'Spell the word';
   }
 

@@ -36,13 +36,16 @@ import {
   currentLibrary,
   currentUnit,
   dueWordCount,
+  duePhonemeSymbols,
   ensureCursor,
   ensureReview,
   findEntry,
   findReview,
   getCursor,
   getDayState,
-  setCursor
+  setCursor,
+  streakDays,
+  weakWordCards
 } from '../logic/Scheduler';
 
 const STATE_FILE = 'memorize-state.json';
@@ -55,6 +58,14 @@ export interface ImportReport {
   duplicates: number;
   missing: string[];
   empty: boolean;
+}
+
+export interface BackupPreview {
+  children: number;
+  libraries: number;
+  dictionary: number;
+  reviews: number;
+  days: number;
 }
 
 const CHILD_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
@@ -106,6 +117,16 @@ function normalizeState(raw: AppState): AppState {
   }
   if (!state.activeChildId && state.children.length > 0) {
     state.activeChildId = state.children[0].id;
+  }
+  for (const entry of state.dictionary) {
+    if (!entry.example) {
+      entry.example = '';
+    }
+  }
+  for (const review of state.reviews) {
+    if (!review.lapses) {
+      review.lapses = 0;
+    }
   }
   return state;
 }
@@ -267,6 +288,150 @@ export class AppStore {
     }
   }
 
+  private findLibrary(libraryId: string): Library | undefined {
+    return this.state.libraries.find((l: Library) => l.id === libraryId);
+  }
+
+  async addUnit(libraryId: string, title: string): Promise<void> {
+    const library = this.findLibrary(libraryId);
+    if (!library) {
+      return;
+    }
+    const clean = title.trim();
+    library.units.push({
+      id: newId('unit'),
+      title: clean.length > 0 ? clean : 'Unit',
+      words: []
+    });
+    await this.save();
+  }
+
+  async renameUnit(libraryId: string, unitId: string, title: string): Promise<void> {
+    const library = this.findLibrary(libraryId);
+    if (!library) {
+      return;
+    }
+    const unit = library.units.find((u: Unit) => u.id === unitId);
+    if (unit) {
+      const clean = title.trim();
+      unit.title = clean.length > 0 ? clean : 'Unit';
+      await this.save();
+    }
+  }
+
+  async deleteUnit(libraryId: string, unitId: string): Promise<void> {
+    const library = this.findLibrary(libraryId);
+    if (!library) {
+      return;
+    }
+    library.units = library.units.filter((u: Unit) => u.id !== unitId);
+    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.unitId !== unitId);
+    await this.save();
+  }
+
+  async addWordsToUnit(libraryId: string, unitId: string, words: string[]): Promise<number> {
+    const library = this.findLibrary(libraryId);
+    if (!library) {
+      return 0;
+    }
+    const unit = library.units.find((u: Unit) => u.id === unitId);
+    if (!unit) {
+      return 0;
+    }
+    let added = 0;
+    for (const raw of words) {
+      const clean = raw.trim();
+      if (clean.length === 0) {
+        continue;
+      }
+      const key = normWord(clean);
+      if (unit.words.some((w: string) => normWord(w) === key)) {
+        continue;
+      }
+      unit.words.push(clean);
+      added += 1;
+    }
+    if (added > 0) {
+      await this.save();
+    }
+    return added;
+  }
+
+  async removeWordFromUnit(libraryId: string, unitId: string, spelling: string): Promise<void> {
+    const library = this.findLibrary(libraryId);
+    if (!library) {
+      return;
+    }
+    const unit = library.units.find((u: Unit) => u.id === unitId);
+    if (!unit) {
+      return;
+    }
+    const key = normWord(spelling);
+    unit.words = unit.words.filter((w: string) => normWord(w) !== key);
+    await this.save();
+  }
+
+  async copyLibrary(libraryId: string): Promise<void> {
+    const library = this.findLibrary(libraryId);
+    if (!library) {
+      return;
+    }
+    const units: Unit[] = [];
+    for (const unit of library.units) {
+      units.push({ id: newId('unit'), title: unit.title, words: unit.words.slice() });
+    }
+    this.state.libraries.push({
+      id: newId('lib'),
+      childId: library.childId,
+      name: `${library.name} Copy`,
+      units: units
+    });
+    await this.save();
+  }
+
+  async mergeLibrary(sourceId: string, targetId: string): Promise<void> {
+    if (sourceId === targetId) {
+      return;
+    }
+    const source = this.findLibrary(sourceId);
+    const target = this.findLibrary(targetId);
+    if (!source || !target || source.childId !== target.childId) {
+      return;
+    }
+    for (const unit of source.units) {
+      const existing = target.units.find((u: Unit) => u.title === unit.title);
+      if (existing) {
+        for (const word of unit.words) {
+          const key = normWord(word);
+          if (!existing.words.some((w: string) => normWord(w) === key)) {
+            existing.words.push(word);
+          }
+        }
+      } else {
+        target.units.push({ id: newId('unit'), title: unit.title, words: unit.words.slice() });
+      }
+    }
+    this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== sourceId);
+    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== sourceId);
+    await this.save();
+  }
+
+  missingWordsFor(libraryId: string): string[] {
+    const library = this.findLibrary(libraryId);
+    if (!library) {
+      return [];
+    }
+    const missing: string[] = [];
+    for (const unit of library.units) {
+      for (const spelling of unit.words) {
+        if (!findEntry(this.state, spelling) && !missing.some((m: string) => normWord(m) === normWord(spelling))) {
+          missing.push(spelling);
+        }
+      }
+    }
+    return missing;
+  }
+
   focusUnit(childId: string, libraryId: string, unitId: string): void {
     setCursor(this.state, childId, libraryId, unitId, Date.now());
     this.save();
@@ -298,6 +463,18 @@ export class AppStore {
 
   dueCount(childId: string): number {
     return dueWordCount(this.state, childId, Date.now());
+  }
+
+  duePhonemeCount(childId: string): number {
+    return duePhonemeSymbols(this.state, childId, Date.now()).length;
+  }
+
+  weakCards(childId: string, limit: number): SessionCard[] {
+    return weakWordCards(this.state, childId, limit);
+  }
+
+  streak(childId: string): number {
+    return streakDays(this.state, childId);
   }
 
   currentUnitFor(childId: string): Unit | undefined {
@@ -540,7 +717,7 @@ export class AppStore {
     };
   }
 
-  async addWord(word: string, ipa: string, pos: string, meaning: string): Promise<boolean> {
+  async addWord(word: string, ipa: string, pos: string, meaning: string, example: string): Promise<boolean> {
     const clean = word.trim();
     if (clean.length === 0 || findEntry(this.state, clean)) {
       return false;
@@ -550,7 +727,7 @@ export class AppStore {
       ipa: ipa.trim(),
       pos: pos.trim(),
       meaning: meaning.trim(),
-      example: '',
+      example: example.trim(),
       builtin: false
     });
     await this.save();
@@ -562,7 +739,7 @@ export class AppStore {
     return entry !== undefined && !entry.builtin;
   }
 
-  async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string): Promise<boolean> {
+  async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string): Promise<boolean> {
     const entry = findEntry(this.state, original);
     if (!entry || entry.builtin) {
       return false;
@@ -580,6 +757,7 @@ export class AppStore {
     entry.ipa = ipa.trim();
     entry.pos = pos.trim();
     entry.meaning = meaning.trim();
+    entry.example = example.trim();
     const newKey = normWord(entry.word);
     if (oldKey !== newKey) {
       for (const review of this.state.reviews) {
@@ -717,6 +895,80 @@ export class AppStore {
     if (!report.empty) {
       await this.save();
     }
+  }
+
+  previewBackup(json: string): BackupPreview | null {
+    try {
+      const parsed = normalizeState(JSON.parse(json) as AppState);
+      return {
+        children: parsed.children.length,
+        libraries: parsed.libraries.length,
+        dictionary: parsed.dictionary.length,
+        reviews: parsed.reviews.length,
+        days: parsed.days.length
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async applyBackup(json: string, replace: boolean): Promise<boolean> {
+    let parsed: AppState;
+    try {
+      parsed = normalizeState(JSON.parse(json) as AppState);
+    } catch (error) {
+      return false;
+    }
+    if (replace) {
+      if (parsed.dictionary.length === 0) {
+        parsed.dictionary = this.state.dictionary;
+      }
+      this.state = parsed;
+      if (this.state.dictionary.length === 0) {
+        this.state.dictionary = seedDictionary();
+      }
+      if (!this.state.activeChildId && this.state.children.length > 0) {
+        this.state.activeChildId = this.state.children[0].id;
+      }
+      this.session = null;
+      this.quiz = null;
+      await this.save();
+      return true;
+    }
+    for (const child of parsed.children) {
+      const exists = this.state.children.some((c: ChildProfile) =>
+        c.id === child.id || c.name.toLowerCase() === child.name.toLowerCase());
+      if (!exists) {
+        this.state.children.push(child);
+      }
+    }
+    for (const entry of parsed.dictionary) {
+      if (!findEntry(this.state, entry.word)) {
+        this.state.dictionary.push(entry);
+      }
+    }
+    for (const library of parsed.libraries) {
+      const exists = this.state.libraries.some((l: Library) => l.id === library.id);
+      const childExists = this.state.children.some((c: ChildProfile) => c.id === library.childId);
+      if (!exists && childExists) {
+        this.state.libraries.push(library);
+      }
+    }
+    for (const review of parsed.reviews) {
+      if (!findReview(this.state, review.childId, review.kind, review.key)) {
+        this.state.reviews.push(review);
+      }
+    }
+    for (const day of parsed.days) {
+      if (!this.state.days.some((d: DayState) => d.key === day.key)) {
+        this.state.days.push(day);
+      }
+    }
+    if (!this.state.activeChildId && this.state.children.length > 0) {
+      this.state.activeChildId = this.state.children[0].id;
+    }
+    await this.save();
+    return true;
   }
 
   exportJson(): string {

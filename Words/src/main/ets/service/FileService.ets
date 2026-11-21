@@ -11,11 +11,19 @@ export interface PickedText {
 
 export class FileService {
   static async pickText(context: common.UIAbilityContext): Promise<PickedText | null> {
+    return FileService.pickWithFilters(context, ['Text files|.txt']);
+  }
+
+  static async pickBackup(context: common.UIAbilityContext): Promise<PickedText | null> {
+    return FileService.pickWithFilters(context, ['Backup files|.json']);
+  }
+
+  private static async pickWithFilters(context: common.UIAbilityContext, filters: string[]): Promise<PickedText | null> {
     try {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSelectOptions = {
         maxSelectNumber: 1,
-        fileSuffixFilters: ['Text files|.txt']
+        fileSuffixFilters: filters
       };
       const uris = await documentPicker.select(options);
       if (uris.length === 0) {

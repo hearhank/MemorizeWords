@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { Grade, ItemKind, SessionCard } from '../model/Models';
+import { Grade, ItemKind } from '../model/Models';
 import { IpaSegment, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette } from '../common/Ui';
@@ -10,6 +10,14 @@ export struct StudyView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   @State revealed: boolean = false;
+  @State finished: boolean = false;
+  @State empty: boolean = true;
+  @State isWordCard: boolean = true;
+  @State cardWord: string = '';
+  @State cardIpa: string = '';
+  @State cardPos: string = '';
+  @State cardMeaning: string = '';
+  @State cardCounter: string = '';
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
@@ -18,24 +26,35 @@ export struct StudyView {
 
   aboutToAppear(): void {
     TtsService.get().ensure();
-    this.revealed = this.store.session ? this.store.session.revealed : false;
-    const session = this.store.session;
-    if (session && session.index < session.cards.length) {
-      TtsService.get().speak(session.cards[session.index].word);
+    this.syncFromStore();
+    if (this.isWordCard && !this.empty && !this.finished) {
+      TtsService.get().speak(this.cardWord);
     }
   }
 
-  private sessionDone(): boolean {
+  private syncFromStore(): void {
     const session = this.store.session;
-    return session !== null && session.index >= session.cards.length;
-  }
-
-  private current(): SessionCard | null {
-    const session = this.store.session;
-    if (!session || session.index >= session.cards.length) {
-      return null;
+    if (!session) {
+      this.finished = true;
+      this.empty = true;
+      this.cardCounter = '0 / 0';
+      return;
     }
-    return session.cards[session.index];
+    this.cardCounter = `${session.index + 1} / ${session.cards.length}`;
+    if (session.index >= session.cards.length) {
+      this.finished = true;
+      this.empty = true;
+      return;
+    }
+    this.finished = false;
+    this.empty = false;
+    const card = session.cards[session.index];
+    this.revealed = session.revealed;
+    this.isWordCard = card.kind === ItemKind.WORD;
+    this.cardWord = card.word;
+    this.cardIpa = card.ipa;
+    this.cardPos = card.pos;
+    this.cardMeaning = card.meaning;
   }
 
   private reveal(): void {
@@ -46,13 +65,10 @@ export struct StudyView {
 
   private grade(grade: Grade): void {
     const done = this.store.gradeStudy(grade);
-    this.revealed = false;
+    this.syncFromStore();
     this.onChange();
-    if (!done) {
-      const card = this.current();
-      if (card) {
-        TtsService.get().speak(card.word);
-      }
+    if (!done && this.isWordCard && !this.empty) {
+      TtsService.get().speak(this.cardWord);
     }
   }
 
@@ -64,7 +80,7 @@ export struct StudyView {
 
   build() {
     Column() {
-      if (this.sessionDone()) {
+      if (this.finished) {
         this.resultView()
       } else {
         this.studyView()
@@ -84,7 +100,7 @@ export struct StudyView {
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
         Blank()
-        Text(`${(this.store.session ? this.store.session.index + 1 : 0)} / ${(this.store.session ? this.store.session.cards.length : 0)}`)
+        Text(this.cardCounter)
           .fontSize(13)
           .fontColor(Palette.sub)
         Text('  Close')
@@ -99,36 +115,38 @@ export struct StudyView {
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 4 })
 
-      if (this.current() !== null) {
+      if (!this.empty) {
         Scroll() {
           Column({ space: 16 }) {
             Column({ space: 12 }) {
               Row({ space: 10 }) {
-                Text(this.currentCard().pos)
+                Text(this.cardPos)
                   .fontSize(12)
                   .fontColor(Palette.primary)
                   .padding({ left: 9, right: 9, top: 4, bottom: 4 })
                   .backgroundColor(Palette.primarySoft)
                   .borderRadius(8)
                 Blank()
-                Text('Listen')
-                  .fontSize(13)
-                  .fontColor(Palette.primary)
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .backgroundColor(Palette.primarySoft)
-                  .borderRadius(10)
-                  .onClick(() => TtsService.get().speak(this.currentCard().word))
+                if (this.isWordCard) {
+                  Text('Listen')
+                    .fontSize(13)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(10)
+                    .onClick(() => TtsService.get().speak(this.cardWord))
+                }
               }
               .width('100%')
 
-              Text(this.currentCard().word)
+              Text(this.cardWord)
                 .fontSize(42)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(Palette.ink)
                 .textAlign(TextAlign.Center)
                 .width('100%')
 
-              if (this.currentCard().ipa.length > 0) {
+              if (this.cardIpa.length > 0) {
                 Text() {
                   ForEach(this.segments(), (segment: IpaSegment, index: number) => {
                     if (segment.symbol.length > 0) {
@@ -156,7 +174,7 @@ export struct StudyView {
                     .fontColor(Palette.sub)
                     .width('100%')
                   TappableText({
-                    text: this.currentCard().meaning,
+                    text: this.cardMeaning,
                     fontSize: 20,
                     onWord: (word: string) => this.onOpenWord(word)
                   })
@@ -294,23 +312,8 @@ export struct StudyView {
     return count;
   }
 
-  private currentCard(): SessionCard {
-    const session = this.store.session;
-    if (session && session.index < session.cards.length) {
-      return session.cards[session.index];
-    }
-    return {
-      kind: ItemKind.WORD,
-      key: '',
-      word: '',
-      ipa: '',
-      pos: '',
-      meaning: ''
-    };
-  }
-
   private segments(): IpaSegment[] {
-    return ipaSegments(this.currentCard().ipa);
+    return ipaSegments(this.cardIpa);
   }
 
   private resultCountText(): string {
