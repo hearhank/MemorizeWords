@@ -1,0 +1,695 @@
+import { common } from '@kit.AbilityKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import {
+  AppState,
+  ChildProfile,
+  Cursor,
+  DictEntry,
+  DayState,
+  Grade,
+  ItemKind,
+  Library,
+  PlanResult,
+  QuizQuestion,
+  QuizSession,
+  REASON_NONE,
+  ReviewState,
+  Session,
+  SessionCard,
+  Settings,
+  Unit,
+  createEmptyState,
+  defaultSettings,
+  newId,
+  normWord,
+  todayKey
+} from '../model/Models';
+import { SEED_UNITS, seedDictionary } from '../data/SeedData';
+import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
+import {
+  advanceIfComplete,
+  allDone,
+  applyGrade,
+  buildQuiz,
+  buildStudyPlan,
+  childLibraries,
+  currentLibrary,
+  currentUnit,
+  dueWordCount,
+  ensureCursor,
+  ensureReview,
+  findEntry,
+  findReview,
+  getCursor,
+  getDayState,
+  setCursor
+} from '../logic/Scheduler';
+
+const STATE_FILE = 'memorize-state.json';
+
+export interface ImportReport {
+  libraryId: string;
+  libraryName: string;
+  unitCount: number;
+  wordCount: number;
+  duplicates: number;
+  missing: string[];
+  empty: boolean;
+}
+
+const CHILD_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
+
+function normalizeState(raw: AppState): AppState {
+  const state = raw;
+  if (!state.version) {
+    state.version = 1;
+  }
+  if (!state.children) {
+    state.children = [];
+  }
+  if (!state.dictionary) {
+    state.dictionary = [];
+  }
+  if (!state.libraries) {
+    state.libraries = [];
+  }
+  if (!state.reviews) {
+    state.reviews = [];
+  }
+  if (!state.days) {
+    state.days = [];
+  }
+  if (!state.cursors) {
+    state.cursors = [];
+  }
+  if (!state.settings) {
+    state.settings = defaultSettings();
+  } else {
+    if (!state.settings.wordsPerSession) {
+      state.settings.wordsPerSession = 12;
+    }
+    if (!state.settings.maxSessionsPerDay) {
+      state.settings.maxSessionsPerDay = 10;
+    }
+    if (!state.settings.pauseNewRatio) {
+      state.settings.pauseNewRatio = 0.5;
+    }
+    if (!state.settings.reviewBumpRatio) {
+      state.settings.reviewBumpRatio = 0.3;
+    }
+  }
+  if (!state.activeChildId && state.children.length > 0) {
+    state.activeChildId = state.children[0].id;
+  }
+  return state;
+}
+
+function sanitizeName(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : 'Learner';
+}
+
+function fileBaseName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.substring(0, dot) : name;
+  return base.length > 0 ? base : 'Imported';
+}
+
+export class AppStore {
+  private static instance: AppStore | null = null;
+
+  static get(): AppStore {
+    if (AppStore.instance === null) {
+      AppStore.instance = new AppStore();
+    }
+    return AppStore.instance;
+  }
+
+  state: AppState = createEmptyState();
+  session: Session | null = null;
+  quiz: QuizSession | null = null;
+  private statePath: string = '';
+  private initialized: boolean = false;
+
+  async init(context: common.Context): Promise<void> {
+    if (this.initialized) {
+      return;
+    }
+    this.statePath = `${context.filesDir}/${STATE_FILE}`;
+    try {
+      if (fs.accessSync(this.statePath)) {
+        const raw = fs.readTextSync(this.statePath);
+        if (raw.length > 0) {
+          this.state = normalizeState(JSON.parse(raw) as AppState);
+        }
+      }
+    } catch (error) {
+      this.state = createEmptyState();
+    }
+    if (this.state.dictionary.length === 0) {
+      this.state.dictionary = seedDictionary();
+    }
+    this.initialized = true;
+  }
+
+  async save(): Promise<void> {
+    if (this.statePath.length === 0) {
+      return;
+    }
+    try {
+      const file = fs.openSync(this.statePath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      fs.writeSync(file.fd, JSON.stringify(this.state));
+      fs.closeSync(file);
+    } catch (error) {
+      // Keep the app usable even if a write fails; the next save retries.
+    }
+  }
+
+  activeChild(): ChildProfile | undefined {
+    return this.state.children.find((c: ChildProfile) => c.id === this.state.activeChildId);
+  }
+
+  switchChild(childId: string): void {
+    this.state.activeChildId = childId;
+    this.save();
+  }
+
+  async createChild(name: string): Promise<string> {
+    const childId = newId('child');
+    const color = CHILD_COLORS[this.state.children.length % CHILD_COLORS.length];
+    const child: ChildProfile = {
+      id: childId,
+      name: sanitizeName(name),
+      color: color,
+      createdAt: Date.now()
+    };
+    this.state.children.push(child);
+    this.state.activeChildId = childId;
+    this.createStarterLibrary(childId);
+    await this.save();
+    return childId;
+  }
+
+  async renameChild(childId: string, name: string): Promise<void> {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    if (child) {
+      child.name = sanitizeName(name);
+      await this.save();
+    }
+  }
+
+  async deleteChild(childId: string): Promise<void> {
+    this.state.children = this.state.children.filter((c: ChildProfile) => c.id !== childId);
+    this.state.libraries = this.state.libraries.filter((l: Library) => l.childId !== childId);
+    this.state.reviews = this.state.reviews.filter((r: ReviewState) => r.childId !== childId);
+    this.state.days = this.state.days.filter((d: DayState) => d.childId !== childId);
+    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.childId !== childId);
+    if (this.state.activeChildId === childId) {
+      this.state.activeChildId = this.state.children.length > 0 ? this.state.children[0].id : '';
+    }
+    await this.save();
+  }
+
+  createStarterLibrary(childId: string): string {
+    const libraryId = newId('lib');
+    const units: Unit[] = [];
+    for (const seedUnit of SEED_UNITS) {
+      const words: string[] = [];
+      for (const item of seedUnit.words) {
+        words.push(item.word);
+      }
+      units.push({ id: newId('unit'), title: seedUnit.title, words: words });
+    }
+    this.state.libraries.push({
+      id: libraryId,
+      childId: childId,
+      name: 'Starter Library',
+      units: units
+    });
+    return libraryId;
+  }
+
+  async addStarterLibrary(childId: string): Promise<void> {
+    this.createStarterLibrary(childId);
+    await this.save();
+  }
+
+  async deleteLibrary(libraryId: string): Promise<void> {
+    this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== libraryId);
+    await this.save();
+  }
+
+  async renameLibrary(libraryId: string, name: string): Promise<void> {
+    const library = this.state.libraries.find((l: Library) => l.id === libraryId);
+    if (library) {
+      library.name = name.trim().length > 0 ? name.trim() : 'Library';
+      await this.save();
+    }
+  }
+
+  focusUnit(childId: string, libraryId: string, unitId: string): void {
+    setCursor(this.state, childId, libraryId, unitId, Date.now());
+    this.save();
+  }
+
+  todaySessions(childId: string): number {
+    const day = getDayState(this.state, childId, todayKey());
+    return day.sessions;
+  }
+
+  settings(): Settings {
+    return this.state.settings;
+  }
+
+  async updateSettings(next: Settings): Promise<void> {
+    this.state.settings = next;
+    await this.save();
+  }
+
+  dueCount(childId: string): number {
+    return dueWordCount(this.state, childId, Date.now());
+  }
+
+  currentUnitFor(childId: string): Unit | undefined {
+    return currentUnit(this.state, childId);
+  }
+
+  currentLibraryFor(childId: string): Library | undefined {
+    return currentLibrary(this.state, childId);
+  }
+
+  allDoneFor(childId: string): boolean {
+    return allDone(this.state, childId);
+  }
+
+  ensureCursorFor(childId: string): void {
+    ensureCursor(this.state, childId, Date.now());
+  }
+
+  startStudy(childId: string): PlanResult {
+    const now = Date.now();
+    const plan = buildStudyPlan(this.state, childId, now);
+    if (plan.cards.length === 0) {
+      return plan;
+    }
+    const session: Session = {
+      childId: childId,
+      mode: 'study',
+      cards: plan.cards,
+      index: 0,
+      revealed: false,
+      results: [],
+      startedAt: now
+    };
+    this.session = session;
+    return plan;
+  }
+
+  revealCard(): void {
+    if (this.session) {
+      this.session.revealed = true;
+    }
+  }
+
+  gradeStudy(grade: Grade): boolean {
+    const session = this.session;
+    if (!session || session.index >= session.cards.length) {
+      return true;
+    }
+    const card = session.cards[session.index];
+    const review = ensureReview(this.state, session.childId, card.kind, card.key, Date.now());
+    applyGrade(review, grade, Date.now());
+    session.results.push(grade);
+    session.index += 1;
+    session.revealed = false;
+    const done = session.index >= session.cards.length;
+    if (done) {
+      this.finalizeStudy();
+    } else {
+      this.save();
+    }
+    return done;
+  }
+
+  private finalizeStudy(): void {
+    const session = this.session;
+    if (!session) {
+      return;
+    }
+    const day = getDayState(this.state, session.childId, todayKey());
+    day.sessions += 1;
+    let bad = 0;
+    for (const result of session.results) {
+      if (result !== Grade.GOOD) {
+        bad += 1;
+      }
+    }
+    day.lastUnmasteredRatio = session.results.length > 0 ? bad / session.results.length : 0;
+    advanceIfComplete(this.state, session.childId, Date.now());
+    this.save();
+  }
+
+  clearSession(): void {
+    this.session = null;
+  }
+
+  startQuiz(childId: string): string {
+    const now = Date.now();
+    const built = buildQuiz(this.state, childId, now);
+    if (built.questions.length === 0) {
+      return built.reason;
+    }
+    const quiz: QuizSession = {
+      childId: childId,
+      questions: built.questions,
+      index: 0,
+      results: [],
+      answered: false,
+      picked: -1,
+      typed: '',
+      startedAt: now
+    };
+    this.quiz = quiz;
+    return REASON_NONE;
+  }
+
+  answerChoice(index: number): void {
+    const quiz = this.quiz;
+    if (!quiz || quiz.answered) {
+      return;
+    }
+    const question = quiz.questions[quiz.index];
+    const correct = index === question.correctIndex;
+    quiz.picked = index;
+    quiz.answered = true;
+    quiz.results.push(correct ? 1 : 0);
+    this.applyQuizResult(quiz.childId, question, correct);
+  }
+
+  answerSpelling(text: string): void {
+    const quiz = this.quiz;
+    if (!quiz || quiz.answered) {
+      return;
+    }
+    const question = quiz.questions[quiz.index];
+    const correct = normWord(text) === question.key;
+    quiz.typed = text;
+    quiz.answered = true;
+    quiz.results.push(correct ? 1 : 0);
+    this.applyQuizResult(quiz.childId, question, correct);
+  }
+
+  private applyQuizResult(childId: string, question: QuizQuestion, correct: boolean): void {
+    const review = ensureReview(this.state, childId, ItemKind.WORD, question.key, Date.now());
+    applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
+    this.save();
+  }
+
+  nextQuestion(): boolean {
+    const quiz = this.quiz;
+    if (!quiz) {
+      return true;
+    }
+    quiz.index += 1;
+    quiz.answered = false;
+    quiz.picked = -1;
+    quiz.typed = '';
+    if (quiz.index >= quiz.questions.length) {
+      const day = getDayState(this.state, quiz.childId, todayKey());
+      day.sessions += 1;
+      advanceIfComplete(this.state, quiz.childId, Date.now());
+      this.save();
+      return true;
+    }
+    return false;
+  }
+
+  clearQuiz(): void {
+    this.quiz = null;
+  }
+
+  phonemeReview(childId: string, symbol: string): ReviewState | undefined {
+    return findReview(this.state, childId, ItemKind.PHONEME, symbol);
+  }
+
+  gradePhoneme(childId: string, symbol: string, correct: boolean): void {
+    const review = ensureReview(this.state, childId, ItemKind.PHONEME, symbol, Date.now());
+    applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
+    this.save();
+  }
+
+  phonemeExamples(childId: string, symbol: string): SessionCard[] {
+    const libraryKeys: string[] = [];
+    for (const library of childLibraries(this.state, childId)) {
+      for (const unit of library.units) {
+        for (const spelling of unit.words) {
+          const key = normWord(spelling);
+          if (!libraryKeys.includes(key)) {
+            libraryKeys.push(key);
+          }
+        }
+      }
+    }
+    const result: SessionCard[] = [];
+    for (const key of libraryKeys) {
+      const entry = findEntry(this.state, key);
+      if (entry && containsPhoneme(entry.ipa, symbol)) {
+        result.push(this.toExample(entry));
+      }
+    }
+    for (const entry of this.state.dictionary) {
+      if (result.length >= 5) {
+        break;
+      }
+      if (containsPhoneme(entry.ipa, symbol)) {
+        let exists = false;
+        for (const item of result) {
+          if (item.key === normWord(entry.word)) {
+            exists = true;
+          }
+        }
+        if (!exists) {
+          result.push(this.toExample(entry));
+        }
+      }
+    }
+    if (result.length < 3) {
+      const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+      if (info) {
+        for (const word of info.fallback) {
+          const entry = findEntry(this.state, word);
+          if (entry) {
+            result.push(this.toExample(entry));
+          } else {
+            result.push({
+              kind: ItemKind.WORD,
+              key: normWord(word),
+              word: word,
+              ipa: '',
+              pos: '',
+              meaning: ''
+            });
+          }
+          if (result.length >= 5) {
+            break;
+          }
+        }
+      }
+    }
+    return result.slice(0, 5);
+  }
+
+  private toExample(entry: DictEntry): SessionCard {
+    return {
+      kind: ItemKind.WORD,
+      key: normWord(entry.word),
+      word: entry.word,
+      ipa: entry.ipa,
+      pos: entry.pos,
+      meaning: entry.meaning
+    };
+  }
+
+  async addWord(word: string, ipa: string, pos: string, meaning: string): Promise<boolean> {
+    const clean = word.trim();
+    if (clean.length === 0 || findEntry(this.state, clean)) {
+      return false;
+    }
+    this.state.dictionary.push({
+      word: clean,
+      ipa: ipa.trim(),
+      pos: pos.trim(),
+      meaning: meaning.trim(),
+      example: '',
+      builtin: false
+    });
+    await this.save();
+    return true;
+  }
+
+  canEditEntry(word: string): boolean {
+    const entry = findEntry(this.state, word);
+    return entry !== undefined && !entry.builtin;
+  }
+
+  async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string): Promise<boolean> {
+    const entry = findEntry(this.state, original);
+    if (!entry || entry.builtin) {
+      return false;
+    }
+    const clean = word.trim();
+    if (clean.length === 0) {
+      return false;
+    }
+    const clash = findEntry(this.state, clean);
+    if (clash && clash !== entry) {
+      return false;
+    }
+    const oldKey = normWord(entry.word);
+    entry.word = clean;
+    entry.ipa = ipa.trim();
+    entry.pos = pos.trim();
+    entry.meaning = meaning.trim();
+    const newKey = normWord(entry.word);
+    if (oldKey !== newKey) {
+      for (const review of this.state.reviews) {
+        if (review.kind === ItemKind.WORD && review.key === oldKey) {
+          review.key = newKey;
+        }
+      }
+      for (const library of this.state.libraries) {
+        for (const unit of library.units) {
+          for (let i = 0; i < unit.words.length; i++) {
+            if (normWord(unit.words[i]) === oldKey) {
+              unit.words[i] = clean;
+            }
+          }
+        }
+      }
+    }
+    await this.save();
+    return true;
+  }
+
+  async deleteWord(word: string): Promise<boolean> {
+    const entry = findEntry(this.state, word);
+    if (!entry || entry.builtin) {
+      return false;
+    }
+    this.state.dictionary = this.state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
+    await this.save();
+    return true;
+  }
+
+  parseImport(text: string, fileName: string, childId: string, appendLibraryId: string): ImportReport {
+    const lines = text.replace(/\r/g, '').split('\n');
+    const unitTitles: string[] = [];
+    const unitWords: string[][] = [];
+    let currentTitle = 'Imported';
+    let currentWords: string[] = [];
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (line.length === 0) {
+        continue;
+      }
+      if (line.startsWith('###')) {
+        if (currentWords.length > 0) {
+          unitTitles.push(currentTitle);
+          unitWords.push(currentWords);
+        }
+        currentTitle = line.substring(3).trim();
+        if (currentTitle.length === 0) {
+          currentTitle = 'Unit';
+        }
+        currentWords = [];
+      } else {
+        currentWords.push(line);
+      }
+    }
+    if (currentWords.length > 0) {
+      unitTitles.push(currentTitle);
+      unitWords.push(currentWords);
+    }
+
+    const existingKeys: string[] = [];
+    for (const library of childLibraries(this.state, childId)) {
+      for (const unit of library.units) {
+        for (const spelling of unit.words) {
+          const key = normWord(spelling);
+          if (!existingKeys.includes(key)) {
+            existingKeys.push(key);
+          }
+        }
+      }
+    }
+
+    let duplicates = 0;
+    const missing: string[] = [];
+    const newUnits: Unit[] = [];
+    let wordCount = 0;
+    for (let i = 0; i < unitTitles.length; i++) {
+      const words: string[] = [];
+      for (const spelling of unitWords[i]) {
+        const key = normWord(spelling);
+        if (existingKeys.includes(key) || words.some((s: string) => normWord(s) === key)) {
+          duplicates += 1;
+          continue;
+        }
+        words.push(spelling);
+        wordCount += 1;
+        if (!findEntry(this.state, spelling) && !missing.includes(spelling)) {
+          missing.push(spelling);
+        }
+      }
+      if (words.length > 0) {
+        newUnits.push({ id: newId('unit'), title: unitTitles[i], words: words });
+      }
+    }
+
+    if (newUnits.length === 0) {
+      return {
+        libraryId: '',
+        libraryName: '',
+        unitCount: 0,
+        wordCount: 0,
+        duplicates: duplicates,
+        missing: missing,
+        empty: true
+      };
+    }
+
+    let library = this.state.libraries.find((l: Library) => l.id === appendLibraryId && l.childId === childId);
+    if (!library) {
+      const libraryId = newId('lib');
+      library = {
+        id: libraryId,
+        childId: childId,
+        name: fileBaseName(fileName),
+        units: []
+      };
+      this.state.libraries.push(library);
+    }
+    for (const unit of newUnits) {
+      library.units.push(unit);
+    }
+    return {
+      libraryId: library.id,
+      libraryName: library.name,
+      unitCount: newUnits.length,
+      wordCount: wordCount,
+      duplicates: duplicates,
+      missing: missing,
+      empty: false
+    };
+  }
+
+  async applyImport(report: ImportReport): Promise<void> {
+    if (!report.empty) {
+      await this.save();
+    }
+  }
+
+  exportJson(): string {
+    return JSON.stringify(this.state, null, 2);
+  }
+}

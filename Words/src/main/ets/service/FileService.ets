@@ -1,0 +1,66 @@
+import { common } from '@kit.AbilityKit';
+import { picker } from '@kit.CoreFileKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
+import { BusinessError } from '@kit.BasicServicesKit';
+
+export interface PickedText {
+  name: string;
+  text: string;
+}
+
+export class FileService {
+  static async pickText(context: common.UIAbilityContext): Promise<PickedText | null> {
+    try {
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options: picker.DocumentSelectOptions = {
+        maxSelectNumber: 1,
+        fileSuffixFilters: ['Text files|.txt']
+      };
+      const uris = await documentPicker.select(options);
+      if (uris.length === 0) {
+        return null;
+      }
+      const uri = uris[0];
+      const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+      const stat = fs.statSync(file.fd);
+      const buffer = new ArrayBuffer(stat.size);
+      fs.readSync(file.fd, buffer);
+      fs.closeSync(file);
+      const decoder = util.TextDecoder.create('utf-8');
+      const text = decoder.decodeToString(new Uint8Array(buffer));
+      return { name: FileService.fileName(uri), text: text };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  static async saveText(context: common.UIAbilityContext, fileName: string, content: string): Promise<boolean> {
+    try {
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options: picker.DocumentSaveOptions = {
+        newFileNames: [fileName]
+      };
+      const uris = await documentPicker.save(options);
+      if (uris.length === 0) {
+        return false;
+      }
+      const file = fs.openSync(uris[0], fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      fs.writeSync(file.fd, content);
+      fs.closeSync(file);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  private static fileName(uri: string): string {
+    const slash = uri.lastIndexOf('/');
+    const raw = slash >= 0 ? uri.substring(slash + 1) : uri;
+    try {
+      return decodeURIComponent(raw);
+    } catch (error) {
+      return raw;
+    }
+  }
+}

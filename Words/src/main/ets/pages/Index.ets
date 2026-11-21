@@ -1,23 +1,416 @@
+import { common } from '@kit.AbilityKit';
+import { AppStore, ImportReport } from './../data/AppStore';
+import { ChildProfile, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY } from './../model/Models';
+import { FileService } from './../service/FileService';
+import { AppButton, Chip, Palette } from './../common/Ui';
+import { TodayView } from './../view/TodayView';
+import { SoundsView } from './../view/SoundsView';
+import { WordsView } from './../view/WordsView';
+import { StudyView } from './../view/StudyView';
+import { PracticeView } from './../view/PracticeView';
+import { SoundDetailView } from './../view/SoundDetailView';
+import { LibraryDetailView } from './../view/LibraryDetailView';
+import { UnitDetailView } from './../view/UnitDetailView';
+import { DictionaryView } from './../view/DictionaryView';
+import { SettingsView } from './../view/SettingsView';
+
 @Entry
 @Component
 struct Index {
-  @State message: string = 'Hello World';
+  private store: AppStore = AppStore.get();
+  @State ready: boolean = false;
+  @State revision: number = 0;
+  @State tab: number = 0;
+  @State route: string = 'main';
+  @State routeSymbol: string = '';
+  @State routeLibraryId: string = '';
+  @State routeUnitId: string = '';
+  @State dictBackRoute: string = 'main';
+  @State newChildName: string = '';
+
+  aboutToAppear(): void {
+    this.boot();
+  }
+
+  private async boot(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await this.store.init(context);
+    } catch (error) {
+      this.toast('Failed to load local data');
+    }
+    this.ready = true;
+    this.bump();
+  }
+
+  private bump(): void {
+    this.revision += 1;
+  }
+
+  private toast(message: string): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message, duration: 2200 });
+    } catch (error) {
+    }
+  }
+
+  private goMain(tabIndex: number): void {
+    this.tab = tabIndex;
+    this.route = 'main';
+    this.bump();
+  }
+
+  private reasonText(reason: string): string {
+    if (reason === REASON_NO_CHILD) {
+      return 'Add a learner first';
+    }
+    if (reason === REASON_NO_LIBRARY) {
+      return 'Add a word library first';
+    }
+    if (reason === REASON_ALL_DONE) {
+      return 'No more words to learn';
+    }
+    if (reason === REASON_DAILY_LIMIT) {
+      return 'Daily rounds finished. Come back tomorrow';
+    }
+    if (reason === REASON_NO_LEARNED) {
+      return 'Learn a few words before practising';
+    }
+    if (reason === REASON_NO_CARDS) {
+      return 'Nothing is due right now';
+    }
+    return 'Nothing to do right now';
+  }
+
+  private startStudy(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.toast('Add a learner first');
+      return;
+    }
+    const plan: PlanResult = this.store.startStudy(child.id);
+    if (plan.cards.length === 0) {
+      this.toast(this.reasonText(plan.reason));
+      this.bump();
+      return;
+    }
+    this.route = 'study';
+    this.bump();
+  }
+
+  private startPractice(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.toast('Add a learner first');
+      return;
+    }
+    const reason = this.store.startQuiz(child.id);
+    if (reason.length > 0) {
+      this.toast(this.reasonText(reason));
+      this.bump();
+      return;
+    }
+    this.route = 'practice';
+    this.bump();
+  }
+
+  private async importWords(targetLibraryId: string): Promise<void> {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.toast('Add a learner first');
+      return;
+    }
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const picked = await FileService.pickText(context);
+      if (!picked) {
+        return;
+      }
+      const report: ImportReport = this.store.parseImport(picked.text, picked.name, child.id, targetLibraryId);
+      if (report.empty) {
+        this.toast('No new words found in this file');
+        return;
+      }
+      await this.store.applyImport(report);
+      let message = `${report.wordCount} words imported · ${report.duplicates} duplicates skipped`;
+      if (report.missing.length > 0) {
+        message += ` · ${report.missing.length} missing from dictionary`;
+      }
+      this.toast(message);
+      this.route = 'main';
+      this.tab = 2;
+      this.bump();
+    } catch (error) {
+      this.toast('Could not read the text file');
+    }
+  }
+
+  private async exportBackup(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const ok = await FileService.saveText(context, 'memorize-backup.json', this.store.exportJson());
+      this.toast(ok ? 'Backup saved' : 'Export cancelled');
+    } catch (error) {
+      this.toast('Could not export the backup');
+    }
+  }
 
   build() {
-    RelativeContainer() {
-      Text(this.message)
-        .id('HelloWorld')
-        .fontSize($r('app.float.page_text_font_size'))
-        .fontWeight(FontWeight.Bold)
-        .alignRules({
-          center: { anchor: '__container__', align: VerticalAlign.Center },
-          middle: { anchor: '__container__', align: HorizontalAlign.Center }
+    Stack() {
+      if (!this.ready) {
+        Column() {
+          Text('Memorize')
+            .fontSize(24)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.ink)
+          Text('Loading local data...')
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .margin({ top: 8 })
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(Palette.bg)
+      } else if (this.store.state.children.length === 0 && this.route !== 'settings') {
+        this.onboardingView()
+      } else if (this.route === 'main') {
+        this.mainView()
+      } else if (this.route === 'study') {
+        StudyView({
+          revision: this.revision,
+          onChange: () => this.bump(),
+          onExit: () => this.goMain(0),
+          onToast: (message: string) => this.toast(message)
         })
-        .onClick(() => {
-          this.message = 'Welcome';
+      } else if (this.route === 'practice') {
+        PracticeView({
+          revision: this.revision,
+          onChange: () => this.bump(),
+          onExit: () => this.goMain(0),
+          onToast: (message: string) => this.toast(message)
         })
+      } else if (this.route === 'sound') {
+        SoundDetailView({
+          revision: this.revision,
+          symbol: this.routeSymbol,
+          onBack: () => this.goMain(1),
+          onChange: () => this.bump(),
+          onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'library') {
+        LibraryDetailView({
+          revision: this.revision,
+          libraryId: this.routeLibraryId,
+          onBack: () => this.goMain(2),
+          onOpenUnit: (libraryId: string, unitId: string) => {
+            const child = this.store.activeChild();
+            if (child) {
+              this.store.focusUnit(child.id, libraryId, unitId);
+            }
+            this.routeLibraryId = libraryId;
+            this.routeUnitId = unitId;
+            this.route = 'unit';
+            this.bump();
+          },
+          onAppendImport: (libraryId: string) => {
+            this.importWords(libraryId);
+          },
+          onChange: () => this.bump(),
+          onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'unit') {
+        UnitDetailView({
+          revision: this.revision,
+          libraryId: this.routeLibraryId,
+          unitId: this.routeUnitId,
+          onBack: () => {
+            this.route = 'library';
+            this.bump();
+          },
+          onStudy: () => this.startStudy(),
+          onChange: () => this.bump(),
+          onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'dictionary') {
+        DictionaryView({
+          revision: this.revision,
+          onBack: () => {
+            this.route = this.dictBackRoute;
+            this.bump();
+          },
+          onChange: () => this.bump(),
+          onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'settings') {
+        SettingsView({
+          revision: this.revision,
+          onBack: () => this.goMain(0),
+          onChange: () => this.bump(),
+          onToast: (message: string) => this.toast(message),
+          onImportWords: () => {
+            this.importWords('');
+          },
+          onExportBackup: () => {
+            this.exportBackup();
+          },
+          onOpenDictionary: () => {
+            this.dictBackRoute = 'settings';
+            this.route = 'dictionary';
+            this.bump();
+          }
+        })
+      }
     }
-    .height('100%')
     .width('100%')
+    .height('100%')
+    .backgroundColor(Palette.bg)
+  }
+
+  @Builder
+  onboardingView() {
+    Column({ space: 16 }) {
+      Blank()
+      Text('Memorize')
+        .fontSize(34)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Palette.ink)
+      Text('Learn English sounds and words with a memory curve.')
+        .fontSize(14)
+        .fontColor(Palette.sub)
+        .textAlign(TextAlign.Center)
+      Text('给第一个孩子建档，开始学习。')
+        .fontSize(13)
+        .fontColor(Palette.sub)
+      TextInput({ placeholder: 'Learner name', text: this.newChildName })
+        .height(48)
+        .borderRadius(12)
+        .backgroundColor(Palette.surface)
+        .padding({ left: 14, right: 14 })
+        .margin({ top: 8 })
+        .onChange((value: string) => {
+          this.newChildName = value;
+        })
+      AppButton({
+        label: 'Create learner',
+        onTap: () => {
+          const name = this.newChildName.trim().length > 0 ? this.newChildName : 'Learner';
+          this.store.createChild(name);
+          this.newChildName = '';
+          this.route = 'main';
+          this.bump();
+        }
+      })
+      Text('A starter library with 11 units is added automatically.')
+        .fontSize(12)
+        .fontColor(Palette.sub)
+      Blank()
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 28, right: 28 })
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(Palette.bg)
+  }
+
+  @Builder
+  mainView() {
+    Column() {
+      Row() {
+        Text('Memorize')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.ink)
+        Blank()
+        Text('Settings')
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(10)
+          .onClick(() => {
+            this.route = 'settings';
+            this.bump();
+          })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 8 })
+
+      Scroll() {
+        Row({ space: 8 }) {
+          ForEach(this.store.state.children, (child: ChildProfile) => {
+            Chip({
+              label: child.name,
+              active: child.id === this.store.state.activeChildId,
+              onTap: () => {
+                this.store.switchChild(child.id);
+                this.bump();
+              }
+            })
+          }, (child: ChildProfile) => child.id)
+        }
+        .padding({ left: 20, right: 20, bottom: 4 })
+      }
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .width('100%')
+
+      Tabs({ barPosition: BarPosition.End, index: this.tab }) {
+        TabContent() {
+          TodayView({
+            revision: this.revision,
+            onStudy: () => this.startStudy(),
+            onPractice: () => this.startPractice(),
+            onOpenWords: () => {
+              this.tab = 2;
+              this.bump();
+            },
+            onToast: (message: string) => this.toast(message)
+          })
+        }
+        .tabBar('Today')
+
+        TabContent() {
+          SoundsView({
+            revision: this.revision,
+            onOpenSound: (symbol: string) => {
+              this.routeSymbol = symbol;
+              this.route = 'sound';
+              this.bump();
+            }
+          })
+        }
+        .tabBar('Sounds')
+
+        TabContent() {
+          WordsView({
+            revision: this.revision,
+            onOpenLibrary: (libraryId: string) => {
+              this.routeLibraryId = libraryId;
+              this.route = 'library';
+              this.bump();
+            },
+            onImport: () => {
+              this.importWords('');
+            },
+            onOpenDictionary: () => {
+              this.dictBackRoute = 'main';
+              this.route = 'dictionary';
+              this.bump();
+            },
+            onToast: (message: string) => this.toast(message)
+          })
+        }
+        .tabBar('Words')
+      }
+      .layoutWeight(1)
+      .barHeight(58)
+      .onChange((index: number) => {
+        this.tab = index;
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Palette.bg)
   }
 }

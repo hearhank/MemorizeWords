@@ -1,0 +1,179 @@
+import { AppStore } from '../data/AppStore';
+import { ChildProfile, DictEntry, Library, Unit } from '../model/Models';
+import { findEntry, masteredCount } from '../logic/Scheduler';
+import { TtsService } from '../service/TtsService';
+import { AppButton, Palette, Tag } from '../common/Ui';
+
+@Component
+export struct UnitDetailView {
+  store: AppStore = AppStore.get();
+  @Prop revision: number = 0;
+  libraryId: string = '';
+  unitId: string = '';
+  onBack: () => void = () => {};
+  onStudy: () => void = () => {};
+  onChange: () => void = () => {};
+  onToast: (message: string) => void = () => {};
+
+  private child(): ChildProfile | undefined {
+    return this.store.activeChild();
+  }
+
+  private unit(): Unit | undefined {
+    const library = this.store.state.libraries.find((l: Library) => l.id === this.libraryId);
+    if (!library) {
+      return undefined;
+    }
+    return library.units.find((u: Unit) => u.id === this.unitId);
+  }
+
+  private unitTitle(): string {
+    const unit = this.unit();
+    return unit ? unit.title : 'Unit';
+  }
+
+  private words(): string[] {
+    const unit = this.unit();
+    return unit ? unit.words : [];
+  }
+
+  private entry(spelling: string): DictEntry | undefined {
+    return findEntry(this.store.state, spelling);
+  }
+
+  private mastered(): number {
+    const child = this.child();
+    const unit = this.unit();
+    if (!child || !unit) {
+      return 0;
+    }
+    return masteredCount(this.store.state, child.id, unit);
+  }
+
+  private missingCount(): number {
+    let count = 0;
+    for (const spelling of this.words()) {
+      if (!this.entry(spelling)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private startStudy(): void {
+    const child = this.child();
+    if (!child) {
+      return;
+    }
+    this.store.focusUnit(child.id, this.libraryId, this.unitId);
+    this.onChange();
+    this.onStudy();
+  }
+
+  build() {
+    Column() {
+      Row() {
+        Text('Back')
+          .fontSize(14)
+          .fontColor(Palette.primary)
+          .onClick(() => this.onBack())
+        Blank()
+        Text('Unit')
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Blank()
+        Text('')
+          .width(40)
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 8 })
+
+      Scroll() {
+        Column({ space: 14 }) {
+          Column({ space: 6 }) {
+            Text(this.unitTitle())
+              .fontSize(26)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Palette.ink)
+            Text(`${this.mastered()} / ${this.words().length} mastered`)
+              .fontSize(13)
+              .fontColor(Palette.sub)
+            if (this.missingCount() > 0) {
+              Tag({
+                label: `${this.missingCount()} words missing from the dictionary`,
+                bg: Palette.warningSoft,
+                fg: Palette.warning
+              })
+            }
+          }
+          .alignItems(HorizontalAlign.Start)
+          .width('100%')
+
+          AppButton({ label: 'Study this unit', onTap: () => this.startStudy() })
+
+          Column({ space: 8 }) {
+            ForEach(this.words(), (spelling: string) => {
+              Row({ space: 10 }) {
+                Column({ space: 2 }) {
+                  Text(spelling)
+                    .fontSize(17)
+                    .fontColor(this.entry(spelling) ? Palette.ink : Palette.warning)
+                  if (this.entry(spelling)) {
+                    Text(this.entryIpa(spelling))
+                      .fontSize(12)
+                      .fontColor(Palette.sub)
+                  } else {
+                    Text('Not in dictionary yet')
+                      .fontSize(11)
+                      .fontColor(Palette.warning)
+                  }
+                }
+                .alignItems(HorizontalAlign.Start)
+                Blank()
+                if (this.entry(spelling)) {
+                  Text(this.entryMeaning(spelling))
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                    .maxLines(2)
+                    .textAlign(TextAlign.End)
+                    .layoutWeight(1)
+                  Text('Listen')
+                    .fontSize(11)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(8)
+                    .onClick(() => TtsService.get().speak(spelling))
+                }
+              }
+              .width('100%')
+              .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+              .backgroundColor(Palette.surface)
+              .borderRadius(12)
+            }, (spelling: string, index: number) => `${index}_${spelling}`)
+          }
+          .width('100%')
+          .padding({ bottom: 24 })
+        }
+        .padding({ left: 20, right: 20 })
+        .width('100%')
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Palette.bg)
+  }
+
+  private entryIpa(spelling: string): string {
+    const entry = this.entry(spelling);
+    return entry ? entry.ipa : '';
+  }
+
+  private entryMeaning(spelling: string): string {
+    const entry = this.entry(spelling);
+    return entry ? entry.meaning : '';
+  }
+}

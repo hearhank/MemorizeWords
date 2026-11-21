@@ -1,0 +1,105 @@
+export interface PhonemeInfo {
+  symbol: string;
+  group: string;
+  description: string;
+  fallback: string[];
+}
+
+export const PHONEME_GROUPS: string[] = ['Short Vowels', 'Long Vowels', 'Diphthongs', 'Consonants'];
+
+export const PHONEMES: PhonemeInfo[] = [
+  { symbol: 'ɪ', group: 'Short Vowels', description: 'short i, as in fish', fallback: ['fish', 'milk', 'big'] },
+  { symbol: 'e', group: 'Short Vowels', description: 'short e, as in pen', fallback: ['pen', 'red', 'desk'] },
+  { symbol: 'æ', group: 'Short Vowels', description: 'short a, as in cat', fallback: ['cat', 'bag', 'hand'] },
+  { symbol: 'ʌ', group: 'Short Vowels', description: 'short u, as in sun', fallback: ['sun', 'bus', 'run'] },
+  { symbol: 'ɒ', group: 'Short Vowels', description: 'short o, as in dog', fallback: ['dog', 'hot', 'orange'] },
+  { symbol: 'ʊ', group: 'Short Vowels', description: 'short oo, as in book', fallback: ['book', 'foot', 'good'] },
+  { symbol: 'ə', group: 'Short Vowels', description: 'schwa, as in teacher', fallback: ['teacher', 'water', 'banana'] },
+
+  { symbol: 'iː', group: 'Long Vowels', description: 'long ee, as in green', fallback: ['green', 'three', 'teacher'] },
+  { symbol: 'ɑː', group: 'Long Vowels', description: 'long a, as in car', fallback: ['car', 'arm', 'father'] },
+  { symbol: 'ɔː', group: 'Long Vowels', description: 'long aw, as in horse', fallback: ['horse', 'door', 'tall'] },
+  { symbol: 'uː', group: 'Long Vowels', description: 'long oo, as in moon', fallback: ['moon', 'school', 'room'] },
+  { symbol: 'ɜː', group: 'Long Vowels', description: 'long er, as in bird', fallback: ['bird', 'girl', 'nurse'] },
+
+  { symbol: 'eɪ', group: 'Diphthongs', description: 'as in cake', fallback: ['cake', 'train', 'play'] },
+  { symbol: 'aɪ', group: 'Diphthongs', description: 'as in bike', fallback: ['five', 'bike', 'tiger'] },
+  { symbol: 'ɔɪ', group: 'Diphthongs', description: 'as in boy', fallback: ['boy', 'toy', 'coin'] },
+  { symbol: 'əʊ', group: 'Diphthongs', description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
+  { symbol: 'aʊ', group: 'Diphthongs', description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
+  { symbol: 'ɪə', group: 'Diphthongs', description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
+  { symbol: 'eə', group: 'Diphthongs', description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
+  { symbol: 'ʊə', group: 'Diphthongs', description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
+
+  { symbol: 'p', group: 'Consonants', description: 'as in pen', fallback: ['pen', 'apple', 'panda'] },
+  { symbol: 'b', group: 'Consonants', description: 'as in book', fallback: ['book', 'bag', 'big'] },
+  { symbol: 't', group: 'Consonants', description: 'as in tiger', fallback: ['tiger', 'cat', 'ten'] },
+  { symbol: 'd', group: 'Consonants', description: 'as in dog', fallback: ['dog', 'desk', 'door'] },
+  { symbol: 'k', group: 'Consonants', description: 'as in cat', fallback: ['cat', 'cake', 'school'] },
+  { symbol: 'ɡ', group: 'Consonants', description: 'as in good', fallback: ['good', 'green', 'dog'] },
+  { symbol: 'f', group: 'Consonants', description: 'as in fish', fallback: ['fish', 'five', 'foot'] },
+  { symbol: 'v', group: 'Consonants', description: 'as in five', fallback: ['five', 'river', 'love'] },
+  { symbol: 'θ', group: 'Consonants', description: 'as in three', fallback: ['three', 'mouth', 'thank you'] },
+  { symbol: 'ð', group: 'Consonants', description: 'as in father', fallback: ['father', 'mother', 'brother'] },
+  { symbol: 's', group: 'Consonants', description: 'as in sun', fallback: ['sun', 'school', 'bus'] },
+  { symbol: 'z', group: 'Consonants', description: 'as in zoo', fallback: ['nose', 'zoo', 'zero'] },
+  { symbol: 'ʃ', group: 'Consonants', description: 'as in ship', fallback: ['fish', 'ship', 'she'] },
+  { symbol: 'ʒ', group: 'Consonants', description: 'as in measure', fallback: ['measure', 'television', 'usually'] },
+  { symbol: 'h', group: 'Consonants', description: 'as in hand', fallback: ['hand', 'happy', 'horse'] },
+  { symbol: 'tʃ', group: 'Consonants', description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
+  { symbol: 'dʒ', group: 'Consonants', description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
+  { symbol: 'tr', group: 'Consonants', description: 'as in tree', fallback: ['tree', 'train', 'try'] },
+  { symbol: 'dr', group: 'Consonants', description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
+  { symbol: 'ts', group: 'Consonants', description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
+  { symbol: 'dz', group: 'Consonants', description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
+  { symbol: 'm', group: 'Consonants', description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },
+  { symbol: 'n', group: 'Consonants', description: 'as in nose', fallback: ['nose', 'night', 'sun'] },
+  { symbol: 'ŋ', group: 'Consonants', description: 'as in sing', fallback: ['sing', 'morning', 'evening'] },
+  { symbol: 'l', group: 'Consonants', description: 'as in lion', fallback: ['lion', 'milk', 'school'] },
+  { symbol: 'r', group: 'Consonants', description: 'as in red', fallback: ['red', 'run', 'rain'] },
+  { symbol: 'j', group: 'Consonants', description: 'as in yellow', fallback: ['yellow', 'yes', 'you'] },
+  { symbol: 'w', group: 'Consonants', description: 'as in water', fallback: ['water', 'wind', 'window'] }
+];
+
+const SORTED_SYMBOLS: string[] = PHONEMES.map((p: PhonemeInfo) => p.symbol).sort((a: string, b: string) => b.length - a.length);
+
+export function displayPhoneme(symbol: string): string {
+  return `/${symbol}/`;
+}
+
+function normalizeIpa(ipa: string): string {
+  return ipa
+    .replace(/\//g, '')
+    .replace(/ˈ/g, '')
+    .replace(/ˌ/g, '')
+    .replace(/\(r\)/g, '')
+    .replace(/\s/g, '')
+    .replace(/:/g, 'ː')
+    .replace(/g/g, 'ɡ');
+}
+
+export function ipaPhonemes(ipa: string): string[] {
+  const text = normalizeIpa(ipa);
+  const result: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    let matched = '';
+    for (const symbol of SORTED_SYMBOLS) {
+      if (text.startsWith(symbol, i)) {
+        matched = symbol;
+        break;
+      }
+    }
+    if (matched.length === 0) {
+      i += 1;
+    } else {
+      result.push(matched);
+      i += matched.length;
+    }
+  }
+  return result;
+}
+
+export function containsPhoneme(ipa: string, symbol: string): boolean {
+  return ipaPhonemes(ipa).includes(symbol);
+}
