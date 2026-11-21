@@ -91,6 +91,24 @@ struct Index {
     this.bump();
   }
 
+  private activeChildName(): string {
+    const child = this.store.activeChild();
+    return child ? child.name : '';
+  }
+
+  private childMenu(): MenuElement[] {
+    const items: MenuElement[] = [];
+    for (const child of this.store.state.children) {
+      items.push({
+        value: child.name,
+        action: () => {
+          this.switchChild(child.id);
+        }
+      });
+    }
+    return items;
+  }
+
   private goMain(tabIndex: number): void {
     this.tab = tabIndex;
     this.route = this.store.state.children.length === 0 ? 'onboarding' : 'main';
@@ -550,41 +568,38 @@ struct Index {
   @Builder
   mainBody() {
     Column() {
-      Row() {
+      Stack({ alignContent: Alignment.Center }) {
         Text('Memorize')
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.ink)
-        Blank()
-        Text(this.t('Settings', '设置'))
-          .fontSize(13)
-          .fontColor(Palette.primary)
-          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-          .backgroundColor(Palette.primarySoft)
-          .borderRadius(10)
-          .onClick(() => {
-            this.route = 'pin';
-            this.bump();
-          })
+        Row() {
+          Text(this.t('Settings', '设置'))
+            .fontSize(13)
+            .fontColor(Palette.primary)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => {
+              this.route = 'pin';
+              this.bump();
+            })
+          Blank()
+          Text(`${this.activeChildName()} ▾`)
+            .fontSize(13)
+            .fontColor(Palette.primary)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: 120 })
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .bindMenu(this.childMenu())
+        }
+        .width('100%')
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 8 })
-
-      Scroll() {
-        Row({ space: 8 }) {
-          ForEach(this.store.state.children, (child: ChildProfile) => {
-            Chip({
-              label: child.name,
-              active: child.id === this.store.state.activeChildId,
-              onTap: () => this.switchChild(child.id)
-            })
-          }, (child: ChildProfile) => child.id)
-        }
-        .padding({ left: 20, right: 20, bottom: 4 })
-      }
-      .scrollable(ScrollDirection.Horizontal)
-      .scrollBar(BarState.Off)
-      .width('100%')
 
       Tabs({ barPosition: BarPosition.End, index: this.tab }) {
         TabContent() {

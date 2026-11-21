@@ -1,6 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
+import { FileService } from '../service/FileService';
+import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { baseCandidates, derivedIpa } from '../logic/WordForms';
@@ -92,6 +94,41 @@ export struct DictionaryView {
     }
     this.onToast(this.t('Word added', '词条已添加'));
     this.onChange();
+  }
+
+  private async exportCsv(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const ok = await FileService.saveText(context, 'memorize-dictionary.csv', this.store.exportDictionaryCsv());
+      this.onToast(ok ? this.t('Dictionary exported', '词库已导出') : this.t('Export cancelled', '已取消导出'));
+    } catch (error) {
+      this.onToast(this.t('Could not export the dictionary', '导出词库失败'));
+    }
+  }
+
+  private async importCsv(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const picked = await FileService.pickCsv(context);
+      if (!picked) {
+        return;
+      }
+      if (picked.tooLarge) {
+        this.onToast(this.t('This CSV file is too large', 'CSV 文件太大'));
+        return;
+      }
+      const result = await this.store.importDictionaryCsv(picked.text);
+      if (result.added === 0 && result.invalid === 0) {
+        this.onToast(this.t('No new words to import', '没有可导入的新词条'));
+      } else {
+        this.onToast(this.t(
+          `Imported ${result.added}, skipped ${result.skipped}, invalid ${result.invalid}`,
+          `导入 ${result.added} 条，跳过 ${result.skipped} 条，无效 ${result.invalid} 条`));
+      }
+      this.onChange();
+    } catch (error) {
+      this.onToast(this.t('Could not import the dictionary', '导入词库失败'));
+    }
   }
 
   private startAdd(): void {
@@ -205,6 +242,32 @@ export struct DictionaryView {
           label: this.t('Add a word', '添加词条'),
           onTap: () => this.startAdd()
         })
+      }
+      .margin({ left: 20, right: 20 })
+
+      Row({ space: 8 }) {
+        Text(this.t('Export CSV', '导出 CSV'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .padding({ top: 8, bottom: 8 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(10)
+          .onClick(() => {
+            this.exportCsv();
+          })
+        Text(this.t('Import CSV', '导入 CSV'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .padding({ top: 8, bottom: 8 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(10)
+          .onClick(() => {
+            this.importCsv();
+          })
       }
       .margin({ left: 20, right: 20 })
 

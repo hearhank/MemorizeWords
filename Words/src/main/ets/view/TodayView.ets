@@ -21,8 +21,11 @@ export struct TodayView {
 
   private soundsOnly(): boolean {
     const child = this.store.activeChild();
-    const cfg = child ? this.store.settingsFor(child.id) : this.store.settings();
-    return cfg.studyMode === 'sounds';
+    if (!child) {
+      return this.store.settings().studyMode === 'sounds';
+    }
+    const cfg = this.store.settingsFor(child.id);
+    return cfg.studyMode === 'sounds' && !this.store.soundsComplete(child.id);
   }
 
   private childName(): string {
@@ -294,10 +297,10 @@ export struct TodayView {
           }
 
           Text(this.soundsOnly()
-            ? this.t('Sounds only: this learner is building sound memory before meanings.',
-              '只学音标：先记住声音，再了解意思。')
-            : this.t('Today the first round is new words. Later rounds mix new words with review.',
-              '今天第一轮学新词，之后新旧词混合复习。'))
+            ? this.t('Sounds first: finish all 48 sounds before words begin.',
+              '音标优先：先把 48 个音标学完，再开始学单词。')
+            : this.t('Mixed learning: sounds and words together, about 7 : 3 per round.',
+              '混合学习：音标与单词同时学，每轮比例约 7 : 3。'))
             .fontSize(12)
             .fontColor(Palette.sub)
             .lineHeight(18)

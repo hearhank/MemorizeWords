@@ -7,17 +7,20 @@ import {
   ItemKind,
   Library,
   ReviewState,
+  SessionCard,
   Unit,
   createEmptyState,
   defaultSettings
 } from '../main/ets/model/Models';
 import {
+  allPhonemesIntroduced,
   applyGrade,
   buildStudyPlan,
   dueWordKeys,
   effectiveSettings,
   weakWordCards
 } from '../main/ets/logic/Scheduler';
+import { PHONEMES, PhonemeInfo } from '../main/ets/data/PhonemeData';
 
 function reviewOf(key: string, childId: string): ReviewState {
   return {
@@ -119,6 +122,39 @@ export default function schedulerTest() {
       for (const card of plan.cards) {
         expect(card.kind).assertEqual(ItemKind.PHONEME);
       }
+    });
+
+    it('sounds_first_unlocks_words_after_all_sounds', 0, () => {
+      const state = baseState();
+      state.settings.studyMode = 'sounds';
+      const future = Date.now() + 60 * 60 * 1000;
+      state.reviews = PHONEMES.map((p: PhonemeInfo) => {
+        const review = reviewOf(p.symbol, 'c1');
+        review.kind = ItemKind.PHONEME;
+        review.dueAt = future;
+        return review;
+      });
+      expect(allPhonemesIntroduced(state, 'c1')).assertTrue();
+      const plan = buildStudyPlan(state, 'c1', Date.now());
+      expect(plan.cards.some((card: SessionCard) => card.kind === ItemKind.WORD)).assertTrue();
+    });
+
+    it('mixed_mode_reserves_seventy_percent_for_sounds', 0, () => {
+      const state = baseState();
+      state.settings.studyMode = 'mixed';
+      state.settings.wordsPerSession = 10;
+      const now = Date.now();
+      state.reviews = PHONEMES.slice(0, 10).map((p: PhonemeInfo) => {
+        const review = reviewOf(p.symbol, 'c1');
+        review.kind = ItemKind.PHONEME;
+        review.dueAt = now - 1000;
+        return review;
+      });
+      const plan = buildStudyPlan(state, 'c1', now);
+      const sounds = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.PHONEME).length;
+      const words = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.WORD).length;
+      expect(sounds).assertEqual(7);
+      expect(words).assertEqual(2);
     });
 
     it('due_word_keys_respect_due_time', 0, () => {

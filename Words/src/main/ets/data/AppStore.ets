@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
+import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../logic/DictionaryCsv';
 import {
   AppState,
   ChildProfile,
@@ -32,6 +33,7 @@ import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import {
   advanceIfComplete,
   allDone,
+  allPhonemesIntroduced,
   applyGrade,
   buildQuiz,
   buildQuizForKeys,
@@ -635,6 +637,10 @@ export class AppStore {
     return duePhonemeSymbols(this.state, childId, Date.now()).length;
   }
 
+  soundsComplete(childId: string): boolean {
+    return allPhonemesIntroduced(this.state, childId);
+  }
+
   weakCards(childId: string, limit: number): SessionCard[] {
     return weakWordCards(this.state, childId, limit);
   }
@@ -975,6 +981,52 @@ export class AppStore {
     });
     await this.save();
     return true;
+  }
+
+  // 导出全部词条（含内置与自建），CSV 带表头与 BOM
+  exportDictionaryCsv(): string {
+    return toCsv(this.state.dictionary);
+  }
+
+  // 导入 CSV：内置词条不可改，已存在的拼写跳过，只新增自建词条
+  async importDictionaryCsv(text: string): Promise<DictionaryImportResult> {
+    const rows = parseCsv(text);
+    let added = 0;
+    let skipped = 0;
+    let invalid = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.length === 0 || (row.length === 1 && row[0].trim().length === 0)) {
+        continue;
+      }
+      if (i === 0 && isHeaderRow(row)) {
+        continue;
+      }
+      const word = cellValue(row, 0);
+      if (word.length === 0) {
+        invalid += 1;
+        continue;
+      }
+      if (findEntry(this.state, word)) {
+        skipped += 1;
+        continue;
+      }
+      this.state.dictionary.push({
+        word: word,
+        ipa: cellValue(row, 1),
+        ipaUs: cellValue(row, 2),
+        pos: cellValue(row, 3),
+        meaning: cellValue(row, 4),
+        meaningCn: cellValue(row, 5),
+        example: cellValue(row, 6),
+        builtin: false
+      });
+      added += 1;
+    }
+    if (added > 0) {
+      await this.save();
+    }
+    return { added: added, skipped: skipped, invalid: invalid };
   }
 
   canEditEntry(word: string): boolean {

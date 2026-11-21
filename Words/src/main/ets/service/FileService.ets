@@ -12,6 +12,7 @@ export interface PickedText {
 
 const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_BACKUP_BYTES = 4 * 1024 * 1024;
+const MAX_CSV_BYTES = 20 * 1024 * 1024;
 
 export class FileService {
   static async pickText(context: common.UIAbilityContext): Promise<PickedText | null> {
@@ -20,6 +21,10 @@ export class FileService {
 
   static async pickBackup(context: common.UIAbilityContext): Promise<PickedText | null> {
     return FileService.pickWithFilters(context, ['Backup files|.json'], MAX_BACKUP_BYTES);
+  }
+
+  static async pickCsv(context: common.UIAbilityContext): Promise<PickedText | null> {
+    return FileService.pickWithFilters(context, ['CSV files|.csv', 'Text files|.txt'], MAX_CSV_BYTES);
   }
 
   private static async pickWithFilters(context: common.UIAbilityContext, filters: string[],

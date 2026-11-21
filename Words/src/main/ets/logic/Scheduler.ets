@@ -359,6 +359,31 @@ export function newPhonemeSymbol(state: AppState, childId: string): string {
   return '';
 }
 
+export const PHONEME_RATIO = 0.7;
+
+// 48 个音标是否都已引入过（音标优先模式下学完才解锁单词）
+export function allPhonemesIntroduced(state: AppState, childId: string): boolean {
+  const count = state.reviews.filter((r: ReviewState) =>
+    r.childId === childId && r.kind === ItemKind.PHONEME).length;
+  return count >= PHONEMES.length;
+}
+
+// 按名额收集音标卡：先到期复习，再补一个新音标
+function collectSoundCards(state: AppState, childId: string, now: number, quota: number): SessionCard[] {
+  const cards: SessionCard[] = [];
+  for (const symbol of duePhonemeSymbols(state, childId, now)) {
+    if (cards.length >= quota) {
+      break;
+    }
+    cards.push(phonemeCard(symbol));
+  }
+  const freshSound = newPhonemeSymbol(state, childId);
+  if (freshSound.length > 0 && cards.length < quota) {
+    cards.push(phonemeCard(freshSound));
+  }
+  return cards;
+}
+
 export function phonemeCard(symbol: string): SessionCard {
   const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
   return {
@@ -480,15 +505,10 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     return { cards: [], reason: REASON_NO_CHILD };
   }
   const cfg = effectiveSettings(state, childId);
-  const soundCards: SessionCard[] = [];
-  for (const symbol of duePhonemeSymbols(state, childId, now).slice(0, 3)) {
-    soundCards.push(phonemeCard(symbol));
-  }
-  const freshSound = newPhonemeSymbol(state, childId);
-  if (freshSound.length > 0) {
-    soundCards.push(phonemeCard(freshSound));
-  }
-  if (cfg.studyMode === 'sounds') {
+  const soundQuota = Math.max(1, Math.round(cfg.wordsPerSession * PHONEME_RATIO));
+  const soundCards = collectSoundCards(state, childId, now, soundQuota);
+  // 音标优先：48 个音标学完之前只安排音标卡
+  if (cfg.studyMode === 'sounds' && !allPhonemesIntroduced(state, childId)) {
     const soundDay = getDayState(state, childId, todayKey());
     if (soundDay.sessions >= cfg.maxSessionsPerDay) {
       return { cards: [], reason: REASON_DAILY_LIMIT };
@@ -497,6 +517,9 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
   }
   const libs = childLibraries(state, childId);
   if (libs.length === 0) {
+    if (cfg.studyMode === 'sounds' && soundCards.length > 0) {
+      return { cards: soundCards, reason: REASON_NONE };
+    }
     return { cards: [], reason: REASON_NO_LIBRARY };
   }
   advanceIfComplete(state, childId, now);
@@ -532,13 +555,16 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
   if (due.length > base) {
     limit = Math.max(base, Math.round(base * (1 + cfg.reviewBumpRatio)));
   }
+  // 混合学习按 7:3 给音标留出名额，其余给单词；音标优先学完后单词占满整轮
+  const soundReserve = cfg.studyMode === 'sounds' ? 0 : soundCards.length;
+  const wordLimit = Math.max(1, limit - soundReserve);
 
   let picked: string[] = [];
   if (day.sessions === 0) {
-    picked = newKeys.slice(0, limit);
-    if (picked.length < limit) {
+    picked = newKeys.slice(0, wordLimit);
+    if (picked.length < wordLimit) {
       for (const key of due) {
-        if (picked.length >= limit) {
+        if (picked.length >= wordLimit) {
           break;
         }
         if (!picked.includes(key)) {
@@ -548,10 +574,10 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     }
   } else {
     const allowNew = day.lastUnmasteredRatio <= cfg.pauseNewRatio;
-    const reviews = due.slice(0, limit);
+    const reviews = due.slice(0, wordLimit);
     picked = reviews.slice();
-    if (allowNew && picked.length < limit) {
-      const fresh = newKeys.slice(0, limit - picked.length);
+    if (allowNew && picked.length < wordLimit) {
+      const fresh = newKeys.slice(0, wordLimit - picked.length);
       picked = interleave(picked, fresh);
     }
   }

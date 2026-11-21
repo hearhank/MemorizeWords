@@ -620,22 +620,25 @@ export struct SettingsView {
           .width('100%')
 
           Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Study focus', '学习重点') })
+            SectionTitle({ title: this.t('Study mode', '学习模式') })
             Row({ space: 8 }) {
               Chip({
-                label: this.t('Sounds only', '只学音标'),
+                label: this.t('Sounds first', '音标优先'),
                 active: this.studyMode === 'sounds',
                 onTap: () => this.changeStudyMode('sounds')
               })
               Chip({
-                label: this.t('Sounds + words', '音标 + 单词'),
+                label: this.t('Mixed learning', '混合学习'),
                 active: this.studyMode === 'mixed',
                 onTap: () => this.changeStudyMode('mixed')
               })
             }
             .width('100%')
-            Text(this.t('Sounds first: remember the sound before the meaning.',
-              '先记住声音，再了解意思。'))
+            Text(this.studyMode === 'sounds'
+              ? this.t('Finish all 48 sounds first, then words begin.',
+                '先把 48 个音标学完，再开始学单词。')
+              : this.t('Learn sounds and words together, about 7 : 3 per round.',
+                '音标与单词同时学，每轮比例约 7 : 3。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
