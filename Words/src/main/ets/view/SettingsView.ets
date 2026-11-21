@@ -15,6 +15,7 @@ export struct SettingsView {
   onManageLibrary: (libraryId: string) => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenDictionary: () => void = () => {};
+  onOpenReport: () => void = () => {};
 
   @State newChildName: string = '';
   @State renamingId: string = '';
@@ -30,6 +31,10 @@ export struct SettingsView {
   @State wordsPerSession: number = 12;
   @State roundsPerDay: number = 10;
   @State pauseRatio: number = 0.5;
+  @State studyMode: string = 'mixed';
+  @State resetChildConfirm: boolean = false;
+  @State resetAllConfirm: boolean = false;
+  @State resetAllText: string = '';
   @State learnerList: ChildProfile[] = [];
   @State libraryList: Library[] = [];
   @State activeChildId: string = '';
@@ -37,9 +42,6 @@ export struct SettingsView {
   aboutToAppear(): void {
     const settings = this.store.settings();
     this.lang = settings.uiLanguage;
-    this.wordsPerSession = settings.wordsPerSession;
-    this.roundsPerDay = settings.maxSessionsPerDay;
-    this.pauseRatio = settings.pauseNewRatio;
     this.refreshLists();
   }
 
@@ -47,6 +49,28 @@ export struct SettingsView {
     this.learnerList = this.store.state.children.slice();
     this.activeChildId = this.store.state.activeChildId;
     this.libraryList = this.libraries();
+    this.studyMode = this.store.settings().studyMode;
+    this.syncRoundSettings();
+  }
+
+  private changeStudyMode(mode: string): void {
+    this.studyMode = mode;
+    const next = this.store.settings();
+    next.studyMode = mode;
+    this.saveSettings(next);
+  }
+
+  private syncRoundSettings(): void {
+    const child = this.store.activeChild();
+    const cfg = child ? this.store.settingsFor(child.id) : this.store.settings();
+    this.wordsPerSession = cfg.wordsPerSession;
+    this.roundsPerDay = cfg.maxSessionsPerDay;
+    this.pauseRatio = cfg.pauseNewRatio;
+  }
+
+  private activeLearnerName(): string {
+    const child = this.store.activeChild();
+    return child ? child.name : 'Learner';
   }
 
   private zh(): boolean {
@@ -66,9 +90,7 @@ export struct SettingsView {
     const value = this.wordsPerSession + delta;
     if (value >= 4 && value <= 30) {
       this.wordsPerSession = value;
-      const next = this.store.settings();
-      next.wordsPerSession = value;
-      this.saveSettings(next);
+      this.saveRoundSettings();
     }
   }
 
@@ -76,17 +98,22 @@ export struct SettingsView {
     const value = this.roundsPerDay + delta;
     if (value >= 1 && value <= 20) {
       this.roundsPerDay = value;
-      const next = this.store.settings();
-      next.maxSessionsPerDay = value;
-      this.saveSettings(next);
+      this.saveRoundSettings();
     }
   }
 
   private changePause(value: number): void {
     this.pauseRatio = value;
-    const next = this.store.settings();
-    next.pauseNewRatio = value;
-    this.saveSettings(next);
+    this.saveRoundSettings();
+  }
+
+  private saveRoundSettings(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      return;
+    }
+    this.store.updateChildSettings(child.id, this.wordsPerSession, this.roundsPerDay, this.pauseRatio);
+    this.onChange();
   }
 
   private changeLanguage(lang: string): void {
@@ -225,6 +252,32 @@ export struct SettingsView {
   private async importBackup(): Promise<void> {
     await this.onImportBackup();
     this.refreshLists();
+  }
+
+  private async resetCurrentProgress(): Promise<void> {
+    const child = this.store.activeChild();
+    if (!child) {
+      return;
+    }
+    await this.store.resetChildProgress(child.id);
+    this.resetChildConfirm = false;
+    this.refreshLists();
+    this.onToast(this.t('Progress reset for this learner', '已重置该孩子的学习进度'));
+    this.onChange();
+  }
+
+  private async resetEverything(): Promise<void> {
+    if (this.resetAllText.trim().toUpperCase() !== 'DELETE') {
+      this.onToast(this.t('Type DELETE to confirm', '请输入 DELETE 确认'));
+      return;
+    }
+    await this.store.resetAllData();
+    this.resetAllText = '';
+    this.resetAllConfirm = false;
+    this.refreshLists();
+    this.onToast(this.t('All data cleared', '已清空全部数据'));
+    this.onChange();
+    this.onBack();
   }
 
   private otherLibraries(sourceId: string): Library[] {
@@ -527,6 +580,11 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Daily rounds', '每日学习节奏') })
+            Text(this.t(`These values apply to ${this.activeLearnerName()} only.`,
+              `以下设置仅对 ${this.activeLearnerName()} 生效。`))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
             this.stepper(this.t('Words per round', '每轮词数'), `${this.wordsPerSession}`, -1, 1)
             this.stepper(this.t('Rounds per day', '每天轮数'), `${this.roundsPerDay}`, -2, 2)
             Column({ space: 6 }) {
@@ -553,7 +611,36 @@ export struct SettingsView {
           .width('100%')
 
           Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Study focus', '学习重点') })
+            Row({ space: 8 }) {
+              Chip({
+                label: this.t('Sounds only', '只学音标'),
+                active: this.studyMode === 'sounds',
+                onTap: () => this.changeStudyMode('sounds')
+              })
+              Chip({
+                label: this.t('Sounds + words', '音标 + 单词'),
+                active: this.studyMode === 'mixed',
+                onTap: () => this.changeStudyMode('mixed')
+              })
+            }
+            .width('100%')
+            Text(this.t('Sounds first: remember the sound before the meaning.',
+              '先记住声音，再了解意思。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+          }
+          .width('100%')
+
+          Column({ space: 10 }) {
             SectionTitle({ title: this.t('Data', '数据') })
+            AppButton({
+              label: this.t('Progress report', '学习报告'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => this.onOpenReport()
+            })
             AppButton({
               label: this.t('Import backup', '导入备份'),
               bg: Palette.primarySoft,
@@ -574,6 +661,90 @@ export struct SettingsView {
               fg: Palette.primary,
               onTap: () => this.onOpenDictionary()
             })
+
+            Column({ space: 8 }) {
+              if (!this.resetChildConfirm) {
+                Text(this.t("Reset this learner's progress", '重置该孩子的学习进度'))
+                  .fontSize(13)
+                  .fontColor(Palette.danger)
+                  .width('100%')
+                  .onClick(() => {
+                    this.resetChildConfirm = true;
+                    this.resetAllConfirm = false;
+                  })
+              } else {
+                Row({ space: 8 }) {
+                  Text(this.t('Reset reviews and history for this learner?', '重置这个孩子的复习记录与历史？'))
+                    .fontSize(11)
+                    .fontColor(Palette.danger)
+                    .layoutWeight(1)
+                  Text(this.t('Cancel', '取消'))
+                    .fontSize(12)
+                    .fontColor(Palette.sub)
+                    .onClick(() => {
+                      this.resetChildConfirm = false;
+                    })
+                  Text(this.t('Reset', '重置'))
+                    .fontSize(12)
+                    .fontColor(Palette.danger)
+                    .onClick(() => {
+                      this.resetCurrentProgress();
+                    })
+                }
+                .width('100%')
+              }
+
+              if (!this.resetAllConfirm) {
+                Text(this.t('Delete all data', '清空全部数据'))
+                  .fontSize(13)
+                  .fontColor(Palette.danger)
+                  .width('100%')
+                  .onClick(() => {
+                    this.resetAllConfirm = true;
+                    this.resetChildConfirm = false;
+                  })
+              } else {
+                Column({ space: 8 }) {
+                  Text(this.t('This deletes all learners, libraries and progress. Type DELETE to confirm.',
+                    '这会删除所有孩子、词库和学习进度。请输入 DELETE 确认。'))
+                    .fontSize(11)
+                    .fontColor(Palette.danger)
+                    .width('100%')
+                  TextInput({ placeholder: 'DELETE', text: this.resetAllText })
+                    .height(40)
+                    .borderRadius(10)
+                    .backgroundColor(Palette.bg)
+                    .onChange((value: string) => {
+                      this.resetAllText = value;
+                    })
+                  Row({ space: 10 }) {
+                    Text(this.t('Cancel', '取消'))
+                      .fontSize(12)
+                      .fontColor(Palette.sub)
+                      .onClick(() => {
+                        this.resetAllConfirm = false;
+                        this.resetAllText = '';
+                      })
+                    Blank()
+                    Text(this.t('Delete all', '全部删除'))
+                      .fontSize(12)
+                      .fontColor(Palette.danger)
+                      .onClick(() => {
+                        this.resetEverything();
+                      })
+                  }
+                  .width('100%')
+                }
+                .width('100%')
+                .padding(12)
+                .backgroundColor(Palette.surface)
+                .borderRadius(10)
+              }
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
           }
           .width('100%')
 

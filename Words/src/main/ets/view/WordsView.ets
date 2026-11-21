@@ -2,12 +2,17 @@ import { AppStore } from '../data/AppStore';
 import { ChildProfile, Cursor, Library, Unit } from '../model/Models';
 import { masteredCount, findEntry } from '../logic/Scheduler';
 import { EmptyState, Palette, Tag } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct WordsView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onOpenLibrary: (libraryId: string) => void = () => {};
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
 
   private child(): ChildProfile | undefined {
     return this.store.activeChild();
@@ -74,11 +79,12 @@ export struct WordsView {
     Scroll() {
       Column({ space: 16 }) {
         Column({ space: 6 }) {
-          Text('Words')
+          Text(this.t('Words', '词库'))
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text('Choose a library, then a unit. A library usually holds one semester. Libraries are managed in Settings.')
+          Text(this.t('Choose a library, then a unit. A library usually holds one semester. Libraries are managed in Settings.',
+            '先选词库，再选单元。一个词库通常是一个学期的内容。词库在设置中管理。'))
             .fontSize(13)
             .fontColor(Palette.sub)
             .lineHeight(19)
@@ -89,8 +95,9 @@ export struct WordsView {
 
         if (this.libraries().length === 0) {
           EmptyState({
-            title: 'No library yet',
-            body: 'A parent can add a library in Settings: Settings > Word libraries.'
+            title: this.t('No library yet', '还没有词库'),
+            body: this.t('A parent can add a library in Settings: Settings > Word libraries.',
+              '家长可以在设置 > 词库中添加词库。')
           })
         } else {
           ForEach(this.libraries(), (library: Library) => {
@@ -101,16 +108,17 @@ export struct WordsView {
                     .fontSize(18)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(Palette.ink)
-                  Text(`${library.units.length} units · ${this.wordCount(library)} words`)
+                  Text(this.t(`${library.units.length} units · ${this.wordCount(library)} words`,
+                    `${library.units.length} 个单元 · ${this.wordCount(library)} 个词`))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                 }
                 .alignItems(HorizontalAlign.Start)
                 if (this.isCurrent(library)) {
-                  Tag({ label: 'Current', bg: Palette.primarySoft, fg: Palette.primary })
+                  Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
                 }
                 Blank()
-                Text('Open')
+                Text(this.t('Open', '打开'))
                   .fontSize(13)
                   .fontColor(Palette.primary)
               }
@@ -127,12 +135,12 @@ export struct WordsView {
                 .width('100%')
 
               Row({ space: 8 }) {
-                Text(`${this.mastered(library)} mastered`)
+                Text(this.t(`${this.mastered(library)} mastered`, `已掌握 ${this.mastered(library)} 个`))
                   .fontSize(11)
                   .fontColor(Palette.sub)
                 if (this.missing(library) > 0) {
                   Tag({
-                    label: `${this.missing(library)} missing words`,
+                    label: this.t(`${this.missing(library)} missing words`, `缺 ${this.missing(library)} 个词`),
                     bg: Palette.warningSoft,
                     fg: Palette.warning
                   })

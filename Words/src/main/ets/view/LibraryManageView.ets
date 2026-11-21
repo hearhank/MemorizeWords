@@ -2,6 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { Library, Unit } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AppButton, Palette, SectionTitle, Tag } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct LibraryManageView {
@@ -12,6 +13,10 @@ export struct LibraryManageView {
   onImportUnits: (libraryId: string) => Promise<void> = async () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
 
   @State units: Unit[] = [];
   @State missing: string[] = [];
@@ -126,7 +131,7 @@ export struct LibraryManageView {
   build() {
     Column() {
       Row() {
-        Text('Back')
+        Text(this.t('Back', '返回'))
           .fontSize(14)
           .fontColor(Palette.primary)
           .onClick(() => this.onBack())
@@ -145,7 +150,7 @@ export struct LibraryManageView {
       Scroll() {
         Column({ space: 16 }) {
           Row({ space: 8 }) {
-            Text(`${this.units.length} units`)
+            Text(this.t(`${this.units.length} units`, `${this.units.length} 个单元`))
               .fontSize(12)
               .fontColor(Palette.primary)
               .padding({ left: 10, right: 10, top: 5, bottom: 5 })
@@ -153,7 +158,7 @@ export struct LibraryManageView {
               .borderRadius(10)
             if (this.missing.length > 0) {
               Tag({
-                label: `${this.missing.length} missing words`,
+                label: this.t(`${this.missing.length} missing words`, `缺 ${this.missing.length} 个词`),
                 bg: Palette.warningSoft,
                 fg: Palette.warning
               })
@@ -162,9 +167,10 @@ export struct LibraryManageView {
           .width('100%')
 
           Column({ space: 10 }) {
-            SectionTitle({ title: 'Units' })
+            SectionTitle({ title: this.t('Units', '单元') })
             if (this.units.length === 0) {
-              Text('No units yet. Add one below or import a text file.')
+              Text(this.t('No units yet. Add one below or import a text file.',
+                '还没有单元。可以在下面新建，或从文本文件导入。'))
                 .fontSize(12)
                 .fontColor(Palette.sub)
                 .width('100%')
@@ -191,11 +197,11 @@ export struct LibraryManageView {
                       this.expandedUnitId = this.expandedUnitId === unit.id ? '' : unit.id;
                       this.addWordsText = '';
                     })
-                  Text('Rename')
+                  Text(this.t('Rename', '重命名'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => this.startRenameUnit(unit))
-                  Text('Delete')
+                  Text(this.t('Delete', '删除'))
                     .fontSize(12)
                     .fontColor(Palette.danger)
                     .onClick(() => {
@@ -215,7 +221,7 @@ export struct LibraryManageView {
                       .onChange((value: string) => {
                         this.renameUnitText = value;
                       })
-                    Text('Save')
+                    Text(this.t('Save', '保存'))
                       .fontSize(12)
                       .fontColor(Palette.primary)
                       .onClick(() => this.applyRenameUnit())
@@ -225,17 +231,17 @@ export struct LibraryManageView {
 
                 if (this.deletingUnitId === unit.id) {
                   Row({ space: 8 }) {
-                    Text('Delete this unit and its word list?')
+                    Text(this.t('Delete this unit and its word list?', '删除这个单元及其词表？'))
                       .fontSize(12)
                       .fontColor(Palette.danger)
                       .layoutWeight(1)
-                    Text('Cancel')
+                    Text(this.t('Cancel', '取消'))
                       .fontSize(12)
                       .fontColor(Palette.sub)
                       .onClick(() => {
                         this.deletingUnitId = '';
                       })
-                    Text('Delete')
+                    Text(this.t('Delete', '删除'))
                       .fontSize(12)
                       .fontColor(Palette.danger)
                       .onClick(() => this.deleteUnit(unit.id))
@@ -264,7 +270,7 @@ export struct LibraryManageView {
                   .width('100%')
 
                   Row({ space: 8 }) {
-                    TextInput({ placeholder: 'Add words, separated by commas', text: this.addWordsText })
+                    TextInput({ placeholder: this.t('Add words, separated by commas', '添加单词，用逗号分隔'), text: this.addWordsText })
                       .layoutWeight(1)
                       .height(40)
                       .borderRadius(10)
@@ -272,7 +278,7 @@ export struct LibraryManageView {
                       .onChange((value: string) => {
                         this.addWordsText = value;
                       })
-                    Text('Add')
+                    Text(this.t('Add', '添加'))
                       .fontSize(12)
                       .fontColor(Palette.primary)
                       .onClick(() => this.addWords(unit.id))
@@ -287,7 +293,7 @@ export struct LibraryManageView {
             }, (unit: Unit) => `${unit.id}_${unit.title}`)
 
             Row({ space: 8 }) {
-              TextInput({ placeholder: 'New unit title', text: this.newUnitTitle })
+              TextInput({ placeholder: this.t('New unit title', '新单元标题'), text: this.newUnitTitle })
                 .layoutWeight(1)
                 .height(40)
                 .borderRadius(10)
@@ -296,7 +302,7 @@ export struct LibraryManageView {
                 .onChange((value: string) => {
                   this.newUnitTitle = value;
                 })
-              Text('Add unit')
+              Text(this.t('Add unit', '新建单元'))
                 .fontSize(12)
                 .fontColor(Palette.primary)
                 .padding({ left: 12, right: 12, top: 9, bottom: 9 })
@@ -307,7 +313,7 @@ export struct LibraryManageView {
             .width('100%')
 
             AppButton({
-              label: 'Import units from a text file',
+              label: this.t('Import units from a text file', '从文本文件导入单元'),
               bg: Palette.primarySoft,
               fg: Palette.primary,
               onTap: () => this.importUnits()
@@ -318,7 +324,8 @@ export struct LibraryManageView {
           if (this.missing.length > 0) {
             Column({ space: 10 }) {
               SectionTitle({ title: 'Missing words' })
-              Text('These spellings are not in the shared dictionary yet. Add them here so they can be studied.')
+              Text(this.t('These spellings are not in the shared dictionary yet. Add them here so they can be studied.',
+                '这些拼写还没有收录到共享词典。在这里补全后就能学习了。'))
                 .fontSize(12)
                 .fontColor(Palette.sub)
                 .lineHeight(18)
@@ -329,7 +336,7 @@ export struct LibraryManageView {
                     .fontSize(14)
                     .fontColor(Palette.warning)
                   Blank()
-                  Text('Add')
+                  Text(this.t('Add', '添加'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => this.startAddMissing(word))
@@ -346,21 +353,21 @@ export struct LibraryManageView {
                     .fontSize(13)
                     .fontColor(Palette.ink)
                     .width('100%')
-                  TextInput({ placeholder: 'IPA, e.g. /ˈæpl/', text: this.missingIpa })
+                  TextInput({ placeholder: this.t('IPA, e.g. /ˈæpl/', '音标，例如 /ˈæpl/'), text: this.missingIpa })
                     .height(40)
                     .borderRadius(10)
                     .backgroundColor(Palette.bg)
                     .onChange((value: string) => {
                       this.missingIpa = value;
                     })
-                  TextInput({ placeholder: 'Part of speech, e.g. n.', text: this.missingPos })
+                  TextInput({ placeholder: this.t('Part of speech, e.g. n.', '词性，例如 n.'), text: this.missingPos })
                     .height(40)
                     .borderRadius(10)
                     .backgroundColor(Palette.bg)
                     .onChange((value: string) => {
                       this.missingPos = value;
                     })
-                  TextInput({ placeholder: 'English meaning', text: this.missingMeaning })
+                  TextInput({ placeholder: this.t('English meaning', '英文释义'), text: this.missingMeaning })
                     .height(40)
                     .borderRadius(10)
                     .backgroundColor(Palette.bg)
@@ -368,14 +375,14 @@ export struct LibraryManageView {
                       this.missingMeaning = value;
                     })
                   Row({ space: 10 }) {
-                    Text('Cancel')
+                    Text(this.t('Cancel', '取消'))
                       .fontSize(12)
                       .fontColor(Palette.sub)
                       .onClick(() => {
                         this.missingWord = '';
                       })
                     Blank()
-                    Text('Add to dictionary')
+                    Text(this.t('Add to dictionary', '加入词典'))
                       .fontSize(12)
                       .fontColor(Palette.primary)
                       .onClick(() => this.saveMissing())

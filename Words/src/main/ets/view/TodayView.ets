@@ -2,6 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { Library, SessionCard, Unit } from '../model/Models';
 import { masteredCount } from '../logic/Scheduler';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct TodayView {
@@ -9,9 +10,20 @@ export struct TodayView {
   @Prop revision: number = 0;
   onStudy: () => void = () => {};
   onPractice: () => void = () => {};
+  onPracticeWeak: () => void = () => {};
   onOpenWords: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
   onToast: (message: string) => void = () => {};
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
+
+  private soundsOnly(): boolean {
+    const child = this.store.activeChild();
+    const cfg = child ? this.store.settingsFor(child.id) : this.store.settings();
+    return cfg.studyMode === 'sounds';
+  }
 
   private childName(): string {
     const child = this.store.activeChild();
@@ -79,8 +91,28 @@ export struct TodayView {
     return child ? this.store.weakCards(child.id, 6) : [];
   }
 
+  private week(): number[] {
+    const child = this.store.activeChild();
+    return child ? this.store.weekSessions(child.id) : [0, 0, 0, 0, 0, 0, 0];
+  }
+
+  private barHeight(count: number): number {
+    if (count === 0) {
+      return 5;
+    }
+    return 10 + Math.min(count, 6) * 6;
+  }
+
+  private barColor(count: number): string {
+    return count > 0 ? Palette.primary : Palette.primarySoft;
+  }
+
   private maxSessions(): number {
-    return this.store.settings().maxSessionsPerDay;
+    const child = this.store.activeChild();
+    if (!child) {
+      return this.store.settings().maxSessionsPerDay;
+    }
+    return this.store.settingsFor(child.id).maxSessionsPerDay;
   }
 
   private hasLibrary(): boolean {
@@ -100,11 +132,12 @@ export struct TodayView {
     Scroll() {
       Column({ space: 16 }) {
         Column({ space: 6 }) {
-          Text(`Hi, ${this.childName()}`)
+          Text(this.t(`Hi, ${this.childName()}`, `你好，${this.childName()}`))
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text('Learn a little every day, and the words will stay.')
+          Text(this.t('Learn a little every day, and the words will stay.',
+            '每天学一点，单词就会留下来。'))
             .fontSize(13)
             .fontColor(Palette.sub)
         }
@@ -114,17 +147,19 @@ export struct TodayView {
 
         if (!this.hasLibrary()) {
           EmptyState({
-            title: 'No word library yet',
-            body: 'A parent can add a library in Settings: Settings > Word libraries.'
+            title: this.t('No word library yet', '还没有词库'),
+            body: this.t('A parent can add a library in Settings: Settings > Word libraries.',
+              '家长可以在设置 > 词库中添加词库。')
           })
-          AppButton({ label: 'Go to Words', onTap: () => this.onOpenWords() })
+          AppButton({ label: this.t('Go to Words', '去词库'), onTap: () => this.onOpenWords() })
         } else if (this.done()) {
           EmptyState({
-            title: 'No more words to learn',
-            body: 'Every word in your libraries is mastered. Import a new library to keep going.'
+            title: this.t('No more words to learn', '没有更多单词了'),
+            body: this.t('Every word in your libraries is mastered. Import a new library to keep going.',
+              '词库里的单词都已掌握。导入新词库可以继续学习。')
           })
           AppButton({
-            label: 'Practice again',
+            label: this.t('Practice again', '再练一次'),
             bg: Palette.primarySoft,
             fg: Palette.primary,
             onTap: () => this.onPractice()
@@ -159,23 +194,23 @@ export struct TodayView {
               .width('100%')
 
             Row() {
-              this.stat(`${this.mastered()}/${this.total()}`, 'Mastered')
+              this.stat(`${this.mastered()}/${this.total()}`, this.t('Mastered', '已掌握'))
               Blank()
-              this.stat(`${this.due()}`, 'Due for review')
+              this.stat(`${this.due()}`, this.t('Due for review', '待复习'))
               Blank()
-              this.stat(`${this.sessionsToday()}`, 'Sessions today')
+              this.stat(`${this.sessionsToday()}`, this.t('Sessions today', '今日轮次'))
             }
             .width('100%')
 
             Row({ space: 8 }) {
-              Text(`${this.streak()} day streak`)
+              Text(this.t(`${this.streak()} day streak`, `${this.streak()} 天连续`))
                 .fontSize(11)
                 .fontColor(Palette.primary)
                 .padding({ left: 9, right: 9, top: 4, bottom: 4 })
                 .backgroundColor(Palette.primarySoft)
                 .borderRadius(9)
               if (this.soundsDue() > 0) {
-                Text(`${this.soundsDue()} sounds due`)
+                Text(this.t(`${this.soundsDue()} sounds due`, `${this.soundsDue()} 个音标待复习`))
                   .fontSize(11)
                   .fontColor(Palette.warning)
                   .padding({ left: 9, right: 9, top: 4, bottom: 4 })
@@ -184,15 +219,44 @@ export struct TodayView {
               }
             }
             .width('100%')
+
+            Column({ space: 6 }) {
+              Row({ space: 6 }) {
+                ForEach(this.week(), (count: number, index: number) => {
+                  Column({ space: 3 }) {
+                    Column()
+                      .width(16)
+                      .height(this.barHeight(count))
+                      .backgroundColor(this.barColor(count))
+                      .borderRadius(4)
+                    Text(`${count}`)
+                      .fontSize(9)
+                      .fontColor(Palette.sub)
+                  }
+                  .layoutWeight(1)
+                  .height(64)
+                  .justifyContent(FlexAlign.End)
+                }, (count: number, index: number) => `${index}_${count}`)
+              }
+              .width('100%')
+              Text(this.t('Sessions in the last 7 days', '最近 7 天学习轮次'))
+                .fontSize(10)
+                .fontColor(Palette.sub)
+                .width('100%')
+            }
+            .width('100%')
           }
           .width('100%')
           .padding(18)
           .backgroundColor(Palette.surface)
           .borderRadius(20)
 
-          AppButton({ label: 'Study', onTap: () => this.onStudy() })
           AppButton({
-            label: 'Practice',
+            label: this.soundsOnly() ? this.t('Study sounds', '学音标') : this.t('Study', '学习'),
+            onTap: () => this.onStudy()
+          })
+          AppButton({
+            label: this.t('Practice', '练习'),
             bg: Palette.primarySoft,
             fg: Palette.primary,
             onTap: () => this.onPractice()
@@ -200,7 +264,7 @@ export struct TodayView {
 
           if (this.weak().length > 0) {
             Column({ space: 8 }) {
-              Text('Words to revisit')
+              Text(this.t('Words to revisit', '需要回顾的词'))
                 .fontSize(13)
                 .fontColor(Palette.sub)
                 .width('100%')
@@ -220,22 +284,34 @@ export struct TodayView {
               .width('100%')
             }
             .width('100%')
+
+            AppButton({
+              label: this.t('Practice weak words', '练习弱项词'),
+              bg: Palette.warningSoft,
+              fg: Palette.warning,
+              onTap: () => this.onPracticeWeak()
+            })
           }
 
-          Text('Today the first round is new words. Later rounds mix new words with review.')
+          Text(this.soundsOnly()
+            ? this.t('Sounds only: this learner is building sound memory before meanings.',
+              '只学音标：先记住声音，再了解意思。')
+            : this.t('Today the first round is new words. Later rounds mix new words with review.',
+              '今天第一轮学新词，之后新旧词混合复习。'))
             .fontSize(12)
             .fontColor(Palette.sub)
             .lineHeight(18)
         }
 
         Row({ space: 8 }) {
-          Text('Memory curve')
+          Text(this.t('Memory curve', '记忆曲线'))
             .fontSize(12)
             .fontColor(Palette.primary)
             .padding({ left: 10, right: 10, top: 6, bottom: 6 })
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
-          Text('Every card returns when you are about to forget it.')
+          Text(this.t('Every card returns when you are about to forget it.',
+            '每张卡会在你快忘记时再次出现。'))
             .fontSize(12)
             .fontColor(Palette.sub)
         }

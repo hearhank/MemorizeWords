@@ -14,6 +14,9 @@ export interface ChildProfile {
   name: string;
   color: string;
   createdAt: number;
+  wordsPerSession?: number;
+  maxSessionsPerDay?: number;
+  pauseNewRatio?: number;
 }
 
 export interface DictEntry {
@@ -51,6 +54,7 @@ export interface ReviewState {
   mastered: boolean;
   lastAt: number;
   lapses: number;
+  weakScore?: number;
 }
 
 export interface DayState {
@@ -75,6 +79,7 @@ export interface Settings {
   pauseNewRatio: number;
   reviewBumpRatio: number;
   uiLanguage: string;
+  studyMode: string;
 }
 
 export interface AppState {
@@ -158,7 +163,8 @@ export function defaultSettings(): Settings {
     maxSessionsPerDay: 10,
     pauseNewRatio: 0.5,
     reviewBumpRatio: 0.3,
-    uiLanguage: 'en'
+    uiLanguage: 'en',
+    studyMode: 'mixed'
   };
 }
 

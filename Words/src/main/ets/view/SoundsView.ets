@@ -2,12 +2,33 @@ import { AppStore } from '../data/AppStore';
 import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayPhoneme } from '../data/PhonemeData';
 import { ReviewState } from '../model/Models';
 import { Palette, SectionTitle } from '../common/Ui';
+import { isChinese, tr } from '../common/I18n';
 
 @Component
 export struct SoundsView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onOpenSound: (symbol: string) => void = () => {};
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
+
+  private groupLabel(group: string): string {
+    if (!isChinese(this.store)) {
+      return group;
+    }
+    if (group === 'Short Vowels') {
+      return '短元音';
+    }
+    if (group === 'Long Vowels') {
+      return '长元音';
+    }
+    if (group === 'Diphthongs') {
+      return '双元音';
+    }
+    return '辅音';
+  }
 
   private masteredCount(): number {
     const child = this.store.activeChild();
@@ -49,15 +70,17 @@ export struct SoundsView {
     Scroll() {
       Column({ space: 16 }) {
         Column({ space: 6 }) {
-          Text('Sounds')
+          Text(this.t('Sounds', '音标'))
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text('All 48 IPA sounds are open to every learner. Tap one to listen and practise.')
+          Text(this.t('All 48 IPA sounds are open to every learner. Tap one to listen and practise.',
+            '48 个国际音标对所有孩子开放。点击任意音标即可学习与练习。'))
             .fontSize(13)
             .fontColor(Palette.sub)
             .lineHeight(19)
-          Text(`${this.masteredCount()} of 48 sounds mastered`)
+          Text(this.t(`${this.masteredCount()} of 48 sounds mastered`,
+            `已掌握 ${this.masteredCount()} / 48 个音标`))
             .fontSize(12)
             .fontColor(Palette.primary)
             .padding({ left: 10, right: 10, top: 5, bottom: 5 })
@@ -70,7 +93,7 @@ export struct SoundsView {
 
         ForEach(PHONEME_GROUPS, (group: string) => {
           Column({ space: 10 }) {
-            SectionTitle({ title: group })
+            SectionTitle({ title: this.groupLabel(group) })
             Flex({ wrap: FlexWrap.Wrap }) {
               ForEach(this.groupItems(group), (info: PhonemeInfo) => {
                 Column({ space: 3 }) {
@@ -98,7 +121,8 @@ export struct SoundsView {
           .width('100%')
         })
 
-        Text('Sounds are shared content. Progress is saved for the current learner.')
+        Text(this.t('Sounds are shared content. Progress is saved for the current learner.',
+          '音标是共享内容，学习进度按当前孩子保存。'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .padding({ top: 4, bottom: 24 })
@@ -139,12 +163,12 @@ export struct SoundsView {
 
   private statusText(symbol: string): string {
     if (this.isMastered(symbol)) {
-      return 'mastered';
+      return this.t('mastered', '已掌握');
     }
     if (this.hasProgress(symbol)) {
-      return 'learning';
+      return this.t('learning', '学习中');
     }
-    return 'new';
+    return this.t('new', '新');
   }
 
   private statusColor(symbol: string): string {

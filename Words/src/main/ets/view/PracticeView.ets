@@ -1,5 +1,4 @@
 import { AppStore } from '../data/AppStore';
-import { QuizQuestion } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette } from '../common/Ui';
 
@@ -8,41 +7,71 @@ export struct PracticeView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   @State typed: string = '';
+  @State qDone: boolean = false;
+  @State qEmpty: boolean = false;
+  @State qType: string = '';
+  @State qPrompt: string = '';
+  @State qHint: string = '';
+  @State qKey: string = '';
+  @State qOptions: string[] = [];
+  @State qAnswered: boolean = false;
+  @State qPicked: number = -1;
+  @State qCorrectIndex: number = -1;
+  @State qIsCorrect: boolean = false;
+  @State qIndex: number = 1;
+  @State qTotal: number = 0;
+  @State qCorrectCount: number = 0;
+  @State qResultCount: number = 0;
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   onToast: (message: string) => void = () => {};
 
   aboutToAppear(): void {
     TtsService.get().ensure();
+    this.sync();
     this.speakPrompt();
   }
 
+  private sync(): void {
+    const quiz = this.store.quiz;
+    if (!quiz) {
+      this.qDone = true;
+      this.qEmpty = true;
+      return;
+    }
+    this.qIndex = quiz.index + 1;
+    this.qTotal = quiz.questions.length;
+    this.qCorrectCount = quiz.results.filter((r: number) => r === 1).length;
+    this.qResultCount = quiz.results.length;
+    if (quiz.index >= quiz.questions.length) {
+      this.qDone = true;
+      this.qEmpty = false;
+      return;
+    }
+    this.qDone = false;
+    this.qEmpty = false;
+    const question = quiz.questions[quiz.index];
+    this.qType = question.type;
+    this.qPrompt = question.prompt;
+    this.qHint = question.hint;
+    this.qKey = question.key;
+    this.qOptions = question.options;
+    this.qAnswered = quiz.answered;
+    this.qPicked = quiz.picked;
+    this.qCorrectIndex = question.correctIndex;
+    this.qIsCorrect = quiz.results.length > 0 && quiz.results[quiz.results.length - 1] === 1;
+  }
+
   private speakPrompt(): void {
-    const quiz = this.store.quiz;
-    if (quiz && quiz.index < quiz.questions.length) {
-      const question = quiz.questions[quiz.index];
-      if (question.type === 'audio') {
-        TtsService.get().speak(question.prompt);
-      }
+    if (!this.qDone && (this.qType === 'audio' || this.qType === 'listen-spell')) {
+      TtsService.get().speak(this.qPrompt);
     }
-  }
-
-  private question(): QuizQuestion | null {
-    const quiz = this.store.quiz;
-    if (!quiz || quiz.index >= quiz.questions.length) {
-      return null;
-    }
-    return quiz.questions[quiz.index];
-  }
-
-  private done(): boolean {
-    const quiz = this.store.quiz;
-    return quiz !== null && quiz.index >= quiz.questions.length;
   }
 
   private next(): void {
     const finished = this.store.nextQuestion();
     this.typed = '';
+    this.sync();
     this.onChange();
     if (!finished) {
       this.speakPrompt();
@@ -51,22 +80,23 @@ export struct PracticeView {
 
   private finish(): void {
     this.store.clearQuiz();
+    this.sync();
     this.onChange();
     this.onExit();
   }
 
   build() {
     Column() {
-      if (this.done()) {
-        this.resultView()
-      } else if (this.question() !== null) {
-        this.quizView()
-      } else {
+      if (this.qEmpty || this.qTotal === 0) {
         Blank()
         Text('No practice available')
           .fontSize(15)
           .fontColor(Palette.sub)
         Blank()
+      } else if (this.qDone) {
+        this.resultView()
+      } else {
+        this.quizView()
       }
     }
     .width('100%')
@@ -83,17 +113,13 @@ export struct PracticeView {
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
         Blank()
-        Text(`${(this.store.quiz ? this.store.quiz.index + 1 : 0)} / ${(this.store.quiz ? this.store.quiz.questions.length : 0)}`)
+        Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
           .fontColor(Palette.sub)
         Text('  Close')
           .fontSize(13)
           .fontColor(Palette.primary)
-          .onClick(() => {
-            this.store.clearQuiz();
-            this.onChange();
-            this.onExit();
-          })
+          .onClick(() => this.finish())
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 4 })
@@ -106,7 +132,7 @@ export struct PracticeView {
               .fontColor(Palette.sub)
               .width('100%')
 
-            if (this.questionType() === 'audio') {
+            if (this.qType === 'audio' || this.qType === 'listen-spell') {
               Text('Play word')
                 .fontSize(28)
                 .fontWeight(FontWeight.Bold)
@@ -116,9 +142,9 @@ export struct PracticeView {
                 .padding({ top: 16, bottom: 16 })
                 .backgroundColor(Palette.primarySoft)
                 .borderRadius(16)
-                .onClick(() => TtsService.get().speak(this.questionWord()))
-              if (this.answered()) {
-                Text(this.questionWord())
+                .onClick(() => TtsService.get().speak(this.qPrompt))
+              if (this.qAnswered) {
+                Text(this.qPrompt)
                   .fontSize(24)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(Palette.ink)
@@ -130,17 +156,17 @@ export struct PracticeView {
                 .fontColor(Palette.sub)
                 .textAlign(TextAlign.Center)
                 .width('100%')
-                .onClick(() => TtsService.get().speak(this.questionWord()))
+                .onClick(() => TtsService.get().speak(this.qPrompt))
             } else {
-              Text(this.questionPrompt())
+              Text(this.qPrompt)
                 .fontSize(24)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Palette.ink)
                 .textAlign(TextAlign.Center)
                 .lineHeight(32)
                 .width('100%')
-              if (this.questionHint().length > 0) {
-                Text(this.questionHint())
+              if (this.qHint.length > 0) {
+                Text(this.qHint)
                   .fontSize(16)
                   .fontColor(Palette.sub)
                   .textAlign(TextAlign.Center)
@@ -153,25 +179,25 @@ export struct PracticeView {
           .backgroundColor(Palette.surface)
           .borderRadius(22)
 
-          if (this.questionType() === 'spelling') {
+          if (this.qType === 'spelling' || this.qType === 'listen-spell') {
             this.spellingArea()
           } else {
             this.choiceArea()
           }
 
-          if (this.answered()) {
+          if (this.qAnswered) {
             Column({ space: 6 }) {
-              Text(this.isCorrect() ? 'Correct' : 'Not quite')
+              Text(this.qIsCorrect ? 'Correct' : 'Not quite')
                 .fontSize(16)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(this.isCorrect() ? Palette.success : Palette.danger)
+                .fontColor(this.qIsCorrect ? Palette.success : Palette.danger)
               Text(`Answer: ${this.correctAnswer()}`)
                 .fontSize(14)
                 .fontColor(Palette.ink)
             }
             .width('100%')
             .padding(14)
-            .backgroundColor(this.isCorrect() ? Palette.successSoft : Palette.dangerSoft)
+            .backgroundColor(this.qIsCorrect ? Palette.successSoft : Palette.dangerSoft)
             .borderRadius(14)
 
             AppButton({ label: 'Next', onTap: () => this.next() })
@@ -189,7 +215,7 @@ export struct PracticeView {
   @Builder
   choiceArea() {
     Column({ space: 10 }) {
-      ForEach(this.options(), (option: string, index: number) => {
+      ForEach(this.qOptions, (option: string, index: number) => {
         Text(option)
           .fontSize(16)
           .fontColor(this.optionColor(index))
@@ -199,8 +225,9 @@ export struct PracticeView {
           .backgroundColor(this.optionBg(index))
           .borderRadius(14)
           .onClick(() => {
-            if (!this.answered()) {
+            if (!this.qAnswered) {
               this.store.answerChoice(index);
+              this.sync();
               this.onChange();
             }
           })
@@ -221,11 +248,12 @@ export struct PracticeView {
         .onChange((value: string) => {
           this.typed = value;
         })
-      if (!this.answered()) {
+      if (!this.qAnswered) {
         AppButton({
           label: 'Check',
           onTap: () => {
             this.store.answerSpelling(this.typed);
+            this.sync();
             this.onChange();
           }
         })
@@ -242,7 +270,7 @@ export struct PracticeView {
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
-      Text(this.scoreText())
+      Text(`${this.qCorrectCount} correct out of ${this.qResultCount}`)
         .fontSize(15)
         .fontColor(Palette.sub)
       Blank()
@@ -253,119 +281,55 @@ export struct PracticeView {
     .padding({ left: 24, right: 24, top: 24, bottom: 24 })
   }
 
-  private questionType(): string {
-    const question = this.question();
-    return question ? question.type : '';
-  }
-
-  private questionPrompt(): string {
-    const question = this.question();
-    return question ? question.prompt : '';
-  }
-
-  private questionWord(): string {
-    const question = this.question();
-    return question ? question.prompt : '';
-  }
-
-  private questionHint(): string {
-    const question = this.question();
-    return question ? question.hint : '';
-  }
-
   private promptTitle(): string {
-    const type = this.questionType();
-    if (type === 'audio') {
+    if (this.qType === 'audio') {
       return 'Listen and choose the meaning';
     }
-    if (type === 'meaning') {
+    if (this.qType === 'meaning') {
       return 'Choose the word that matches';
     }
-    if (type === 'sound') {
+    if (this.qType === 'sound') {
       return 'Choose the word with this sound';
+    }
+    if (this.qType === 'listen-spell') {
+      return 'Listen and spell the word';
     }
     return 'Spell the word';
   }
 
-  private options(): string[] {
-    const question = this.question();
-    return question ? question.options : [];
-  }
-
-  private answered(): boolean {
-    const quiz = this.store.quiz;
-    return quiz ? quiz.answered : false;
-  }
-
-  private picked(): number {
-    const quiz = this.store.quiz;
-    return quiz ? quiz.picked : -1;
-  }
-
-  private correctIndex(): number {
-    const question = this.question();
-    return question ? question.correctIndex : -1;
-  }
-
-  private isCorrect(): boolean {
-    const quiz = this.store.quiz;
-    if (!quiz || quiz.results.length === 0) {
-      return false;
-    }
-    return quiz.results[quiz.results.length - 1] === 1;
-  }
-
   private optionBg(index: number): string {
-    if (!this.answered()) {
+    if (!this.qAnswered) {
       return Palette.surface;
     }
-    if (index === this.correctIndex()) {
+    if (index === this.qCorrectIndex) {
       return Palette.successSoft;
     }
-    if (index === this.picked()) {
+    if (index === this.qPicked) {
       return Palette.dangerSoft;
     }
     return Palette.surface;
   }
 
   private optionColor(index: number): string {
-    if (!this.answered()) {
+    if (!this.qAnswered) {
       return Palette.ink;
     }
-    if (index === this.correctIndex()) {
+    if (index === this.qCorrectIndex) {
       return Palette.success;
     }
-    if (index === this.picked()) {
+    if (index === this.qPicked) {
       return Palette.danger;
     }
     return Palette.sub;
   }
 
   private correctAnswer(): string {
-    const question = this.question();
-    if (!question) {
-      return '';
+    if (this.qType === 'spelling' || this.qType === 'listen-spell') {
+      return this.qKey;
     }
-    if (question.type === 'spelling') {
-      return question.key;
+    if (this.qCorrectIndex >= 0 && this.qCorrectIndex < this.qOptions.length) {
+      return this.qOptions[this.qCorrectIndex];
     }
-    if (question.correctIndex >= 0 && question.correctIndex < question.options.length) {
-      return question.options[question.correctIndex];
-    }
-    return question.key;
-  }
-
-  private scoreText(): string {
-    const quiz = this.store.quiz;
-    if (!quiz) {
-      return '';
-    }
-    let correct = 0;
-    for (const result of quiz.results) {
-      if (result === 1) {
-        correct += 1;
-      }
-    }
-    return `${correct} correct out of ${quiz.results.length}`;
+    return this.qKey;
   }
 }

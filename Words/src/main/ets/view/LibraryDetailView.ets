@@ -2,6 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { ChildProfile, Cursor, Library, Unit } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { Palette, Tag } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct LibraryDetailView {
@@ -10,8 +11,14 @@ export struct LibraryDetailView {
   libraryId: string = '';
   onBack: () => void = () => {};
   onOpenUnit: (libraryId: string, unitId: string) => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
+  @State query: string = '';
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
 
   private library(): Library | undefined {
     return this.store.state.libraries.find((l: Library) => l.id === this.libraryId);
@@ -58,10 +65,38 @@ export struct LibraryDetailView {
     return masteredCount(this.store.state, child.id, unit);
   }
 
+  private results(): string[] {
+    const query = this.query.trim().toLowerCase();
+    if (query.length === 0) {
+      return [];
+    }
+    const found: string[] = [];
+    for (const unit of this.units()) {
+      for (const spelling of unit.words) {
+        if (found.length >= 30) {
+          return found;
+        }
+        if (spelling.toLowerCase().includes(query) && !found.includes(spelling)) {
+          found.push(spelling);
+        }
+      }
+    }
+    return found;
+  }
+
+  private wordMeaning(word: string): string {
+    const entry = findEntry(this.store.state, word);
+    return entry ? entry.meaning : this.t('Not in dictionary yet', '词典中还没有这个词');
+  }
+
+  private hasEntry(word: string): boolean {
+    return findEntry(this.store.state, word) !== undefined;
+  }
+
   build() {
     Column() {
       Row() {
-        Text('Back')
+        Text(this.t('Back', '返回'))
           .fontSize(14)
           .fontColor(Palette.primary)
           .onClick(() => this.onBack())
@@ -79,7 +114,55 @@ export struct LibraryDetailView {
 
       Scroll() {
         Column({ space: 12 }) {
-          if (this.units().length > 0) {
+          TextInput({ placeholder: this.t('Search words in this library', '在这个词库中搜索单词'), text: this.query })
+            .height(44)
+            .borderRadius(12)
+            .backgroundColor(Palette.surface)
+            .padding({ left: 14, right: 14 })
+            .onChange((value: string) => {
+              this.query = value;
+            })
+
+          if (this.query.trim().length > 0) {
+            if (this.results().length === 0) {
+              Text(this.t('No words match this search.', '没有匹配的单词。'))
+                .fontSize(12)
+                .fontColor(Palette.sub)
+                .width('100%')
+            }
+            ForEach(this.results(), (word: string) => {
+              Row({ space: 10 }) {
+                Column({ space: 3 }) {
+                  Text(word)
+                    .fontSize(15)
+                    .fontColor(this.hasEntry(word) ? Palette.primary : Palette.warning)
+                    .decoration({
+                      type: this.hasEntry(word) ? TextDecorationType.Underline : TextDecorationType.None,
+                      color: Palette.primary
+                    })
+                  Text(this.wordMeaning(word))
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                if (this.hasEntry(word)) {
+                  Text(this.t('Open', '打开'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                }
+              }
+              .width('100%')
+              .padding(12)
+              .backgroundColor(Palette.surface)
+              .borderRadius(12)
+              .onClick(() => {
+                if (this.hasEntry(word)) {
+                  this.onOpenWord(word);
+                }
+              })
+            }, (word: string, index: number) => `${index}_${word}`)
+          } else if (this.units().length > 0) {
             ForEach(this.units(), (unit: Unit) => {
               Column({ space: 8 }) {
                 Row() {
@@ -90,17 +173,18 @@ export struct LibraryDetailView {
                         .fontWeight(FontWeight.Medium)
                         .fontColor(Palette.ink)
                       if (unit.id === this.currentUnitId()) {
-                        Tag({ label: 'Current', bg: Palette.primarySoft, fg: Palette.primary })
+                        Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
                       }
                     }
-                    Text(`${this.mastered(unit)} / ${unit.words.length} mastered`)
+                    Text(this.t(`${this.mastered(unit)} / ${unit.words.length} mastered`,
+                      `已掌握 ${this.mastered(unit)} / ${unit.words.length}`))
                       .fontSize(12)
                       .fontColor(Palette.sub)
                   }
                   .alignItems(HorizontalAlign.Start)
                   Blank()
                   if (this.missingInUnit(unit) > 0) {
-                    Text(`${this.missingInUnit(unit)} missing`)
+                    Text(this.t(`${this.missingInUnit(unit)} missing`, `缺 ${this.missingInUnit(unit)} 个词`))
                       .fontSize(11)
                       .fontColor(Palette.warning)
                   }

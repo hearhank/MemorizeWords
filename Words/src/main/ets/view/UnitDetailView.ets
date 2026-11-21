@@ -3,6 +3,7 @@ import { ChildProfile, DictEntry, Library, Unit } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette, Tag } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct UnitDetailView {
@@ -15,6 +16,10 @@ export struct UnitDetailView {
   onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
 
   private child(): ChildProfile | undefined {
     return this.store.activeChild();
@@ -74,12 +79,12 @@ export struct UnitDetailView {
   build() {
     Column() {
       Row() {
-        Text('Back')
+        Text(this.t('Back', '返回'))
           .fontSize(14)
           .fontColor(Palette.primary)
           .onClick(() => this.onBack())
         Blank()
-        Text('Unit')
+        Text(this.t('Unit', '单元'))
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -97,12 +102,14 @@ export struct UnitDetailView {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)
-            Text(`${this.mastered()} / ${this.words().length} mastered`)
+            Text(this.t(`${this.mastered()} / ${this.words().length} mastered`,
+              `已掌握 ${this.mastered()} / ${this.words().length}`))
               .fontSize(13)
               .fontColor(Palette.sub)
             if (this.missingCount() > 0) {
               Tag({
-                label: `${this.missingCount()} words missing from the dictionary`,
+                label: this.t(`${this.missingCount()} words missing from the dictionary`,
+                  `词典中缺 ${this.missingCount()} 个词`),
                 bg: Palette.warningSoft,
                 fg: Palette.warning
               })
@@ -111,7 +118,7 @@ export struct UnitDetailView {
           .alignItems(HorizontalAlign.Start)
           .width('100%')
 
-          AppButton({ label: 'Study this unit', onTap: () => this.startStudy() })
+          AppButton({ label: this.t('Study this unit', '学习这个单元'), onTap: () => this.startStudy() })
 
           Column({ space: 8 }) {
             ForEach(this.words(), (spelling: string) => {
@@ -133,7 +140,7 @@ export struct UnitDetailView {
                       .fontSize(12)
                       .fontColor(Palette.sub)
                   } else {
-                    Text('Not in dictionary yet')
+                    Text(this.t('Not in dictionary yet', '词典中还没有这个词'))
                       .fontSize(11)
                       .fontColor(Palette.warning)
                   }
@@ -147,7 +154,7 @@ export struct UnitDetailView {
                     .maxLines(2)
                     .textAlign(TextAlign.End)
                     .layoutWeight(1)
-                  Text('Listen')
+                  Text(this.t('Listen', '听发音'))
                     .fontSize(11)
                     .fontColor(Palette.primary)
                     .padding({ left: 8, right: 8, top: 4, bottom: 4 })

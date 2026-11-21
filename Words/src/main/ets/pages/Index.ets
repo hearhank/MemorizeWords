@@ -13,9 +13,11 @@ import { SoundPracticeView } from './../view/SoundPracticeView';
 import { PinView } from './../view/PinView';
 import { LibraryDetailView } from './../view/LibraryDetailView';
 import { LibraryManageView } from './../view/LibraryManageView';
+import { ReportView } from './../view/ReportView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
 import { SettingsView } from './../view/SettingsView';
+import { tr } from './../common/I18n';
 
 @Entry
 @Component
@@ -33,6 +35,7 @@ struct Index {
   @State cardStack: CardTarget[] = [];
   @State cardIndex: number = 0;
   @State cardReturnRoute: string = 'main';
+  @State mainKey: number = 0;
 
   aboutToAppear(): void {
     this.boot();
@@ -67,6 +70,17 @@ struct Index {
       this.getUIContext().getPromptAction().showToast({ message: message, duration: 2200 });
     } catch (error) {
     }
+  }
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
+
+  private switchChild(childId: string): void {
+    this.store.switchChild(childId);
+    this.tab = 0;
+    this.mainKey += 1;
+    this.bump();
   }
 
   private goMain(tabIndex: number): void {
@@ -124,24 +138,24 @@ struct Index {
 
   private reasonText(reason: string): string {
     if (reason === REASON_NO_CHILD) {
-      return 'Add a learner first';
+      return this.t('Add a learner first', '请先添加孩子');
     }
     if (reason === REASON_NO_LIBRARY) {
-      return 'Add a word library first';
+      return this.t('Add a word library first', '请先添加词库');
     }
     if (reason === REASON_ALL_DONE) {
-      return 'No more words to learn';
+      return this.t('No more words to learn', '没有更多单词了');
     }
     if (reason === REASON_DAILY_LIMIT) {
-      return 'Daily rounds finished. Come back tomorrow';
+      return this.t('Daily rounds finished. Come back tomorrow', '今天的学习轮次已用完，明天再来');
     }
     if (reason === REASON_NO_LEARNED) {
-      return 'Learn a few words before practising';
+      return this.t('Learn a few words before practising', '先学几个词再练习');
     }
     if (reason === REASON_NO_CARDS) {
-      return 'Nothing is due right now';
+      return this.t('Nothing is due right now', '现在没有到期的内容');
     }
-    return 'Nothing to do right now';
+    return this.t('Nothing to do right now', '现在没有需要学习的内容');
   }
 
   private startStudy(): void {
@@ -167,6 +181,22 @@ struct Index {
       return;
     }
     const reason = this.store.startQuiz(child.id);
+    if (reason.length > 0) {
+      this.toast(this.reasonText(reason));
+      this.bump();
+      return;
+    }
+    this.route = 'practice';
+    this.bump();
+  }
+
+  private startWeakPractice(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.toast('Add a learner first');
+      return;
+    }
+    const reason = this.store.startWeakQuiz(child.id);
     if (reason.length > 0) {
       this.toast(this.reasonText(reason));
       this.bump();
@@ -257,7 +287,7 @@ struct Index {
             .fontSize(24)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text('Loading local data...')
+          Text(this.t('Loading local data...', '正在载入本地数据...'))
             .fontSize(12)
             .fontColor(Palette.sub)
             .margin({ top: 8 })
@@ -343,8 +373,18 @@ struct Index {
             this.route = 'unit';
             this.bump();
           },
+          onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'library'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'report') {
+        ReportView({
+          revision: this.revision,
+          onBack: () => {
+            this.route = 'settings';
+            this.bump();
+          },
+          onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'report')
         })
       } else if (this.route === 'library-manage') {
         LibraryManageView({
@@ -403,6 +443,10 @@ struct Index {
             this.dictBackRoute = 'settings';
             this.route = 'dictionary';
             this.bump();
+          },
+          onOpenReport: () => {
+            this.route = 'report';
+            this.bump();
           }
         })
       }
@@ -420,14 +464,15 @@ struct Index {
         .fontSize(34)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
-      Text('Learn English sounds and words with a memory curve.')
+      Text(this.t('Learn English sounds and words with a memory curve.',
+        '用记忆曲线学习英语音标和单词。'))
         .fontSize(14)
         .fontColor(Palette.sub)
         .textAlign(TextAlign.Center)
-      Text('给第一个孩子建档，开始学习。')
+      Text(this.t('Create a profile for the first learner to begin.', '给第一个孩子建档，开始学习。'))
         .fontSize(13)
         .fontColor(Palette.sub)
-      TextInput({ placeholder: 'Learner name', text: this.newChildName })
+      TextInput({ placeholder: this.t('Learner name', '孩子名字'), text: this.newChildName })
         .height(48)
         .borderRadius(12)
         .backgroundColor(Palette.surface)
@@ -440,12 +485,13 @@ struct Index {
           this.createFirstLearner();
         })
       AppButton({
-        label: 'Create learner',
+        label: this.t('Create learner', '创建孩子档案'),
         onTap: () => {
           this.createFirstLearner();
         }
       })
-      Text('A starter library with 11 units is added automatically.')
+      Text(this.t('A starter library with 11 units is added automatically.',
+        '会自动添加一个包含 11 个单元的初始词库。'))
         .fontSize(12)
         .fontColor(Palette.sub)
       Blank()
@@ -459,6 +505,13 @@ struct Index {
 
   @Builder
   mainView() {
+    ForEach([this.mainKey], (key: number) => {
+      this.mainBody()
+    }, (key: number) => `${key}`)
+  }
+
+  @Builder
+  mainBody() {
     Column() {
       Row() {
         Text('Memorize')
@@ -466,7 +519,7 @@ struct Index {
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.ink)
         Blank()
-        Text('Settings')
+        Text(this.t('Settings', '设置'))
           .fontSize(13)
           .fontColor(Palette.primary)
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
@@ -486,10 +539,7 @@ struct Index {
             Chip({
               label: child.name,
               active: child.id === this.store.state.activeChildId,
-              onTap: () => {
-                this.store.switchChild(child.id);
-                this.bump();
-              }
+              onTap: () => this.switchChild(child.id)
             })
           }, (child: ChildProfile) => child.id)
         }
@@ -505,6 +555,7 @@ struct Index {
             revision: this.revision,
             onStudy: () => this.startStudy(),
             onPractice: () => this.startPractice(),
+            onPracticeWeak: () => this.startWeakPractice(),
             onOpenWords: () => {
               this.tab = 2;
               this.bump();
@@ -513,7 +564,7 @@ struct Index {
             onToast: (message: string) => this.toast(message)
           })
         }
-        .tabBar('Today')
+        .tabBar(this.t('Today', '今天'))
 
         TabContent() {
           SoundsView({
@@ -524,7 +575,7 @@ struct Index {
             }
           })
         }
-        .tabBar('Sounds')
+        .tabBar(this.t('Sounds', '音标'))
 
         TabContent() {
           WordsView({
@@ -536,7 +587,7 @@ struct Index {
             }
           })
         }
-        .tabBar('Words')
+        .tabBar(this.t('Words', '词库'))
       }
       .layoutWeight(1)
       .barHeight(58)

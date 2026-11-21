@@ -1,5 +1,6 @@
 import {
   AppState,
+  ChildProfile,
   Cursor,
   DayState,
   DictEntry,
@@ -17,6 +18,7 @@ import {
   REASON_NO_LIBRARY,
   REASON_NO_LEARNED,
   ReviewState,
+  Settings,
   SessionCard,
   Unit,
   normWord,
@@ -47,7 +49,8 @@ export function ensureReview(state: AppState, childId: string, kind: ItemKind, k
     goodStreak: 0,
     mastered: false,
     lastAt: 0,
-    lapses: 0
+    lapses: 0,
+    weakScore: 0
   };
   state.reviews.push(created);
   return created;
@@ -56,6 +59,7 @@ export function ensureReview(state: AppState, childId: string, kind: ItemKind, k
 export function applyGrade(review: ReviewState, grade: Grade, now: number): void {
   review.lastAt = now;
   review.lastGrade = grade;
+  const weak = review.weakScore === undefined ? 0 : review.weakScore;
   if (grade === Grade.AGAIN) {
     review.ease = Math.max(1.3, review.ease - 0.2);
     review.reps = 0;
@@ -63,6 +67,7 @@ export function applyGrade(review: ReviewState, grade: Grade, now: number): void
     review.goodStreak = 0;
     review.mastered = false;
     review.lapses += 1;
+    review.weakScore = Math.min(6, weak + 2);
     review.dueAt = now + 10 * 60 * 1000;
     return;
   }
@@ -72,6 +77,7 @@ export function applyGrade(review: ReviewState, grade: Grade, now: number): void
     review.intervalDays = review.intervalDays <= 0 ? 1 : Math.max(1, Math.round(review.intervalDays * 1.2));
     review.goodStreak = 0;
     review.mastered = false;
+    review.weakScore = Math.max(0, weak - 1);
   } else {
     if (review.reps === 1) {
       review.intervalDays = 1;
@@ -81,6 +87,8 @@ export function applyGrade(review: ReviewState, grade: Grade, now: number): void
       review.intervalDays = Math.max(1, Math.round(review.intervalDays * review.ease));
     }
     review.goodStreak += 1;
+    review.lapses = Math.max(0, review.lapses - 1);
+    review.weakScore = Math.max(0, weak - 2);
     if (review.goodStreak >= 2 && review.intervalDays >= 1) {
       review.mastered = true;
     }
@@ -340,6 +348,15 @@ export function duePhonemeSymbols(state: AppState, childId: string, now: number)
     .map((r: ReviewState) => r.key);
 }
 
+export function newPhonemeSymbol(state: AppState, childId: string): string {
+  for (const info of PHONEMES) {
+    if (!findReview(state, childId, ItemKind.PHONEME, info.symbol)) {
+      return info.symbol;
+    }
+  }
+  return '';
+}
+
 export function phonemeCard(symbol: string): SessionCard {
   const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
   return {
@@ -354,8 +371,16 @@ export function phonemeCard(symbol: string): SessionCard {
 
 export function weakWordCards(state: AppState, childId: string, limit: number): SessionCard[] {
   const weak = state.reviews
-    .filter((r: ReviewState) => r.childId === childId && r.kind === ItemKind.WORD && r.lapses > 0)
-    .sort((a: ReviewState, b: ReviewState) => b.lapses - a.lapses);
+    .filter((r: ReviewState) => r.childId === childId && r.kind === ItemKind.WORD &&
+      (r.weakScore === undefined ? 0 : r.weakScore) > 0)
+    .sort((a: ReviewState, b: ReviewState) => {
+      const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
+      const scoreB = b.weakScore === undefined ? 0 : b.weakScore;
+      if (scoreB !== scoreA) {
+        return scoreB - scoreA;
+      }
+      return b.lapses - a.lapses;
+    });
   const cards: SessionCard[] = [];
   for (const review of weak) {
     if (cards.length >= limit) {
@@ -422,24 +447,61 @@ function interleave(a: string[], b: string[]): string[] {
   return out;
 }
 
+export function effectiveSettings(state: AppState, childId: string): Settings {
+  const base = state.settings;
+  const result: Settings = {
+    wordsPerSession: base.wordsPerSession,
+    maxSessionsPerDay: base.maxSessionsPerDay,
+    pauseNewRatio: base.pauseNewRatio,
+    reviewBumpRatio: base.reviewBumpRatio,
+    uiLanguage: base.uiLanguage,
+    studyMode: base.studyMode
+  };
+  const child = state.children.find((c: ChildProfile) => c.id === childId);
+  if (child) {
+    if (child.wordsPerSession !== undefined) {
+      result.wordsPerSession = child.wordsPerSession;
+    }
+    if (child.maxSessionsPerDay !== undefined) {
+      result.maxSessionsPerDay = child.maxSessionsPerDay;
+    }
+    if (child.pauseNewRatio !== undefined) {
+      result.pauseNewRatio = child.pauseNewRatio;
+    }
+  }
+  return result;
+}
+
 export function buildStudyPlan(state: AppState, childId: string, now: number): PlanResult {
   if (!childId) {
     return { cards: [], reason: REASON_NO_CHILD };
+  }
+  const cfg = effectiveSettings(state, childId);
+  const soundCards: SessionCard[] = [];
+  for (const symbol of duePhonemeSymbols(state, childId, now).slice(0, 3)) {
+    soundCards.push(phonemeCard(symbol));
+  }
+  const freshSound = newPhonemeSymbol(state, childId);
+  if (freshSound.length > 0) {
+    soundCards.push(phonemeCard(freshSound));
+  }
+  if (cfg.studyMode === 'sounds') {
+    const soundDay = getDayState(state, childId, todayKey());
+    if (soundDay.sessions >= cfg.maxSessionsPerDay) {
+      return { cards: [], reason: REASON_DAILY_LIMIT };
+    }
+    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
   }
   const libs = childLibraries(state, childId);
   if (libs.length === 0) {
     return { cards: [], reason: REASON_NO_LIBRARY };
   }
   advanceIfComplete(state, childId, now);
-  const soundCards: SessionCard[] = [];
-  for (const symbol of duePhonemeSymbols(state, childId, now).slice(0, 3)) {
-    soundCards.push(phonemeCard(symbol));
-  }
   if (allDone(state, childId) && soundCards.length === 0) {
     return { cards: [], reason: REASON_ALL_DONE };
   }
   const day = getDayState(state, childId, todayKey());
-  if (day.sessions >= state.settings.maxSessionsPerDay) {
+  if (day.sessions >= cfg.maxSessionsPerDay) {
     return { cards: [], reason: REASON_DAILY_LIMIT };
   }
   const cursor = ensureCursor(state, childId, now);
@@ -462,10 +524,10 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     }
   }
 
-  const base = state.settings.wordsPerSession;
+  const base = cfg.wordsPerSession;
   let limit = base;
   if (due.length > base) {
-    limit = Math.max(base, Math.round(base * (1 + state.settings.reviewBumpRatio)));
+    limit = Math.max(base, Math.round(base * (1 + cfg.reviewBumpRatio)));
   }
 
   let picked: string[] = [];
@@ -482,7 +544,7 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
       }
     }
   } else {
-    const allowNew = day.lastUnmasteredRatio <= state.settings.pauseNewRatio;
+    const allowNew = day.lastUnmasteredRatio <= cfg.pauseNewRatio;
     const reviews = due.slice(0, limit);
     picked = reviews.slice();
     if (allowNew && picked.length < limit) {
@@ -551,13 +613,20 @@ export function buildQuiz(state: AppState, childId: string, now: number): QuizPl
   if (keys.length === 0) {
     return { questions: [], reason: REASON_NO_LEARNED };
   }
+  return buildQuizForKeys(state, childId, keys);
+}
+
+export function buildQuizForKeys(state: AppState, childId: string, keys: string[]): QuizPlan {
+  if (keys.length === 0) {
+    return { questions: [], reason: REASON_NO_LEARNED };
+  }
   const questions: QuizQuestion[] = [];
   for (let i = 0; i < keys.length; i++) {
     const entry = findEntry(state, keys[i]);
     if (!entry) {
       continue;
     }
-    const mode = i % 4;
+    const mode = i % 5;
     const pool = state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
     if (mode === 0) {
       const distractors = shuffle(pool).slice(0, 3);
@@ -624,6 +693,15 @@ export function buildQuiz(state: AppState, childId: string, now: number): QuizPl
           correctIndex: -1
         });
       }
+    } else if (mode === 4) {
+      questions.push({
+        type: 'listen-spell',
+        key: normWord(entry.word),
+        prompt: entry.word,
+        hint: '',
+        options: [],
+        correctIndex: -1
+      });
     } else {
       questions.push({
         type: 'spelling',

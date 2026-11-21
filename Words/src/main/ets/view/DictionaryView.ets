@@ -2,6 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { DictEntry, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette, Tag } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct DictionaryView {
@@ -11,6 +12,10 @@ export struct DictionaryView {
   onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
 
   @State query: string = '';
   @State mode: string = 'list';
@@ -92,12 +97,12 @@ export struct DictionaryView {
   build() {
     Column() {
       Row() {
-        Text('Back')
+        Text(this.t('Back', '返回'))
           .fontSize(14)
           .fontColor(Palette.primary)
           .onClick(() => this.onBack())
         Blank()
-        Text('Dictionary')
+        Text(this.t('Dictionary', '词典'))
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -122,14 +127,15 @@ export struct DictionaryView {
   @Builder
   listView() {
     Column({ space: 12 }) {
-      Text('Built-in entries are read-only. Add a word when a library reports a missing word.')
+      Text(this.t('Built-in entries are read-only. Add a word when a library reports a missing word.',
+        '内置词条只读。词库提示缺词时可以在这里添加。'))
         .fontSize(12)
         .fontColor(Palette.sub)
         .lineHeight(18)
         .width('100%')
         .padding({ left: 20, right: 20 })
 
-      TextInput({ placeholder: 'Search word or meaning', text: this.query })
+      TextInput({ placeholder: this.t('Search word or meaning', '搜索单词或释义'), text: this.query })
         .height(44)
         .borderRadius(12)
         .backgroundColor(Palette.surface)
@@ -141,7 +147,7 @@ export struct DictionaryView {
 
       Column() {
         AppButton({
-          label: 'Add a word',
+          label: this.t('Add a word', '添加词条'),
           onTap: () => this.startAdd()
         })
       }
@@ -169,14 +175,14 @@ export struct DictionaryView {
                 }
                 Blank()
                 if (entry.builtin) {
-                  Tag({ label: 'Built-in' })
+                  Tag({ label: this.t('Built-in', '内置') })
                 } else {
-                  Text('Edit')
+                  Text(this.t('Edit', '编辑'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => this.startEdit(entry))
                 }
-                Text('Listen')
+                Text(this.t('Listen', '听发音'))
                   .fontSize(11)
                   .fontColor(Palette.primary)
                   .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -222,11 +228,11 @@ export struct DictionaryView {
           .fontColor(Palette.ink)
           .width('100%')
 
-        Text('Word')
+        Text(this.t('Word', '单词'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
-        TextInput({ placeholder: 'apple', text: this.formWord })
+        TextInput({ placeholder: this.t('apple', 'apple'), text: this.formWord })
           .height(46)
           .borderRadius(12)
           .backgroundColor(Palette.surface)
@@ -235,7 +241,7 @@ export struct DictionaryView {
             this.formWord = value;
           })
 
-        Text('IPA')
+        Text(this.t('IPA', '音标'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
@@ -248,7 +254,7 @@ export struct DictionaryView {
             this.formIpa = value;
           })
 
-        Text('Part of speech')
+        Text(this.t('Part of speech', '词性'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
@@ -261,7 +267,7 @@ export struct DictionaryView {
             this.formPos = value;
           })
 
-        Text('English meaning')
+        Text(this.t('English meaning', '英文释义'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
@@ -274,7 +280,7 @@ export struct DictionaryView {
             this.formMeaning = value;
           })
 
-        Text('Example sentence')
+        Text(this.t('Example sentence', '例句'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
@@ -288,13 +294,13 @@ export struct DictionaryView {
           })
 
         AppButton({
-          label: 'Save',
+          label: this.t('Save', '保存'),
           onTap: () => {
             this.save();
           }
         })
         AppButton({
-          label: 'Cancel',
+          label: this.t('Cancel', '取消'),
           bg: Palette.primarySoft,
           fg: Palette.primary,
           onTap: () => {
@@ -303,7 +309,7 @@ export struct DictionaryView {
         })
         if (this.mode === 'edit') {
           AppButton({
-            label: 'Delete this word',
+            label: this.t('Delete this word', '删除这个词条'),
             bg: Palette.dangerSoft,
             fg: Palette.danger,
             onTap: () => {

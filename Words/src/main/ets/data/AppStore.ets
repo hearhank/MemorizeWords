@@ -31,12 +31,14 @@ import {
   allDone,
   applyGrade,
   buildQuiz,
+  buildQuizForKeys,
   buildStudyPlan,
   childLibraries,
   currentLibrary,
   currentUnit,
   dueWordCount,
   duePhonemeSymbols,
+  effectiveSettings,
   ensureCursor,
   ensureReview,
   findEntry,
@@ -111,6 +113,9 @@ function normalizeState(raw: AppState): AppState {
     if (!state.settings.uiLanguage) {
       state.settings.uiLanguage = 'en';
     }
+    if (!state.settings.studyMode) {
+      state.settings.studyMode = 'mixed';
+    }
   }
   if (!state.parentPin) {
     state.parentPin = '1234';
@@ -126,6 +131,9 @@ function normalizeState(raw: AppState): AppState {
   for (const review of state.reviews) {
     if (!review.lapses) {
       review.lapses = 0;
+    }
+    if (review.weakScore === undefined) {
+      review.weakScore = Math.min(6, review.lapses * 2);
     }
   }
   return state;
@@ -451,6 +459,47 @@ export class AppStore {
     await this.save();
   }
 
+  settingsFor(childId: string): Settings {
+    return effectiveSettings(this.state, childId);
+  }
+
+  async updateChildSettings(childId: string, wordsPerSession: number, maxSessionsPerDay: number,
+    pauseNewRatio: number): Promise<void> {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    if (!child) {
+      return;
+    }
+    child.wordsPerSession = wordsPerSession;
+    child.maxSessionsPerDay = maxSessionsPerDay;
+    child.pauseNewRatio = pauseNewRatio;
+    await this.save();
+  }
+
+  async resetChildProgress(childId: string): Promise<void> {
+    this.state.reviews = this.state.reviews.filter((r: ReviewState) => r.childId !== childId);
+    this.state.days = this.state.days.filter((d: DayState) => d.childId !== childId);
+    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.childId !== childId);
+    if (this.session && this.session.childId === childId) {
+      this.session = null;
+    }
+    if (this.quiz && this.quiz.childId === childId) {
+      this.quiz = null;
+    }
+    await this.save();
+  }
+
+  async resetAllData(): Promise<void> {
+    this.state.children = [];
+    this.state.libraries = [];
+    this.state.reviews = [];
+    this.state.days = [];
+    this.state.cursors = [];
+    this.state.activeChildId = '';
+    this.session = null;
+    this.quiz = null;
+    await this.save();
+  }
+
   verifyPin(pin: string): boolean {
     const expected = this.state.parentPin.length > 0 ? this.state.parentPin : '1234';
     return pin === expected;
@@ -578,6 +627,61 @@ export class AppStore {
     };
     this.quiz = quiz;
     return REASON_NONE;
+  }
+
+  startWeakQuiz(childId: string): string {
+    const cards = weakWordCards(this.state, childId, 8);
+    const keys: string[] = [];
+    for (const card of cards) {
+      keys.push(card.key);
+    }
+    const built = buildQuizForKeys(this.state, childId, keys);
+    if (built.questions.length === 0) {
+      return built.reason;
+    }
+    this.quiz = {
+      childId: childId,
+      questions: built.questions,
+      index: 0,
+      results: [],
+      answered: false,
+      picked: -1,
+      typed: '',
+      startedAt: Date.now()
+    };
+    return REASON_NONE;
+  }
+
+  weekSessions(childId: string): number[] {
+    const result: number[] = [];
+    const now = Date.now();
+    for (let offset = 6; offset >= 0; offset--) {
+      const date = new Date(now - offset * 24 * 60 * 60 * 1000);
+      const month = date.getMonth() + 1;
+      const dayOfMonth = date.getDate();
+      const monthText = month < 10 ? `0${month}` : `${month}`;
+      const dayText = dayOfMonth < 10 ? `0${dayOfMonth}` : `${dayOfMonth}`;
+      const key = `${date.getFullYear()}-${monthText}-${dayText}`;
+      const day = this.state.days.find((d: DayState) => d.childId === childId && d.date === key);
+      result.push(day ? day.sessions : 0);
+    }
+    return result;
+  }
+
+  monthSessions(childId: string): number[] {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const monthText = month + 1 < 10 ? `0${month + 1}` : `${month + 1}`;
+    const result: number[] = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dayText = day < 10 ? `0${day}` : `${day}`;
+      const key = `${year}-${monthText}-${dayText}`;
+      const item = this.state.days.find((d: DayState) => d.childId === childId && d.date === key);
+      result.push(item ? item.sessions : 0);
+    }
+    return result;
   }
 
   answerChoice(index: number): void {
@@ -935,11 +1039,15 @@ export class AppStore {
       await this.save();
       return true;
     }
+    const childMap = new Map<string, string>();
     for (const child of parsed.children) {
-      const exists = this.state.children.some((c: ChildProfile) =>
+      const existing = this.state.children.find((c: ChildProfile) =>
         c.id === child.id || c.name.toLowerCase() === child.name.toLowerCase());
-      if (!exists) {
+      if (existing) {
+        childMap.set(child.id, existing.id);
+      } else {
         this.state.children.push(child);
+        childMap.set(child.id, child.id);
       }
     }
     for (const entry of parsed.dictionary) {
@@ -948,19 +1056,53 @@ export class AppStore {
       }
     }
     for (const library of parsed.libraries) {
-      const exists = this.state.libraries.some((l: Library) => l.id === library.id);
-      const childExists = this.state.children.some((c: ChildProfile) => c.id === library.childId);
-      if (!exists && childExists) {
-        this.state.libraries.push(library);
+      const targetChildId = childMap.get(library.childId);
+      if (!targetChildId) {
+        continue;
+      }
+      const existing = this.state.libraries.find((l: Library) =>
+        l.childId === targetChildId && l.name === library.name);
+      if (!existing) {
+        this.state.libraries.push({
+          id: library.id,
+          childId: targetChildId,
+          name: library.name,
+          units: library.units
+        });
+        continue;
+      }
+      for (const unit of library.units) {
+        const sameUnit = existing.units.find((u: Unit) => u.title === unit.title);
+        if (sameUnit) {
+          for (const spelling of unit.words) {
+            if (!sameUnit.words.some((w: string) => normWord(w) === normWord(spelling))) {
+              sameUnit.words.push(spelling);
+            }
+          }
+        } else {
+          existing.units.push({ id: unit.id, title: unit.title, words: unit.words.slice() });
+        }
       }
     }
     for (const review of parsed.reviews) {
-      if (!findReview(this.state, review.childId, review.kind, review.key)) {
+      const targetChildId = childMap.get(review.childId);
+      if (!targetChildId) {
+        continue;
+      }
+      if (!findReview(this.state, targetChildId, review.kind, review.key)) {
+        review.childId = targetChildId;
         this.state.reviews.push(review);
       }
     }
     for (const day of parsed.days) {
-      if (!this.state.days.some((d: DayState) => d.key === day.key)) {
+      const targetChildId = childMap.get(day.childId);
+      if (!targetChildId) {
+        continue;
+      }
+      const key = `${targetChildId}|${day.date}`;
+      if (!this.state.days.some((d: DayState) => d.key === key)) {
+        day.childId = targetChildId;
+        day.key = key;
         this.state.days.push(day);
       }
     }
