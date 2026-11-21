@@ -241,7 +241,7 @@ export struct PracticeView {
     Column({ space: 10 }) {
       TextInput({ placeholder: 'Type the word', text: this.typed })
         .fontSize(18)
-        .height(50)
+        .constraintSize({ minHeight: 50 })
         .borderRadius(12)
         .backgroundColor(Palette.surface)
         .padding({ left: 14, right: 14 })

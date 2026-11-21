@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, ChildProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord } from './../model/Models';
 import { FileService } from './../service/FileService';
-import { AppButton, Chip, Palette } from './../common/Ui';
+import { AppButton, Chip, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
 import { WordsView } from './../view/WordsView';
@@ -36,9 +36,17 @@ struct Index {
   @State cardIndex: number = 0;
   @State cardReturnRoute: string = 'main';
   @State mainKey: number = 0;
+  @State themeKey: number = 0;
+  @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
 
   aboutToAppear(): void {
+    applyTheme(this.isDark);
     this.boot();
+  }
+
+  onThemeChanged(): void {
+    applyTheme(this.isDark);
+    this.themeKey += 1;
   }
 
   private async boot(): Promise<void> {
@@ -218,20 +226,30 @@ struct Index {
       if (!picked) {
         return;
       }
+      if (picked.tooLarge) {
+        this.toast(this.t('This file is too large. Split it into smaller files and try again.',
+          '文件太大，请拆分成多个小文件后再导入。'));
+        return;
+      }
       const report: ImportReport = this.store.parseImport(picked.text, picked.name, child.id, targetLibraryId);
       if (report.empty) {
-        this.toast('No new words found in this file');
+        this.toast(this.t('No new words found in this file', '这个文件里没有新词'));
         return;
       }
       await this.store.applyImport(report);
-      let message = `${report.wordCount} words imported · ${report.duplicates} duplicates skipped`;
+      let message = this.t(`${report.wordCount} words imported · ${report.duplicates} duplicates skipped`,
+        `已导入 ${report.wordCount} 个词 · 跳过 ${report.duplicates} 个重复词`);
+      if (report.skipped > 0) {
+        message += this.t(` · ${report.skipped} invalid lines skipped`, ` · 跳过 ${report.skipped} 行无效内容`);
+      }
       if (report.missing.length > 0) {
-        message += ` · ${report.missing.length} missing from dictionary`;
+        message += this.t(` · ${report.missing.length} missing from dictionary`,
+          ` · 词典缺 ${report.missing.length} 个词`);
       }
       this.toast(message);
       this.bump();
     } catch (error) {
-      this.toast('Could not read the text file');
+      this.toast(this.t('Could not read the text file', '无法读取这个文本文件'));
     }
   }
 
@@ -252,34 +270,53 @@ struct Index {
       if (!picked) {
         return;
       }
-      const preview = this.store.previewBackup(picked.text);
-      if (!preview) {
-        this.toast('This file is not a Memorize backup');
+      if (picked.tooLarge) {
+        this.toast(this.t('This backup file is too large', '备份文件太大'));
         return;
       }
-      const message = `${preview.children} learners, ${preview.libraries} libraries, ` +
-        `${preview.dictionary} words.\n\nSkip existing keeps local data and adds only new items. ` +
-        `Overwrite replaces all local data.`;
+      const preview = this.store.previewBackup(picked.text);
+      if (!preview) {
+        this.toast(this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件'));
+        return;
+      }
+      const message = this.t(
+        `${preview.children} learners, ${preview.libraries} libraries, ${preview.dictionary} words.\n\n` +
+        'Skip existing keeps local data and adds only new items. Overwrite replaces all local data.',
+        `${preview.children} 个孩子、${preview.libraries} 个词库、${preview.dictionary} 个词条。\n\n` +
+        '跳过已有：保留本地数据，只补充新内容。覆盖：用备份替换全部本地数据。');
       const result = await this.getUIContext().getPromptAction().showDialog({
-        title: 'Import backup',
+        title: this.t('Import backup', '导入备份'),
         message: message,
         buttons: [
-          { text: 'Cancel', color: '#6B7590' },
-          { text: 'Skip existing', color: '#4F7CFF' },
-          { text: 'Overwrite', color: '#E5484D' }
+          { text: this.t('Cancel', '取消'), color: '#6B7590' },
+          { text: this.t('Skip existing', '跳过已有'), color: '#4F7CFF' },
+          { text: this.t('Overwrite', '覆盖'), color: '#E5484D' }
         ]
       });
       if (result.index === 1 || result.index === 2) {
         const ok = await this.store.applyBackup(picked.text, result.index === 2);
-        this.toast(ok ? 'Backup imported' : 'Could not import this backup');
+        this.toast(ok
+          ? this.t('Backup imported', '备份已导入')
+          : this.t('Could not import this backup', '无法导入这个备份'));
         this.bump();
       }
     } catch (error) {
-      this.toast('Could not import the backup');
+      this.toast(this.t('Could not import the backup', '导入备份失败'));
     }
   }
 
   build() {
+    Column() {
+      ForEach([this.themeKey], (key: number) => {
+        this.pageView()
+      }, (key: number) => `${key}`)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  pageView() {
     Stack() {
       if (!this.ready) {
         Column() {
@@ -473,7 +510,7 @@ struct Index {
         .fontSize(13)
         .fontColor(Palette.sub)
       TextInput({ placeholder: this.t('Learner name', '孩子名字'), text: this.newChildName })
-        .height(48)
+        .constraintSize({ minHeight: 48 })
         .borderRadius(12)
         .backgroundColor(Palette.surface)
         .padding({ left: 14, right: 14 })

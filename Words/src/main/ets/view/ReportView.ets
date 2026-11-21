@@ -129,19 +129,19 @@ export struct ReportView {
 
   private heatColor(count: number): string {
     if (count <= 0) {
-      return '#F1F4FA';
+      return Palette.dark ? '#232C40' : '#F1F4FA';
     }
     if (count <= 2) {
-      return '#D8E4FF';
+      return Palette.dark ? '#2C3C60' : '#D8E4FF';
     }
     if (count <= 4) {
-      return '#9AB6FF';
+      return Palette.dark ? '#3F5C9E' : '#9AB6FF';
     }
     return Palette.primary;
   }
 
   private heatText(count: number): string {
-    return count >= 3 ? '#FFFFFF' : Palette.sub;
+    return count >= 3 ? Palette.onPrimary : Palette.sub;
   }
 
   build() {

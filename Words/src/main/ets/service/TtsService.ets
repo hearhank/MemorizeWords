@@ -133,7 +133,14 @@ export class TtsService {
     try {
       engine.speak(value, params);
     } catch (error) {
-      hilog.warn(DOMAIN, TAG, 'speak failed');
+      hilog.warn(DOMAIN, TAG, 'speak failed, rebuilding the engine');
+      this.engine = null;
+      if (!this.unavailable) {
+        this.ensure();
+        if (this.pending.length < 4) {
+          this.pending.push(value);
+        }
+      }
     }
   }
 

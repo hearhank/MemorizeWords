@@ -1,24 +1,66 @@
-export class Palette {
-  static readonly bg: string = '#F6F7FB';
-  static readonly surface: string = '#FFFFFF';
-  static readonly ink: string = '#17203A';
-  static readonly sub: string = '#6B7590';
-  static readonly primary: string = '#4F7CFF';
-  static readonly primarySoft: string = '#E8EEFF';
-  static readonly success: string = '#2FB380';
-  static readonly successSoft: string = '#E6F6EF';
-  static readonly danger: string = '#E5484D';
-  static readonly dangerSoft: string = '#FDECEC';
-  static readonly warning: string = '#C98A00';
-  static readonly warningSoft: string = '#FFF4D6';
-  static readonly line: string = '#E6E9F2';
+import { setPhonemeTheme } from '../data/PhonemeData';
+
+export class Palette {  static bg: string = '#F6F7FB';
+  static surface: string = '#FFFFFF';
+  static ink: string = '#17203A';
+  static sub: string = '#6B7590';
+  static primary: string = '#4F7CFF';
+  static primarySoft: string = '#E8EEFF';
+  static success: string = '#2FB380';
+  static successSoft: string = '#E6F6EF';
+  static danger: string = '#E5484D';
+  static dangerSoft: string = '#FDECEC';
+  static warning: string = '#C98A00';
+  static warningSoft: string = '#FFF4D6';
+  static line: string = '#E6E9F2';
+  static chipBg: string = '#EEF1F8';
+  static onPrimary: string = '#FFFFFF';
+  static dark: boolean = false;
+}
+
+export function applyTheme(dark: boolean): void {
+  Palette.dark = dark;
+  setPhonemeTheme(dark);
+  if (dark) {
+    Palette.bg = '#0F1420';
+    Palette.surface = '#1A2233';
+    Palette.ink = '#F2F5FF';
+    Palette.sub = '#9AA6BF';
+    Palette.primary = '#6E93FF';
+    Palette.primarySoft = '#233152';
+    Palette.success = '#4CD4A0';
+    Palette.successSoft = '#14352A';
+    Palette.danger = '#FF6B6F';
+    Palette.dangerSoft = '#3A1E22';
+    Palette.warning = '#E5B45A';
+    Palette.warningSoft = '#3A2F14';
+    Palette.line = '#2A3446';
+    Palette.chipBg = '#27324A';
+    Palette.onPrimary = '#0F1420';
+  } else {
+    Palette.bg = '#F6F7FB';
+    Palette.surface = '#FFFFFF';
+    Palette.ink = '#17203A';
+    Palette.sub = '#6B7590';
+    Palette.primary = '#4F7CFF';
+    Palette.primarySoft = '#E8EEFF';
+    Palette.success = '#2FB380';
+    Palette.successSoft = '#E6F6EF';
+    Palette.danger = '#E5484D';
+    Palette.dangerSoft = '#FDECEC';
+    Palette.warning = '#C98A00';
+    Palette.warningSoft = '#FFF4D6';
+    Palette.line = '#E6E9F2';
+    Palette.chipBg = '#EEF1F8';
+    Palette.onPrimary = '#FFFFFF';
+  }
 }
 
 @Component
 export struct AppButton {
   label: string = '';
   bg: string = Palette.primary;
-  fg: string = '#FFFFFF';
+  fg: string = Palette.onPrimary;
   isEnabled: boolean = true;
   buttonHeight: number = 48;
   onTap: () => void = () => {};
@@ -26,7 +68,7 @@ export struct AppButton {
   build() {
     Button(this.label)
       .width('100%')
-      .height(this.buttonHeight)
+      .constraintSize({ minHeight: this.buttonHeight })
       .fontSize(16)
       .fontWeight(FontWeight.Medium)
       .fontColor(this.fg)
@@ -47,9 +89,9 @@ export struct Chip {
   build() {
     Text(this.label)
       .fontSize(14)
-      .fontColor(this.active ? '#FFFFFF' : Palette.ink)
+      .fontColor(this.active ? Palette.onPrimary : Palette.ink)
       .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-      .backgroundColor(this.active ? Palette.primary : '#EEF1F8')
+      .backgroundColor(this.active ? Palette.primary : Palette.chipBg)
       .borderRadius(20)
       .onClick(() => this.onTap())
   }

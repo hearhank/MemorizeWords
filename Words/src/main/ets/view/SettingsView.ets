@@ -358,7 +358,7 @@ export struct SettingsView {
                   Row({ space: 8 }) {
                     TextInput({ text: this.renameText })
                       .layoutWeight(1)
-                      .height(40)
+                      .constraintSize({ minHeight: 40 })
                       .borderRadius(10)
                       .backgroundColor(Palette.bg)
                       .onChange((value: string) => {
@@ -407,7 +407,7 @@ export struct SettingsView {
             Row({ space: 8 }) {
               TextInput({ placeholder: this.t('New learner name', '新孩子的名字'), text: this.newChildName })
                 .layoutWeight(1)
-                .height(44)
+                .constraintSize({ minHeight: 44 })
                 .borderRadius(10)
                 .backgroundColor(Palette.surface)
                 .padding({ left: 12, right: 12 })
@@ -521,7 +521,7 @@ export struct SettingsView {
                   Row({ space: 8 }) {
                     TextInput({ text: this.libraryRenameText })
                       .layoutWeight(1)
-                      .height(40)
+                      .constraintSize({ minHeight: 40 })
                       .borderRadius(10)
                       .backgroundColor(Palette.bg)
                       .onChange((value: string) => {
@@ -711,7 +711,7 @@ export struct SettingsView {
                     .fontColor(Palette.danger)
                     .width('100%')
                   TextInput({ placeholder: 'DELETE', text: this.resetAllText })
-                    .height(40)
+                    .constraintSize({ minHeight: 40 })
                     .borderRadius(10)
                     .backgroundColor(Palette.bg)
                     .onChange((value: string) => {
@@ -785,7 +785,7 @@ export struct SettingsView {
             TextInput({ placeholder: this.t('New 4-digit PIN', '新的 4 位数字密码'), text: this.newPin })
               .type(InputType.NUMBER_PASSWORD)
               .maxLength(4)
-              .height(46)
+              .constraintSize({ minHeight: 46 })
               .borderRadius(12)
               .backgroundColor(Palette.surface)
               .padding({ left: 14, right: 14 })
@@ -882,7 +882,7 @@ export struct SettingsView {
   pauseChip(label: string, value: number) {
     Text(label)
       .fontSize(13)
-      .fontColor(this.pauseRatio === value ? '#FFFFFF' : Palette.ink)
+      .fontColor(this.pauseRatio === value ? Palette.onPrimary : Palette.ink)
       .padding({ left: 14, right: 14, top: 6, bottom: 6 })
       .backgroundColor(this.pauseRatio === value ? Palette.primary : Palette.primarySoft)
       .borderRadius(10)

@@ -7,18 +7,23 @@ import { BusinessError } from '@kit.BasicServicesKit';
 export interface PickedText {
   name: string;
   text: string;
+  tooLarge: boolean;
 }
+
+const MAX_TEXT_BYTES = 1024 * 1024;
+const MAX_BACKUP_BYTES = 4 * 1024 * 1024;
 
 export class FileService {
   static async pickText(context: common.UIAbilityContext): Promise<PickedText | null> {
-    return FileService.pickWithFilters(context, ['Text files|.txt']);
+    return FileService.pickWithFilters(context, ['Text files|.txt'], MAX_TEXT_BYTES);
   }
 
   static async pickBackup(context: common.UIAbilityContext): Promise<PickedText | null> {
-    return FileService.pickWithFilters(context, ['Backup files|.json']);
+    return FileService.pickWithFilters(context, ['Backup files|.json'], MAX_BACKUP_BYTES);
   }
 
-  private static async pickWithFilters(context: common.UIAbilityContext, filters: string[]): Promise<PickedText | null> {
+  private static async pickWithFilters(context: common.UIAbilityContext, filters: string[],
+    maxBytes: number): Promise<PickedText | null> {
     try {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSelectOptions = {
@@ -30,14 +35,19 @@ export class FileService {
         return null;
       }
       const uri = uris[0];
+      const name = FileService.fileName(uri);
       const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
       const stat = fs.statSync(file.fd);
+      if (stat.size > maxBytes) {
+        fs.closeSync(file);
+        return { name: name, text: '', tooLarge: true };
+      }
       const buffer = new ArrayBuffer(stat.size);
       fs.readSync(file.fd, buffer);
       fs.closeSync(file);
       const decoder = util.TextDecoder.create('utf-8');
       const text = decoder.decodeToString(new Uint8Array(buffer));
-      return { name: FileService.fileName(uri), text: text };
+      return { name: name, text: text, tooLarge: false };
     } catch (error) {
       return null;
     }

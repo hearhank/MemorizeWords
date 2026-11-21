@@ -42,7 +42,7 @@ export struct PinView {
       TextInput({ placeholder: this.t('4-digit PIN', '4 位数字密码'), text: this.pin })
         .type(InputType.NUMBER_PASSWORD)
         .maxLength(4)
-        .height(50)
+        .constraintSize({ minHeight: 50 })
         .borderRadius(12)
         .backgroundColor(Palette.surface)
         .padding({ left: 14, right: 14 })

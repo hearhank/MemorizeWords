@@ -51,6 +51,7 @@ import {
 } from '../logic/Scheduler';
 
 const STATE_FILE = 'memorize-state.json';
+const STATE_VERSION = 2;
 
 export interface ImportReport {
   libraryId: string;
@@ -59,6 +60,7 @@ export interface ImportReport {
   wordCount: number;
   duplicates: number;
   missing: string[];
+  skipped: number;
   empty: boolean;
 }
 
@@ -72,11 +74,32 @@ export interface BackupPreview {
 
 const CHILD_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
 
+function isSpellingLine(line: string): boolean {
+  if (line.length === 0 || line.length > 60) {
+    return false;
+  }
+  const first = line.charCodeAt(0);
+  const firstIsLetter = (first >= 65 && first <= 90) || (first >= 97 && first <= 122);
+  if (!firstIsLetter) {
+    return false;
+  }
+  for (let i = 0; i < line.length; i++) {
+    const char = line.charAt(i);
+    const code = line.charCodeAt(i);
+    const isLetter = (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    if (!isLetter && char !== '\'' && char !== '-' && char !== ' ') {
+      return false;
+    }
+  }
+  return true;
+}
+
 function normalizeState(raw: AppState): AppState {
   const state = raw;
   if (!state.version) {
     state.version = 1;
   }
+  state.version = STATE_VERSION;
   if (!state.children) {
     state.children = [];
   }
@@ -171,15 +194,15 @@ export class AppStore {
       return;
     }
     this.statePath = `${context.filesDir}/${STATE_FILE}`;
-    try {
-      if (fs.accessSync(this.statePath)) {
-        const raw = fs.readTextSync(this.statePath);
-        if (raw.length > 0) {
-          this.state = normalizeState(JSON.parse(raw) as AppState);
-        }
+    const primary = this.readStateFile(this.statePath);
+    if (primary) {
+      this.state = primary;
+    } else {
+      const backup = this.readStateFile(`${this.statePath}.bak`);
+      if (backup) {
+        this.state = backup;
+        await this.save();
       }
-    } catch (error) {
-      this.state = createEmptyState();
     }
     if (this.state.dictionary.length === 0) {
       this.state.dictionary = seedDictionary();
@@ -187,9 +210,33 @@ export class AppStore {
     this.initialized = true;
   }
 
+  private readStateFile(path: string): AppState | null {
+    try {
+      if (!fs.accessSync(path)) {
+        return null;
+      }
+      const raw = fs.readTextSync(path);
+      if (raw.length === 0) {
+        return null;
+      }
+      return normalizeState(JSON.parse(raw) as AppState);
+    } catch (error) {
+      return null;
+    }
+  }
+
   async save(): Promise<void> {
     if (this.statePath.length === 0) {
       return;
+    }
+    try {
+      if (fs.accessSync(this.statePath)) {
+        try {
+          fs.copyFileSync(this.statePath, `${this.statePath}.bak`);
+        } catch (error) {
+        }
+      }
+    } catch (error) {
     }
     try {
       const file = fs.openSync(this.statePath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
@@ -899,6 +946,7 @@ export class AppStore {
     const unitWords: string[][] = [];
     let currentTitle = 'Imported';
     let currentWords: string[] = [];
+    let skipped = 0;
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (line.length === 0) {
@@ -914,8 +962,10 @@ export class AppStore {
           currentTitle = 'Unit';
         }
         currentWords = [];
-      } else {
+      } else if (isSpellingLine(line)) {
         currentWords.push(line);
+      } else {
+        skipped += 1;
       }
     }
     if (currentWords.length > 0) {
@@ -966,6 +1016,7 @@ export class AppStore {
         wordCount: 0,
         duplicates: duplicates,
         missing: missing,
+        skipped: skipped,
         empty: true
       };
     }
@@ -991,6 +1042,7 @@ export class AppStore {
       wordCount: wordCount,
       duplicates: duplicates,
       missing: missing,
+      skipped: skipped,
       empty: false
     };
   }

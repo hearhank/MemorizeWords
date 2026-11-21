@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayPhoneme } from '../data/PhonemeData';
+import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayPhoneme, phonemeGroupBg,
+  phonemeGroupColor } from '../data/PhonemeData';
 import { ReviewState } from '../model/Models';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
@@ -136,29 +137,11 @@ export struct SoundsView {
   }
 
   private groupBg(group: string): string {
-    if (group === 'Short Vowels') {
-      return '#FFF0E8';
-    }
-    if (group === 'Long Vowels') {
-      return '#E9F1FF';
-    }
-    if (group === 'Diphthongs') {
-      return '#FFF6DE';
-    }
-    return '#E7F7EF';
+    return phonemeGroupBg(group);
   }
 
   private groupColor(group: string): string {
-    if (group === 'Short Vowels') {
-      return '#C4501E';
-    }
-    if (group === 'Long Vowels') {
-      return '#2F5FD0';
-    }
-    if (group === 'Diphthongs') {
-      return '#A97400';
-    }
-    return '#1B8A5E';
+    return phonemeGroupColor(group);
   }
 
   private statusText(symbol: string): string {

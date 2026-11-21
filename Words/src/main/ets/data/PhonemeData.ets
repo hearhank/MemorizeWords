@@ -67,7 +67,25 @@ export function displayPhoneme(symbol: string): string {
   return `/${symbol}/`;
 }
 
+let darkTheme = false;
+
+export function setPhonemeTheme(dark: boolean): void {
+  darkTheme = dark;
+}
+
 export function phonemeGroupBg(group: string): string {
+  if (darkTheme) {
+    if (group === 'Short Vowels') {
+      return '#3A2418';
+    }
+    if (group === 'Long Vowels') {
+      return '#1C2A4A';
+    }
+    if (group === 'Diphthongs') {
+      return '#382F14';
+    }
+    return '#16302A';
+  }
   if (group === 'Short Vowels') {
     return '#FFF0E8';
   }
@@ -81,6 +99,18 @@ export function phonemeGroupBg(group: string): string {
 }
 
 export function phonemeGroupColor(group: string): string {
+  if (darkTheme) {
+    if (group === 'Short Vowels') {
+      return '#F2A97A';
+    }
+    if (group === 'Long Vowels') {
+      return '#9DBBFF';
+    }
+    if (group === 'Diphthongs') {
+      return '#E5C97A';
+    }
+    return '#7FE0B4';
+  }
   if (group === 'Short Vowels') {
     return '#C4501E';
   }

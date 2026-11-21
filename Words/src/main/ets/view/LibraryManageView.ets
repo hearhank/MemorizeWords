@@ -215,7 +215,7 @@ export struct LibraryManageView {
                   Row({ space: 8 }) {
                     TextInput({ text: this.renameUnitText })
                       .layoutWeight(1)
-                      .height(40)
+                      .constraintSize({ minHeight: 40 })
                       .borderRadius(10)
                       .backgroundColor(Palette.bg)
                       .onChange((value: string) => {
@@ -272,7 +272,7 @@ export struct LibraryManageView {
                   Row({ space: 8 }) {
                     TextInput({ placeholder: this.t('Add words, separated by commas', '添加单词，用逗号分隔'), text: this.addWordsText })
                       .layoutWeight(1)
-                      .height(40)
+                      .constraintSize({ minHeight: 40 })
                       .borderRadius(10)
                       .backgroundColor(Palette.bg)
                       .onChange((value: string) => {
@@ -295,7 +295,7 @@ export struct LibraryManageView {
             Row({ space: 8 }) {
               TextInput({ placeholder: this.t('New unit title', '新单元标题'), text: this.newUnitTitle })
                 .layoutWeight(1)
-                .height(40)
+                .constraintSize({ minHeight: 40 })
                 .borderRadius(10)
                 .backgroundColor(Palette.surface)
                 .padding({ left: 12, right: 12 })
@@ -354,21 +354,21 @@ export struct LibraryManageView {
                     .fontColor(Palette.ink)
                     .width('100%')
                   TextInput({ placeholder: this.t('IPA, e.g. /ˈæpl/', '音标，例如 /ˈæpl/'), text: this.missingIpa })
-                    .height(40)
+                    .constraintSize({ minHeight: 40 })
                     .borderRadius(10)
                     .backgroundColor(Palette.bg)
                     .onChange((value: string) => {
                       this.missingIpa = value;
                     })
                   TextInput({ placeholder: this.t('Part of speech, e.g. n.', '词性，例如 n.'), text: this.missingPos })
-                    .height(40)
+                    .constraintSize({ minHeight: 40 })
                     .borderRadius(10)
                     .backgroundColor(Palette.bg)
                     .onChange((value: string) => {
                       this.missingPos = value;
                     })
                   TextInput({ placeholder: this.t('English meaning', '英文释义'), text: this.missingMeaning })
-                    .height(40)
+                    .constraintSize({ minHeight: 40 })
                     .borderRadius(10)
                     .backgroundColor(Palette.bg)
                     .onChange((value: string) => {

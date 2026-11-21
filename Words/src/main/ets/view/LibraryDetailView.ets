@@ -115,7 +115,7 @@ export struct LibraryDetailView {
       Scroll() {
         Column({ space: 12 }) {
           TextInput({ placeholder: this.t('Search words in this library', '在这个词库中搜索单词'), text: this.query })
-            .height(44)
+            .constraintSize({ minHeight: 44 })
             .borderRadius(12)
             .backgroundColor(Palette.surface)
             .padding({ left: 14, right: 14 })

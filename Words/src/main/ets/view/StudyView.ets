@@ -248,7 +248,7 @@ export struct StudyView {
       .fontWeight(FontWeight.Medium)
       .fontColor(fg)
       .textAlign(TextAlign.Center)
-      .height(46)
+      .constraintSize({ minHeight: 46 })
       .layoutWeight(1)
       .backgroundColor(bg)
       .borderRadius(12)
