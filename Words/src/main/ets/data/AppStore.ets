@@ -112,6 +112,12 @@ function normalizeState(raw: AppState): AppState {
   if (!state.dictionary) {
     state.dictionary = [];
   }
+  if (!state.dictionaryEdits) {
+    state.dictionaryEdits = [];
+  }
+  if (!state.cleanupDone) {
+    state.cleanupDone = [];
+  }
   if (!state.libraries) {
     state.libraries = [];
   }
@@ -156,6 +162,17 @@ function normalizeState(raw: AppState): AppState {
     state.activeChildId = state.children[0].id;
   }
   for (const entry of state.dictionary) {
+    if (!entry.example) {
+      entry.example = '';
+    }
+    if (!entry.meaningCn) {
+      entry.meaningCn = '';
+    }
+    if (!entry.ipaUs) {
+      entry.ipaUs = '';
+    }
+  }
+  for (const entry of state.dictionaryEdits) {
     if (!entry.example) {
       entry.example = '';
     }
@@ -278,6 +295,23 @@ export class AppStore {
       }
       used.add(key);
       next.push(entry);
+    }
+    // 应用用户对内置词条的本地修改
+    const edits = new Map<string, DictEntry>();
+    for (const edit of this.state.dictionaryEdits) {
+      edits.set(normWord(edit.word), edit);
+    }
+    for (const entry of next) {
+      const edit = edits.get(normWord(entry.word));
+      if (!edit) {
+        continue;
+      }
+      entry.ipa = edit.ipa;
+      entry.ipaUs = edit.ipaUs;
+      entry.pos = edit.pos;
+      entry.meaning = edit.meaning;
+      entry.meaningCn = edit.meaningCn;
+      entry.example = edit.example;
     }
     this.state.dictionary = next;
   }
@@ -1036,12 +1070,25 @@ export class AppStore {
 
   async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string): Promise<boolean> {
     const entry = findEntry(this.state, original);
-    if (!entry || entry.builtin) {
+    if (!entry) {
       return false;
     }
     const clean = word.trim();
     if (clean.length === 0) {
       return false;
+    }
+    // 内置词条允许修改释义等字段，但不能改名；修改记录到 dictionaryEdits，重启后仍然生效
+    if (entry.builtin) {
+      if (normWord(clean) !== normWord(entry.word)) {
+        return false;
+      }
+      entry.ipa = ipa.trim();
+      entry.pos = pos.trim();
+      entry.meaning = meaning.trim();
+      entry.example = example.trim();
+      this.recordBuiltinEdit(entry);
+      await this.save();
+      return true;
     }
     const clash = findEntry(this.state, clean);
     if (clash && clash !== entry) {
@@ -1072,6 +1119,41 @@ export class AppStore {
     }
     await this.save();
     return true;
+  }
+
+  private recordBuiltinEdit(entry: DictEntry): void {
+    const key = normWord(entry.word);
+    const copy: DictEntry = {
+      word: entry.word,
+      ipa: entry.ipa,
+      ipaUs: entry.ipaUs,
+      pos: entry.pos,
+      meaning: entry.meaning,
+      meaningCn: entry.meaningCn,
+      example: entry.example,
+      builtin: true
+    };
+    for (let i = 0; i < this.state.dictionaryEdits.length; i++) {
+      if (normWord(this.state.dictionaryEdits[i].word) === key) {
+        this.state.dictionaryEdits[i] = copy;
+        return;
+      }
+    }
+    this.state.dictionaryEdits.push(copy);
+  }
+
+  async markCleanupDone(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    for (const done of this.state.cleanupDone) {
+      if (normWord(done) === key) {
+        return;
+      }
+    }
+    this.state.cleanupDone.push(key);
+    await this.save();
   }
 
   async deleteWord(word: string): Promise<boolean> {

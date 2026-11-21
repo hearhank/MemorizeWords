@@ -3,6 +3,7 @@ import schedulerTest from './Scheduler.test';
 import phonemeTest from './PhonemeData.test';
 import wordFormsTest from './WordForms.test';
 import dictionaryCsvTest from './DictionaryCsv.test';
+import dictionaryCleanupTest from './DictionaryCleanup.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -10,4 +11,5 @@ export default function testsuite() {
   phonemeTest();
   wordFormsTest();
   dictionaryCsvTest();
+  dictionaryCleanupTest();
 }

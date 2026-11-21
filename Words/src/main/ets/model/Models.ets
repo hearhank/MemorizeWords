@@ -102,6 +102,10 @@ export interface AppState {
   version: number;
   children: ChildProfile[];
   dictionary: DictEntry[];
+  // 对内置词条的本地修改，启动合并时覆盖随包数据
+  dictionaryEdits: DictEntry[];
+  // 已在「待整理」列表确认编辑过的词，不再出现在列表里
+  cleanupDone: string[];
   libraries: Library[];
   reviews: ReviewState[];
   days: DayState[];
@@ -190,6 +194,8 @@ export function createEmptyState(): AppState {
     version: 1,
     children: [],
     dictionary: [],
+    dictionaryEdits: [],
+    cleanupDone: [],
     libraries: [],
     reviews: [],
     days: [],
