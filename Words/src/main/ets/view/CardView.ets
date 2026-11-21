@@ -1,0 +1,417 @@
+import { AppStore } from '../data/AppStore';
+import { PHONEMES, PhonemeInfo, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
+import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, normWord } from '../model/Models';
+import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
+import { TtsService } from '../service/TtsService';
+import { AppButton, Palette, Tag } from '../common/Ui';
+import { TappableText } from '../common/TappableText';
+
+@Component
+export struct CardView {
+  store: AppStore = AppStore.get();
+  @Prop revision: number = 0;
+  @Prop cardKind: string = 'word';
+  @Prop cardKey: string = '';
+  @Prop cardIndex: number = 0;
+  @Prop cardTotal: number = 0;
+  onBack: () => void = () => {};
+  onRoot: () => void = () => {};
+  onClose: () => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
+  onOpenPhoneme: (symbol: string) => void = () => {};
+  onPracticeSound: (symbol: string) => void = () => {};
+  onToast: (message: string) => void = () => {};
+
+  private isWord(): boolean {
+    return this.cardKind === 'word';
+  }
+
+  private child(): ChildProfile | undefined {
+    return this.store.activeChild();
+  }
+
+  private entry(): DictEntry | undefined {
+    return findEntry(this.store.state, this.cardKey);
+  }
+
+  private phoneme(): PhonemeInfo | undefined {
+    return PHONEMES.find((p: PhonemeInfo) => p.symbol === this.cardKey);
+  }
+
+  private descriptionText(): string {
+    const info = this.phoneme();
+    return info ? info.description : '';
+  }
+
+  private wordReview(): ReviewState | undefined {
+    const child = this.child();
+    if (!child) {
+      return undefined;
+    }
+    return findReview(this.store.state, child.id, ItemKind.WORD, normWord(this.cardKey));
+  }
+
+  private phonemeReview(): ReviewState | undefined {
+    const child = this.child();
+    if (!child) {
+      return undefined;
+    }
+    return this.store.phonemeReview(child.id, this.cardKey);
+  }
+
+  private statusText(): string {
+    if (this.isWord()) {
+      if (!this.entry()) {
+        return 'Not in dictionary';
+      }
+      const review = this.wordReview();
+      if (review && review.mastered) {
+        return 'Mastered';
+      }
+      return review ? 'Learning' : 'New';
+    }
+    const review = this.phonemeReview();
+    if (review && review.mastered) {
+      return 'Mastered';
+    }
+    return review ? 'Learning' : 'New';
+  }
+
+  private statusColor(): string {
+    if (this.isWord() && !this.entry()) {
+      return Palette.warning;
+    }
+    if (this.statusText() === 'Mastered') {
+      return Palette.success;
+    }
+    if (this.statusText() === 'Learning') {
+      return Palette.primary;
+    }
+    return Palette.sub;
+  }
+
+  private inLibrary(): boolean {
+    const child = this.child();
+    if (!child) {
+      return false;
+    }
+    const key = normWord(this.cardKey);
+    for (const library of childLibraries(this.store.state, child.id)) {
+      for (const unit of library.units) {
+        for (const spelling of unit.words) {
+          if (normWord(spelling) === key) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  private examples(): SessionCard[] {
+    const child = this.child();
+    if (!child) {
+      return [];
+    }
+    return this.store.phonemeExamples(child.id, this.cardKey);
+  }
+
+  private ipaSymbols(): string[] {
+    const entry = this.entry();
+    if (!entry || entry.ipa.length === 0) {
+      return [];
+    }
+    return ipaPhonemes(entry.ipa);
+  }
+
+  private listenWord(): void {
+    const entry = this.entry();
+    TtsService.get().speak(entry ? entry.word : this.cardKey);
+  }
+
+  private listenExamples(): void {
+    const words: string[] = [];
+    for (const example of this.examples()) {
+      words.push(example.word);
+    }
+    if (words.length > 0) {
+      TtsService.get().speak(words.join(', '));
+    } else {
+      this.onToast('No example words yet.');
+    }
+  }
+
+  build() {
+    Column() {
+      Row({ space: 12 }) {
+        Text('Root')
+          .fontSize(13)
+          .fontColor(this.cardIndex > 0 ? Palette.primary : Palette.sub)
+          .onClick(() => this.onRoot())
+        Text('Back')
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .onClick(() => this.onBack())
+        Blank()
+        Text(`${this.cardIndex + 1} / ${this.cardTotal}`)
+          .fontSize(12)
+          .fontColor(Palette.sub)
+        Text('Done')
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .onClick(() => this.onClose())
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 8 })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          if (this.isWord()) {
+            this.wordCard()
+          } else {
+            this.soundCard()
+          }
+        }
+        .padding({ left: 20, right: 20, bottom: 28 })
+        .width('100%')
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Palette.bg)
+  }
+
+  @Builder
+  wordCard() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        if (this.entry()) {
+          Text(this.entryPos())
+            .fontSize(11)
+            .fontColor(Palette.primary)
+            .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(8)
+        }
+        Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
+        if (this.inLibrary()) {
+          Tag({ label: 'In your library' })
+        }
+        Blank()
+        Text('Listen')
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .onClick(() => this.listenWord())
+      }
+      .width('100%')
+
+      Text(this.wordTitle())
+        .fontSize(42)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Palette.ink)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+
+      Text(this.wordIpa())
+        .fontSize(20)
+        .fontColor(Palette.sub)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+
+      if (this.ipaSymbols().length > 0) {
+        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+          ForEach(this.ipaSymbols(), (symbol: string, index: number) => {
+            Text(displayPhoneme(symbol))
+              .fontSize(13)
+              .fontColor(Palette.primary)
+              .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(9)
+              .margin({ right: 6, bottom: 6 })
+              .onClick(() => this.onOpenPhoneme(symbol))
+          }, (symbol: string, index: number) => `${index}_${symbol}`)
+        }
+        .width('100%')
+      }
+
+      Divider().color(Palette.line)
+
+      if (this.entry()) {
+        Column({ space: 8 }) {
+          Text('Meaning')
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .width('100%')
+          TappableText({
+            text: this.entryMeaning(),
+            fontSize: 20,
+            onWord: (word: string) => this.onOpenWord(word)
+          })
+          Text('Tap any word in the meaning to open its card.')
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .width('100%')
+        }
+        .width('100%')
+      } else {
+        Column({ space: 6 }) {
+          Text('This word is not in the shared dictionary yet.')
+            .fontSize(15)
+            .fontColor(Palette.warning)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+          Text('Add it from Words > Dictionary, then it can be studied and linked here.')
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+        }
+        .width('100%')
+        .padding({ top: 12, bottom: 12 })
+      }
+
+      if (this.wordReview()) {
+        Row() {
+          Text(this.reviewLine())
+            .fontSize(11)
+            .fontColor(Palette.sub)
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+    .padding(22)
+    .backgroundColor(Palette.surface)
+    .borderRadius(22)
+  }
+
+  @Builder
+  soundCard() {
+    Column({ space: 14 }) {
+      Row({ space: 8 }) {
+        Text(this.phonemeGroup())
+          .fontSize(11)
+          .fontColor(Palette.primary)
+          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(8)
+        Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
+        Blank()
+        Text('Listen')
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .onClick(() => this.listenExamples())
+      }
+      .width('100%')
+
+      Text(displayPhoneme(this.cardKey))
+        .fontSize(64)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Palette.ink)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+
+      Text(this.descriptionText())
+        .fontSize(14)
+        .fontColor(Palette.sub)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+
+      Divider().color(Palette.line)
+
+      Text('Example words')
+        .fontSize(15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.ink)
+        .width('100%')
+
+      Column({ space: 8 }) {
+        ForEach(this.examples(), (example: SessionCard) => {
+          Row({ space: 10 }) {
+            Column({ space: 2 }) {
+              Text(example.word)
+                .fontSize(17)
+                .fontColor(Palette.primary)
+              if (example.ipa.length > 0) {
+                Text(example.ipa)
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+              }
+            }
+            .alignItems(HorizontalAlign.Start)
+            Blank()
+            if (example.meaning.length > 0) {
+              Text(example.meaning)
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .maxLines(2)
+                .textAlign(TextAlign.End)
+                .layoutWeight(1)
+            }
+            Text('Open')
+              .fontSize(11)
+              .fontColor(Palette.primary)
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(8)
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+          .backgroundColor(Palette.bg)
+          .borderRadius(12)
+          .onClick(() => this.onOpenWord(example.word))
+        }, (example: SessionCard, index: number) => `${index}_${example.word}`)
+      }
+      .width('100%')
+
+      AppButton({
+        label: 'Practice this sound',
+        bg: Palette.primarySoft,
+        fg: Palette.primary,
+        onTap: () => this.onPracticeSound(this.cardKey)
+      })
+    }
+    .width('100%')
+    .padding(22)
+    .backgroundColor(Palette.surface)
+    .borderRadius(22)
+  }
+
+  private wordTitle(): string {
+    const entry = this.entry();
+    return entry ? entry.word : this.cardKey;
+  }
+
+  private wordIpa(): string {
+    const entry = this.entry();
+    return entry ? entry.ipa : '';
+  }
+
+  private entryPos(): string {
+    const entry = this.entry();
+    return entry ? entry.pos : '';
+  }
+
+  private entryMeaning(): string {
+    const entry = this.entry();
+    return entry ? entry.meaning : '';
+  }
+
+  private phonemeGroup(): string {
+    const info = this.phoneme();
+    return info ? info.group : 'Sound';
+  }
+
+  private reviewLine(): string {
+    const review = this.wordReview();
+    if (!review) {
+      return '';
+    }
+    if (review.mastered) {
+      return 'This word is mastered. It still comes back for review.';
+    }
+    return `Reviews: ${review.reps} · Next review in ${review.intervalDays} day(s)`;
+  }
+}

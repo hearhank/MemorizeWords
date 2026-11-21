@@ -8,6 +8,7 @@ export struct DictionaryView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onBack: () => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
 
@@ -149,7 +150,8 @@ export struct DictionaryView {
               Row({ space: 8 }) {
                 Text(entry.word)
                   .fontSize(17)
-                  .fontColor(Palette.ink)
+                  .fontColor(Palette.primary)
+                  .onClick(() => this.onOpenWord(entry.word))
                 if (entry.ipa.length > 0) {
                   Text(entry.ipa)
                     .fontSize(12)

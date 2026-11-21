@@ -73,20 +73,21 @@ export struct SoundsView {
             SectionTitle({ title: group })
             Flex({ wrap: FlexWrap.Wrap }) {
               ForEach(this.groupItems(group), (info: PhonemeInfo) => {
-                Column({ space: 4 }) {
+                Column({ space: 3 }) {
                   Text(displayPhoneme(info.symbol))
-                    .fontSize(20)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(Palette.ink)
+                    .fontSize(21)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.groupColor(info.group))
                   Text(this.statusText(info.symbol))
                     .fontSize(9)
                     .fontColor(this.statusColor(info.symbol))
                 }
-                .width(64)
-                .height(58)
+                .width(70)
+                .height(62)
                 .justifyContent(FlexAlign.Center)
-                .backgroundColor(this.isMastered(info.symbol) ? Palette.successSoft : Palette.surface)
-                .borderRadius(14)
+                .backgroundColor(this.groupBg(info.group))
+                .borderRadius(16)
+                .border({ width: this.isMastered(info.symbol) ? 1.5 : 0, color: Palette.success })
                 .margin({ right: 8, bottom: 8 })
                 .onClick(() => this.onOpenSound(info.symbol))
               }, (info: PhonemeInfo) => info.symbol)
@@ -107,6 +108,32 @@ export struct SoundsView {
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
+  }
+
+  private groupBg(group: string): string {
+    if (group === 'Short Vowels') {
+      return '#FFF0E8';
+    }
+    if (group === 'Long Vowels') {
+      return '#E9F1FF';
+    }
+    if (group === 'Diphthongs') {
+      return '#FFF6DE';
+    }
+    return '#E7F7EF';
+  }
+
+  private groupColor(group: string): string {
+    if (group === 'Short Vowels') {
+      return '#C4501E';
+    }
+    if (group === 'Long Vowels') {
+      return '#2F5FD0';
+    }
+    if (group === 'Diphthongs') {
+      return '#A97400';
+    }
+    return '#1B8A5E';
   }
 
   private statusText(symbol: string): string {

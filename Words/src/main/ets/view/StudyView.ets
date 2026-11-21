@@ -2,6 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { Grade, ItemKind, SessionCard } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette } from '../common/Ui';
+import { TappableText } from '../common/TappableText';
 
 @Component
 export struct StudyView {
@@ -9,13 +10,14 @@ export struct StudyView {
   @Prop revision: number = 0;
   onChange: () => void = () => {};
   onExit: () => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
   onToast: (message: string) => void = () => {};
 
   aboutToAppear(): void {
     TtsService.get().ensure();
     const session = this.store.session;
-    if (session && session.cards.length > 0) {
-      TtsService.get().speak(session.cards[0].word);
+    if (session && session.index < session.cards.length) {
+      TtsService.get().speak(session.cards[session.index].word);
     }
   }
 
@@ -128,11 +130,16 @@ export struct StudyView {
                   Text('Meaning')
                     .fontSize(11)
                     .fontColor(Palette.sub)
-                  Text(this.currentCard().meaning)
-                    .fontSize(20)
-                    .fontColor(Palette.ink)
-                    .textAlign(TextAlign.Center)
-                    .lineHeight(28)
+                    .width('100%')
+                  TappableText({
+                    text: this.currentCard().meaning,
+                    fontSize: 20,
+                    onWord: (word: string) => this.onOpenWord(word)
+                  })
+                  Text('Tap any word to open its card.')
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                    .width('100%')
                 }
                 .width('100%')
                 .padding({ top: 6, bottom: 6 })

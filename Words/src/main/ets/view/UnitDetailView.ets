@@ -12,6 +12,7 @@ export struct UnitDetailView {
   unitId: string = '';
   onBack: () => void = () => {};
   onStudy: () => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
 
@@ -118,7 +119,8 @@ export struct UnitDetailView {
                 Column({ space: 2 }) {
                   Text(spelling)
                     .fontSize(17)
-                    .fontColor(this.entry(spelling) ? Palette.ink : Palette.warning)
+                    .fontColor(this.entry(spelling) ? Palette.primary : Palette.warning)
+                    .onClick(() => this.onOpenWord(spelling))
                   if (this.entry(spelling)) {
                     Text(this.entryIpa(spelling))
                       .fontSize(12)

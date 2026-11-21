@@ -138,6 +138,11 @@ export interface QuizPlan {
   reason: string;
 }
 
+export interface CardTarget {
+  kind: ItemKind;
+  key: string;
+}
+
 export const REASON_NONE = '';
 export const REASON_NO_CHILD = 'no-child';
 export const REASON_NO_LIBRARY = 'no-library';

@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
-import { ChildProfile, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY } from './../model/Models';
+import { CardTarget, ChildProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord } from './../model/Models';
 import { FileService } from './../service/FileService';
 import { AppButton, Chip, Palette } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
@@ -8,7 +8,7 @@ import { SoundsView } from './../view/SoundsView';
 import { WordsView } from './../view/WordsView';
 import { StudyView } from './../view/StudyView';
 import { PracticeView } from './../view/PracticeView';
-import { SoundDetailView } from './../view/SoundDetailView';
+import { CardView } from './../view/CardView';
 import { SoundPracticeView } from './../view/SoundPracticeView';
 import { PinView } from './../view/PinView';
 import { LibraryDetailView } from './../view/LibraryDetailView';
@@ -29,6 +29,9 @@ struct Index {
   @State routeUnitId: string = '';
   @State dictBackRoute: string = 'main';
   @State newChildName: string = '';
+  @State cardStack: CardTarget[] = [];
+  @State cardIndex: number = 0;
+  @State cardReturnRoute: string = 'main';
 
   aboutToAppear(): void {
     this.boot();
@@ -69,6 +72,53 @@ struct Index {
     this.tab = tabIndex;
     this.route = this.store.state.children.length === 0 ? 'onboarding' : 'main';
     this.bump();
+  }
+
+  private startCard(kind: ItemKind, key: string, returnRoute: string): void {
+    this.cardStack = [{ kind: kind, key: key }];
+    this.cardIndex = 0;
+    this.cardReturnRoute = returnRoute;
+    this.route = 'card';
+    this.bump();
+  }
+
+  private pushCard(kind: ItemKind, key: string): void {
+    const kept = this.cardStack.slice(0, this.cardIndex + 1);
+    kept.push({ kind: kind, key: key });
+    this.cardStack = kept;
+    this.cardIndex = kept.length - 1;
+    this.route = 'card';
+    this.bump();
+  }
+
+  private cardBack(): void {
+    if (this.cardIndex > 0) {
+      this.cardIndex -= 1;
+      this.bump();
+    } else {
+      this.closeCard();
+    }
+  }
+
+  private closeCard(): void {
+    this.cardStack = [];
+    this.cardIndex = 0;
+    this.route = this.cardReturnRoute;
+    this.bump();
+  }
+
+  private currentCardKind(): string {
+    if (this.cardStack.length === 0 || this.cardIndex >= this.cardStack.length) {
+      return 'word';
+    }
+    return this.cardStack[this.cardIndex].kind === ItemKind.WORD ? 'word' : 'phoneme';
+  }
+
+  private currentCardKey(): string {
+    if (this.cardStack.length === 0 || this.cardIndex >= this.cardStack.length) {
+      return '';
+    }
+    return this.cardStack[this.cardIndex].key;
   }
 
   private reasonText(reason: string): string {
@@ -192,6 +242,7 @@ struct Index {
           revision: this.revision,
           onChange: () => this.bump(),
           onExit: () => this.goMain(0),
+          onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'study'),
           onToast: (message: string) => this.toast(message)
         })
       } else if (this.route === 'practice') {
@@ -201,16 +252,26 @@ struct Index {
           onExit: () => this.goMain(0),
           onToast: (message: string) => this.toast(message)
         })
-      } else if (this.route === 'sound') {
-        SoundDetailView({
+      } else if (this.route === 'card') {
+        CardView({
           revision: this.revision,
-          symbol: this.routeSymbol,
-          onBack: () => this.goMain(1),
-          onPractice: () => {
+          cardKind: this.currentCardKind(),
+          cardKey: this.currentCardKey(),
+          cardIndex: this.cardIndex,
+          cardTotal: this.cardStack.length,
+          onBack: () => this.cardBack(),
+          onRoot: () => {
+            this.cardIndex = 0;
+            this.bump();
+          },
+          onClose: () => this.closeCard(),
+          onOpenWord: (word: string) => this.pushCard(ItemKind.WORD, normWord(word)),
+          onOpenPhoneme: (symbol: string) => this.pushCard(ItemKind.PHONEME, symbol),
+          onPracticeSound: (symbol: string) => {
+            this.routeSymbol = symbol;
             this.route = 'sound-practice';
             this.bump();
           },
-          onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
       } else if (this.route === 'sound-practice') {
@@ -218,7 +279,7 @@ struct Index {
           revision: this.revision,
           symbol: this.routeSymbol,
           onBack: () => {
-            this.route = 'sound';
+            this.route = this.cardStack.length > 0 ? 'card' : 'main';
             this.bump();
           },
           onChange: () => this.bump(),
@@ -264,6 +325,7 @@ struct Index {
             this.bump();
           },
           onStudy: () => this.startStudy(),
+          onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'unit'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
@@ -274,6 +336,7 @@ struct Index {
             this.route = this.dictBackRoute;
             this.bump();
           },
+          onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'dictionary'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
@@ -408,9 +471,8 @@ struct Index {
           SoundsView({
             revision: this.revision,
             onOpenSound: (symbol: string) => {
-              this.routeSymbol = symbol;
-              this.route = 'sound';
-              this.bump();
+              this.tab = 1;
+              this.startCard(ItemKind.PHONEME, symbol, 'main');
             }
           })
         }
