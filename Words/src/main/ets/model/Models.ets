@@ -73,6 +73,7 @@ export interface Settings {
   maxSessionsPerDay: number;
   pauseNewRatio: number;
   reviewBumpRatio: number;
+  uiLanguage: string;
 }
 
 export interface AppState {
@@ -85,6 +86,7 @@ export interface AppState {
   cursors: Cursor[];
   settings: Settings;
   activeChildId: string;
+  parentPin: string;
 }
 
 export interface SessionCard {
@@ -149,7 +151,8 @@ export function defaultSettings(): Settings {
     wordsPerSession: 12,
     maxSessionsPerDay: 10,
     pauseNewRatio: 0.5,
-    reviewBumpRatio: 0.3
+    reviewBumpRatio: 0.3,
+    uiLanguage: 'en'
   };
 }
 
@@ -163,7 +166,8 @@ export function createEmptyState(): AppState {
     days: [],
     cursors: [],
     settings: defaultSettings(),
-    activeChildId: ''
+    activeChildId: '',
+    parentPin: '1234'
   };
 }
 

@@ -18,8 +18,10 @@ export class TtsService {
   private engine: textToSpeech.TextToSpeechEngine | null = null;
   private creating: boolean = false;
   private unavailable: boolean = false;
+  private autoTried: boolean = false;
   private sequence: number = 0;
   private pending: string[] = [];
+  private preferredPerson: number = 8;
 
   isReady(): boolean {
     return this.engine !== null;
@@ -30,9 +32,37 @@ export class TtsService {
       return;
     }
     this.creating = true;
+    textToSpeech.listVoices({ requestId: 'memorize-voices', online: 1 })
+      .then((voices: textToSpeech.VoiceInfo[]) => {
+        let chosen: textToSpeech.VoiceInfo | null = null;
+        for (const voice of voices) {
+          if (voice.language.toLowerCase().startsWith('en') && voice.status === 'INSTALLED') {
+            chosen = voice;
+            break;
+          }
+        }
+        if (chosen === null) {
+          for (const voice of voices) {
+            if (voice.language.toLowerCase().startsWith('en')) {
+              chosen = voice;
+              break;
+            }
+          }
+        }
+        if (chosen !== null) {
+          this.preferredPerson = chosen.person;
+        }
+        this.createWithPerson(this.preferredPerson);
+      })
+      .catch((error: BusinessError) => {
+        this.createWithPerson(this.preferredPerson);
+      });
+  }
+
+  private createWithPerson(person: number): void {
     const params: textToSpeech.CreateEngineParams = {
       language: 'en-US',
-      person: 8,
+      person: person,
       online: 1
     };
     const listener: textToSpeech.SpeakListener = {
@@ -50,6 +80,7 @@ export class TtsService {
       .then((engine: textToSpeech.TextToSpeechEngine) => {
         this.engine = engine;
         this.creating = false;
+        this.unavailable = false;
         try {
           engine.setListener(listener);
         } catch (error) {
@@ -63,8 +94,17 @@ export class TtsService {
       })
       .catch((error: BusinessError) => {
         this.creating = false;
-        this.unavailable = true;
         hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
+        if (!this.autoTried) {
+          this.autoTried = true;
+          this.installEnglishVoice().then((ok: boolean) => {
+            if (!ok) {
+              this.unavailable = true;
+            }
+          });
+        } else {
+          this.unavailable = true;
+        }
       });
   }
 
@@ -83,7 +123,7 @@ export class TtsService {
     this.speakNow(value);
   }
 
-  speakNow(value: string): void {
+  private speakNow(value: string): void {
     const engine = this.engine;
     if (engine === null) {
       return;
@@ -99,23 +139,35 @@ export class TtsService {
 
   async installEnglishVoice(): Promise<boolean> {
     try {
-      const voices = await textToSpeech.listVoices({ requestId: 'memorize-voices', online: 1 });
+      const voices = await textToSpeech.listVoices({ requestId: 'memorize-voice-list', online: 1 });
       let target: textToSpeech.VoiceInfo | null = null;
       for (const voice of voices) {
-        if (voice.language.toLowerCase().startsWith('en') && voice.person === 8) {
+        if (voice.language.toLowerCase().startsWith('en') && voice.status === 'INSTALLED') {
           target = voice;
+          break;
+        }
+      }
+      if (target === null) {
+        for (const voice of voices) {
+          if (voice.language.toLowerCase().startsWith('en')) {
+            target = voice;
+            break;
+          }
         }
       }
       if (target === null) {
         return false;
       }
+      this.preferredPerson = target.person;
       if (target.status === 'INSTALLED') {
+        this.unavailable = false;
+        this.ensure();
         return true;
       }
       const voice = target;
       const installed = await new Promise<boolean>((resolve: (value: boolean) => void) => {
         textToSpeech.downloadVoice({
-          requestId: 'memorize-download',
+          requestId: 'memorize-voice-download',
           language: voice.language,
           person: voice.person,
           style: voice.style

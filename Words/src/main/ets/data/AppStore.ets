@@ -97,6 +97,12 @@ function normalizeState(raw: AppState): AppState {
     if (!state.settings.reviewBumpRatio) {
       state.settings.reviewBumpRatio = 0.3;
     }
+    if (!state.settings.uiLanguage) {
+      state.settings.uiLanguage = 'en';
+    }
+  }
+  if (!state.parentPin) {
+    state.parentPin = '1234';
   }
   if (!state.activeChildId && state.children.length > 0) {
     state.activeChildId = state.children[0].id;
@@ -175,11 +181,18 @@ export class AppStore {
   }
 
   async createChild(name: string): Promise<string> {
+    const clean = sanitizeName(name);
+    const existing = this.state.children.find((c: ChildProfile) => c.name.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      this.state.activeChildId = existing.id;
+      await this.save();
+      return existing.id;
+    }
     const childId = newId('child');
     const color = CHILD_COLORS[this.state.children.length % CHILD_COLORS.length];
     const child: ChildProfile = {
       id: childId,
-      name: sanitizeName(name),
+      name: clean,
       color: color,
       createdAt: Date.now()
     };
@@ -263,6 +276,16 @@ export class AppStore {
 
   async updateSettings(next: Settings): Promise<void> {
     this.state.settings = next;
+    await this.save();
+  }
+
+  verifyPin(pin: string): boolean {
+    const expected = this.state.parentPin.length > 0 ? this.state.parentPin : '1234';
+    return pin === expected;
+  }
+
+  async updatePin(pin: string): Promise<void> {
+    this.state.parentPin = pin;
     await this.save();
   }
 

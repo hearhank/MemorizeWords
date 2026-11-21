@@ -9,6 +9,8 @@ import { WordsView } from './../view/WordsView';
 import { StudyView } from './../view/StudyView';
 import { PracticeView } from './../view/PracticeView';
 import { SoundDetailView } from './../view/SoundDetailView';
+import { SoundPracticeView } from './../view/SoundPracticeView';
+import { PinView } from './../view/PinView';
 import { LibraryDetailView } from './../view/LibraryDetailView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
@@ -204,8 +206,32 @@ struct Index {
           revision: this.revision,
           symbol: this.routeSymbol,
           onBack: () => this.goMain(1),
+          onPractice: () => {
+            this.route = 'sound-practice';
+            this.bump();
+          },
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'sound-practice') {
+        SoundPracticeView({
+          revision: this.revision,
+          symbol: this.routeSymbol,
+          onBack: () => {
+            this.route = 'sound';
+            this.bump();
+          },
+          onChange: () => this.bump(),
+          onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'pin') {
+        PinView({
+          revision: this.revision,
+          onSuccess: () => {
+            this.route = 'settings';
+            this.bump();
+          },
+          onBack: () => this.goMain(0)
         })
       } else if (this.route === 'library') {
         LibraryDetailView({
@@ -337,7 +363,7 @@ struct Index {
           .backgroundColor(Palette.primarySoft)
           .borderRadius(10)
           .onClick(() => {
-            this.route = 'settings';
+            this.route = 'pin';
             this.bump();
           })
       }
