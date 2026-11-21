@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "WordsAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "WordsAbility_label",
+      "value": "label"
+    }
+  ]
+}
