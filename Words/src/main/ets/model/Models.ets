@@ -22,10 +22,25 @@ export interface ChildProfile {
 export interface DictEntry {
   word: string;
   ipa: string;
+  ipaUs: string;
   pos: string;
   meaning: string;
+  meaningCn: string;
   example: string;
   builtin: boolean;
+}
+
+// accent 为 us 时优先美式音标，没有美式时退回英式
+export function ipaFor(entry: DictEntry, accent: string): string {
+  if (accent === 'us' && entry.ipaUs.length > 0) {
+    return entry.ipaUs;
+  }
+  return entry.ipa;
+}
+
+// 英文释义为空时（部分短语）退回中文释义，避免卡片释义空白
+export function meaningText(entry: DictEntry): string {
+  return entry.meaning.length > 0 ? entry.meaning : entry.meaningCn;
 }
 
 export interface Unit {
@@ -80,6 +95,7 @@ export interface Settings {
   reviewBumpRatio: number;
   uiLanguage: string;
   studyMode: string;
+  ipaAccent: string;
 }
 
 export interface AppState {
@@ -164,7 +180,8 @@ export function defaultSettings(): Settings {
     pauseNewRatio: 0.5,
     reviewBumpRatio: 0.3,
     uiLanguage: 'en',
-    studyMode: 'mixed'
+    studyMode: 'mixed',
+    ipaAccent: 'uk'
   };
 }
 

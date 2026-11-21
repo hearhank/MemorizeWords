@@ -1,14 +1,19 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
+  PHONEMES,
   containsPhoneme,
   displayPhoneme,
   ipaSegments,
   ipaPhonemes,
+  phonemeAudioFile,
   phonemeColorFor,
   phonemeGroupBg,
   phonemeGroupColor,
-  phonemeBgFor
+  phonemeBgFor,
+  phonemeSampleWord
 } from '../main/ets/data/PhonemeData';
+
+const NO_AUDIO_SYMBOLS: string[] = ['tr', 'dr', 'ts', 'dz'];
 
 export default function phonemeTest() {
   describe('phonemes', () => {
@@ -52,6 +57,78 @@ export default function phonemeTest() {
     it('display_phoneme_has_slashes', 0, () => {
       expect(displayPhoneme('iː').startsWith('/')).assertTrue();
       expect(displayPhoneme('iː').endsWith('/')).assertTrue();
+    });
+  });
+
+  describe('phonemeAudio', () => {
+    it('maps_symbols_to_audio_files', 0, () => {
+      expect(phonemeAudioFile('iː')).assertEqual('audio/i-long.wav');
+      expect(phonemeAudioFile('ɪ')).assertEqual('audio/i-short.wav');
+      expect(phonemeAudioFile('ɔː')).assertEqual('audio/aw.wav');
+      expect(phonemeAudioFile('əʊ')).assertEqual('audio/ou.wav');
+      expect(phonemeAudioFile('eə')).assertEqual('audio/ea.wav');
+      expect(phonemeAudioFile('ʊə')).assertEqual('audio/ua.wav');
+      expect(phonemeAudioFile('ə')).assertEqual('audio/schwa.wav');
+      expect(phonemeAudioFile('ɡ')).assertEqual('audio/g.wav');
+      expect(phonemeAudioFile('dʒ')).assertEqual('audio/j.wav');
+      expect(phonemeAudioFile('j')).assertEqual('audio/y.wav');
+      expect(phonemeAudioFile('ʒ')).assertEqual('audio/zh.wav');
+    });
+
+    it('leaves_four_sounds_without_audio', 0, () => {
+      for (const symbol of NO_AUDIO_SYMBOLS) {
+        expect(phonemeAudioFile(symbol)).assertEqual('');
+      }
+    });
+
+    it('covers_every_phoneme_exactly_once', 0, () => {
+      let withAudio = 0;
+      for (const info of PHONEMES) {
+        const file = phonemeAudioFile(info.symbol);
+        if (NO_AUDIO_SYMBOLS.includes(info.symbol)) {
+          expect(file).assertEqual('');
+        } else {
+          expect(file.length).assertLarger(0);
+          withAudio += 1;
+        }
+      }
+      expect(withAudio).assertEqual(44);
+      expect(PHONEMES.length).assertEqual(48);
+    });
+
+    it('audio_paths_are_unique_and_rawfile_based', 0, () => {
+      const files: string[] = [];
+      for (const info of PHONEMES) {
+        const file = phonemeAudioFile(info.symbol);
+        if (file.length === 0) {
+          continue;
+        }
+        expect(file.startsWith('audio/')).assertTrue();
+        expect(file.endsWith('.wav')).assertTrue();
+        expect(files.includes(file)).assertFalse();
+        files.push(file);
+      }
+      expect(files.length).assertEqual(44);
+    });
+
+    it('unknown_symbol_has_no_audio', 0, () => {
+      expect(phonemeAudioFile('xyz')).assertEqual('');
+      expect(phonemeSampleWord('xyz')).assertEqual('');
+    });
+  });
+
+  describe('phonemeAudioFallback', () => {
+    it('every_phoneme_has_a_sample_word', 0, () => {
+      for (const info of PHONEMES) {
+        expect(phonemeSampleWord(info.symbol).length).assertLarger(0);
+      }
+    });
+
+    it('sounds_without_audio_fall_back_to_example_words', 0, () => {
+      expect(phonemeSampleWord('tr')).assertEqual('tree');
+      expect(phonemeSampleWord('dr')).assertEqual('draw');
+      expect(phonemeSampleWord('ts')).assertEqual('cats');
+      expect(phonemeSampleWord('dz')).assertEqual('beds');
     });
   });
 }

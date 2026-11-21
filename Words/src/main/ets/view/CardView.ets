@@ -1,9 +1,11 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, IpaSegment, displayPhoneme, ipaSegments, phonemeColorFor,
-  phonemeSampleWord } from '../data/PhonemeData';
-import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, normWord } from '../model/Models';
+import { PHONEMES, PhonemeInfo, IpaSegment, displayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
+import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningText,
+  normWord } from '../model/Models';
 import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
+import { PhonemeAudio } from '../service/PhonemeAudio';
+import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 
@@ -41,15 +43,9 @@ export struct CardView {
     }
   }
 
-  // 音标卡没有可朗读的音标字符，播放该音标的代表例词
+  // 音标卡优先播放录音，tr/dr/ts/dz 没有录音时读例词
   private listenSound(): void {
-    const examples = this.examples();
-    if (examples.length > 0) {
-      TtsService.get().speak(examples[0].word);
-      return;
-    }
-    const sample = phonemeSampleWord(this.cardKey);
-    TtsService.get().speak(sample.length > 0 ? sample : this.descriptionText());
+    PhonemeAudio.get().playOrSpeak(this.getUIContext().getHostContext() as common.Context, this.cardKey);
   }
 
   private child(): ChildProfile | undefined {
@@ -151,18 +147,6 @@ export struct CardView {
     TtsService.get().speak(entry ? entry.word : this.cardKey);
   }
 
-  private listenExamples(): void {
-    const words: string[] = [];
-    for (const example of this.examples()) {
-      words.push(example.word);
-    }
-    if (words.length > 0) {
-      TtsService.get().speak(words.join(', '));
-    } else {
-      this.onToast('No example words yet.');
-    }
-  }
-
   build() {
     Column() {
       Row({ space: 12 }) {
@@ -209,7 +193,7 @@ export struct CardView {
   wordCard() {
     Column({ space: 12 }) {
       Row({ space: 8 }) {
-        if (this.entry()) {
+        if (this.entry() && this.entryPos().length > 0) {
           Text(this.entryPos())
             .fontSize(11)
             .fontColor(Palette.primary)
@@ -335,7 +319,7 @@ export struct CardView {
         Text('Listen')
           .fontSize(13)
           .fontColor(Palette.primary)
-          .onClick(() => this.listenExamples())
+          .onClick(() => this.listenSound())
       }
       .width('100%')
 
@@ -345,6 +329,7 @@ export struct CardView {
         .fontColor(Palette.ink)
         .textAlign(TextAlign.Center)
         .width('100%')
+        .onClick(() => this.listenSound())
 
       Text(this.descriptionText())
         .fontSize(14)
@@ -389,6 +374,7 @@ export struct CardView {
             .fontSize(17)
             .fontColor(Palette.primary)
             .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+            .onClick(() => this.onOpenWord(example.word))
         } else {
           Text(example.word)
             .fontSize(17)
@@ -410,24 +396,18 @@ export struct CardView {
           .textAlign(TextAlign.End)
           .layoutWeight(1)
       }
-      if (this.isKnownWord(example.word)) {
-        Text('Open')
-          .fontSize(11)
-          .fontColor(Palette.primary)
-          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-          .backgroundColor(Palette.primarySoft)
-          .borderRadius(8)
-      }
+      Text('Listen')
+        .fontSize(11)
+        .fontColor(Palette.primary)
+        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(8)
+        .onClick(() => TtsService.get().speak(example.word))
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 9, bottom: 9 })
     .backgroundColor(Palette.bg)
     .borderRadius(12)
-    .onClick(() => {
-      if (this.isKnownWord(example.word)) {
-        this.onOpenWord(example.word);
-      }
-    })
   }
 
   private isKnownWord(word: string): boolean {
@@ -441,7 +421,7 @@ export struct CardView {
 
   private wordIpa(): string {
     const entry = this.entry();
-    return entry ? entry.ipa : '';
+    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
   }
 
   private entryPos(): string {
@@ -451,7 +431,7 @@ export struct CardView {
 
   private entryMeaning(): string {
     const entry = this.entry();
-    return entry ? entry.meaning : '';
+    return entry ? meaningText(entry) : '';
   }
 
   private entryExample(): string {

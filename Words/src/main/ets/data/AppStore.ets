@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
 import {
   AppState,
   ChildProfile,
@@ -20,6 +21,8 @@ import {
   Unit,
   createEmptyState,
   defaultSettings,
+  ipaFor,
+  meaningText,
   newId,
   normWord,
   todayKey
@@ -52,6 +55,7 @@ import {
 
 const STATE_FILE = 'memorize-state.json';
 const STATE_VERSION = 2;
+const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
 
 export interface ImportReport {
   libraryId: string;
@@ -139,6 +143,9 @@ function normalizeState(raw: AppState): AppState {
     if (!state.settings.studyMode) {
       state.settings.studyMode = 'mixed';
     }
+    if (!state.settings.ipaAccent) {
+      state.settings.ipaAccent = 'uk';
+    }
   }
   if (!state.parentPin) {
     state.parentPin = '1234';
@@ -149,6 +156,12 @@ function normalizeState(raw: AppState): AppState {
   for (const entry of state.dictionary) {
     if (!entry.example) {
       entry.example = '';
+    }
+    if (!entry.meaningCn) {
+      entry.meaningCn = '';
+    }
+    if (!entry.ipaUs) {
+      entry.ipaUs = '';
     }
   }
   for (const review of state.reviews) {
@@ -188,6 +201,7 @@ export class AppStore {
   quiz: QuizSession | null = null;
   private statePath: string = '';
   private initialized: boolean = false;
+  private bundledDictionary: DictEntry[] = [];
 
   async init(context: common.Context): Promise<void> {
     if (this.initialized) {
@@ -204,10 +218,66 @@ export class AppStore {
         await this.save();
       }
     }
-    if (this.state.dictionary.length === 0) {
+    this.bundledDictionary = this.loadBundledDictionary(context);
+    if (this.bundledDictionary.length > 0) {
+      this.mergeBundledDictionary();
+    } else if (this.state.dictionary.length === 0) {
       this.state.dictionary = seedDictionary();
     }
     this.initialized = true;
+  }
+
+  // 系统词库随包内置，启动时与用户自建词条合并；内置词条以随包数据为准
+  private loadBundledDictionary(context: common.Context): DictEntry[] {
+    try {
+      const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
+      const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+      const parsed = JSON.parse(text) as DictEntry[];
+      const entries: DictEntry[] = [];
+      for (const item of parsed) {
+        if (!item.word || item.word.length === 0) {
+          continue;
+        }
+        entries.push({
+          word: item.word,
+          ipa: item.ipa ? item.ipa : '',
+          ipaUs: item.ipaUs ? item.ipaUs : '',
+          pos: item.pos ? item.pos : '',
+          meaning: item.meaning ? item.meaning : '',
+          meaningCn: item.meaningCn ? item.meaningCn : '',
+          example: item.example ? item.example : '',
+          builtin: true
+        });
+      }
+      return entries;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  private mergeBundledDictionary(): void {
+    const used = new Set<string>();
+    const next: DictEntry[] = [];
+    for (const entry of this.bundledDictionary) {
+      const key = normWord(entry.word);
+      if (used.has(key)) {
+        continue;
+      }
+      used.add(key);
+      next.push(entry);
+    }
+    for (const entry of this.state.dictionary) {
+      if (entry.builtin) {
+        continue;
+      }
+      const key = normWord(entry.word);
+      if (used.has(key)) {
+        continue;
+      }
+      used.add(key);
+      next.push(entry);
+    }
+    this.state.dictionary = next;
   }
 
   private readStateFile(path: string): AppState | null {
@@ -862,9 +932,9 @@ export class AppStore {
       kind: ItemKind.WORD,
       key: normWord(entry.word),
       word: entry.word,
-      ipa: entry.ipa,
+      ipa: ipaFor(entry, this.state.settings.ipaAccent),
       pos: entry.pos,
-      meaning: entry.meaning
+      meaning: meaningText(entry)
     };
   }
 
@@ -876,8 +946,10 @@ export class AppStore {
     this.state.dictionary.push({
       word: clean,
       ipa: ipa.trim(),
+      ipaUs: '',
       pos: pos.trim(),
       meaning: meaning.trim(),
+      meaningCn: '',
       example: example.trim(),
       builtin: false
     });
@@ -1080,7 +1152,9 @@ export class AppStore {
         parsed.dictionary = this.state.dictionary;
       }
       this.state = parsed;
-      if (this.state.dictionary.length === 0) {
+      if (this.bundledDictionary.length > 0) {
+        this.mergeBundledDictionary();
+      } else if (this.state.dictionary.length === 0) {
         this.state.dictionary = seedDictionary();
       }
       if (!this.state.activeChildId && this.state.children.length > 0) {

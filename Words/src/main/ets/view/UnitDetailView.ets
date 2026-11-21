@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, DictEntry, Library, Unit } from '../model/Models';
+import { ChildProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette, Tag } from '../common/Ui';
@@ -185,11 +185,11 @@ export struct UnitDetailView {
 
   private entryIpa(spelling: string): string {
     const entry = this.entry(spelling);
-    return entry ? entry.ipa : '';
+    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
   }
 
   private entryMeaning(spelling: string): string {
     const entry = this.entry(spelling);
-    return entry ? entry.meaning : '';
+    return entry ? meaningText(entry) : '';
   }
 }

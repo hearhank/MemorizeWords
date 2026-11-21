@@ -1,8 +1,10 @@
 import { AppStore } from '../data/AppStore';
-import { DictEntry, normWord } from '../model/Models';
+import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
+
+const VISIBLE_LIMIT: number = 100;
 
 @Component
 export struct DictionaryView {
@@ -35,7 +37,14 @@ export struct DictionaryView {
       return list;
     }
     return list.filter((e: DictEntry) =>
-      normWord(e.word).includes(q) || e.meaning.toLowerCase().includes(q));
+      normWord(e.word).includes(q) || e.meaning.toLowerCase().includes(q) ||
+      e.meaningCn.toLowerCase().includes(q));
+  }
+
+  // 系统词库有数千条，列表只渲染前一部分，避免一次性创建大量组件
+  private visibleEntries(): DictEntry[] {
+    const all = this.entries();
+    return all.length > VISIBLE_LIMIT ? all.slice(0, VISIBLE_LIMIT) : all;
   }
 
   private startAdd(): void {
@@ -153,9 +162,16 @@ export struct DictionaryView {
       }
       .margin({ left: 20, right: 20 })
 
+      Text(this.t(`Showing ${this.visibleEntries().length} of ${this.entries().length} entries. Search to see more.`,
+        `共 ${this.entries().length} 个词条，当前显示 ${this.visibleEntries().length} 个，输入关键词可查看其余词条。`))
+        .fontSize(11)
+        .fontColor(Palette.sub)
+        .width('100%')
+        .padding({ left: 20, right: 20 })
+
       Scroll() {
         Column({ space: 8 }) {
-          ForEach(this.entries(), (entry: DictEntry) => {
+          ForEach(this.visibleEntries(), (entry: DictEntry) => {
             Column({ space: 4 }) {
               Row({ space: 8 }) {
                 Text(entry.word)
@@ -163,8 +179,8 @@ export struct DictionaryView {
                   .fontColor(Palette.primary)
                   .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
                   .onClick(() => this.onOpenWord(entry.word))
-                if (entry.ipa.length > 0) {
-                  Text(entry.ipa)
+                if (ipaFor(entry, this.store.settings().ipaAccent).length > 0) {
+                  Text(ipaFor(entry, this.store.settings().ipaAccent))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                 }
@@ -191,7 +207,7 @@ export struct DictionaryView {
                   .onClick(() => TtsService.get().speak(entry.word))
               }
               .width('100%')
-              Text(entry.meaning)
+              Text(meaningText(entry))
                 .fontSize(12)
                 .fontColor(Palette.sub)
                 .width('100%')

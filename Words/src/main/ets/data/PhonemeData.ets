@@ -76,6 +76,35 @@ export function phonemeSampleWord(symbol: string): string {
   return info.fallback[0];
 }
 
+interface PhonemeAudioItem {
+  symbol: string;
+  file: string;
+}
+
+// 与 rawfile/audio 下的录音文件对应，tr/dr/ts/dz 没有录音，退回例词发音
+const PHONEME_AUDIO: PhonemeAudioItem[] = [
+  { symbol: 'iː', file: 'i-long' }, { symbol: 'ɪ', file: 'i-short' }, { symbol: 'e', file: 'e' },
+  { symbol: 'æ', file: 'ae' }, { symbol: 'ɑː', file: 'aa' }, { symbol: 'ɒ', file: 'o-short' },
+  { symbol: 'ɔː', file: 'aw' }, { symbol: 'ʊ', file: 'u-short' }, { symbol: 'uː', file: 'u-long' },
+  { symbol: 'ʌ', file: 'uh' }, { symbol: 'ɜː', file: 'er' }, { symbol: 'ə', file: 'schwa' },
+  { symbol: 'eɪ', file: 'ei' }, { symbol: 'aɪ', file: 'ai' }, { symbol: 'ɔɪ', file: 'oi' },
+  { symbol: 'əʊ', file: 'ou' }, { symbol: 'aʊ', file: 'au' }, { symbol: 'ɪə', file: 'ia' },
+  { symbol: 'eə', file: 'ea' }, { symbol: 'ʊə', file: 'ua' },
+  { symbol: 'p', file: 'p' }, { symbol: 'b', file: 'b' }, { symbol: 't', file: 't' },
+  { symbol: 'd', file: 'd' }, { symbol: 'k', file: 'k' }, { symbol: 'ɡ', file: 'g' },
+  { symbol: 'f', file: 'f' }, { symbol: 'v', file: 'v' }, { symbol: 'θ', file: 'th' },
+  { symbol: 'ð', file: 'dh' }, { symbol: 's', file: 's' }, { symbol: 'z', file: 'z' },
+  { symbol: 'ʃ', file: 'sh' }, { symbol: 'ʒ', file: 'zh' }, { symbol: 'h', file: 'h' },
+  { symbol: 'tʃ', file: 'ch' }, { symbol: 'dʒ', file: 'j' }, { symbol: 'm', file: 'm' },
+  { symbol: 'n', file: 'n' }, { symbol: 'ŋ', file: 'ng' }, { symbol: 'l', file: 'l' },
+  { symbol: 'r', file: 'r' }, { symbol: 'j', file: 'y' }, { symbol: 'w', file: 'w' }
+];
+
+export function phonemeAudioFile(symbol: string): string {
+  const item = PHONEME_AUDIO.find((p: PhonemeAudioItem) => p.symbol === symbol);
+  return item ? `audio/${item.file}.wav` : '';
+}
+
 let darkTheme = false;
 
 export function setPhonemeTheme(dark: boolean): void {

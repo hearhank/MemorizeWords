@@ -21,6 +21,8 @@ import {
   Settings,
   SessionCard,
   Unit,
+  ipaFor,
+  meaningText,
   normWord,
   todayKey
 } from '../model/Models';
@@ -388,7 +390,7 @@ export function weakWordCards(state: AppState, childId: string, limit: number): 
     }
     const entry = findEntry(state, review.key);
     if (entry) {
-      cards.push(toCard(entry));
+      cards.push(toCard(entry, state));
     }
   }
   return cards;
@@ -422,14 +424,14 @@ export function streakDays(state: AppState, childId: string): number {
   return count;
 }
 
-function toCard(entry: DictEntry): SessionCard {
+function toCard(entry: DictEntry, state: AppState): SessionCard {
   return {
     kind: ItemKind.WORD,
     key: normWord(entry.word),
     word: entry.word,
-    ipa: entry.ipa,
+    ipa: ipaFor(entry, state.settings.ipaAccent),
     pos: entry.pos,
-    meaning: entry.meaning
+    meaning: meaningText(entry)
   };
 }
 
@@ -455,7 +457,8 @@ export function effectiveSettings(state: AppState, childId: string): Settings {
     pauseNewRatio: base.pauseNewRatio,
     reviewBumpRatio: base.reviewBumpRatio,
     uiLanguage: base.uiLanguage,
-    studyMode: base.studyMode
+    studyMode: base.studyMode,
+    ipaAccent: base.ipaAccent
   };
   const child = state.children.find((c: ChildProfile) => c.id === childId);
   if (child) {
@@ -560,7 +563,7 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
   for (const key of picked) {
     const entry = findEntry(state, key);
     if (entry) {
-      cards.push(toCard(entry));
+      cards.push(toCard(entry, state));
     }
   }
   const all = soundCards.concat(cards);
@@ -630,10 +633,12 @@ export function buildQuizForKeys(state: AppState, childId: string, keys: string[
     const pool = state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
     if (mode === 0) {
       const distractors = shuffle(pool).slice(0, 3);
-      const options = shuffle([entry.meaning, distractors[0].meaning, distractors[1].meaning, distractors[2].meaning]);
+      const correctText = meaningText(entry);
+      const options = shuffle([correctText, meaningText(distractors[0]), meaningText(distractors[1]),
+        meaningText(distractors[2])]);
       let correct = 0;
       for (let j = 0; j < options.length; j++) {
-        if (options[j] === entry.meaning) {
+        if (options[j] === correctText) {
           correct = j;
         }
       }
@@ -641,7 +646,7 @@ export function buildQuizForKeys(state: AppState, childId: string, keys: string[
         type: 'audio',
         key: normWord(entry.word),
         prompt: entry.word,
-        hint: entry.ipa,
+        hint: ipaFor(entry, state.settings.ipaAccent),
         options: options,
         correctIndex: correct
       });
@@ -657,13 +662,13 @@ export function buildQuizForKeys(state: AppState, childId: string, keys: string[
       questions.push({
         type: 'meaning',
         key: normWord(entry.word),
-        prompt: entry.meaning,
+        prompt: meaningText(entry),
         hint: entry.pos,
         options: options,
         correctIndex: correct
       });
     } else if (mode === 3) {
-      const symbols = ipaPhonemes(entry.ipa);
+      const symbols = ipaPhonemes(ipaFor(entry, state.settings.ipaAccent));
       const others = symbols.length > 0
         ? shuffle(pool.filter((e: DictEntry) => !containsPhoneme(e.ipa, symbols[0])))
         : [];
@@ -687,8 +692,8 @@ export function buildQuizForKeys(state: AppState, childId: string, keys: string[
         questions.push({
           type: 'spelling',
           key: normWord(entry.word),
-          prompt: entry.meaning,
-          hint: entry.ipa,
+          prompt: meaningText(entry),
+          hint: ipaFor(entry, state.settings.ipaAccent),
           options: [],
           correctIndex: -1
         });
@@ -706,8 +711,8 @@ export function buildQuizForKeys(state: AppState, childId: string, keys: string[
       questions.push({
         type: 'spelling',
         key: normWord(entry.word),
-        prompt: entry.meaning,
-        hint: entry.ipa,
+        prompt: meaningText(entry),
+        hint: ipaFor(entry, state.settings.ipaAccent),
         options: [],
         correctIndex: -1
       });

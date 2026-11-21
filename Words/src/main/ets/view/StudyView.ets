@@ -1,7 +1,9 @@
 import { AppStore } from '../data/AppStore';
 import { Grade, ItemKind } from '../model/Models';
-import { IpaSegment, ipaSegments, phonemeColorFor, phonemeSampleWord } from '../data/PhonemeData';
+import { IpaSegment, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
+import { PhonemeAudio } from '../service/PhonemeAudio';
+import { common } from '@kit.AbilityKit';
 import { AppButton, Palette } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 
@@ -40,8 +42,7 @@ export struct StudyView {
       TtsService.get().speak(this.cardWord);
       return;
     }
-    const sample = phonemeSampleWord(this.cardKey);
-    TtsService.get().speak(sample.length > 0 ? sample : this.cardMeaning);
+    PhonemeAudio.get().playOrSpeak(this.getUIContext().getHostContext() as common.Context, this.cardKey);
   }
 
   private syncFromStore(): void {
@@ -133,12 +134,14 @@ export struct StudyView {
           Column({ space: 16 }) {
             Column({ space: 12 }) {
               Row({ space: 10 }) {
-                Text(this.cardPos)
-                  .fontSize(12)
-                  .fontColor(Palette.primary)
-                  .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-                  .backgroundColor(Palette.primarySoft)
-                  .borderRadius(8)
+                if (this.cardPos.length > 0) {
+                  Text(this.cardPos)
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(8)
+                }
                 Blank()
                 Text('Listen')
                   .fontSize(13)

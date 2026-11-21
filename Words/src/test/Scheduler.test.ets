@@ -44,10 +44,12 @@ function baseState(): AppState {
   state.children = [child];
   state.activeChildId = 'c1';
   const cat: DictEntry = {
-    word: 'cat', ipa: '/kæt/', pos: 'n.', meaning: 'a small animal', example: '', builtin: true
+    word: 'cat', ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: 'a small animal', meaningCn: '猫',
+    example: '', builtin: true
   };
   const dog: DictEntry = {
-    word: 'dog', ipa: '/dɒɡ/', pos: 'n.', meaning: 'a pet', example: '', builtin: true
+    word: 'dog', ipa: '/dɒɡ/', ipaUs: '/dɔːɡ/', pos: 'n.', meaning: 'a pet', meaningCn: '狗',
+    example: '', builtin: true
   };
   state.dictionary = [cat, dog];
   const unit: Unit = { id: 'u1', title: 'Unit 1', words: ['cat', 'dog'] };

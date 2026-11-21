@@ -32,6 +32,7 @@ export struct SettingsView {
   @State roundsPerDay: number = 10;
   @State pauseRatio: number = 0.5;
   @State studyMode: string = 'mixed';
+  @State ipaAccent: string = 'uk';
   @State resetChildConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
   @State resetAllText: string = '';
@@ -50,6 +51,7 @@ export struct SettingsView {
     this.activeChildId = this.store.state.activeChildId;
     this.libraryList = this.libraries();
     this.studyMode = this.store.settings().studyMode;
+    this.ipaAccent = this.store.settings().ipaAccent;
     this.syncRoundSettings();
   }
 
@@ -57,6 +59,13 @@ export struct SettingsView {
     this.studyMode = mode;
     const next = this.store.settings();
     next.studyMode = mode;
+    this.saveSettings(next);
+  }
+
+  private changeIpaAccent(accent: string): void {
+    this.ipaAccent = accent;
+    const next = this.store.settings();
+    next.ipaAccent = accent;
     this.saveSettings(next);
   }
 
@@ -627,6 +636,29 @@ export struct SettingsView {
             .width('100%')
             Text(this.t('Sounds first: remember the sound before the meaning.',
               '先记住声音，再了解意思。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+          }
+          .width('100%')
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('IPA accent', '音标口音') })
+            Row({ space: 8 }) {
+              Chip({
+                label: this.t('British', '英式'),
+                active: this.ipaAccent === 'uk',
+                onTap: () => this.changeIpaAccent('uk')
+              })
+              Chip({
+                label: this.t('American', '美式'),
+                active: this.ipaAccent === 'us',
+                onTap: () => this.changeIpaAccent('us')
+              })
+            }
+            .width('100%')
+            Text(this.t('Words without an American transcription keep the British one.',
+              '没有美式音标的单词会继续显示英式音标。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')

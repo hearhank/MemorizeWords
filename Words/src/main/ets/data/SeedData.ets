@@ -204,8 +204,10 @@ export function seedDictionary(): DictEntry[] {
       entries.push({
         word: item.word,
         ipa: item.ipa,
+        ipaUs: '',
         pos: item.pos,
         meaning: item.meaning,
+        meaningCn: '',
         example: '',
         builtin: true
       });

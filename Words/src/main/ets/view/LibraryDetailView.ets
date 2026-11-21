@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Cursor, Library, Unit } from '../model/Models';
+import { ChildProfile, Cursor, Library, Unit, meaningText } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
@@ -86,7 +86,7 @@ export struct LibraryDetailView {
 
   private wordMeaning(word: string): string {
     const entry = findEntry(this.store.state, word);
-    return entry ? entry.meaning : this.t('Not in dictionary yet', '词典中还没有这个词');
+    return entry ? meaningText(entry) : this.t('Not in dictionary yet', '词典中还没有这个词');
   }
 
   private hasEntry(word: string): boolean {

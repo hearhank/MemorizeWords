@@ -1,7 +1,9 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, phonemeSampleWord } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, phonemeAudioFile, phonemeSampleWord } from '../data/PhonemeData';
 import { SessionCard, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
+import { PhonemeAudio } from '../service/PhonemeAudio';
+import { common } from '@kit.AbilityKit';
 import { AppButton, Palette } from '../common/Ui';
 
 function shufflePractice(items: string[]): string[] {
@@ -42,6 +44,10 @@ export struct SoundPracticeView {
 
   // 读出该音标，避免读出选项里的单词泄露答案
   private speakQuestion(): void {
+    if (phonemeAudioFile(this.symbol).length > 0) {
+      PhonemeAudio.get().playOrSpeak(this.getUIContext().getHostContext() as common.Context, this.symbol);
+      return;
+    }
     let spoken = '';
     const info: PhonemeInfo | undefined = PHONEMES.find((p: PhonemeInfo) => p.symbol === this.symbol);
     if (info) {
