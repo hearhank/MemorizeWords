@@ -1,16 +1,13 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Library, Unit, normWord } from '../model/Models';
+import { ChildProfile, Cursor, Library, Unit } from '../model/Models';
 import { masteredCount, findEntry } from '../logic/Scheduler';
-import { AppButton, EmptyState, Palette, Tag } from '../common/Ui';
+import { EmptyState, Palette, Tag } from '../common/Ui';
 
 @Component
 export struct WordsView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onOpenLibrary: (libraryId: string) => void = () => {};
-  onImport: () => void = () => {};
-  onOpenDictionary: () => void = () => {};
-  onToast: (message: string) => void = () => {};
 
   private child(): ChildProfile | undefined {
     return this.store.activeChild();
@@ -56,6 +53,23 @@ export struct WordsView {
     return count;
   }
 
+  private currentUnitId(): string {
+    const child = this.child();
+    if (!child) {
+      return '';
+    }
+    const cursor = this.store.state.cursors.find((c: Cursor) => c.childId === child.id);
+    return cursor ? cursor.unitId : '';
+  }
+
+  private isCurrent(library: Library): boolean {
+    const unitId = this.currentUnitId();
+    if (unitId.length === 0) {
+      return false;
+    }
+    return library.units.some((u: Unit) => u.id === unitId);
+  }
+
   build() {
     Scroll() {
       Column({ space: 16 }) {
@@ -64,7 +78,7 @@ export struct WordsView {
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text('A library is an index of the words this learner wants to master. Content comes from the shared dictionary.')
+          Text('Choose a library, then a unit. A library usually holds one semester. Libraries are managed in Settings.')
             .fontSize(13)
             .fontColor(Palette.sub)
             .lineHeight(19)
@@ -73,42 +87,15 @@ export struct WordsView {
         .width('100%')
         .padding({ top: 8 })
 
-        Row({ space: 10 }) {
-          Column() {
-            AppButton({ label: 'Import text', onTap: () => this.onImport() })
-          }
-          .layoutWeight(1)
-          Column() {
-            AppButton({
-              label: 'Dictionary',
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => this.onOpenDictionary()
-            })
-          }
-          .layoutWeight(1)
-        }
-        .width('100%')
-
         if (this.libraries().length === 0) {
           EmptyState({
             title: 'No library yet',
-            body: 'Create a starter library or import a text file. Put ### before a line to start a new unit.'
-          })
-          AppButton({
-            label: 'Add starter library',
-            onTap: () => {
-              const child = this.child();
-              if (child) {
-                this.store.addStarterLibrary(child.id);
-                this.onToast('Starter library added');
-              }
-            }
+            body: 'A parent can add a library in Settings: Settings > Word libraries.'
           })
         } else {
           ForEach(this.libraries(), (library: Library) => {
             Column({ space: 10 }) {
-              Row() {
+              Row({ space: 8 }) {
                 Column({ space: 3 }) {
                   Text(library.name)
                     .fontSize(18)
@@ -119,6 +106,9 @@ export struct WordsView {
                     .fontColor(Palette.sub)
                 }
                 .alignItems(HorizontalAlign.Start)
+                if (this.isCurrent(library)) {
+                  Tag({ label: 'Current', bg: Palette.primarySoft, fg: Palette.primary })
+                }
                 Blank()
                 Text('Open')
                   .fontSize(13)
@@ -156,19 +146,6 @@ export struct WordsView {
             .borderRadius(16)
             .onClick(() => this.onOpenLibrary(library.id))
           }, (library: Library) => library.id)
-
-          AppButton({
-            label: 'Add another starter library',
-            bg: Palette.primarySoft,
-            fg: Palette.primary,
-            onTap: () => {
-              const child = this.child();
-              if (child) {
-                this.store.addStarterLibrary(child.id);
-                this.onToast('Starter library added');
-              }
-            }
-          })
         }
       }
       .padding({ left: 20, right: 20, bottom: 24 })

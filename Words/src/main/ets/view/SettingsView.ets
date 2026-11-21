@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Settings } from '../model/Models';
+import { ChildProfile, Library, Settings } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 
@@ -10,7 +10,8 @@ export struct SettingsView {
   onBack: () => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
-  onImportWords: () => void = () => {};
+  onImportWords: () => Promise<void> = async () => {};
+  onImportIntoLibrary: (libraryId: string) => Promise<void> = async () => {};
   onExportBackup: () => void = () => {};
   onOpenDictionary: () => void = () => {};
 
@@ -20,9 +21,34 @@ export struct SettingsView {
   @State deletingId: string = '';
   @State newPin: string = '';
   @State pinError: string = '';
+  @State libraryRenamingId: string = '';
+  @State libraryRenameText: string = '';
+  @State libraryDeletingId: string = '';
+  @State lang: string = 'en';
+  @State wordsPerSession: number = 12;
+  @State roundsPerDay: number = 10;
+  @State pauseRatio: number = 0.5;
+  @State learnerList: ChildProfile[] = [];
+  @State libraryList: Library[] = [];
+  @State activeChildId: string = '';
+
+  aboutToAppear(): void {
+    const settings = this.store.settings();
+    this.lang = settings.uiLanguage;
+    this.wordsPerSession = settings.wordsPerSession;
+    this.roundsPerDay = settings.maxSessionsPerDay;
+    this.pauseRatio = settings.pauseNewRatio;
+    this.refreshLists();
+  }
+
+  private refreshLists(): void {
+    this.learnerList = this.store.state.children.slice();
+    this.activeChildId = this.store.state.activeChildId;
+    this.libraryList = this.libraries();
+  }
 
   private zh(): boolean {
-    return this.store.settings().uiLanguage === 'zh';
+    return this.lang === 'zh';
   }
 
   private t(en: string, zhText: string): string {
@@ -34,35 +60,35 @@ export struct SettingsView {
     this.onChange();
   }
 
-  private settingsOrDefault(): Settings {
-    return this.store.settings();
-  }
-
   private changeWords(delta: number): void {
-    const next = this.store.settings();
-    const value = next.wordsPerSession + delta;
+    const value = this.wordsPerSession + delta;
     if (value >= 4 && value <= 30) {
+      this.wordsPerSession = value;
+      const next = this.store.settings();
       next.wordsPerSession = value;
       this.saveSettings(next);
     }
   }
 
   private changeRounds(delta: number): void {
-    const next = this.store.settings();
-    const value = next.maxSessionsPerDay + delta;
+    const value = this.roundsPerDay + delta;
     if (value >= 1 && value <= 20) {
+      this.roundsPerDay = value;
+      const next = this.store.settings();
       next.maxSessionsPerDay = value;
       this.saveSettings(next);
     }
   }
 
   private changePause(value: number): void {
+    this.pauseRatio = value;
     const next = this.store.settings();
     next.pauseNewRatio = value;
     this.saveSettings(next);
   }
 
   private changeLanguage(lang: string): void {
+    this.lang = lang;
     const next = this.store.settings();
     next.uiLanguage = lang;
     this.saveSettings(next);
@@ -81,6 +107,7 @@ export struct SettingsView {
     }
     this.store.createChild(name);
     this.newChildName = '';
+    this.refreshLists();
     this.onToast(this.t('Learner added', '已添加孩子'));
     this.onChange();
   }
@@ -95,6 +122,7 @@ export struct SettingsView {
     if (this.renamingId.length > 0) {
       this.store.renameChild(this.renamingId, this.renameText);
       this.renamingId = '';
+      this.refreshLists();
       this.onToast(this.t('Name updated', '名字已更新'));
       this.onChange();
     }
@@ -117,6 +145,69 @@ export struct SettingsView {
     this.pinError = '';
     this.onToast(this.t('PIN updated', '密码已更新'));
     this.onChange();
+  }
+
+  private libraries(): Library[] {
+    const child = this.store.activeChild();
+    if (!child) {
+      return [];
+    }
+    return this.store.state.libraries.filter((l: Library) => l.childId === child.id);
+  }
+
+  private libraryWordCount(library: Library): number {
+    let count = 0;
+    for (const unit of library.units) {
+      count += unit.words.length;
+    }
+    return count;
+  }
+
+  private startLibraryRename(library: Library): void {
+    this.libraryRenamingId = library.id;
+    this.libraryRenameText = library.name;
+    this.libraryDeletingId = '';
+  }
+
+  private applyLibraryRename(): void {
+    if (this.libraryRenamingId.length === 0) {
+      return;
+    }
+    this.store.renameLibrary(this.libraryRenamingId, this.libraryRenameText);
+    this.libraryRenamingId = '';
+    this.refreshLists();
+    this.onToast(this.t('Library name updated', '词库名称已更新'));
+    this.onChange();
+  }
+
+  private addStarterLibrary(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.onToast(this.t('Add a learner first', '请先添加孩子'));
+      return;
+    }
+    this.store.addStarterLibrary(child.id);
+    this.refreshLists();
+    this.onToast(this.t('Starter library added', '已添加系统词库'));
+    this.onChange();
+  }
+
+  private deleteLibrary(libraryId: string): void {
+    this.store.deleteLibrary(libraryId);
+    this.libraryDeletingId = '';
+    this.refreshLists();
+    this.onToast(this.t('Library deleted', '词库已删除'));
+    this.onChange();
+  }
+
+  private async importLibrary(): Promise<void> {
+    await this.onImportWords();
+    this.refreshLists();
+  }
+
+  private async importUnitsInto(libraryId: string): Promise<void> {
+    await this.onImportIntoLibrary(libraryId);
+    this.refreshLists();
   }
 
   build() {
@@ -160,13 +251,13 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Learners', '孩子档案') })
-            ForEach(this.store.state.children, (child: ChildProfile) => {
+            ForEach(this.learnerList, (child: ChildProfile) => {
               Column({ space: 8 }) {
                 Row({ space: 8 }) {
                   Text(child.name)
                     .fontSize(16)
                     .fontColor(Palette.ink)
-                  if (child.id === this.store.state.activeChildId) {
+                  if (child.id === this.activeChildId) {
                     Tag({ label: this.t('Current', '当前') })
                   }
                   Blank()
@@ -185,6 +276,7 @@ export struct SettingsView {
                 .width('100%')
                 .onClick(() => {
                   this.store.switchChild(child.id);
+                  this.refreshLists();
                   this.onChange();
                 })
 
@@ -224,6 +316,7 @@ export struct SettingsView {
                       .onClick(() => {
                         this.store.deleteChild(child.id);
                         this.deletingId = '';
+                        this.refreshLists();
                         this.onToast(this.t('Learner deleted', '已删除孩子'));
                         this.onChange();
                       })
@@ -260,9 +353,121 @@ export struct SettingsView {
           .width('100%')
 
           Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Word libraries', '词库') })
+            Text(this.t('A library usually holds one semester. Learners choose a library and its units in the Words tab.',
+              '一个词库一般是一学期的内容。孩子在学习页的 Words 标签里选择词库和单元。'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .lineHeight(18)
+              .width('100%')
+
+            if (this.libraries().length === 0) {
+              Text(this.t('No library yet. Add a starter library or import a text file.',
+                '还没有词库。可以添加系统词库，或从文本文件导入。'))
+                .fontSize(12)
+                .fontColor(Palette.sub)
+                .width('100%')
+            }
+
+            ForEach(this.libraryList, (library: Library) => {
+              Column({ space: 8 }) {
+                Column({ space: 3 }) {
+                  Text(library.name)
+                    .fontSize(15)
+                    .fontColor(Palette.ink)
+                  Text(`${library.units.length} units · ${this.libraryWordCount(library)} words`)
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .width('100%')
+
+                Row({ space: 14 }) {
+                  Text(this.t('Rename', '重命名'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => this.startLibraryRename(library))
+                  Text(this.t('Add units', '添加单元'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => {
+                      this.importUnitsInto(library.id);
+                    })
+                  Text(this.t('Delete', '删除'))
+                    .fontSize(12)
+                    .fontColor(Palette.danger)
+                    .onClick(() => {
+                      this.libraryDeletingId = library.id;
+                      this.libraryRenamingId = '';
+                    })
+                }
+                .width('100%')
+
+                if (this.libraryRenamingId === library.id) {
+                  Row({ space: 8 }) {
+                    TextInput({ text: this.libraryRenameText })
+                      .layoutWeight(1)
+                      .height(40)
+                      .borderRadius(10)
+                      .backgroundColor(Palette.bg)
+                      .onChange((value: string) => {
+                        this.libraryRenameText = value;
+                      })
+                    Text(this.t('Save', '保存'))
+                      .fontSize(12)
+                      .fontColor(Palette.primary)
+                      .onClick(() => this.applyLibraryRename())
+                  }
+                  .width('100%')
+                }
+
+                if (this.libraryDeletingId === library.id) {
+                  Row({ space: 8 }) {
+                    Text(this.t('Delete this library and its units?', '删除这个词库及其单元？'))
+                      .fontSize(12)
+                      .fontColor(Palette.danger)
+                      .layoutWeight(1)
+                    Text(this.t('Cancel', '取消'))
+                      .fontSize(12)
+                      .fontColor(Palette.sub)
+                      .onClick(() => {
+                        this.libraryDeletingId = '';
+                      })
+                    Text(this.t('Delete', '删除'))
+                      .fontSize(12)
+                      .fontColor(Palette.danger)
+                      .onClick(() => this.deleteLibrary(library.id))
+                  }
+                  .width('100%')
+                }
+              }
+              .width('100%')
+              .padding(14)
+              .backgroundColor(Palette.surface)
+              .borderRadius(14)
+            }, (library: Library) => library.id)
+
+            AppButton({
+              label: this.t('Add starter library', '添加系统词库'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => this.addStarterLibrary()
+            })
+            AppButton({
+              label: this.t('Import a new library from a text file', '从文本文件导入新词库'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => {
+                this.importLibrary();
+              }
+            })
+          }
+          .width('100%')
+
+          Column({ space: 10 }) {
             SectionTitle({ title: this.t('Daily rounds', '每日学习节奏') })
-            this.stepper(this.t('Words per round', '每轮词数'), `${this.settingsOrDefault().wordsPerSession}`, -1, 1)
-            this.stepper(this.t('Rounds per day', '每天轮数'), `${this.settingsOrDefault().maxSessionsPerDay}`, -2, 2)
+            this.stepper(this.t('Words per round', '每轮词数'), `${this.wordsPerSession}`, -1, 1)
+            this.stepper(this.t('Rounds per day', '每天轮数'), `${this.roundsPerDay}`, -2, 2)
             Column({ space: 6 }) {
               Text(this.t('Pause new words when too many are unmastered', '未掌握比例过高时暂停加新词'))
                 .fontSize(12)
@@ -288,12 +493,6 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Data', '数据') })
-            AppButton({
-              label: this.t('Import words from a text file', '从文本文件导入词库'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => this.onImportWords()
-            })
             AppButton({
               label: this.t('Export backup', '导出备份'),
               bg: Palette.primarySoft,
@@ -443,9 +642,9 @@ export struct SettingsView {
   pauseChip(label: string, value: number) {
     Text(label)
       .fontSize(13)
-      .fontColor(this.settingsOrDefault().pauseNewRatio === value ? '#FFFFFF' : Palette.ink)
+      .fontColor(this.pauseRatio === value ? '#FFFFFF' : Palette.ink)
       .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-      .backgroundColor(this.settingsOrDefault().pauseNewRatio === value ? Palette.primary : Palette.primarySoft)
+      .backgroundColor(this.pauseRatio === value ? Palette.primary : Palette.primarySoft)
       .borderRadius(10)
       .onClick(() => this.changePause(value))
   }

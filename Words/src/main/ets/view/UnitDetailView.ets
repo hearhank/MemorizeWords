@@ -117,10 +117,17 @@ export struct UnitDetailView {
             ForEach(this.words(), (spelling: string) => {
               Row({ space: 10 }) {
                 Column({ space: 2 }) {
-                  Text(spelling)
-                    .fontSize(17)
-                    .fontColor(this.entry(spelling) ? Palette.primary : Palette.warning)
-                    .onClick(() => this.onOpenWord(spelling))
+                  if (this.entry(spelling)) {
+                    Text(spelling)
+                      .fontSize(17)
+                      .fontColor(Palette.primary)
+                      .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                      .onClick(() => this.onOpenWord(spelling))
+                  } else {
+                    Text(spelling)
+                      .fontSize(17)
+                      .fontColor(Palette.warning)
+                  }
                   if (this.entry(spelling)) {
                     Text(this.entryIpa(spelling))
                       .fontSize(12)

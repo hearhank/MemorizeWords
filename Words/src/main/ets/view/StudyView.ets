@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { Grade, ItemKind, SessionCard } from '../model/Models';
+import { IpaSegment, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
@@ -8,13 +9,16 @@ import { TappableText } from '../common/TappableText';
 export struct StudyView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
+  @State revealed: boolean = false;
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
+  onOpenPhoneme: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
 
   aboutToAppear(): void {
     TtsService.get().ensure();
+    this.revealed = this.store.session ? this.store.session.revealed : false;
     const session = this.store.session;
     if (session && session.index < session.cards.length) {
       TtsService.get().speak(session.cards[session.index].word);
@@ -34,8 +38,15 @@ export struct StudyView {
     return session.cards[session.index];
   }
 
+  private reveal(): void {
+    this.store.revealCard();
+    this.revealed = true;
+    this.onChange();
+  }
+
   private grade(grade: Grade): void {
     const done = this.store.gradeStudy(grade);
+    this.revealed = false;
     this.onChange();
     if (!done) {
       const card = this.current();
@@ -117,15 +128,28 @@ export struct StudyView {
                 .textAlign(TextAlign.Center)
                 .width('100%')
 
-              Text(this.currentCard().ipa)
+              if (this.currentCard().ipa.length > 0) {
+                Text() {
+                  ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+                    if (segment.symbol.length > 0) {
+                      Span(segment.text)
+                        .fontColor(phonemeColorFor(segment.symbol))
+                        .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
+                        .onClick(() => this.onOpenPhoneme(segment.symbol))
+                    } else {
+                      Span(segment.text)
+                        .fontColor(Palette.sub)
+                    }
+                  }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+                }
                 .fontSize(20)
-                .fontColor(Palette.sub)
                 .textAlign(TextAlign.Center)
                 .width('100%')
+              }
 
               Divider().color(Palette.line)
 
-              if (this.store.session && this.store.session.revealed) {
+              if (this.revealed) {
                 Column({ space: 10 }) {
                   Text('Meaning')
                     .fontSize(11)
@@ -136,7 +160,7 @@ export struct StudyView {
                     fontSize: 20,
                     onWord: (word: string) => this.onOpenWord(word)
                   })
-                  Text('Tap any word to open its card.')
+                  Text('Underlined words open their own card.')
                     .fontSize(11)
                     .fontColor(Palette.sub)
                     .width('100%')
@@ -154,10 +178,7 @@ export struct StudyView {
                 }
                 .width('100%')
                 .padding({ top: 18, bottom: 18 })
-                .onClick(() => {
-                  this.store.revealCard();
-                  this.onChange();
-                })
+                .onClick(() => this.reveal())
               }
             }
             .width('100%')
@@ -165,7 +186,7 @@ export struct StudyView {
             .backgroundColor(Palette.surface)
             .borderRadius(22)
 
-            if (this.store.session && this.store.session.revealed) {
+            if (this.revealed) {
               Column({ space: 10 }) {
                 Text('How well did you remember?')
                   .fontSize(13)
@@ -181,10 +202,7 @@ export struct StudyView {
             } else {
               AppButton({
                 label: 'Show meaning',
-                onTap: () => {
-                  this.store.revealCard();
-                  this.onChange();
-                }
+                onTap: () => this.reveal()
               })
             }
 
@@ -289,6 +307,10 @@ export struct StudyView {
       pos: '',
       meaning: ''
     };
+  }
+
+  private segments(): IpaSegment[] {
+    return ipaSegments(this.currentCard().ipa);
   }
 
   private resultCountText(): string {

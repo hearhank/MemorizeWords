@@ -67,6 +67,42 @@ export function displayPhoneme(symbol: string): string {
   return `/${symbol}/`;
 }
 
+export function phonemeGroupBg(group: string): string {
+  if (group === 'Short Vowels') {
+    return '#FFF0E8';
+  }
+  if (group === 'Long Vowels') {
+    return '#E9F1FF';
+  }
+  if (group === 'Diphthongs') {
+    return '#FFF6DE';
+  }
+  return '#E7F7EF';
+}
+
+export function phonemeGroupColor(group: string): string {
+  if (group === 'Short Vowels') {
+    return '#C4501E';
+  }
+  if (group === 'Long Vowels') {
+    return '#2F5FD0';
+  }
+  if (group === 'Diphthongs') {
+    return '#A97400';
+  }
+  return '#1B8A5E';
+}
+
+export function phonemeColorFor(symbol: string): string {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  return info ? phonemeGroupColor(info.group) : '#17203A';
+}
+
+export function phonemeBgFor(symbol: string): string {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  return info ? phonemeGroupBg(info.group) : '#EEF1F8';
+}
+
 function normalizeIpa(ipa: string): string {
   return ipa
     .replace(/\//g, '')
@@ -102,4 +138,42 @@ export function ipaPhonemes(ipa: string): string[] {
 
 export function containsPhoneme(ipa: string, symbol: string): boolean {
   return ipaPhonemes(ipa).includes(symbol);
+}
+
+export interface IpaSegment {
+  text: string;
+  symbol: string;
+}
+
+function fluentChunk(chunk: string): string {
+  return chunk.replace(/g/g, 'ɡ').replace(/:/g, 'ː');
+}
+
+export function ipaSegments(ipa: string): IpaSegment[] {
+  const segments: IpaSegment[] = [];
+  let i = 0;
+  while (i < ipa.length) {
+    let matched = '';
+    for (const symbol of SORTED_SYMBOLS) {
+      const chunk = ipa.substring(i, i + symbol.length);
+      if (chunk.length === symbol.length && fluentChunk(chunk) === symbol) {
+        matched = symbol;
+        break;
+      }
+    }
+    if (matched.length > 0) {
+      segments.push({ text: ipa.substring(i, i + matched.length), symbol: matched });
+      i += matched.length;
+    } else {
+      const ch = ipa.charAt(i);
+      const last = segments.length > 0 ? segments[segments.length - 1] : undefined;
+      if (last && last.symbol.length === 0) {
+        last.text += ch;
+      } else {
+        segments.push({ text: ch, symbol: '' });
+      }
+      i += 1;
+    }
+  }
+  return segments;
 }

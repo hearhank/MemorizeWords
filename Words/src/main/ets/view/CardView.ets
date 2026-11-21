@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, IpaSegment, displayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, normWord } from '../model/Models';
 import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
@@ -116,12 +116,8 @@ export struct CardView {
     return this.store.phonemeExamples(child.id, this.cardKey);
   }
 
-  private ipaSymbols(): string[] {
-    const entry = this.entry();
-    if (!entry || entry.ipa.length === 0) {
-      return [];
-    }
-    return ipaPhonemes(entry.ipa);
+  private segments(): IpaSegment[] {
+    return ipaSegments(this.wordIpa());
   }
 
   private listenWord(): void {
@@ -214,25 +210,22 @@ export struct CardView {
         .textAlign(TextAlign.Center)
         .width('100%')
 
-      Text(this.wordIpa())
-        .fontSize(20)
-        .fontColor(Palette.sub)
-        .textAlign(TextAlign.Center)
-        .width('100%')
-
-      if (this.ipaSymbols().length > 0) {
-        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
-          ForEach(this.ipaSymbols(), (symbol: string, index: number) => {
-            Text(displayPhoneme(symbol))
-              .fontSize(13)
-              .fontColor(Palette.primary)
-              .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-              .backgroundColor(Palette.primarySoft)
-              .borderRadius(9)
-              .margin({ right: 6, bottom: 6 })
-              .onClick(() => this.onOpenPhoneme(symbol))
-          }, (symbol: string, index: number) => `${index}_${symbol}`)
+      if (this.wordIpa().length > 0) {
+        Text() {
+          ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+            if (segment.symbol.length > 0) {
+              Span(segment.text)
+                .fontColor(phonemeColorFor(segment.symbol))
+                .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
+                .onClick(() => this.onOpenPhoneme(segment.symbol))
+            } else {
+              Span(segment.text)
+                .fontColor(Palette.sub)
+            }
+          }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
         }
+        .fontSize(20)
+        .textAlign(TextAlign.Center)
         .width('100%')
       }
 
@@ -249,7 +242,7 @@ export struct CardView {
             fontSize: 20,
             onWord: (word: string) => this.onOpenWord(word)
           })
-          Text('Tap any word in the meaning to open its card.')
+          Text('Underlined words open their own card.')
             .fontSize(11)
             .fontColor(Palette.sub)
             .width('100%')
@@ -329,39 +322,7 @@ export struct CardView {
 
       Column({ space: 8 }) {
         ForEach(this.examples(), (example: SessionCard) => {
-          Row({ space: 10 }) {
-            Column({ space: 2 }) {
-              Text(example.word)
-                .fontSize(17)
-                .fontColor(Palette.primary)
-              if (example.ipa.length > 0) {
-                Text(example.ipa)
-                  .fontSize(12)
-                  .fontColor(Palette.sub)
-              }
-            }
-            .alignItems(HorizontalAlign.Start)
-            Blank()
-            if (example.meaning.length > 0) {
-              Text(example.meaning)
-                .fontSize(11)
-                .fontColor(Palette.sub)
-                .maxLines(2)
-                .textAlign(TextAlign.End)
-                .layoutWeight(1)
-            }
-            Text('Open')
-              .fontSize(11)
-              .fontColor(Palette.primary)
-              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-              .backgroundColor(Palette.primarySoft)
-              .borderRadius(8)
-          }
-          .width('100%')
-          .padding({ left: 12, right: 12, top: 9, bottom: 9 })
-          .backgroundColor(Palette.bg)
-          .borderRadius(12)
-          .onClick(() => this.onOpenWord(example.word))
+          this.exampleRow(example)
         }, (example: SessionCard, index: number) => `${index}_${example.word}`)
       }
       .width('100%')
@@ -377,6 +338,60 @@ export struct CardView {
     .padding(22)
     .backgroundColor(Palette.surface)
     .borderRadius(22)
+  }
+
+  @Builder
+  exampleRow(example: SessionCard) {
+    Row({ space: 10 }) {
+      Column({ space: 2 }) {
+        if (this.isKnownWord(example.word)) {
+          Text(example.word)
+            .fontSize(17)
+            .fontColor(Palette.primary)
+            .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+        } else {
+          Text(example.word)
+            .fontSize(17)
+            .fontColor(Palette.ink)
+        }
+        if (example.ipa.length > 0) {
+          Text(example.ipa)
+            .fontSize(12)
+            .fontColor(Palette.sub)
+        }
+      }
+      .alignItems(HorizontalAlign.Start)
+      Blank()
+      if (example.meaning.length > 0) {
+        Text(example.meaning)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(2)
+          .textAlign(TextAlign.End)
+          .layoutWeight(1)
+      }
+      if (this.isKnownWord(example.word)) {
+        Text('Open')
+          .fontSize(11)
+          .fontColor(Palette.primary)
+          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(8)
+      }
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+    .backgroundColor(Palette.bg)
+    .borderRadius(12)
+    .onClick(() => {
+      if (this.isKnownWord(example.word)) {
+        this.onOpenWord(example.word);
+      }
+    })
+  }
+
+  private isKnownWord(word: string): boolean {
+    return findEntry(this.store.state, word) !== undefined;
   }
 
   private wordTitle(): string {

@@ -78,6 +78,7 @@ export struct SoundsView {
                     .fontSize(21)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.groupColor(info.group))
+                    .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
                   Text(this.statusText(info.symbol))
                     .fontSize(9)
                     .fontColor(this.statusColor(info.symbol))

@@ -233,10 +233,16 @@ export class AppStore {
       }
       units.push({ id: newId('unit'), title: seedUnit.title, words: words });
     }
+    let existing = 0;
+    for (const library of this.state.libraries) {
+      if (library.childId === childId && library.name.startsWith('Starter Library')) {
+        existing += 1;
+      }
+    }
     this.state.libraries.push({
       id: libraryId,
       childId: childId,
-      name: 'Starter Library',
+      name: existing === 0 ? 'Starter Library' : `Starter Library ${existing + 1}`,
       units: units
     });
     return libraryId;
@@ -249,6 +255,7 @@ export class AppStore {
 
   async deleteLibrary(libraryId: string): Promise<void> {
     this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== libraryId);
+    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== libraryId);
     await this.save();
   }
 

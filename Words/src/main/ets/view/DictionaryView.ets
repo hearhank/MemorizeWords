@@ -151,6 +151,7 @@ export struct DictionaryView {
                 Text(entry.word)
                   .fontSize(17)
                   .fontColor(Palette.primary)
+                  .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
                   .onClick(() => this.onOpenWord(entry.word))
                 if (entry.ipa.length > 0) {
                   Text(entry.ipa)

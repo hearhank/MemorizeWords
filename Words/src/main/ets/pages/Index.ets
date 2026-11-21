@@ -198,8 +198,6 @@ struct Index {
         message += ` · ${report.missing.length} missing from dictionary`;
       }
       this.toast(message);
-      this.route = 'main';
-      this.tab = 2;
       this.bump();
     } catch (error) {
       this.toast('Could not read the text file');
@@ -243,6 +241,7 @@ struct Index {
           onChange: () => this.bump(),
           onExit: () => this.goMain(0),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'study'),
+          onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'study'),
           onToast: (message: string) => this.toast(message)
         })
       } else if (this.route === 'practice') {
@@ -309,9 +308,6 @@ struct Index {
             this.route = 'unit';
             this.bump();
           },
-          onAppendImport: (libraryId: string) => {
-            this.importWords(libraryId);
-          },
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
@@ -346,9 +342,8 @@ struct Index {
           onBack: () => this.goMain(0),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message),
-          onImportWords: () => {
-            this.importWords('');
-          },
+          onImportWords: () => this.importWords(''),
+          onImportIntoLibrary: (libraryId: string) => this.importWords(libraryId),
           onExportBackup: () => {
             this.exportBackup();
           },
@@ -485,16 +480,7 @@ struct Index {
               this.routeLibraryId = libraryId;
               this.route = 'library';
               this.bump();
-            },
-            onImport: () => {
-              this.importWords('');
-            },
-            onOpenDictionary: () => {
-              this.dictBackRoute = 'main';
-              this.route = 'dictionary';
-              this.bump();
-            },
-            onToast: (message: string) => this.toast(message)
+            }
           })
         }
         .tabBar('Words')
