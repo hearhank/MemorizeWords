@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { Grade, ItemKind } from '../model/Models';
-import { IpaSegment, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
+import { IpaSegment, ipaSegments, phonemeColorFor, phonemeSampleWord } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
@@ -13,6 +13,7 @@ export struct StudyView {
   @State finished: boolean = false;
   @State empty: boolean = true;
   @State isWordCard: boolean = true;
+  @State cardKey: string = '';
   @State cardWord: string = '';
   @State cardIpa: string = '';
   @State cardPos: string = '';
@@ -27,9 +28,20 @@ export struct StudyView {
   aboutToAppear(): void {
     TtsService.get().ensure();
     this.syncFromStore();
-    if (this.isWordCard && !this.empty && !this.finished) {
-      TtsService.get().speak(this.cardWord);
+    this.speakCard();
+  }
+
+  // 单词卡读单词，音标卡读该音标的代表例词（TTS 读不出音标字符）
+  private speakCard(): void {
+    if (this.empty || this.finished) {
+      return;
     }
+    if (this.isWordCard) {
+      TtsService.get().speak(this.cardWord);
+      return;
+    }
+    const sample = phonemeSampleWord(this.cardKey);
+    TtsService.get().speak(sample.length > 0 ? sample : this.cardMeaning);
   }
 
   private syncFromStore(): void {
@@ -51,6 +63,7 @@ export struct StudyView {
     const card = session.cards[session.index];
     this.revealed = session.revealed;
     this.isWordCard = card.kind === ItemKind.WORD;
+    this.cardKey = card.key;
     this.cardWord = card.word;
     this.cardIpa = card.ipa;
     this.cardPos = card.pos;
@@ -67,8 +80,8 @@ export struct StudyView {
     const done = this.store.gradeStudy(grade);
     this.syncFromStore();
     this.onChange();
-    if (!done && this.isWordCard && !this.empty) {
-      TtsService.get().speak(this.cardWord);
+    if (!done && !this.empty) {
+      this.speakCard();
     }
   }
 
@@ -127,15 +140,13 @@ export struct StudyView {
                   .backgroundColor(Palette.primarySoft)
                   .borderRadius(8)
                 Blank()
-                if (this.isWordCard) {
-                  Text('Listen')
-                    .fontSize(13)
-                    .fontColor(Palette.primary)
-                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                    .backgroundColor(Palette.primarySoft)
-                    .borderRadius(10)
-                    .onClick(() => TtsService.get().speak(this.cardWord))
-                }
+                Text('Listen')
+                  .fontSize(13)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(10)
+                  .onClick(() => this.speakCard())
               }
               .width('100%')
 

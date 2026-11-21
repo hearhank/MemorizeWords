@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, IpaSegment, displayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, IpaSegment, displayPhoneme, ipaSegments, phonemeColorFor,
+  phonemeSampleWord } from '../data/PhonemeData';
 import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, normWord } from '../model/Models';
 import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
@@ -11,7 +12,7 @@ export struct CardView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   @Prop cardKind: string = 'word';
-  @Prop cardKey: string = '';
+  @Prop @Watch('onCardChanged') cardKey: string = '';
   @Prop cardIndex: number = 0;
   @Prop cardTotal: number = 0;
   onBack: () => void = () => {};
@@ -24,6 +25,31 @@ export struct CardView {
 
   private isWord(): boolean {
     return this.cardKind === 'word';
+  }
+
+  aboutToAppear(): void {
+    TtsService.get().ensure();
+    if (!this.isWord()) {
+      this.listenSound();
+    }
+  }
+
+  private onCardChanged(): void {
+    if (!this.isWord()) {
+      TtsService.get().ensure();
+      this.listenSound();
+    }
+  }
+
+  // 音标卡没有可朗读的音标字符，播放该音标的代表例词
+  private listenSound(): void {
+    const examples = this.examples();
+    if (examples.length > 0) {
+      TtsService.get().speak(examples[0].word);
+      return;
+    }
+    const sample = phonemeSampleWord(this.cardKey);
+    TtsService.get().speak(sample.length > 0 ? sample : this.descriptionText());
   }
 
   private child(): ChildProfile | undefined {

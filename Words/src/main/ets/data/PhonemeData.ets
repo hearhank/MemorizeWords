@@ -67,6 +67,15 @@ export function displayPhoneme(symbol: string): string {
   return `/${symbol}/`;
 }
 
+// TTS 无法朗读音标字符，用该音标的代表例词来代替发音
+export function phonemeSampleWord(symbol: string): string {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  if (!info || info.fallback.length === 0) {
+    return '';
+  }
+  return info.fallback[0];
+}
+
 let darkTheme = false;
 
 export function setPhonemeTheme(dark: boolean): void {

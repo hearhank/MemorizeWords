@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
-import { containsPhoneme, displayPhoneme } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, phonemeSampleWord } from '../data/PhonemeData';
 import { SessionCard, normWord } from '../model/Models';
+import { TtsService } from '../service/TtsService';
 import { AppButton, Palette } from '../common/Ui';
 
 function shufflePractice(items: string[]): string[] {
@@ -34,7 +35,34 @@ export struct SoundPracticeView {
   @State seed: number = 0;
 
   aboutToAppear(): void {
+    TtsService.get().ensure();
     this.buildQuestion();
+    this.speakQuestion();
+  }
+
+  // 读出该音标，避免读出选项里的单词泄露答案
+  private speakQuestion(): void {
+    let spoken = '';
+    const info: PhonemeInfo | undefined = PHONEMES.find((p: PhonemeInfo) => p.symbol === this.symbol);
+    if (info) {
+      for (const word of info.fallback) {
+        let inOptions = false;
+        for (const option of this.options) {
+          if (normWord(option) === normWord(word)) {
+            inOptions = true;
+            break;
+          }
+        }
+        if (!inOptions) {
+          spoken = word;
+          break;
+        }
+      }
+    }
+    if (spoken.length === 0) {
+      spoken = phonemeSampleWord(this.symbol);
+    }
+    TtsService.get().speak(spoken);
   }
 
   private examples(): SessionCard[] {
@@ -104,6 +132,7 @@ export struct SoundPracticeView {
     }
     this.questionIndex += 1;
     this.buildQuestion();
+    this.speakQuestion();
     this.onChange();
   }
 
@@ -112,6 +141,7 @@ export struct SoundPracticeView {
     this.results = [];
     this.finished = false;
     this.buildQuestion();
+    this.speakQuestion();
     this.onChange();
   }
 
@@ -196,10 +226,19 @@ export struct SoundPracticeView {
     Scroll() {
       Column({ space: 16 }) {
         Column({ space: 8 }) {
-          Text(displayPhoneme(this.symbol))
-            .fontSize(48)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.ink)
+          Row({ space: 10 }) {
+            Text(displayPhoneme(this.symbol))
+              .fontSize(48)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Palette.ink)
+            Text('Listen')
+              .fontSize(13)
+              .fontColor(Palette.primary)
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(10)
+              .onClick(() => this.speakQuestion())
+          }
           Text('Which word has this sound?')
             .fontSize(15)
             .fontColor(Palette.sub)
