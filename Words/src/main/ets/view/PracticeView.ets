@@ -22,6 +22,7 @@ export struct PracticeView {
   @State qTotal: number = 0;
   @State qCorrectCount: number = 0;
   @State qResultCount: number = 0;
+  @StorageProp('audioBusy') audioBusy: boolean = false;
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   onToast: (message: string) => void = () => {};
@@ -143,20 +144,24 @@ export struct PracticeView {
                 .backgroundColor(Palette.primarySoft)
                 .borderRadius(16)
                 .onClick(() => TtsService.get().speak(this.qPrompt))
-              if (this.qAnswered) {
-                Text(this.qPrompt)
-                  .fontSize(24)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(Palette.ink)
-                  .textAlign(TextAlign.Center)
-                  .width('100%')
-              }
-              Text('Tap to listen again')
-                .fontSize(12)
-                .fontColor(Palette.sub)
+              // 固定高度占位，答完后才显示单词，避免元素位置跳动
+              Text(this.qAnswered ? this.qPrompt : '')
+                .fontSize(24)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Palette.ink)
                 .textAlign(TextAlign.Center)
                 .width('100%')
-                .onClick(() => TtsService.get().speak(this.qPrompt))
+                .height(34)
+              Text('Tap to listen again')
+                .fontSize(12)
+                .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+                .onClick(() => {
+                  if (!this.audioBusy) {
+                    TtsService.get().speak(this.qPrompt);
+                  }
+                })
             } else {
               Text(this.qPrompt)
                 .fontSize(24)
@@ -185,21 +190,27 @@ export struct PracticeView {
             this.choiceArea()
           }
 
-          if (this.qAnswered) {
-            Column({ space: 6 }) {
-              Text(this.qIsCorrect ? 'Correct' : 'Not quite')
-                .fontSize(16)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.qIsCorrect ? Palette.success : Palette.danger)
-              Text(`Answer: ${this.correctAnswer()}`)
-                .fontSize(14)
-                .fontColor(Palette.ink)
-            }
-            .width('100%')
-            .padding(14)
-            .backgroundColor(this.qIsCorrect ? Palette.successSoft : Palette.dangerSoft)
-            .borderRadius(14)
+          // 反馈区始终占位，答完后只在原位显示文字并改变背景色
+          Column({ space: 6 }) {
+            Text(this.qAnswered ? (this.qIsCorrect ? 'Correct' : 'Not quite') : '')
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.qIsCorrect ? Palette.success : Palette.danger)
+            Text(this.qAnswered ? `Answer: ${this.correctAnswer()}` : '')
+              .fontSize(14)
+              .fontColor(Palette.ink)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width('100%')
+          .height(76)
+          .justifyContent(FlexAlign.Center)
+          .padding({ left: 14, right: 14 })
+          .backgroundColor(this.qAnswered ? (this.qIsCorrect ? Palette.successSoft : Palette.dangerSoft) :
+            Palette.bg)
+          .borderRadius(14)
 
+          if (this.qAnswered) {
             AppButton({ label: 'Next', onTap: () => this.next() })
           }
         }
@@ -248,16 +259,19 @@ export struct PracticeView {
         .onChange((value: string) => {
           this.typed = value;
         })
-      if (!this.qAnswered) {
-        AppButton({
-          label: 'Check',
-          onTap: () => {
-            this.store.answerSpelling(this.typed);
-            this.sync();
-            this.onChange();
+      // 答完后按钮隐藏但保留占位，防止拼写区元素上移
+      AppButton({
+        label: 'Check',
+        onTap: () => {
+          if (this.qAnswered) {
+            return;
           }
-        })
-      }
+          this.store.answerSpelling(this.typed);
+          this.sync();
+          this.onChange();
+        }
+      })
+        .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
     }
     .width('100%')
   }

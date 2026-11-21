@@ -2,13 +2,13 @@ import { media } from '@kit.MediaKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { phonemeAudioFile, phonemeSampleWord } from '../data/PhonemeData';
-import { TtsService } from './TtsService';
+import { phonemeAudioFile } from '../data/PhonemeData';
+import { markAudioBusy } from '../common/AudioState';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizePhonemeAudio';
 
-// 优先播放 rawfile 里的音标录音，没有录音的音标退回 TTS 例词
+// 只播放 rawfile 里的音标录音；没有录音的音标保持不可播放
 export class PhonemeAudio {
   private static instance: PhonemeAudio | null = null;
 
@@ -21,15 +21,14 @@ export class PhonemeAudio {
 
   private player: media.AVPlayer | null = null;
 
-  playOrSpeak(context: common.Context, symbol: string): void {
+  play(context: common.Context, symbol: string): void {
     const file = phonemeAudioFile(symbol);
     if (file.length === 0) {
-      TtsService.get().speak(phonemeSampleWord(symbol));
       return;
     }
     this.playFile(context, file).catch((error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'phoneme audio failed %{public}s', `${error.code}`);
-      TtsService.get().speak(phonemeSampleWord(symbol));
+      markAudioBusy(false);
     });
   }
 
@@ -50,6 +49,7 @@ export class PhonemeAudio {
 
   private async playFile(context: common.Context, file: string): Promise<void> {
     await this.stopCurrent();
+    markAudioBusy(true);
     const player = await media.createAVPlayer();
     this.player = player;
     const raw = await context.resourceManager.getRawFd(file);
@@ -76,6 +76,7 @@ export class PhonemeAudio {
   private releasePlayer(player: media.AVPlayer): void {
     if (this.player === player) {
       this.player = null;
+      markAudioBusy(false);
     }
     try {
       if (player.state !== 'released') {

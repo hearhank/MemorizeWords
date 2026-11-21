@@ -3,6 +3,7 @@ import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
+import { baseCandidates, derivedIpa } from '../logic/WordForms';
 
 const VISIBLE_LIMIT: number = 100;
 
@@ -10,6 +11,7 @@ const VISIBLE_LIMIT: number = 100;
 export struct DictionaryView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
+  @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
@@ -47,6 +49,51 @@ export struct DictionaryView {
     return all.length > VISIBLE_LIMIT ? all.slice(0, VISIBLE_LIMIT) : all;
   }
 
+  // 搜索词是否命中任何词条的拼写（只命中释义时不提示补词）
+  private spellingMatched(): boolean {
+    const q = normWord(this.query);
+    if (q.length === 0) {
+      return true;
+    }
+    return this.store.state.dictionary.some((e: DictEntry) => normWord(e.word).includes(q));
+  }
+
+  // used/books 这类未收录的变形词，反查词库里存在的原形
+  private suggestedBase(): DictEntry | undefined {
+    const q = normWord(this.query);
+    if (q.length === 0) {
+      return undefined;
+    }
+    for (const candidate of baseCandidates(q)) {
+      const found = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === candidate);
+      if (found) {
+        return found;
+      }
+    }
+    return undefined;
+  }
+
+  private suggestionWord(): string {
+    const base = this.suggestedBase();
+    return base ? base.word : '';
+  }
+
+  private async addSuggested(): Promise<void> {
+    const base = this.suggestedBase();
+    const typed = this.query.trim();
+    if (!base || typed.length === 0) {
+      return;
+    }
+    const ok = await this.store.addDerivedWord(typed, derivedIpa(base, typed, 'uk'),
+      derivedIpa(base, typed, 'us'), base);
+    if (!ok) {
+      this.onToast(this.t('This word already exists', '该词条已存在'));
+      return;
+    }
+    this.onToast(this.t('Word added', '词条已添加'));
+    this.onChange();
+  }
+
   private startAdd(): void {
     this.mode = 'add';
     this.editingOriginal = '';
@@ -56,7 +103,6 @@ export struct DictionaryView {
     this.formMeaning = '';
     this.formExample = '';
   }
-
   private startEdit(entry: DictEntry): void {
     this.mode = 'edit';
     this.editingOriginal = entry.word;
@@ -162,6 +208,45 @@ export struct DictionaryView {
       }
       .margin({ left: 20, right: 20 })
 
+      if (!this.spellingMatched() && this.suggestionWord().length > 0) {
+        Column({ space: 8 }) {
+          Text(this.t(`“${this.query.trim()}” is not in the dictionary.`,
+            `词库中没有 “${this.query.trim()}”。`))
+            .fontSize(13)
+            .fontColor(Palette.ink)
+            .width('100%')
+          Text(this.t(`Did you mean “${this.suggestionWord()}”?`,
+            `您是不是要找 “${this.suggestionWord()}”？`))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .width('100%')
+          Row({ space: 8 }) {
+            Text(this.t(`Open ${this.suggestionWord()}`, `打开 ${this.suggestionWord()}`))
+              .fontSize(12)
+              .fontColor(Palette.primary)
+              .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(8)
+              .onClick(() => this.onOpenWord(this.suggestionWord()))
+            Text(this.t(`Add “${this.query.trim()}”`, `添加 “${this.query.trim()}”`))
+              .fontSize(12)
+              .fontColor(Palette.onPrimary)
+              .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+              .backgroundColor(Palette.primary)
+              .borderRadius(8)
+              .onClick(() => {
+                this.addSuggested();
+              })
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(12)
+        .backgroundColor(Palette.surface)
+        .borderRadius(12)
+        .margin({ left: 20, right: 20 })
+      }
+
       Text(this.t(`Showing ${this.visibleEntries().length} of ${this.entries().length} entries. Search to see more.`,
         `共 ${this.entries().length} 个词条，当前显示 ${this.visibleEntries().length} 个，输入关键词可查看其余词条。`))
         .fontSize(11)
@@ -200,11 +285,15 @@ export struct DictionaryView {
                 }
                 Text(this.t('Listen', '听发音'))
                   .fontSize(11)
-                  .fontColor(Palette.primary)
+                  .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
                   .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                  .backgroundColor(Palette.primarySoft)
+                  .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
                   .borderRadius(8)
-                  .onClick(() => TtsService.get().speak(entry.word))
+                  .onClick(() => {
+                    if (!this.audioBusy) {
+                      TtsService.get().speak(entry.word);
+                    }
+                  })
               }
               .width('100%')
               Text(meaningText(entry))

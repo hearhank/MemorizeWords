@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { Grade, ItemKind } from '../model/Models';
-import { IpaSegment, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
+import { IpaSegment, canPlayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
@@ -12,6 +12,7 @@ export struct StudyView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   @State revealed: boolean = false;
+  @StorageProp('audioBusy') audioBusy: boolean = false;
   @State finished: boolean = false;
   @State empty: boolean = true;
   @State isWordCard: boolean = true;
@@ -33,7 +34,7 @@ export struct StudyView {
     this.speakCard();
   }
 
-  // 单词卡读单词，音标卡读该音标的代表例词（TTS 读不出音标字符）
+  // 单词卡读单词，音标卡播放音标录音
   private speakCard(): void {
     if (this.empty || this.finished) {
       return;
@@ -42,7 +43,15 @@ export struct StudyView {
       TtsService.get().speak(this.cardWord);
       return;
     }
-    PhonemeAudio.get().playOrSpeak(this.getUIContext().getHostContext() as common.Context, this.cardKey);
+    if (!canPlayPhoneme(this.cardKey)) {
+      return;
+    }
+    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.cardKey);
+  }
+
+  // 没有录音的音标或播放中，Listen 置灰
+  private canListen(): boolean {
+    return (this.isWordCard || canPlayPhoneme(this.cardKey)) && !this.audioBusy;
   }
 
   private syncFromStore(): void {
@@ -145,11 +154,15 @@ export struct StudyView {
                 Blank()
                 Text('Listen')
                   .fontSize(13)
-                  .fontColor(Palette.primary)
+                  .fontColor(this.canListen() ? Palette.primary : Palette.sub)
                   .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .backgroundColor(Palette.primarySoft)
+                  .backgroundColor(this.canListen() ? Palette.primarySoft : Palette.chipBg)
                   .borderRadius(10)
-                  .onClick(() => this.speakCard())
+                  .onClick(() => {
+                    if (this.canListen()) {
+                      this.speakCard();
+                    }
+                  })
               }
               .width('100%')
 

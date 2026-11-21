@@ -105,6 +105,11 @@ export function phonemeAudioFile(symbol: string): string {
   return item ? `audio/${item.file}.wav` : '';
 }
 
+// 没有录音的音标不可播放，界面上的 Listen 应保持灰色
+export function canPlayPhoneme(symbol: string): boolean {
+  return phonemeAudioFile(symbol).length > 0;
+}
+
 let darkTheme = false;
 
 export function setPhonemeTheme(dark: boolean): void {

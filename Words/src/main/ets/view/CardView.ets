@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, IpaSegment, displayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
+  phonemeColorFor } from '../data/PhonemeData';
 import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningText,
   normWord } from '../model/Models';
 import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
@@ -17,6 +18,7 @@ export struct CardView {
   @Prop @Watch('onCardChanged') cardKey: string = '';
   @Prop cardIndex: number = 0;
   @Prop cardTotal: number = 0;
+  @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
   onRoot: () => void = () => {};
   onClose: () => void = () => {};
@@ -29,23 +31,47 @@ export struct CardView {
     return this.cardKind === 'word';
   }
 
+  // 播放中或没有录音时 Listen 置灰
+  private listenColor(canPlay: boolean): string {
+    return canPlay && !this.audioBusy ? Palette.primary : Palette.sub;
+  }
+
+  private listenBackground(canPlay: boolean): string {
+    return canPlay && !this.audioBusy ? Palette.primarySoft : Palette.chipBg;
+  }
+
+  private soundPlayable(): boolean {
+    return canPlayPhoneme(this.cardKey);
+  }
+
   aboutToAppear(): void {
     TtsService.get().ensure();
     if (!this.isWord()) {
-      this.listenSound();
+      this.playSound();
     }
   }
 
   private onCardChanged(): void {
     if (!this.isWord()) {
       TtsService.get().ensure();
-      this.listenSound();
+      this.playSound();
     }
   }
 
-  // 音标卡优先播放录音，tr/dr/ts/dz 没有录音时读例词
+  // 播放音标录音；没有录音的音标不可播放
+  private playSound(): void {
+    if (!this.soundPlayable()) {
+      return;
+    }
+    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.cardKey);
+  }
+
+  // 用户点击 Listen：播放中不接受重复点击
   private listenSound(): void {
-    PhonemeAudio.get().playOrSpeak(this.getUIContext().getHostContext() as common.Context, this.cardKey);
+    if (this.audioBusy) {
+      return;
+    }
+    this.playSound();
   }
 
   private child(): ChildProfile | undefined {
@@ -208,8 +234,12 @@ export struct CardView {
         Blank()
         Text('Listen')
           .fontSize(13)
-          .fontColor(Palette.primary)
-          .onClick(() => this.listenWord())
+          .fontColor(this.listenColor(true))
+          .onClick(() => {
+            if (!this.audioBusy) {
+              this.listenWord();
+            }
+          })
       }
       .width('100%')
 
@@ -318,7 +348,7 @@ export struct CardView {
         Blank()
         Text('Listen')
           .fontSize(13)
-          .fontColor(Palette.primary)
+          .fontColor(this.listenColor(this.soundPlayable()))
           .onClick(() => this.listenSound())
       }
       .width('100%')
@@ -398,11 +428,15 @@ export struct CardView {
       }
       Text('Listen')
         .fontSize(11)
-        .fontColor(Palette.primary)
+        .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
         .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-        .backgroundColor(Palette.primarySoft)
+        .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
         .borderRadius(8)
-        .onClick(() => TtsService.get().speak(example.word))
+        .onClick(() => {
+          if (!this.audioBusy) {
+            TtsService.get().speak(example.word);
+          }
+        })
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 9, bottom: 9 })

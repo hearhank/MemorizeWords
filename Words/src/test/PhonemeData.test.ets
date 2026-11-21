@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
   PHONEMES,
+  canPlayPhoneme,
   containsPhoneme,
   displayPhoneme,
   ipaSegments,
@@ -114,6 +115,13 @@ export default function phonemeTest() {
     it('unknown_symbol_has_no_audio', 0, () => {
       expect(phonemeAudioFile('xyz')).assertEqual('');
       expect(phonemeSampleWord('xyz')).assertEqual('');
+    });
+
+    it('can_play_only_when_audio_exists', 0, () => {
+      expect(canPlayPhoneme('ɪ')).assertTrue();
+      expect(canPlayPhoneme('tr')).assertFalse();
+      expect(canPlayPhoneme('dz')).assertFalse();
+      expect(canPlayPhoneme('xyz')).assertFalse();
     });
   });
 

@@ -957,6 +957,26 @@ export class AppStore {
     return true;
   }
 
+  // 搜索未命中的变形词一键入库，释义和词性复制自原形
+  async addDerivedWord(word: string, ipa: string, ipaUs: string, base: DictEntry): Promise<boolean> {
+    const clean = word.trim();
+    if (clean.length === 0 || findEntry(this.state, clean)) {
+      return false;
+    }
+    this.state.dictionary.push({
+      word: clean,
+      ipa: ipa.trim(),
+      ipaUs: ipaUs.trim(),
+      pos: base.pos,
+      meaning: base.meaning,
+      meaningCn: base.meaningCn,
+      example: '',
+      builtin: false
+    });
+    await this.save();
+    return true;
+  }
+
   canEditEntry(word: string): boolean {
     const entry = findEntry(this.state, word);
     return entry !== undefined && !entry.builtin;

@@ -9,6 +9,7 @@ import { tr } from '../common/I18n';
 export struct UnitDetailView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
+  @StorageProp('audioBusy') audioBusy: boolean = false;
   libraryId: string = '';
   unitId: string = '';
   onBack: () => void = () => {};
@@ -156,11 +157,15 @@ export struct UnitDetailView {
                     .layoutWeight(1)
                   Text(this.t('Listen', '听发音'))
                     .fontSize(11)
-                    .fontColor(Palette.primary)
+                    .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
                     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                    .backgroundColor(Palette.primarySoft)
+                    .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
                     .borderRadius(8)
-                    .onClick(() => TtsService.get().speak(spelling))
+                    .onClick(() => {
+                      if (!this.audioBusy) {
+                        TtsService.get().speak(spelling);
+                      }
+                    })
                 }
               }
               .width('100%')

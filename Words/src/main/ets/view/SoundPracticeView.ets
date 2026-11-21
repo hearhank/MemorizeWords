@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, phonemeAudioFile, phonemeSampleWord } from '../data/PhonemeData';
+import { canPlayPhoneme, containsPhoneme, displayPhoneme } from '../data/PhonemeData';
 import { SessionCard, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
@@ -35,6 +35,7 @@ export struct SoundPracticeView {
   @State answered: boolean = false;
   @State finished: boolean = false;
   @State seed: number = 0;
+  @StorageProp('audioBusy') audioBusy: boolean = false;
 
   aboutToAppear(): void {
     TtsService.get().ensure();
@@ -42,33 +43,12 @@ export struct SoundPracticeView {
     this.speakQuestion();
   }
 
-  // 读出该音标，避免读出选项里的单词泄露答案
+  // 只播放音标录音；没有录音的音标不可播放
   private speakQuestion(): void {
-    if (phonemeAudioFile(this.symbol).length > 0) {
-      PhonemeAudio.get().playOrSpeak(this.getUIContext().getHostContext() as common.Context, this.symbol);
+    if (!canPlayPhoneme(this.symbol)) {
       return;
     }
-    let spoken = '';
-    const info: PhonemeInfo | undefined = PHONEMES.find((p: PhonemeInfo) => p.symbol === this.symbol);
-    if (info) {
-      for (const word of info.fallback) {
-        let inOptions = false;
-        for (const option of this.options) {
-          if (normWord(option) === normWord(word)) {
-            inOptions = true;
-            break;
-          }
-        }
-        if (!inOptions) {
-          spoken = word;
-          break;
-        }
-      }
-    }
-    if (spoken.length === 0) {
-      spoken = phonemeSampleWord(this.symbol);
-    }
-    TtsService.get().speak(spoken);
+    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.symbol);
   }
 
   private examples(): SessionCard[] {
@@ -239,11 +219,15 @@ export struct SoundPracticeView {
               .fontColor(Palette.ink)
             Text('Listen')
               .fontSize(13)
-              .fontColor(Palette.primary)
+              .fontColor(canPlayPhoneme(this.symbol) && !this.audioBusy ? Palette.primary : Palette.sub)
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(Palette.primarySoft)
+              .backgroundColor(canPlayPhoneme(this.symbol) && !this.audioBusy ? Palette.primarySoft : Palette.chipBg)
               .borderRadius(10)
-              .onClick(() => this.speakQuestion())
+              .onClick(() => {
+                if (!this.audioBusy) {
+                  this.speakQuestion();
+                }
+              })
           }
           Text('Which word has this sound?')
             .fontSize(15)
@@ -275,16 +259,27 @@ export struct SoundPracticeView {
           }
           .width('100%')
 
+          // 反馈区固定占位，答完后原位显示文字并改变背景色
+          Column({ space: 8 }) {
+            Text(this.answered ?
+              (normWord(this.options[this.picked]) === normWord(this.correctWord) ? 'Correct' :
+                `Answer: ${this.correctWord}`) : '')
+              .fontSize(15)
+              .fontColor(normWord(this.options[this.picked]) === normWord(this.correctWord)
+                ? Palette.success : Palette.danger)
+              .width('100%')
+              .textAlign(TextAlign.Center)
+          }
+          .width('100%')
+          .height(56)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(this.answered ?
+            (normWord(this.options[this.picked]) === normWord(this.correctWord) ? Palette.successSoft :
+              Palette.dangerSoft) : Palette.bg)
+          .borderRadius(14)
+
           if (this.answered) {
-            Column({ space: 8 }) {
-              Text(normWord(this.options[this.picked]) === normWord(this.correctWord) ? 'Correct' : `Answer: ${this.correctWord}`)
-                .fontSize(15)
-                .fontColor(normWord(this.options[this.picked]) === normWord(this.correctWord)
-                  ? Palette.success : Palette.danger)
-                .width('100%')
-              AppButton({ label: 'Next', onTap: () => this.next() })
-            }
-            .width('100%')
+            AppButton({ label: 'Next', onTap: () => this.next() })
           }
         }
       }

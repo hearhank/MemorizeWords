@@ -1,6 +1,7 @@
 import { textToSpeech } from '@kit.CoreSpeechKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { markAudioBusy } from '../common/AudioState';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizeTts';
@@ -67,13 +68,17 @@ export class TtsService {
     };
     const listener: textToSpeech.SpeakListener = {
       onStart: (requestId: string, response: textToSpeech.StartResponse): void => {
+        markAudioBusy(true);
       },
       onComplete: (requestId: string, response: textToSpeech.CompleteResponse): void => {
+        markAudioBusy(false);
       },
       onStop: (requestId: string, response: textToSpeech.StopResponse): void => {
+        markAudioBusy(false);
       },
       onError: (requestId: string, errorCode: number, errorMessage: string): void => {
         hilog.warn(DOMAIN, TAG, 'tts error %{public}d %{public}s', errorCode, errorMessage);
+        markAudioBusy(false);
       }
     };
     textToSpeech.createEngine(params)
@@ -100,10 +105,12 @@ export class TtsService {
           this.installEnglishVoice().then((ok: boolean) => {
             if (!ok) {
               this.unavailable = true;
+              markAudioBusy(false);
             }
           });
         } else {
           this.unavailable = true;
+          markAudioBusy(false);
         }
       });
   }
@@ -113,6 +120,7 @@ export class TtsService {
     if (value.length === 0) {
       return;
     }
+    markAudioBusy(true);
     if (this.engine === null) {
       this.ensure();
       if (this.pending.length < 4) {
@@ -140,6 +148,8 @@ export class TtsService {
         if (this.pending.length < 4) {
           this.pending.push(value);
         }
+      } else {
+        markAudioBusy(false);
       }
     }
   }
