@@ -21,7 +21,7 @@ struct Index {
   @State ready: boolean = false;
   @State revision: number = 0;
   @State tab: number = 0;
-  @State route: string = 'main';
+  @State route: string = 'boot';
   @State routeSymbol: string = '';
   @State routeLibraryId: string = '';
   @State routeUnitId: string = '';
@@ -40,11 +40,20 @@ struct Index {
       this.toast('Failed to load local data');
     }
     this.ready = true;
+    this.route = this.store.state.children.length > 0 ? 'main' : 'onboarding';
     this.bump();
   }
 
   private bump(): void {
     this.revision += 1;
+  }
+
+  private createFirstLearner(): void {
+    const name = this.newChildName.trim().length > 0 ? this.newChildName.trim() : 'Learner';
+    this.newChildName = '';
+    this.store.createChild(name);
+    this.route = 'main';
+    this.bump();
   }
 
   private toast(message: string): void {
@@ -56,7 +65,7 @@ struct Index {
 
   private goMain(tabIndex: number): void {
     this.tab = tabIndex;
-    this.route = 'main';
+    this.route = this.store.state.children.length === 0 ? 'onboarding' : 'main';
     this.bump();
   }
 
@@ -172,7 +181,7 @@ struct Index {
         .height('100%')
         .justifyContent(FlexAlign.Center)
         .backgroundColor(Palette.bg)
-      } else if (this.store.state.children.length === 0 && this.route !== 'settings') {
+      } else if (this.route === 'onboarding') {
         this.onboardingView()
       } else if (this.route === 'main') {
         this.mainView()
@@ -291,14 +300,13 @@ struct Index {
         .onChange((value: string) => {
           this.newChildName = value;
         })
+        .onSubmit(() => {
+          this.createFirstLearner();
+        })
       AppButton({
         label: 'Create learner',
         onTap: () => {
-          const name = this.newChildName.trim().length > 0 ? this.newChildName : 'Learner';
-          this.store.createChild(name);
-          this.newChildName = '';
-          this.route = 'main';
-          this.bump();
+          this.createFirstLearner();
         }
       })
       Text('A starter library with 11 units is added automatically.')
