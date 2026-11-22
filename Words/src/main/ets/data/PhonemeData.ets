@@ -81,28 +81,37 @@ interface PhonemeAudioItem {
   file: string;
 }
 
-// 与 rawfile/audio 下的录音文件对应，tr/dr/ts/dz 没有录音，退回例词发音
+// 48 个音标录音来自 symboldb.org，存放在 rawfile/audio 下
 const PHONEME_AUDIO: PhonemeAudioItem[] = [
-  { symbol: 'iː', file: 'i-long' }, { symbol: 'ɪ', file: 'i-short' }, { symbol: 'e', file: 'e' },
-  { symbol: 'æ', file: 'ae' }, { symbol: 'ɑː', file: 'aa' }, { symbol: 'ɒ', file: 'o-short' },
-  { symbol: 'ɔː', file: 'aw' }, { symbol: 'ʊ', file: 'u-short' }, { symbol: 'uː', file: 'u-long' },
-  { symbol: 'ʌ', file: 'uh' }, { symbol: 'ɜː', file: 'er' }, { symbol: 'ə', file: 'schwa' },
-  { symbol: 'eɪ', file: 'ei' }, { symbol: 'aɪ', file: 'ai' }, { symbol: 'ɔɪ', file: 'oi' },
-  { symbol: 'əʊ', file: 'ou' }, { symbol: 'aʊ', file: 'au' }, { symbol: 'ɪə', file: 'ia' },
-  { symbol: 'eə', file: 'ea' }, { symbol: 'ʊə', file: 'ua' },
-  { symbol: 'p', file: 'p' }, { symbol: 'b', file: 'b' }, { symbol: 't', file: 't' },
-  { symbol: 'd', file: 'd' }, { symbol: 'k', file: 'k' }, { symbol: 'ɡ', file: 'g' },
-  { symbol: 'f', file: 'f' }, { symbol: 'v', file: 'v' }, { symbol: 'θ', file: 'th' },
-  { symbol: 'ð', file: 'dh' }, { symbol: 's', file: 's' }, { symbol: 'z', file: 'z' },
-  { symbol: 'ʃ', file: 'sh' }, { symbol: 'ʒ', file: 'zh' }, { symbol: 'h', file: 'h' },
-  { symbol: 'tʃ', file: 'ch' }, { symbol: 'dʒ', file: 'j' }, { symbol: 'm', file: 'm' },
-  { symbol: 'n', file: 'n' }, { symbol: 'ŋ', file: 'ng' }, { symbol: 'l', file: 'l' },
-  { symbol: 'r', file: 'r' }, { symbol: 'j', file: 'y' }, { symbol: 'w', file: 'w' }
+  { symbol: 'iː', file: 'vowel-i-long' }, { symbol: 'ɪ', file: 'vowel-i-short' },
+  { symbol: 'e', file: 'vowel-e-short' }, { symbol: 'æ', file: 'vowel-ae-short' },
+  { symbol: 'ɑː', file: 'vowel-a-long' }, { symbol: 'ɒ', file: 'vowel-o-short' },
+  { symbol: 'ɔː', file: 'vowel-aw-long' }, { symbol: 'ʊ', file: 'vowel-u-short' },
+  { symbol: 'uː', file: 'vowel-u-long' }, { symbol: 'ʌ', file: 'vowel-uh-short' },
+  { symbol: 'ɜː', file: 'vowel-er-long' }, { symbol: 'ə', file: 'vowel-schwa-short' },
+  { symbol: 'eɪ', file: 'diphthong-ei' }, { symbol: 'aɪ', file: 'diphthong-ai' },
+  { symbol: 'ɔɪ', file: 'diphthong-oi' }, { symbol: 'əʊ', file: 'diphthong-ou' },
+  { symbol: 'aʊ', file: 'diphthong-au' }, { symbol: 'ɪə', file: 'diphthong-ear' },
+  { symbol: 'eə', file: 'diphthong-air' }, { symbol: 'ʊə', file: 'diphthong-ure' },
+  { symbol: 'p', file: 'consonant-p' }, { symbol: 'b', file: 'consonant-b' },
+  { symbol: 't', file: 'consonant-t' }, { symbol: 'd', file: 'consonant-d' },
+  { symbol: 'k', file: 'consonant-k' }, { symbol: 'ɡ', file: 'consonant-g' },
+  { symbol: 'f', file: 'consonant-f' }, { symbol: 'v', file: 'consonant-v' },
+  { symbol: 'θ', file: 'consonant-th-soft' }, { symbol: 'ð', file: 'consonant-th-voice' },
+  { symbol: 's', file: 'consonant-s' }, { symbol: 'z', file: 'consonant-z' },
+  { symbol: 'ʃ', file: 'consonant-sh' }, { symbol: 'ʒ', file: 'consonant-zh' },
+  { symbol: 'h', file: 'consonant-h' }, { symbol: 'tʃ', file: 'consonant-ch' },
+  { symbol: 'dʒ', file: 'consonant-j' }, { symbol: 'tr', file: 'consonant-tr' },
+  { symbol: 'dr', file: 'consonant-dr' }, { symbol: 'ts', file: 'consonant-ts' },
+  { symbol: 'dz', file: 'consonant-dz' }, { symbol: 'm', file: 'consonant-m' },
+  { symbol: 'n', file: 'consonant-n' }, { symbol: 'ŋ', file: 'consonant-ng' },
+  { symbol: 'l', file: 'consonant-l' }, { symbol: 'r', file: 'consonant-r' },
+  { symbol: 'j', file: 'consonant-y' }, { symbol: 'w', file: 'consonant-w' }
 ];
 
 export function phonemeAudioFile(symbol: string): string {
   const item = PHONEME_AUDIO.find((p: PhonemeAudioItem) => p.symbol === symbol);
-  return item ? `audio/${item.file}.wav` : '';
+  return item ? `audio/${item.file}.mp3` : '';
 }
 
 // 没有录音的音标不可播放，界面上的 Listen 应保持灰色

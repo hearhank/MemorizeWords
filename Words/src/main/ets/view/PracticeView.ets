@@ -27,6 +27,8 @@ export struct PracticeView {
   @State qReviewed: number = 0;
   @State qNeedsReview: string[] = [];
   @State reviewing: boolean = false;
+  @State showResult: boolean = false;
+  @State resultCorrect: boolean = false;
   @State reviewIsSound: boolean = false;
   @State reviewKey: string = '';
   @State reviewWord: string = '';
@@ -139,6 +141,10 @@ export struct PracticeView {
     this.store.answerChoice(index);
     this.sync();
     this.onChange();
+    if (this.qAnswered && !this.reviewing) {
+      this.showResult = true;
+      this.resultCorrect = true;
+    }
   }
 
   private checkSpelling(): void {
@@ -148,6 +154,10 @@ export struct PracticeView {
     this.store.answerSpelling(this.typed);
     this.sync();
     this.onChange();
+    if (this.qAnswered && !this.reviewing) {
+      this.showResult = true;
+      this.resultCorrect = true;
+    }
   }
 
   private next(): void {
@@ -161,16 +171,46 @@ export struct PracticeView {
   }
 
   private continueReview(): void {
+    const quiz = this.store.quiz;
+    let finalWrong = false;
+    if (quiz) {
+      const reviewing = quiz.reviewing;
+      if (reviewing) {
+        finalWrong = reviewing.attempts >= 3;
+      }
+    }
     const finished = this.store.continueQuizReview();
     this.typed = '';
     this.sync();
     this.onChange();
+    if (finalWrong) {
+      // 错误次数已满：复习卡关闭后再给出错误提示
+      this.showResult = true;
+      this.resultCorrect = false;
+      return;
+    }
     if (!finished) {
       this.speakPrompt();
     }
   }
 
+  // 结果弹层按钮：答对后进入下一题；错满时已由 AppStore 推进，直接刷新
+  private resultNext(): void {
+    const wasCorrect = this.resultCorrect;
+    this.showResult = false;
+    if (wasCorrect) {
+      this.next();
+      return;
+    }
+    this.sync();
+    this.onChange();
+    if (!this.qDone && !this.reviewing) {
+      this.speakPrompt();
+    }
+  }
+
   private finish(): void {
+    this.showResult = false;
     this.store.clearQuiz();
     this.sync();
     this.onChange();
@@ -178,19 +218,27 @@ export struct PracticeView {
   }
 
   build() {
-    Column() {
-      if (this.qEmpty || this.qTotal === 0) {
-        Blank()
-        Text('No practice available')
-          .fontSize(15)
-          .fontColor(Palette.sub)
-        Blank()
-      } else if (this.qDone) {
-        this.resultView()
-      } else if (this.reviewing) {
-        this.reviewView()
-      } else {
-        this.quizView()
+    Stack() {
+      Column() {
+        if (this.qEmpty || this.qTotal === 0) {
+          Blank()
+          Text('No practice available')
+            .fontSize(15)
+            .fontColor(Palette.sub)
+          Blank()
+        } else if (this.qDone) {
+          this.resultView()
+        } else if (this.reviewing) {
+          this.reviewView()
+        } else {
+          this.quizView()
+        }
+      }
+      .width('100%')
+      .height('100%')
+
+      if (this.showResult) {
+        this.resultOverlay()
       }
     }
     .width('100%')
@@ -302,29 +350,6 @@ export struct PracticeView {
             this.spellingArea()
           } else {
             this.choiceArea()
-          }
-
-          // 反馈区始终占位；答错时直接进入学习卡复习，不显示错误
-          Column({ space: 6 }) {
-            Text(this.qAnswered ? 'Correct' : '')
-              .fontSize(16)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Palette.success)
-            Text(this.qAnswered ? `Answer: ${this.correctAnswer()}` : '')
-              .fontSize(14)
-              .fontColor(Palette.ink)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .width('100%')
-          .height(76)
-          .justifyContent(FlexAlign.Center)
-          .padding({ left: 14, right: 14 })
-          .backgroundColor(this.qAnswered ? Palette.successSoft : Palette.bg)
-          .borderRadius(14)
-
-          if (this.qAnswered) {
-            AppButton({ label: 'Next', onTap: () => this.next() })
           }
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
@@ -481,6 +506,44 @@ export struct PracticeView {
     }
     .width('100%')
     .height('100%')
+  }
+
+  // 答对或错误次数用满时，用弹层覆盖练习卡片：信息在上，按钮在下
+  @Builder
+  resultOverlay() {
+    Column() {
+      Column({ space: 16 }) {
+        Text(this.resultCorrect ? 'Correct!' : 'Not quite')
+          .fontSize(26)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.resultCorrect ? Palette.success : Palette.danger)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+        Text(`Answer: ${this.correctAnswer()}`)
+          .fontSize(16)
+          .fontColor(Palette.ink)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+        if (!this.resultCorrect) {
+          Text('You have used all three tries for this card. It will come back in review.')
+            .fontSize(13)
+            .fontColor(Palette.sub)
+            .textAlign(TextAlign.Center)
+            .lineHeight(20)
+            .width('100%')
+        }
+        AppButton({ label: 'Next', onTap: () => this.resultNext() })
+      }
+      .width('86%')
+      .padding(24)
+      .backgroundColor(Palette.surface)
+      .borderRadius(22)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor('#66000000')
+    .onClick(() => {})
   }
 
   @Builder
