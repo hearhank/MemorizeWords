@@ -9,6 +9,8 @@ export struct TodayView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onStudy: () => void = () => {};
+  onOpenReport: () => void = () => {};
+  onOpenChart: () => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -117,7 +119,7 @@ export struct TodayView {
   }
 
   @Builder
-  metric(value: string, label: string, color: string) {
+  metric(value: string, label: string, color: string, onTap: () => void) {
     Column({ space: 4 }) {
       Text(value)
         .fontSize(24)
@@ -129,6 +131,7 @@ export struct TodayView {
     }
     .layoutWeight(1)
     .alignItems(HorizontalAlign.Center)
+    .onClick(onTap)
   }
 
   build() {
@@ -172,12 +175,13 @@ export struct TodayView {
         // 基础统计 + 今日状态框：状态框占剩余空间的 2/3，统计占 1/3
         Column({ space: 12 }) {
           Row() {
-            this.metric(`${this.masteredTotal()}`, this.t('Mastered', '已掌握'), Palette.ink)
+            this.metric(`${this.masteredTotal()}`, this.t('Mastered', '已掌握'), Palette.ink,
+              () => this.onOpenReport())
             Divider().vertical(true).height(30).color(Palette.line)
             this.metric(`${this.dueTotal()}`, this.t('To review', '待复学'),
-              this.dueTotal() > 0 ? Palette.warning : Palette.ink)
+              this.dueTotal() > 0 ? Palette.warning : Palette.ink, () => this.onOpenChart())
             Divider().vertical(true).height(30).color(Palette.line)
-            this.metric(`${this.daysDone()}`, this.t('Days done', '完成天数'), Palette.ink)
+            this.metric(`${this.daysDone()}`, this.t('Days done', '完成天数'), Palette.ink, () => {})
           }
           .width('100%')
           .layoutWeight(1)

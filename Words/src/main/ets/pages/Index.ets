@@ -34,6 +34,7 @@ struct Index {
   @State routeUnitId: string = '';
   @State libraryBackRoute: string = 'main';
   @State dictBackRoute: string = 'main';
+  @State reportBackRoute: string = 'settings';
   @State newChildName: string = '';
   @State cardStack: CardTarget[] = [];
   @State cardIndex: number = 0;
@@ -476,7 +477,7 @@ struct Index {
         ReportView({
           revision: this.revision,
           onBack: () => {
-            this.route = 'settings';
+            this.route = this.reportBackRoute;
             this.bump();
           },
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'report')
@@ -540,6 +541,7 @@ struct Index {
             this.bump();
           },
           onOpenReport: () => {
+            this.reportBackRoute = 'settings';
             this.route = 'report';
             this.bump();
           }
@@ -659,7 +661,16 @@ struct Index {
         TabContent() {
           TodayView({
             revision: this.revision,
-            onStudy: () => this.startStudy()
+            onStudy: () => this.startStudy(),
+            onOpenReport: () => {
+              this.reportBackRoute = 'main';
+              this.route = 'report';
+              this.bump();
+            },
+            onOpenChart: () => {
+              this.tab = 2;
+              this.bump();
+            }
           })
         }
         .tabBar(this.t('Today', '今天'))

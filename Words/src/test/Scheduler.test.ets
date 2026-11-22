@@ -349,6 +349,24 @@ export default function schedulerTest() {
       expect(buckets[2].length).assertEqual(0);
     });
 
+    it('due_buckets_honour_period_days', 0, () => {
+      const state = baseState();
+      const now = new Date();
+      now.setHours(10, 0, 0, 0);
+      const today = now.getTime();
+      const day = 24 * 60 * 60 * 1000;
+      const near = reviewOf('cat', 'c1');
+      near.dueAt = today + 4 * day + 1000;
+      const far = reviewOf('dog', 'c1');
+      far.dueAt = today + 20 * day;
+      state.reviews = [near, far];
+      // 5 天周期：逾期 + 今天 + 5 天 = 7 个桶，20 天后的不统计
+      const buckets = dueWordBuckets(state, 'c1', [], today, 5);
+      expect(buckets.length).assertEqual(7);
+      expect(buckets[5].includes('cat')).assertTrue();
+      expect(buckets.some((bucket: string[]) => bucket.includes('dog'))).assertFalse();
+    });
+
     it('weak_words_merge_without_duplicates', 0, () => {
       const weak: SessionCard[] = [
         { kind: ItemKind.WORD, key: 'cat', word: 'cat', ipa: '', pos: '', meaning: '' },

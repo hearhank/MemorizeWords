@@ -509,9 +509,11 @@ export function oldLearnedWordCards(state: AppState, childId: string, libraryId:
 }
 
 // 图表分桶：0 已逾期，1 今天，2..15 对应未来 1..14 天；只统计选中词库里的单词
-export function dueWordBuckets(state: AppState, childId: string, libraryIds: string[], now: number): string[][] {
+export function dueWordBuckets(state: AppState, childId: string, libraryIds: string[], now: number,
+  days: number = 14): string[][] {
+  const total = days + 2;
   const buckets: string[][] = [];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < total; i++) {
     buckets.push([]);
   }
   const allowed: string[] = [];
@@ -543,7 +545,7 @@ export function dueWordBuckets(state: AppState, childId: string, libraryIds: str
     }
     const offset = Math.floor((review.dueAt - startOfToday) / DAY_MS);
     let bucket = offset < 0 ? 0 : offset + 1;
-    if (bucket > 15) {
+    if (bucket > total - 1) {
       continue;
     }
     if (!buckets[bucket].includes(review.key)) {

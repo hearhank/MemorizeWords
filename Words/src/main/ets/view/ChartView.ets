@@ -14,6 +14,7 @@ export struct ChartView {
   onOpenWord: (word: string) => void = () => {};
   @State selectedLibraryId: string = CURRENT_LIBRARY;
   @State selectedBucket: number = -1;
+  @State periodDays: number = 14;
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -62,7 +63,7 @@ export struct ChartView {
     if (!child) {
       return [];
     }
-    return dueWordBuckets(this.store.state, child.id, this.selectedIds(), Date.now());
+    return dueWordBuckets(this.store.state, child.id, this.selectedIds(), Date.now(), this.periodDays);
   }
 
   private hasLearnedWords(): boolean {
@@ -159,6 +160,7 @@ export struct ChartView {
           })
         } else {
           this.libraryChips()
+          this.periodChips()
           this.barChart()
 
           if (this.selectedBucket >= 0) {
@@ -214,7 +216,24 @@ export struct ChartView {
     .width('100%')
   }
 
-  // 每一天一行，逾期在最上，依次向下排到 +14
+  @Builder
+  periodChips() {
+    Row({ space: 8 }) {
+      ForEach([14, 30, 90], (days: number) => {
+        Chip({
+          label: this.t(`${days} days`, `${days} 天`),
+          active: this.periodDays === days,
+          onTap: () => {
+            this.periodDays = days;
+            this.selectedBucket = -1;
+          }
+        })
+      }, (days: number) => `period_${days}`)
+    }
+    .width('100%')
+  }
+
+  // 每一天一行，逾期在最上，依次向下排到所选周期最后一天
   @Builder
   barChart() {
     Column({ space: 2 }) {
