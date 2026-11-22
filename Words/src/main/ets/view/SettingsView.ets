@@ -637,8 +637,8 @@ export struct SettingsView {
             Text(this.studyMode === 'sounds'
               ? this.t('Finish all 48 sounds first, then words begin.',
                 '先把 48 个音标学完，再开始学单词。')
-              : this.t('Learn sounds and words together, about 7 : 3 per round.',
-                '音标与单词同时学，每轮比例约 7 : 3。'))
+              : this.t('Words with sounds, about 7 : 3 per round.',
+                '单词为主、音标为辅，每轮比例约 7 : 3。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')

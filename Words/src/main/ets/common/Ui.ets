@@ -82,8 +82,8 @@ export struct AppButton {
 
 @Component
 export struct Chip {
-  label: string = '';
-  active: boolean = false;
+  @Prop label: string = '';
+  @Prop active: boolean = false;
   onTap: () => void = () => {};
 
   build() {

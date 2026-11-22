@@ -28,6 +28,7 @@ struct Index {
   @State tab: number = 0;
   @State route: string = 'boot';
   @State routeSymbol: string = '';
+  @State soundSymbols: string[] = [];
   @State routeLibraryId: string = '';
   @State routeUnitId: string = '';
   @State dictBackRoute: string = 'main';
@@ -206,7 +207,8 @@ struct Index {
       this.toast('Add a learner first');
       return;
     }
-    const reason = this.store.startQuiz(child.id);
+    // 练习刚学完的那一轮内容，单词与音标在同一个队列里
+    const reason = this.store.startPractice(child.id);
     if (reason.length > 0) {
       this.toast(this.reasonText(reason));
       this.bump();
@@ -388,6 +390,7 @@ struct Index {
           onOpenPhoneme: (symbol: string) => this.pushCard(ItemKind.PHONEME, symbol),
           onPracticeSound: (symbol: string) => {
             this.routeSymbol = symbol;
+            this.soundSymbols = [];
             this.route = 'sound-practice';
             this.bump();
           },
@@ -397,6 +400,7 @@ struct Index {
         SoundPracticeView({
           revision: this.revision,
           symbol: this.routeSymbol,
+          symbols: this.soundSymbols,
           onBack: () => {
             this.route = this.cardStack.length > 0 ? 'card' : 'main';
             this.bump();

@@ -12,9 +12,11 @@ import {
   ItemKind,
   Library,
   PlanResult,
+  QuizItem,
   QuizQuestion,
   QuizSession,
   REASON_NONE,
+  REASON_NO_LEARNED,
   ReviewState,
   Session,
   SessionCard,
@@ -33,11 +35,13 @@ import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import {
   advanceIfComplete,
   allDone,
-  allPhonemesIntroduced,
+  allPhonemesMastered,
   applyGrade,
   buildQuiz,
   buildQuizForKeys,
+  buildSoundQuestion,
   buildStudyPlan,
+  buildWordQuestion,
   childLibraries,
   currentLibrary,
   currentUnit,
@@ -50,9 +54,12 @@ import {
   findReview,
   getCursor,
   getDayState,
+  phonemeCard,
+  rebuildQuestion,
   setCursor,
   streakDays,
-  weakWordCards
+  weakWordCards,
+  WORD_QUIZ_TYPES
 } from '../logic/Scheduler';
 
 const STATE_FILE = 'memorize-state.json';
@@ -79,6 +86,17 @@ export interface BackupPreview {
 }
 
 const CHILD_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
+
+function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
+  const copy = items.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
 
 function isSpellingLine(line: string): boolean {
   if (line.length === 0 || line.length > 60) {
@@ -218,6 +236,8 @@ export class AppStore {
   state: AppState = createEmptyState();
   session: Session | null = null;
   quiz: QuizSession | null = null;
+  private lastStudyWords: string[] = [];
+  private lastStudySounds: string[] = [];
   private statePath: string = '';
   private initialized: boolean = false;
   private bundledDictionary: DictEntry[] = [];
@@ -672,7 +692,7 @@ export class AppStore {
   }
 
   soundsComplete(childId: string): boolean {
-    return allPhonemesIntroduced(this.state, childId);
+    return allPhonemesMastered(this.state, childId);
   }
 
   weakCards(childId: string, limit: number): SessionCard[] {
@@ -715,6 +735,15 @@ export class AppStore {
       startedAt: now
     };
     this.session = session;
+    this.lastStudyWords = [];
+    this.lastStudySounds = [];
+    for (const card of plan.cards) {
+      if (card.kind === ItemKind.WORD) {
+        this.lastStudyWords.push(card.key);
+      } else if (card.kind === ItemKind.PHONEME) {
+        this.lastStudySounds.push(card.key);
+      }
+    }
     return plan;
   }
 
@@ -766,23 +795,44 @@ export class AppStore {
     this.session = null;
   }
 
+  // 刚学完那一轮的练习：单词与音标混成一个队列；没有最近学习记录时退回已学单词
+  startPractice(childId: string): string {
+    const words = this.lastStudyWords.slice();
+    const sounds = this.lastStudySounds.slice();
+    if (words.length === 0 && sounds.length === 0) {
+      return this.startQuiz(childId);
+    }
+    const questions: QuizQuestion[] = [];
+    for (let i = 0; i < words.length; i++) {
+      const question = buildWordQuestion(this.state, words[i], i % WORD_QUIZ_TYPES.length);
+      if (question) {
+        questions.push(question);
+      }
+    }
+    for (const symbol of sounds) {
+      const question = buildSoundQuestion(this.state, childId, symbol);
+      if (question) {
+        questions.push(question);
+      }
+    }
+    if (questions.length === 0) {
+      return REASON_NO_LEARNED;
+    }
+    this.quiz = this.newQuizSession(childId, shuffleQuiz(questions));
+    return REASON_NONE;
+  }
+
   startQuiz(childId: string): string {
     const now = Date.now();
-    const built = buildQuiz(this.state, childId, now);
+    // 优先考察刚才学过的那一轮单词
+    const recent = this.lastStudyWords.slice(0, 10);
+    const built = recent.length > 0
+      ? buildQuizForKeys(this.state, childId, recent)
+      : buildQuiz(this.state, childId, now);
     if (built.questions.length === 0) {
       return built.reason;
     }
-    const quiz: QuizSession = {
-      childId: childId,
-      questions: built.questions,
-      index: 0,
-      results: [],
-      answered: false,
-      picked: -1,
-      typed: '',
-      startedAt: now
-    };
-    this.quiz = quiz;
+    this.quiz = this.newQuizSession(childId, built.questions);
     return REASON_NONE;
   }
 
@@ -796,17 +846,25 @@ export class AppStore {
     if (built.questions.length === 0) {
       return built.reason;
     }
-    this.quiz = {
+    this.quiz = this.newQuizSession(childId, built.questions);
+    return REASON_NONE;
+  }
+
+  private newQuizSession(childId: string, questions: QuizQuestion[]): QuizSession {
+    const items: QuizItem[] = [];
+    for (const question of questions) {
+      items.push({ question: question, attempts: 0, firstTry: -1, resolved: false });
+    }
+    return {
       childId: childId,
-      questions: built.questions,
+      items: items,
       index: 0,
-      results: [],
       answered: false,
       picked: -1,
       typed: '',
+      reviewing: null,
       startedAt: Date.now()
     };
-    return REASON_NONE;
   }
 
   weekSessions(childId: string): number[] {
@@ -843,34 +901,70 @@ export class AppStore {
 
   answerChoice(index: number): void {
     const quiz = this.quiz;
-    if (!quiz || quiz.answered) {
+    if (!quiz || quiz.answered || quiz.reviewing !== null || quiz.index >= quiz.items.length) {
       return;
     }
-    const question = quiz.questions[quiz.index];
-    const correct = index === question.correctIndex;
+    const item = quiz.items[quiz.index];
     quiz.picked = index;
-    quiz.answered = true;
-    quiz.results.push(correct ? 1 : 0);
-    this.applyQuizResult(quiz.childId, question, correct);
+    this.recordQuizAttempt(quiz, item, index === item.question.correctIndex);
   }
 
   answerSpelling(text: string): void {
     const quiz = this.quiz;
-    if (!quiz || quiz.answered) {
+    if (!quiz || quiz.answered || quiz.reviewing !== null || quiz.index >= quiz.items.length) {
       return;
     }
-    const question = quiz.questions[quiz.index];
-    const correct = normWord(text) === question.key;
+    const item = quiz.items[quiz.index];
     quiz.typed = text;
-    quiz.answered = true;
-    quiz.results.push(correct ? 1 : 0);
-    this.applyQuizResult(quiz.childId, question, correct);
+    this.recordQuizAttempt(quiz, item, normWord(text) === item.question.key);
   }
 
-  private applyQuizResult(childId: string, question: QuizQuestion, correct: boolean): void {
-    const review = ensureReview(this.state, childId, ItemKind.WORD, question.key, Date.now());
-    applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
+  // 只有首次作答计入记忆曲线；答错后进入学习卡复习，错题随机插回剩余题目中
+  private recordQuizAttempt(quiz: QuizSession, item: QuizItem, correct: boolean): void {
+    item.attempts += 1;
+    if (item.attempts === 1) {
+      item.firstTry = correct ? 1 : 0;
+      const review = ensureReview(this.state, quiz.childId, item.question.kind, item.question.key, Date.now());
+      applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
+    }
+    if (correct) {
+      item.resolved = true;
+      quiz.answered = true;
+      this.save();
+      return;
+    }
+    quiz.reviewing = item;
+    quiz.answered = false;
+    if (item.attempts >= 3) {
+      // 第三次答错：不再入队，但保留在列表里用于最后的小结统计
+      item.resolved = true;
+      quiz.index += 1;
+    } else {
+      quiz.items.splice(quiz.index, 1);
+      const span = quiz.items.length - quiz.index;
+      const offset = Math.floor(Math.random() * (span + 1));
+      quiz.items.splice(quiz.index + offset, 0, item);
+    }
     this.save();
+  }
+
+  // 学习卡复习结束，继续后面的练习；返回是否已经完成
+  continueQuizReview(): boolean {
+    const quiz = this.quiz;
+    if (!quiz || quiz.reviewing === null) {
+      return true;
+    }
+    quiz.reviewing = null;
+    quiz.answered = false;
+    quiz.picked = -1;
+    quiz.typed = '';
+    if (quiz.index >= quiz.items.length) {
+      this.finalizeQuiz(quiz);
+      return true;
+    }
+    this.prepareQuizItem(quiz);
+    this.save();
+    return false;
   }
 
   nextQuestion(): boolean {
@@ -882,14 +976,76 @@ export class AppStore {
     quiz.answered = false;
     quiz.picked = -1;
     quiz.typed = '';
-    if (quiz.index >= quiz.questions.length) {
-      const day = getDayState(this.state, quiz.childId, todayKey());
-      day.sessions += 1;
-      advanceIfComplete(this.state, quiz.childId, Date.now());
-      this.save();
+    if (quiz.index >= quiz.items.length) {
+      this.finalizeQuiz(quiz);
       return true;
     }
+    this.prepareQuizItem(quiz);
+    this.save();
     return false;
+  }
+
+  // 重试的题沿用原题型，选项重新洗牌
+  private prepareQuizItem(quiz: QuizSession): void {
+    if (quiz.index >= quiz.items.length) {
+      return;
+    }
+    const item = quiz.items[quiz.index];
+    if (item.attempts > 0) {
+      item.question = rebuildQuestion(this.state, quiz.childId, item.question);
+    }
+  }
+
+  private finalizeQuiz(quiz: QuizSession): void {
+    const day = getDayState(this.state, quiz.childId, todayKey());
+    day.sessions += 1;
+    advanceIfComplete(this.state, quiz.childId, Date.now());
+    this.save();
+  }
+
+  quizFirstTryCorrect(): number {
+    const quiz = this.quiz;
+    if (!quiz) {
+      return 0;
+    }
+    let count = 0;
+    for (const item of quiz.items) {
+      if (item.firstTry === 1) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  // 首次答错的卡片，用于小结里的需复习列表
+  quizNeedsReviewCards(): SessionCard[] {
+    const cards: SessionCard[] = [];
+    const quiz = this.quiz;
+    if (!quiz) {
+      return cards;
+    }
+    for (const item of quiz.items) {
+      if (item.firstTry !== 0) {
+        continue;
+      }
+      const card = this.cardFor(item.question.kind, item.question.key);
+      if (card) {
+        cards.push(card);
+      }
+    }
+    return cards;
+  }
+
+  // 复习卡内容：单词取释义，音标取说明
+  cardFor(kind: ItemKind, key: string): SessionCard | undefined {
+    if (kind === ItemKind.PHONEME) {
+      return phonemeCard(key);
+    }
+    const entry = findEntry(this.state, key);
+    if (!entry) {
+      return undefined;
+    }
+    return this.toExample(entry);
   }
 
   clearQuiz(): void {

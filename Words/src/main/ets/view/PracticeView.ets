@@ -1,5 +1,9 @@
 import { AppStore } from '../data/AppStore';
 import { TtsService } from '../service/TtsService';
+import { PhonemeAudio } from '../service/PhonemeAudio';
+import { canPlayPhoneme, displayPhoneme } from '../data/PhonemeData';
+import { ItemKind } from '../model/Models';
+import { common } from '@kit.AbilityKit';
 import { AppButton, Palette } from '../common/Ui';
 
 @Component
@@ -9,23 +13,31 @@ export struct PracticeView {
   @State typed: string = '';
   @State qDone: boolean = false;
   @State qEmpty: boolean = false;
+  @State qKind: string = 'word';
   @State qType: string = '';
   @State qPrompt: string = '';
   @State qHint: string = '';
   @State qKey: string = '';
   @State qOptions: string[] = [];
   @State qAnswered: boolean = false;
-  @State qPicked: number = -1;
   @State qCorrectIndex: number = -1;
-  @State qIsCorrect: boolean = false;
   @State qIndex: number = 1;
   @State qTotal: number = 0;
-  @State qCorrectCount: number = 0;
-  @State qResultCount: number = 0;
+  @State qFirstTry: number = 0;
+  @State qReviewed: number = 0;
+  @State qNeedsReview: string[] = [];
+  @State reviewing: boolean = false;
+  @State reviewIsSound: boolean = false;
+  @State reviewKey: string = '';
+  @State reviewWord: string = '';
+  @State reviewIpa: string = '';
+  @State reviewPos: string = '';
+  @State reviewMeaning: string = '';
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   onToast: (message: string) => void = () => {};
+  private lastReviewing: boolean = false;
 
   aboutToAppear(): void {
     TtsService.get().ensure();
@@ -38,39 +50,118 @@ export struct PracticeView {
     if (!quiz) {
       this.qDone = true;
       this.qEmpty = true;
+      this.reviewing = false;
       return;
     }
-    this.qIndex = quiz.index + 1;
-    this.qTotal = quiz.questions.length;
-    this.qCorrectCount = quiz.results.filter((r: number) => r === 1).length;
-    this.qResultCount = quiz.results.length;
-    if (quiz.index >= quiz.questions.length) {
+    this.qTotal = quiz.items.length;
+    this.qIndex = Math.min(quiz.index + 1, this.qTotal);
+    this.qFirstTry = this.store.quizFirstTryCorrect();
+    const needs = this.store.quizNeedsReviewCards();
+    this.qReviewed = needs.length;
+    const labels: string[] = [];
+    for (const card of needs) {
+      labels.push(card.word);
+    }
+    this.qNeedsReview = labels;
+    if (quiz.reviewing !== null) {
+      const item = quiz.reviewing;
+      const card = this.store.cardFor(item.question.kind, item.question.key);
+      this.reviewing = true;
+      this.reviewIsSound = item.question.kind === ItemKind.PHONEME;
+      this.reviewKey = item.question.key;
+      this.reviewWord = card ? card.word : item.question.key;
+      this.reviewIpa = card ? card.ipa : '';
+      this.reviewPos = card ? card.pos : '';
+      this.reviewMeaning = card ? card.meaning : '';
+      if (!this.lastReviewing) {
+        this.speakReview();
+      }
+      this.lastReviewing = true;
+      return;
+    }
+    this.reviewing = false;
+    this.lastReviewing = false;
+    if (quiz.index >= quiz.items.length) {
       this.qDone = true;
       this.qEmpty = false;
       return;
     }
     this.qDone = false;
     this.qEmpty = false;
-    const question = quiz.questions[quiz.index];
+    const question = quiz.items[quiz.index].question;
+    this.qKind = question.kind === ItemKind.PHONEME ? 'phoneme' : 'word';
     this.qType = question.type;
     this.qPrompt = question.prompt;
     this.qHint = question.hint;
     this.qKey = question.key;
     this.qOptions = question.options;
     this.qAnswered = quiz.answered;
-    this.qPicked = quiz.picked;
     this.qCorrectIndex = question.correctIndex;
-    this.qIsCorrect = quiz.results.length > 0 && quiz.results[quiz.results.length - 1] === 1;
   }
 
+  // 单词题读单词，音标题播放音标录音
   private speakPrompt(): void {
-    if (!this.qDone && (this.qType === 'audio' || this.qType === 'listen-spell')) {
+    if (this.qDone || this.reviewing) {
+      return;
+    }
+    if (this.qKind === 'phoneme') {
+      if (canPlayPhoneme(this.qKey)) {
+        PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.qKey);
+      }
+      return;
+    }
+    if (this.qType === 'audio' || this.qType === 'listen-spell') {
       TtsService.get().speak(this.qPrompt);
     }
   }
 
+  private canListenReview(): boolean {
+    if (this.reviewIsSound && !canPlayPhoneme(this.reviewKey)) {
+      return false;
+    }
+    return !this.audioBusy;
+  }
+
+  private speakReview(): void {
+    if (this.reviewIsSound) {
+      if (canPlayPhoneme(this.reviewKey)) {
+        PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.reviewKey);
+      }
+      return;
+    }
+    TtsService.get().speak(this.reviewWord);
+  }
+
+  private answer(index: number): void {
+    if (this.qAnswered || this.reviewing) {
+      return;
+    }
+    this.store.answerChoice(index);
+    this.sync();
+    this.onChange();
+  }
+
+  private checkSpelling(): void {
+    if (this.qAnswered || this.reviewing) {
+      return;
+    }
+    this.store.answerSpelling(this.typed);
+    this.sync();
+    this.onChange();
+  }
+
   private next(): void {
-    const finished = this.store.nextQuestion();
+    this.store.nextQuestion();
+    this.typed = '';
+    this.sync();
+    this.onChange();
+    if (!this.qDone && !this.reviewing) {
+      this.speakPrompt();
+    }
+  }
+
+  private continueReview(): void {
+    const finished = this.store.continueQuizReview();
     this.typed = '';
     this.sync();
     this.onChange();
@@ -96,6 +187,8 @@ export struct PracticeView {
         Blank()
       } else if (this.qDone) {
         this.resultView()
+      } else if (this.reviewing) {
+        this.reviewView()
       } else {
         this.quizView()
       }
@@ -133,7 +226,28 @@ export struct PracticeView {
               .fontColor(Palette.sub)
               .width('100%')
 
-            if (this.qType === 'audio' || this.qType === 'listen-spell') {
+            if (this.qKind === 'phoneme') {
+              Row({ space: 12 }) {
+                Text(displayPhoneme(this.qKey))
+                  .fontSize(48)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Palette.ink)
+                Text('Listen')
+                  .fontSize(13)
+                  .fontColor(canPlayPhoneme(this.qKey) && !this.audioBusy ? Palette.primary : Palette.sub)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .backgroundColor(canPlayPhoneme(this.qKey) && !this.audioBusy ? Palette.primarySoft :
+                    Palette.chipBg)
+                  .borderRadius(10)
+                  .onClick(() => {
+                    if (!this.audioBusy) {
+                      this.speakPrompt();
+                    }
+                  })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+            } else if (this.qType === 'audio' || this.qType === 'listen-spell') {
               Text('Play word')
                 .fontSize(28)
                 .fontWeight(FontWeight.Bold)
@@ -190,12 +304,12 @@ export struct PracticeView {
             this.choiceArea()
           }
 
-          // 反馈区始终占位，答完后只在原位显示文字并改变背景色
+          // 反馈区始终占位；答错时直接进入学习卡复习，不显示错误
           Column({ space: 6 }) {
-            Text(this.qAnswered ? (this.qIsCorrect ? 'Correct' : 'Not quite') : '')
+            Text(this.qAnswered ? 'Correct' : '')
               .fontSize(16)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.qIsCorrect ? Palette.success : Palette.danger)
+              .fontColor(Palette.success)
             Text(this.qAnswered ? `Answer: ${this.correctAnswer()}` : '')
               .fontSize(14)
               .fontColor(Palette.ink)
@@ -206,8 +320,7 @@ export struct PracticeView {
           .height(76)
           .justifyContent(FlexAlign.Center)
           .padding({ left: 14, right: 14 })
-          .backgroundColor(this.qAnswered ? (this.qIsCorrect ? Palette.successSoft : Palette.dangerSoft) :
-            Palette.bg)
+          .backgroundColor(this.qAnswered ? Palette.successSoft : Palette.bg)
           .borderRadius(14)
 
           if (this.qAnswered) {
@@ -235,14 +348,8 @@ export struct PracticeView {
           .padding({ top: 14, bottom: 14, left: 12, right: 12 })
           .backgroundColor(this.optionBg(index))
           .borderRadius(14)
-          .onClick(() => {
-            if (!this.qAnswered) {
-              this.store.answerChoice(index);
-              this.sync();
-              this.onChange();
-            }
-          })
-      }, (option: string, index: number) => `${index}_${option}`)
+          .onClick(() => this.answer(index))
+      }, (option: string, index: number) => `${this.qIndex}_${index}_${option}`)
     }
     .width('100%')
   }
@@ -262,31 +369,156 @@ export struct PracticeView {
       // 答完后按钮隐藏但保留占位，防止拼写区元素上移
       AppButton({
         label: 'Check',
-        onTap: () => {
-          if (this.qAnswered) {
-            return;
-          }
-          this.store.answerSpelling(this.typed);
-          this.sync();
-          this.onChange();
-        }
+        onTap: () => this.checkSpelling()
       })
         .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
     }
     .width('100%')
   }
 
+  // 答错后弹出对应的学习卡，读完点 Continue 回到练习
+  @Builder
+  reviewView() {
+    Column({ space: 14 }) {
+      Row() {
+        Text('Review')
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Blank()
+        Text(`${this.qIndex} / ${this.qTotal}`)
+          .fontSize(13)
+          .fontColor(Palette.sub)
+        Text('  Close')
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .onClick(() => this.finish())
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 4 })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          Column({ space: 12 }) {
+            Row({ space: 10 }) {
+              if (this.reviewPos.length > 0 && !this.reviewIsSound) {
+                Text(this.reviewPos)
+                  .fontSize(12)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(8)
+              }
+              Blank()
+              Text('Listen')
+                .fontSize(13)
+                .fontColor(this.canListenReview() ? Palette.primary : Palette.sub)
+                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                .backgroundColor(this.canListenReview() ? Palette.primarySoft : Palette.chipBg)
+                .borderRadius(10)
+                .onClick(() => {
+                  if (this.canListenReview()) {
+                    this.speakReview();
+                  }
+                })
+            }
+            .width('100%')
+
+            Text(this.reviewWord)
+              .fontSize(this.reviewIsSound ? 56 : 40)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Palette.ink)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+
+            if (this.reviewIpa.length > 0) {
+              Text(this.reviewIpa)
+                .fontSize(20)
+                .fontColor(Palette.sub)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+            }
+
+            Divider().color(Palette.line)
+
+            if (this.reviewIsSound) {
+              Text(this.reviewMeaning)
+                .fontSize(17)
+                .fontColor(Palette.ink)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+            } else {
+              Column({ space: 8 }) {
+                Text('Meaning')
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+                Text(this.reviewMeaning)
+                  .fontSize(20)
+                  .fontColor(Palette.ink)
+                  .width('100%')
+              }
+              .width('100%')
+            }
+
+            Text('This card will come back in the practice.')
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          }
+          .width('100%')
+          .padding(22)
+          .backgroundColor(Palette.surface)
+          .borderRadius(22)
+
+          AppButton({ label: 'Continue', onTap: () => this.continueReview() })
+        }
+        .padding({ left: 20, right: 20, top: 10, bottom: 24 })
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
   @Builder
   resultView() {
-    Column({ space: 18 }) {
+    Column({ space: 14 }) {
       Blank()
       Text('Practice complete')
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
-      Text(`${this.qCorrectCount} correct out of ${this.qResultCount}`)
+      Text(`${this.qFirstTry} / ${this.qTotal} correct on first try`)
         .fontSize(15)
         .fontColor(Palette.sub)
+      if (this.qReviewed > 0) {
+        Text(`${this.qReviewed} cards reviewed`)
+          .fontSize(14)
+          .fontColor(Palette.warning)
+        Column({ space: 8 }) {
+          Text('Needs review')
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .width('100%')
+          ForEach(this.qNeedsReview, (label: string, index: number) => {
+            Text(label)
+              .fontSize(16)
+              .fontColor(Palette.ink)
+              .width('100%')
+              .padding({ top: 8, bottom: 8, left: 12, right: 12 })
+              .backgroundColor(Palette.surface)
+              .borderRadius(10)
+          }, (label: string, index: number) => `${index}_${label}`)
+        }
+        .width('100%')
+      } else if (this.qTotal > 0) {
+        Text('All correct on the first try')
+          .fontSize(14)
+          .fontColor(Palette.success)
+      }
       Blank()
       AppButton({ label: 'Back to Today', onTap: () => this.finish() })
     }
@@ -296,6 +528,9 @@ export struct PracticeView {
   }
 
   private promptTitle(): string {
+    if (this.qKind === 'phoneme') {
+      return 'Which word has this sound?';
+    }
     if (this.qType === 'audio') {
       return 'Listen and choose the meaning';
     }
@@ -318,9 +553,6 @@ export struct PracticeView {
     if (index === this.qCorrectIndex) {
       return Palette.successSoft;
     }
-    if (index === this.qPicked) {
-      return Palette.dangerSoft;
-    }
     return Palette.surface;
   }
 
@@ -330,9 +562,6 @@ export struct PracticeView {
     }
     if (index === this.qCorrectIndex) {
       return Palette.success;
-    }
-    if (index === this.qPicked) {
-      return Palette.danger;
     }
     return Palette.sub;
   }

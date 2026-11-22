@@ -135,6 +135,7 @@ export interface Session {
 }
 
 export interface QuizQuestion {
+  kind: ItemKind;
   type: string;
   key: string;
   prompt: string;
@@ -143,14 +144,24 @@ export interface QuizQuestion {
   correctIndex: number;
 }
 
+// 一道练习题；答错后按原题型重新入队，最多出现三次
+export interface QuizItem {
+  question: QuizQuestion;
+  attempts: number;
+  // 1 表示首次答对，0 表示首次答错，-1 表示还没作答
+  firstTry: number;
+  resolved: boolean;
+}
+
 export interface QuizSession {
   childId: string;
-  questions: QuizQuestion[];
+  items: QuizItem[];
   index: number;
-  results: number[];
   answered: boolean;
   picked: number;
   typed: string;
+  // 答错后正在展示学习卡复习，复习完再继续
+  reviewing: QuizItem | null;
   startedAt: number;
 }
 

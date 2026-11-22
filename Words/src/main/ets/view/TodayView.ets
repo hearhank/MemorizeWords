@@ -299,8 +299,8 @@ export struct TodayView {
           Text(this.soundsOnly()
             ? this.t('Sounds first: finish all 48 sounds before words begin.',
               '音标优先：先把 48 个音标学完，再开始学单词。')
-            : this.t('Mixed learning: sounds and words together, about 7 : 3 per round.',
-              '混合学习：音标与单词同时学，每轮比例约 7 : 3。'))
+            : this.t('Mixed learning: words with sounds, about 7 : 3 per round.',
+              '混合学习：单词和音标同时学，单词为主、音标为辅，比例约 7 : 3。'))
             .fontSize(12)
             .fontColor(Palette.sub)
             .lineHeight(18)

@@ -22,6 +22,7 @@ export struct SoundPracticeView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   symbol: string = '';
+  symbols: string[] = [];
   onBack: () => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
@@ -38,17 +39,26 @@ export struct SoundPracticeView {
   @StorageProp('audioBusy') audioBusy: boolean = false;
 
   aboutToAppear(): void {
+    this.total = this.symbols.length > 0 ? Math.max(5, this.symbols.length) : 5;
     TtsService.get().ensure();
     this.buildQuestion();
     this.speakQuestion();
   }
 
+  // 多音标模式下按题号轮换，单音标模式固定一个
+  private currentSymbol(): string {
+    if (this.symbols.length === 0) {
+      return this.symbol;
+    }
+    return this.symbols[this.questionIndex % this.symbols.length];
+  }
+
   // 只播放音标录音；没有录音的音标不可播放
   private speakQuestion(): void {
-    if (!canPlayPhoneme(this.symbol)) {
+    if (!canPlayPhoneme(this.currentSymbol())) {
       return;
     }
-    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.symbol);
+    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.currentSymbol());
   }
 
   private examples(): SessionCard[] {
@@ -56,7 +66,7 @@ export struct SoundPracticeView {
     if (!child) {
       return [];
     }
-    return this.store.phonemeExamples(child.id, this.symbol);
+    return this.store.phonemeExamples(child.id, this.currentSymbol());
   }
 
   private buildQuestion(): void {
@@ -71,7 +81,7 @@ export struct SoundPracticeView {
       if (distractors.length >= 3) {
         break;
       }
-      if (!containsPhoneme(entry.ipa, this.symbol) && normWord(entry.word) !== normWord(correct)) {
+      if (!containsPhoneme(entry.ipa, this.currentSymbol()) && normWord(entry.word) !== normWord(correct)) {
         let exists = false;
         for (const added of distractors) {
           if (normWord(added) === normWord(entry.word)) {
@@ -106,7 +116,7 @@ export struct SoundPracticeView {
     this.picked = index;
     this.answered = true;
     this.results.push(correct ? 1 : 0);
-    this.store.gradePhoneme(child.id, this.symbol, correct);
+    this.store.gradePhoneme(child.id, this.currentSymbol(), correct);
     this.onChange();
   }
 

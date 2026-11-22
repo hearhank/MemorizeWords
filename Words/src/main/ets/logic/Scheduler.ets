@@ -359,16 +359,34 @@ export function newPhonemeSymbol(state: AppState, childId: string): string {
   return '';
 }
 
-export const PHONEME_RATIO = 0.7;
+export const WORD_RATIO = 0.7;
 
-// 48 个音标是否都已引入过（音标优先模式下学完才解锁单词）
-export function allPhonemesIntroduced(state: AppState, childId: string): boolean {
-  const count = state.reviews.filter((r: ReviewState) =>
-    r.childId === childId && r.kind === ItemKind.PHONEME).length;
-  return count >= PHONEMES.length;
+// 48 个音标是否都已掌握；音标优先模式下全部掌握后才解锁单词
+export function allPhonemesMastered(state: AppState, childId: string): boolean {
+  for (const info of PHONEMES) {
+    const review = findReview(state, childId, ItemKind.PHONEME, info.symbol);
+    if (!review || !review.mastered) {
+      return false;
+    }
+  }
+  return true;
 }
 
-// 按名额收集音标卡：先到期复习，再补一个新音标
+// 取最多 limit 个尚未引入过的音标，用于一轮内引入多个新音标
+export function newPhonemeSymbols(state: AppState, childId: string, limit: number): string[] {
+  const result: string[] = [];
+  for (const info of PHONEMES) {
+    if (result.length >= limit) {
+      break;
+    }
+    if (!findReview(state, childId, ItemKind.PHONEME, info.symbol)) {
+      result.push(info.symbol);
+    }
+  }
+  return result;
+}
+
+// 按名额收集音标卡：先到期复习，剩余名额用新音标补足
 function collectSoundCards(state: AppState, childId: string, now: number, quota: number): SessionCard[] {
   const cards: SessionCard[] = [];
   for (const symbol of duePhonemeSymbols(state, childId, now)) {
@@ -377,9 +395,8 @@ function collectSoundCards(state: AppState, childId: string, now: number, quota:
     }
     cards.push(phonemeCard(symbol));
   }
-  const freshSound = newPhonemeSymbol(state, childId);
-  if (freshSound.length > 0 && cards.length < quota) {
-    cards.push(phonemeCard(freshSound));
+  for (const symbol of newPhonemeSymbols(state, childId, quota - cards.length)) {
+    cards.push(phonemeCard(symbol));
   }
   return cards;
 }
@@ -505,16 +522,30 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     return { cards: [], reason: REASON_NO_CHILD };
   }
   const cfg = effectiveSettings(state, childId);
-  const soundQuota = Math.max(1, Math.round(cfg.wordsPerSession * PHONEME_RATIO));
-  const soundCards = collectSoundCards(state, childId, now, soundQuota);
-  // 音标优先：48 个音标学完之前只安排音标卡
-  if (cfg.studyMode === 'sounds' && !allPhonemesIntroduced(state, childId)) {
+  const base = cfg.wordsPerSession;
+  const dueSoundCount = duePhonemeSymbols(state, childId, now).length;
+  // 复习量偏大时单轮最多增加 30%，多出的名额只给到期复习卡
+  const extraBudget = Math.floor(base * cfg.reviewBumpRatio);
+  // 音标优先：音标全部掌握之前只安排音标卡；每轮数量不小于用户设置
+  if (cfg.studyMode === 'sounds' && !allPhonemesMastered(state, childId)) {
+    const target = dueSoundCount > base ? Math.min(dueSoundCount, base + extraBudget) : base;
+    const cards = collectSoundCards(state, childId, now, target);
     const soundDay = getDayState(state, childId, todayKey());
     if (soundDay.sessions >= cfg.maxSessionsPerDay) {
       return { cards: [], reason: REASON_DAILY_LIMIT };
     }
-    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
+    return { cards: cards, reason: cards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
   }
+  // 混合学习：单词 70%、音标 30%
+  const wordQuota = cfg.studyMode === 'sounds' ? base : Math.max(1, Math.round(base * WORD_RATIO));
+  const soundQuota = cfg.studyMode === 'sounds' ? base : Math.max(1, base - wordQuota);
+  let soundTarget = soundQuota;
+  if (dueSoundCount > soundQuota) {
+    soundTarget = soundQuota + Math.min(dueSoundCount - soundQuota, extraBudget);
+  }
+  // 多收集一些音标，单词不足时用来补足每轮数量
+  const soundPool = collectSoundCards(state, childId, now, Math.max(soundTarget, base));
+  const soundCards = soundPool.slice(0, soundTarget);
   const libs = childLibraries(state, childId);
   if (libs.length === 0) {
     if (cfg.studyMode === 'sounds' && soundCards.length > 0) {
@@ -550,14 +581,15 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     }
   }
 
-  const base = cfg.wordsPerSession;
-  let limit = base;
-  if (due.length > base) {
-    limit = Math.max(base, Math.round(base * (1 + cfg.reviewBumpRatio)));
+  // 单词名额 = 设置总数里单词应占的部分；音标卡不足的空位补给单词
+  const soundDeficit = cfg.studyMode === 'sounds' ? 0 : Math.max(0, soundTarget - soundCards.length);
+  let wordLimit = wordQuota + soundDeficit;
+  // 到期单词多时扩张，但不超过本轮剩余的扩展名额
+  if (due.length > wordQuota) {
+    const remainingBudget = Math.max(0, extraBudget - (soundTarget - soundQuota));
+    wordLimit += Math.min(due.length - wordQuota, remainingBudget);
   }
-  // 混合学习按 7:3 给音标留出名额，其余给单词；音标优先学完后单词占满整轮
-  const soundReserve = cfg.studyMode === 'sounds' ? 0 : soundCards.length;
-  const wordLimit = Math.max(1, limit - soundReserve);
+  wordLimit = Math.max(1, wordLimit);
 
   let picked: string[] = [];
   if (day.sessions === 0) {
@@ -592,6 +624,14 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
       cards.push(toCard(entry, state));
     }
   }
+  // 单词不足时，用剩余音标卡补足到用户设置的每轮数量
+  if (soundCards.length + cards.length < base) {
+    const need = base - soundCards.length - cards.length;
+    const extra = soundPool.slice(soundCards.length, soundCards.length + need);
+    for (const card of extra) {
+      soundCards.push(card);
+    }
+  }
   const all = soundCards.concat(cards);
   return { cards: all, reason: all.length > 0 ? REASON_NONE : REASON_NO_CARDS };
 }
@@ -615,17 +655,14 @@ function practiceWordKeys(state: AppState, childId: string, now: number): string
       keys.push(key);
     }
   }
-  const cursor = ensureCursor(state, childId, now);
-  if (cursor) {
-    const unit = findUnit(state, childId, cursor.libraryId, cursor.unitId);
-    if (unit) {
-      for (const spelling of unit.words) {
-        const key = normWord(spelling);
-        const review = findReview(state, childId, ItemKind.WORD, key);
-        if (review && review.reps > 0 && !keys.includes(key)) {
-          keys.push(key);
-        }
-      }
+  // 已学过的词不限于当前单元：换单元或刚学完一轮后也能直接练习
+  const learned = state.reviews
+    .filter((r: ReviewState) =>
+      r.childId === childId && r.kind === ItemKind.WORD && r.reps > 0)
+    .sort((a: ReviewState, b: ReviewState) => b.lastAt - a.lastAt);
+  for (const review of learned) {
+    if (!keys.includes(review.key)) {
+      keys.push(review.key);
     }
   }
   return keys.slice(0, 10);
@@ -645,103 +682,225 @@ export function buildQuiz(state: AppState, childId: string, now: number): QuizPl
   return buildQuizForKeys(state, childId, keys);
 }
 
+export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell'];
+
+// 按指定题型生成单词练习，选项每次重新洗牌，重试时保持一致题型
+function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): QuizQuestion {
+  const pool = state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
+  const key = normWord(entry.word);
+  if (type === 'audio') {
+    const distractors = shuffle(pool).slice(0, 3);
+    const correctText = meaningText(entry);
+    const texts: string[] = [correctText];
+    for (const item of distractors) {
+      texts.push(meaningText(item));
+    }
+    const options = shuffle(texts);
+    let correct = 0;
+    for (let j = 0; j < options.length; j++) {
+      if (options[j] === correctText) {
+        correct = j;
+      }
+    }
+    return {
+      kind: ItemKind.WORD,
+      type: 'audio',
+      key: key,
+      prompt: entry.word,
+      hint: ipaFor(entry, state.settings.ipaAccent),
+      options: options,
+      correctIndex: correct
+    };
+  }
+  if (type === 'meaning') {
+    const distractors = shuffle(pool).slice(0, 3);
+    const words: string[] = [entry.word];
+    for (const item of distractors) {
+      words.push(item.word);
+    }
+    const options = shuffle(words);
+    let correct = 0;
+    for (let j = 0; j < options.length; j++) {
+      if (normWord(options[j]) === key) {
+        correct = j;
+      }
+    }
+    return {
+      kind: ItemKind.WORD,
+      type: 'meaning',
+      key: key,
+      prompt: meaningText(entry),
+      hint: entry.pos,
+      options: options,
+      correctIndex: correct
+    };
+  }
+  if (type === 'sound') {
+    const symbols = ipaPhonemes(ipaFor(entry, state.settings.ipaAccent));
+    const others = symbols.length > 0
+      ? shuffle(pool.filter((e: DictEntry) => !containsPhoneme(e.ipa, symbols[0])))
+      : [];
+    if (symbols.length > 0 && others.length >= 3) {
+      const options = shuffle([entry.word, others[0].word, others[1].word, others[2].word]);
+      let correct = 0;
+      for (let j = 0; j < options.length; j++) {
+        if (normWord(options[j]) === key) {
+          correct = j;
+        }
+      }
+      return {
+        kind: ItemKind.WORD,
+        type: 'sound',
+        key: key,
+        prompt: displayPhoneme(symbols[0]),
+        hint: '',
+        options: options,
+        correctIndex: correct
+      };
+    }
+    return wordQuestionOfType(state, entry, 'spelling');
+  }
+  if (type === 'listen-spell') {
+    return {
+      kind: ItemKind.WORD,
+      type: 'listen-spell',
+      key: key,
+      prompt: entry.word,
+      hint: '',
+      options: [],
+      correctIndex: -1
+    };
+  }
+  return {
+    kind: ItemKind.WORD,
+    type: 'spelling',
+    key: key,
+    prompt: meaningText(entry),
+    hint: ipaFor(entry, state.settings.ipaAccent),
+    options: [],
+    correctIndex: -1
+  };
+}
+
+export function buildWordQuestion(state: AppState, key: string, typeIndex: number): QuizQuestion | null {
+  const entry = findEntry(state, key);
+  if (!entry) {
+    return null;
+  }
+  const size = WORD_QUIZ_TYPES.length;
+  const offset = ((typeIndex % size) + size) % size;
+  return wordQuestionOfType(state, entry, WORD_QUIZ_TYPES[offset]);
+}
+
+// 音标练习：播放音标，从选项中选出含有该音标的单词
+export function buildSoundQuestion(state: AppState, childId: string, symbol: string): QuizQuestion | null {
+  const candidates: string[] = [];
+  for (const library of childLibraries(state, childId)) {
+    for (const unit of library.units) {
+      for (const spelling of unit.words) {
+        const key = normWord(spelling);
+        if (candidates.includes(key)) {
+          continue;
+        }
+        const entry = findEntry(state, key);
+        if (entry && containsPhoneme(entry.ipa, symbol)) {
+          candidates.push(key);
+        }
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    for (const entry of state.dictionary) {
+      if (candidates.length >= 5) {
+        break;
+      }
+      if (containsPhoneme(entry.ipa, symbol)) {
+        const key = normWord(entry.word);
+        if (!candidates.includes(key)) {
+          candidates.push(key);
+        }
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+    if (info) {
+      for (const word of info.fallback) {
+        const entry = findEntry(state, word);
+        if (entry && !candidates.includes(normWord(entry.word))) {
+          candidates.push(normWord(entry.word));
+        }
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    return null;
+  }
+  const correctEntry = findEntry(state, candidates[Math.floor(Math.random() * candidates.length)]);
+  if (!correctEntry) {
+    return null;
+  }
+  const correctKey = normWord(correctEntry.word);
+  const distractors: string[] = [];
+  for (const entry of state.dictionary) {
+    if (distractors.length >= 3) {
+      break;
+    }
+    const key = normWord(entry.word);
+    if (key === correctKey || containsPhoneme(entry.ipa, symbol)) {
+      continue;
+    }
+    if (!distractors.includes(entry.word)) {
+      distractors.push(entry.word);
+    }
+  }
+  const words: string[] = [correctEntry.word];
+  for (const word of distractors) {
+    words.push(word);
+  }
+  const options = shuffle(words);
+  let correct = 0;
+  for (let j = 0; j < options.length; j++) {
+    if (normWord(options[j]) === correctKey) {
+      correct = j;
+    }
+  }
+  return {
+    kind: ItemKind.PHONEME,
+    type: 'phoneme',
+    key: symbol,
+    prompt: displayPhoneme(symbol),
+    hint: '',
+    options: options,
+    correctIndex: correct
+  };
+}
+
+// 答错重新入队时复用原题型，只重新洗牌选项
+export function rebuildQuestion(state: AppState, childId: string, question: QuizQuestion): QuizQuestion {
+  if (question.kind === ItemKind.PHONEME) {
+    const rebuilt = buildSoundQuestion(state, childId, question.key);
+    if (rebuilt) {
+      return rebuilt;
+    }
+    return question;
+  }
+  const entry = findEntry(state, question.key);
+  if (!entry) {
+    return question;
+  }
+  return wordQuestionOfType(state, entry, question.type);
+}
+
 export function buildQuizForKeys(state: AppState, childId: string, keys: string[]): QuizPlan {
   if (keys.length === 0) {
     return { questions: [], reason: REASON_NO_LEARNED };
   }
   const questions: QuizQuestion[] = [];
   for (let i = 0; i < keys.length; i++) {
-    const entry = findEntry(state, keys[i]);
-    if (!entry) {
-      continue;
-    }
-    const mode = i % 5;
-    const pool = state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
-    if (mode === 0) {
-      const distractors = shuffle(pool).slice(0, 3);
-      const correctText = meaningText(entry);
-      const options = shuffle([correctText, meaningText(distractors[0]), meaningText(distractors[1]),
-        meaningText(distractors[2])]);
-      let correct = 0;
-      for (let j = 0; j < options.length; j++) {
-        if (options[j] === correctText) {
-          correct = j;
-        }
-      }
-      questions.push({
-        type: 'audio',
-        key: normWord(entry.word),
-        prompt: entry.word,
-        hint: ipaFor(entry, state.settings.ipaAccent),
-        options: options,
-        correctIndex: correct
-      });
-    } else if (mode === 1) {
-      const distractors = shuffle(pool).slice(0, 3);
-      const options = shuffle([entry.word, distractors[0].word, distractors[1].word, distractors[2].word]);
-      let correct = 0;
-      for (let j = 0; j < options.length; j++) {
-        if (normWord(options[j]) === normWord(entry.word)) {
-          correct = j;
-        }
-      }
-      questions.push({
-        type: 'meaning',
-        key: normWord(entry.word),
-        prompt: meaningText(entry),
-        hint: entry.pos,
-        options: options,
-        correctIndex: correct
-      });
-    } else if (mode === 3) {
-      const symbols = ipaPhonemes(ipaFor(entry, state.settings.ipaAccent));
-      const others = symbols.length > 0
-        ? shuffle(pool.filter((e: DictEntry) => !containsPhoneme(e.ipa, symbols[0])))
-        : [];
-      if (symbols.length > 0 && others.length >= 3) {
-        const options = shuffle([entry.word, others[0].word, others[1].word, others[2].word]);
-        let correct = 0;
-        for (let j = 0; j < options.length; j++) {
-          if (normWord(options[j]) === normWord(entry.word)) {
-            correct = j;
-          }
-        }
-        questions.push({
-          type: 'sound',
-          key: normWord(entry.word),
-          prompt: displayPhoneme(symbols[0]),
-          hint: '',
-          options: options,
-          correctIndex: correct
-        });
-      } else {
-        questions.push({
-          type: 'spelling',
-          key: normWord(entry.word),
-          prompt: meaningText(entry),
-          hint: ipaFor(entry, state.settings.ipaAccent),
-          options: [],
-          correctIndex: -1
-        });
-      }
-    } else if (mode === 4) {
-      questions.push({
-        type: 'listen-spell',
-        key: normWord(entry.word),
-        prompt: entry.word,
-        hint: '',
-        options: [],
-        correctIndex: -1
-      });
-    } else {
-      questions.push({
-        type: 'spelling',
-        key: normWord(entry.word),
-        prompt: meaningText(entry),
-        hint: ipaFor(entry, state.settings.ipaAccent),
-        options: [],
-        correctIndex: -1
-      });
+    const question = buildWordQuestion(state, keys[i], i);
+    if (question) {
+      questions.push(question);
     }
   }
   return { questions: questions, reason: questions.length > 0 ? REASON_NONE : REASON_NO_LEARNED };
