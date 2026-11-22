@@ -178,6 +178,27 @@ function normalizeState(raw: AppState): AppState {
     if (!state.settings.ipaAccent) {
       state.settings.ipaAccent = 'uk';
     }
+    if (state.settings.reminderEnabled === undefined) {
+      state.settings.reminderEnabled = false;
+    }
+    if (state.settings.reminderHour === undefined) {
+      state.settings.reminderHour = 19;
+    }
+    if (state.settings.reminderMinute === undefined) {
+      state.settings.reminderMinute = 0;
+    }
+    if (state.settings.reminderId === undefined) {
+      state.settings.reminderId = 0;
+    }
+    if (state.settings.pinSettings === undefined) {
+      state.settings.pinSettings = true;
+    }
+    if (state.settings.pinDelete === undefined) {
+      state.settings.pinDelete = true;
+    }
+    if (state.settings.pinReset === undefined) {
+      state.settings.pinReset = true;
+    }
   }
   if (!state.parentPin) {
     state.parentPin = '1234';
@@ -691,6 +712,15 @@ export class AppStore {
     await this.save();
   }
 
+  // 系统提醒发布后回写 id；没有变化时不重复写盘
+  async setReminderId(id: number): Promise<void> {
+    if (this.state.settings.reminderId === id) {
+      return;
+    }
+    this.state.settings.reminderId = id;
+    await this.save();
+  }
+
   settingsFor(childId: string): Settings {
     return effectiveSettings(this.state, childId);
   }
@@ -756,6 +786,32 @@ export class AppStore {
 
   weakCards(childId: string, limit: number): SessionCard[] {
     return weakWordCards(this.state, childId, limit);
+  }
+
+  pinnedWords(childId: string): string[] {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    return child && child.pinnedWords ? child.pinnedWords.slice() : [];
+  }
+
+  isPinned(childId: string, key: string): boolean {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    return child !== undefined && child.pinnedWords !== undefined && child.pinnedWords.includes(key);
+  }
+
+  togglePinned(childId: string, key: string): void {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    if (!child) {
+      return;
+    }
+    const list = child.pinnedWords ? child.pinnedWords.slice() : [];
+    const index = list.indexOf(key);
+    if (index >= 0) {
+      list.splice(index, 1);
+    } else {
+      list.push(key);
+    }
+    child.pinnedWords = list;
+    this.save();
   }
 
   // 弱项学习：按弱项分排序取前 10 个，不限制学习次数，也不消耗每日轮次

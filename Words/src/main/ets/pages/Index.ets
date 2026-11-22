@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, ChildProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord } from './../model/Models';
 import { FileService } from './../service/FileService';
+import { ReminderService } from './../service/ReminderService';
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
@@ -64,6 +65,8 @@ struct Index {
     this.ready = true;
     this.route = this.store.state.children.length > 0 ? 'main' : 'onboarding';
     this.bump();
+    // 启动时按当前设置刷新提醒；当天任务已完成会跳过今天
+    ReminderService.reschedule(this.store).catch(() => {});
   }
 
   private bump(): void {
@@ -91,6 +94,8 @@ struct Index {
 
   private switchChild(childId: string): void {
     this.store.switchChild(childId);
+    // 提醒跳过今天的判断依赖当前孩子，切换后重新发布
+    ReminderService.reschedule(this.store).catch(() => {});
     this.tab = 1;
     this.mainKey += 1;
     this.bump();
@@ -235,6 +240,30 @@ struct Index {
       return;
     }
     this.practiceReturnTab = 2;
+    this.route = 'practice';
+    this.bump();
+  }
+
+  // 首页错词本的一键重练：同样是临时队列，不消耗每日轮次
+  private startPinnedReview(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.toast('Add a user first');
+      return;
+    }
+    const keys = this.store.pinnedWords(child.id);
+    if (keys.length === 0) {
+      this.toast(this.t('No pinned words yet', '还没有固定的错词'));
+      this.bump();
+      return;
+    }
+    const reason = this.store.startQuickReview(child.id, keys);
+    if (reason.length > 0) {
+      this.toast(this.reasonText(reason));
+      this.bump();
+      return;
+    }
+    this.practiceReturnTab = 1;
     this.route = 'practice';
     this.bump();
   }
@@ -409,7 +438,8 @@ struct Index {
             this.route = 'library';
             this.bump();
           },
-          onStartWeakStudy: () => this.startWeakStudy()
+          onStartWeakStudy: () => this.startWeakStudy(),
+          onChange: () => this.bump()
         })
       } else if (this.route === 'weak-study') {
         StudyView({
@@ -648,7 +678,7 @@ struct Index {
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
             .onClick(() => {
-              this.route = 'pin';
+              this.route = this.store.settings().pinSettings ? 'pin' : 'settings';
               this.bump();
             })
           Blank()
@@ -698,7 +728,9 @@ struct Index {
             },
             onExportBackup: () => {
               this.exportBackup();
-            }
+            },
+            onReviewPinned: () => this.startPinnedReview(),
+            onChange: () => this.bump()
           })
         }
         .tabBar(this.t('Today', '今天'))

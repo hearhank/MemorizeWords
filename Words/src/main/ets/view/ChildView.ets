@@ -12,6 +12,7 @@ export struct ChildView {
   onSwitch: (childId: string) => void = () => {};
   onOpenLibrary: (libraryId: string) => void = () => {};
   onStartWeakStudy: () => void = () => {};
+  onChange: () => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -62,6 +63,20 @@ export struct ChildView {
   private isCurrentChild(child: ChildProfile): boolean {
     const active = this.child();
     return active !== undefined && active.id === child.id;
+  }
+
+  private isPinned(key: string): boolean {
+    const child = this.child();
+    return child !== undefined && this.store.isPinned(child.id, key);
+  }
+
+  private togglePin(key: string): void {
+    const child = this.child();
+    if (!child) {
+      return;
+    }
+    this.store.togglePinned(child.id, key);
+    this.onChange();
   }
 
   private isCurrent(library: Library): boolean {
@@ -165,6 +180,11 @@ export struct ChildView {
                   }
                   .alignItems(HorizontalAlign.Start)
                   Blank()
+                  Text(this.isPinned(card.key) ? '★' : '☆')
+                    .fontSize(18)
+                    .fontColor(this.isPinned(card.key) ? Palette.primary : Palette.sub)
+                    .padding({ left: 6, right: 6 })
+                    .onClick(() => this.togglePin(card.key))
                   if (card.pos.length > 0) {
                     Text(card.pos)
                       .fontSize(10)

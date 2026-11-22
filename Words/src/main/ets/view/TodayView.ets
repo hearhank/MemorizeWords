@@ -1,6 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { Library, Unit } from '../model/Models';
-import { masteredCount } from '../logic/Scheduler';
+import { ItemKind, Library, SessionCard, Unit } from '../model/Models';import { masteredCount } from '../logic/Scheduler';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -12,6 +11,8 @@ export struct TodayView {
   onOpenReport: () => void = () => {};
   onOpenChart: () => void = () => {};
   onExportBackup: () => void = () => {};
+  onReviewPinned: () => void = () => {};
+  onChange: () => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -123,6 +124,39 @@ export struct TodayView {
     return this.store.needsBackupReminder(Date.now());
   }
 
+  private pinned(): string[] {
+    const child = this.store.activeChild();
+    return child ? this.store.pinnedWords(child.id) : [];
+  }
+
+  private pinCard(key: string): SessionCard | undefined {
+    return this.store.cardFor(ItemKind.WORD, key);
+  }
+
+  private pinWord(key: string): string {
+    const card = this.pinCard(key);
+    return card ? card.word : key;
+  }
+
+  private pinIpa(key: string): string {
+    const card = this.pinCard(key);
+    return card ? card.ipa : '';
+  }
+
+  private pinMeaning(key: string): string {
+    const card = this.pinCard(key);
+    return card ? card.meaning : '';
+  }
+
+  private removePinned(key: string): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      return;
+    }
+    this.store.togglePinned(child.id, key);
+    this.onChange();
+  }
+
   @Builder
   metric(value: string, label: string, color: string, onTap: () => void) {
     Column({ space: 4 }) {
@@ -226,6 +260,60 @@ export struct TodayView {
         }
         .width('100%')
         .layoutWeight(1)
+
+        if (this.pinned().length > 0) {
+          Column({ space: 8 }) {
+            Row({ space: 10 }) {
+              Text(this.t('Pinned words', '错词本'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+                .layoutWeight(1)
+              Text(this.t('Review', '重练'))
+                .fontSize(13)
+                .fontColor(Palette.primary)
+                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                .backgroundColor(Palette.primarySoft)
+                .borderRadius(10)
+                .onClick(() => this.onReviewPinned())
+            }
+            .width('100%')
+            ForEach(this.pinned(), (key: string) => {
+              Row({ space: 8 }) {
+                Column({ space: 2 }) {
+                  Text(this.pinWord(key))
+                    .fontSize(15)
+                    .fontColor(Palette.ink)
+                  if (this.pinIpa(key).length > 0) {
+                    Text(this.pinIpa(key))
+                      .fontSize(11)
+                      .fontColor(Palette.sub)
+                  }
+                }
+                .alignItems(HorizontalAlign.Start)
+                Blank()
+                Text(this.pinMeaning(key))
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .constraintSize({ maxWidth: 140 })
+                Text('×')
+                  .fontSize(18)
+                  .fontColor(Palette.sub)
+                  .padding({ left: 6, right: 4 })
+                  .onClick(() => this.removePinned(key))
+              }
+              .width('100%')
+              .padding(10)
+              .backgroundColor(Palette.bg)
+              .borderRadius(10)
+            }, (key: string) => key)
+          }
+          .width('100%')
+          .padding(14)
+          .backgroundColor(Palette.surface)
+          .borderRadius(16)
+        }
 
         AppButton({
           label: this.buttonLabel(),

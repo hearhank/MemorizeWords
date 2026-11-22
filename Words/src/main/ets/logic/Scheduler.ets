@@ -654,6 +654,29 @@ export function needsBackupReminder(state: AppState, now: number): boolean {
   return now - state.lastBackupAt > BACKUP_REMINDER_MS;
 }
 
+// 当天的学习轮次是否已经完成，用于决定提醒是否跳过今天
+export function roundsFinishedToday(state: AppState, childId: string, date: string): boolean {
+  const key = `${childId}|${date}`;
+  const day = state.days.find((d: DayState) => d.key === key);
+  if (!day) {
+    return false;
+  }
+  return day.rounds >= effectiveSettings(state, childId).maxSessionsPerDay;
+}
+
+// todayWeekday 用 JS 的 0=周日..6=周六；返回系统提醒用的 1=周一..7=周日
+export function reminderDaysOfWeek(todayWeekday: number, skipToday: boolean): number[] {
+  const isoToday = todayWeekday === 0 ? 7 : todayWeekday;
+  const days: number[] = [];
+  for (let day = 1; day <= 7; day++) {
+    if (skipToday && day === isoToday) {
+      continue;
+    }
+    days.push(day);
+  }
+  return days;
+}
+
 function toCard(entry: DictEntry, state: AppState): SessionCard {
   return {
     kind: ItemKind.WORD,
@@ -688,7 +711,14 @@ export function effectiveSettings(state: AppState, childId: string): Settings {
     reviewBumpRatio: base.reviewBumpRatio,
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
-    ipaAccent: base.ipaAccent
+    ipaAccent: base.ipaAccent,
+    reminderEnabled: base.reminderEnabled,
+    reminderHour: base.reminderHour,
+    reminderMinute: base.reminderMinute,
+    reminderId: base.reminderId,
+    pinSettings: base.pinSettings,
+    pinDelete: base.pinDelete,
+    pinReset: base.pinReset
   };
   const child = state.children.find((c: ChildProfile) => c.id === childId);
   if (child) {

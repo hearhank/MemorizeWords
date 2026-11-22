@@ -30,6 +30,8 @@ import {
   milestoneKey,
   needsBackupReminder,
   reachedMilestones,
+  reminderDaysOfWeek,
+  roundsFinishedToday,
   weakWordCards,
   withWeakWords
 } from '../main/ets/logic/Scheduler';
@@ -492,6 +494,31 @@ export default function schedulerTest() {
       const day = getDayState(state, 'c1', todayKey());
       day.rounds = 1;
       expect(needsBackupReminder(state, Date.now())).assertFalse();
+    });
+
+    it('reminder_skips_today_after_rounds_done', 0, () => {
+      const state = baseState();
+      const day = getDayState(state, 'c1', todayKey());
+      day.rounds = effectiveSettings(state, 'c1').maxSessionsPerDay;
+      expect(roundsFinishedToday(state, 'c1', todayKey())).assertTrue();
+    });
+
+    it('reminder_stays_before_rounds_done', 0, () => {
+      const state = baseState();
+      const day = getDayState(state, 'c1', todayKey());
+      day.rounds = 1;
+      expect(roundsFinishedToday(state, 'c1', todayKey())).assertFalse();
+    });
+
+    it('reminder_days_skip_today', 0, () => {
+      const skip = reminderDaysOfWeek(3, true);
+      expect(skip.length).assertEqual(6);
+      expect(skip.includes(3)).assertFalse();
+      // 周日（0）对应系统里的 7
+      const sunday = reminderDaysOfWeek(0, true);
+      expect(sunday.length).assertEqual(6);
+      expect(sunday.includes(7)).assertFalse();
+      expect(reminderDaysOfWeek(0, false).length).assertEqual(7);
     });
   });
 }

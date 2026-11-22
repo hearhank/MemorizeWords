@@ -17,6 +17,8 @@ export interface ChildProfile {
   wordsPerSession?: number;
   maxSessionsPerDay?: number;
   pauseNewRatio?: number;
+  // 固定到首页的错词，按添加顺序保存
+  pinnedWords?: string[];
 }
 
 export interface DictEntry {
@@ -101,6 +103,16 @@ export interface Settings {
   uiLanguage: string;
   studyMode: string;
   ipaAccent: string;
+  // 每日学习提醒
+  reminderEnabled: boolean;
+  reminderHour: number;
+  reminderMinute: number;
+  // 已发布到系统的提醒 id，0 表示没有
+  reminderId: number;
+  // PIN 保护范围
+  pinSettings: boolean;
+  pinDelete: boolean;
+  pinReset: boolean;
 }
 
 export interface AppState {
@@ -211,7 +223,14 @@ export function defaultSettings(): Settings {
     reviewBumpRatio: 0.3,
     uiLanguage: 'en',
     studyMode: 'mixed',
-    ipaAccent: 'uk'
+    ipaAccent: 'uk',
+    reminderEnabled: false,
+    reminderHour: 19,
+    reminderMinute: 0,
+    reminderId: 0,
+    pinSettings: true,
+    pinDelete: true,
+    pinReset: true
   };
 }
 

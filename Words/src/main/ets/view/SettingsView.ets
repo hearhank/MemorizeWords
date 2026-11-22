@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ChildProfile, Library, Settings } from '../model/Models';
 import { TtsService } from '../service/TtsService';
+import { ReminderService } from '../service/ReminderService';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 
 @Component
@@ -39,10 +40,25 @@ export struct SettingsView {
   @State learnerList: ChildProfile[] = [];
   @State libraryList: Library[] = [];
   @State activeChildId: string = '';
+  @State reminderEnabled: boolean = false;
+  @State reminderHour: number = 19;
+  @State reminderMinute: number = 0;
+  @State pinSettings: boolean = true;
+  @State pinDelete: boolean = true;
+  @State pinReset: boolean = true;
+  @State pinGateAction: string = '';
+  @State pinGateText: string = '';
+  @State pinGateError: string = '';
 
   aboutToAppear(): void {
     const settings = this.store.settings();
     this.lang = settings.uiLanguage;
+    this.reminderEnabled = settings.reminderEnabled;
+    this.reminderHour = settings.reminderHour;
+    this.reminderMinute = settings.reminderMinute;
+    this.pinSettings = settings.pinSettings;
+    this.pinDelete = settings.pinDelete;
+    this.pinReset = settings.pinReset;
     this.refreshLists();
   }
 
@@ -93,6 +109,99 @@ export struct SettingsView {
   private async saveSettings(next: Settings): Promise<void> {
     await this.store.updateSettings(next);
     this.onChange();
+  }
+
+  private reminderTimeText(): string {
+    const hh = this.reminderHour < 10 ? `0${this.reminderHour}` : `${this.reminderHour}`;
+    const mm = this.reminderMinute < 10 ? `0${this.reminderMinute}` : `${this.reminderMinute}`;
+    return `${hh}:${mm}`;
+  }
+
+  private setReminderEnabled(enabled: boolean): void {
+    this.reminderEnabled = enabled;
+    const next = this.store.settings();
+    next.reminderEnabled = enabled;
+    next.reminderHour = this.reminderHour;
+    next.reminderMinute = this.reminderMinute;
+    this.saveSettings(next);
+    ReminderService.reschedule(this.store).catch(() => {});
+    this.onToast(enabled
+      ? this.t('Daily reminder is on', '每日提醒已开启')
+      : this.t('Daily reminder is off', '每日提醒已关闭'));
+  }
+
+  private shiftReminder(delta: number): void {
+    const total = (this.reminderHour * 60 + this.reminderMinute + delta + 1440) % 1440;
+    this.reminderHour = Math.floor(total / 60);
+    this.reminderMinute = total % 60;
+    const next = this.store.settings();
+    next.reminderHour = this.reminderHour;
+    next.reminderMinute = this.reminderMinute;
+    this.saveSettings(next);
+    ReminderService.reschedule(this.store).catch(() => {});
+  }
+
+  private changePinScope(kind: string, value: boolean): void {
+    const next = this.store.settings();
+    if (kind === 'settings') {
+      this.pinSettings = value;
+      next.pinSettings = value;
+    } else if (kind === 'delete') {
+      this.pinDelete = value;
+      next.pinDelete = value;
+    } else {
+      this.pinReset = value;
+      next.pinReset = value;
+    }
+    this.saveSettings(next);
+  }
+
+  private gateDeleteLibrary(libraryId: string): void {
+    if (this.store.settings().pinDelete) {
+      this.pinGateAction = `library:${libraryId}`;
+      this.pinGateText = '';
+      this.pinGateError = '';
+      return;
+    }
+    this.deleteLibrary(libraryId);
+  }
+
+  private gateReset(kind: string): void {
+    if (this.store.settings().pinReset) {
+      this.pinGateAction = kind;
+      this.pinGateText = '';
+      this.pinGateError = '';
+      return;
+    }
+    if (kind === 'reset-child') {
+      this.resetCurrentProgress();
+    } else {
+      this.resetEverything();
+    }
+  }
+
+  private confirmPinGate(): void {
+    if (!this.store.verifyPin(this.pinGateText)) {
+      this.pinGateError = this.t('Wrong PIN. Try again.', '密码错误，请重试。');
+      return;
+    }
+    const action = this.pinGateAction;
+    this.pinGateAction = '';
+    this.pinGateText = '';
+    this.pinGateError = '';
+    if (action === 'reset-child') {
+      this.resetCurrentProgress();
+    } else if (action === 'reset-all') {
+      this.resetEverything();
+    } else if (action.indexOf('library:') === 0) {
+      this.deleteLibrary(action.substring('library:'.length));
+    }
+  }
+
+  private cancelPinGate(): void {
+    this.pinGateAction = '';
+    this.pinGateText = '';
+    this.pinGateError = '';
   }
 
   private changeWords(delta: number): void {
@@ -559,9 +668,12 @@ export struct SettingsView {
                     Text(this.t('Delete', '删除'))
                       .fontSize(12)
                       .fontColor(Palette.danger)
-                      .onClick(() => this.deleteLibrary(library.id))
+                      .onClick(() => this.gateDeleteLibrary(library.id))
                   }
                   .width('100%')
+                  if (this.pinGateAction === `library:${library.id}`) {
+                    this.pinGate()
+                  }
                 }
               }
               .width('100%')
@@ -613,6 +725,49 @@ export struct SettingsView {
             .backgroundColor(Palette.surface)
             .borderRadius(14)
             Text(this.t('When review load is high, the round may grow by up to 30%.', '复习量较大时，单轮最多增加 30%。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+          }
+          .width('100%')
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Daily reminder', '每日提醒') })
+            Row({ space: 8 }) {
+              Chip({
+                label: this.t('On', '开启'),
+                active: this.reminderEnabled,
+                onTap: () => this.setReminderEnabled(true)
+              })
+              Chip({
+                label: this.t('Off', '关闭'),
+                active: !this.reminderEnabled,
+                onTap: () => this.setReminderEnabled(false)
+              })
+            }
+            .width('100%')
+            if (this.reminderEnabled) {
+              Row() {
+                Text(this.t('Reminder time', '提醒时间'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Blank()
+                Text(this.reminderTimeText())
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.primary)
+              }
+              .width('100%')
+              Row({ space: 8 }) {
+                this.reminderTimeButton('-1h', -60)
+                this.reminderTimeButton('-5m', -5)
+                this.reminderTimeButton('+5m', 5)
+                this.reminderTimeButton('+1h', 60)
+              }
+              .width('100%')
+            }
+            Text(this.t('If today\'s rounds are already finished, the reminder skips today.',
+              '如果今天的轮次已经完成，提醒会跳过当天。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
@@ -723,10 +878,13 @@ export struct SettingsView {
                     .fontSize(12)
                     .fontColor(Palette.danger)
                     .onClick(() => {
-                      this.resetCurrentProgress();
+                      this.gateReset('reset-child');
                     })
                 }
                 .width('100%')
+                if (this.pinGateAction === 'reset-child') {
+                  this.pinGate()
+                }
               }
 
               if (!this.resetAllConfirm) {
@@ -765,10 +923,13 @@ export struct SettingsView {
                       .fontSize(12)
                       .fontColor(Palette.danger)
                       .onClick(() => {
-                        this.resetEverything();
+                        this.gateReset('reset-all');
                       })
                   }
                   .width('100%')
+                  if (this.pinGateAction === 'reset-all') {
+                    this.pinGate()
+                  }
                 }
                 .width('100%')
                 .padding(12)
@@ -817,6 +978,13 @@ export struct SettingsView {
               .fontSize(12)
               .fontColor(Palette.sub)
               .width('100%')
+            Text(this.t('Ask for the PIN when:', '以下操作需要密码：'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .width('100%')
+            this.pinScopeRow(this.t('Opening settings', '打开设置'), 'settings', this.pinSettings)
+            this.pinScopeRow(this.t('Deleting a word library', '删除词库'), 'delete', this.pinDelete)
+            this.pinScopeRow(this.t('Resetting progress', '重置进度'), 'reset', this.pinReset)
             TextInput({ placeholder: this.t('New 4-digit PIN', '新的 4 位数字密码'), text: this.newPin })
               .type(InputType.NUMBER_PASSWORD)
               .maxLength(4)
@@ -922,5 +1090,84 @@ export struct SettingsView {
       .backgroundColor(this.pauseRatio === value ? Palette.primary : Palette.primarySoft)
       .borderRadius(10)
       .onClick(() => this.changePause(value))
+  }
+
+  @Builder
+  reminderTimeButton(label: string, delta: number) {
+    Text(label)
+      .fontSize(12)
+      .fontColor(Palette.primary)
+      .textAlign(TextAlign.Center)
+      .layoutWeight(1)
+      .padding({ top: 8, bottom: 8 })
+      .backgroundColor(Palette.primarySoft)
+      .borderRadius(10)
+      .onClick(() => this.shiftReminder(delta))
+  }
+
+  @Builder
+  pinScopeRow(label: string, kind: string, value: boolean) {
+    Row({ space: 8 }) {
+      Text(label)
+        .fontSize(13)
+        .fontColor(Palette.ink)
+        .layoutWeight(1)
+      Chip({
+        label: this.t('Ask', '需要'),
+        active: value,
+        onTap: () => this.changePinScope(kind, true)
+      })
+      Chip({
+        label: this.t('Skip', '不需要'),
+        active: !value,
+        onTap: () => this.changePinScope(kind, false)
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  pinGate() {
+    Column({ space: 8 }) {
+      Text(this.t('Enter the parent PIN to continue.', '请输入家长密码后继续。'))
+        .fontSize(12)
+        .fontColor(Palette.sub)
+        .width('100%')
+      TextInput({ placeholder: this.t('4-digit PIN', '4 位数字密码'), text: this.pinGateText })
+        .type(InputType.NUMBER_PASSWORD)
+        .maxLength(4)
+        .constraintSize({ minHeight: 44 })
+        .borderRadius(10)
+        .backgroundColor(Palette.bg)
+        .onChange((value: string) => {
+          this.pinGateText = value;
+          this.pinGateError = '';
+        })
+        .onSubmit(() => {
+          this.confirmPinGate();
+        })
+      if (this.pinGateError.length > 0) {
+        Text(this.pinGateError)
+          .fontSize(12)
+          .fontColor(Palette.danger)
+          .width('100%')
+      }
+      Row({ space: 10 }) {
+        Text(this.t('Cancel', '取消'))
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .onClick(() => this.cancelPinGate())
+        Blank()
+        Text(this.t('Unlock', '解锁'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .onClick(() => this.confirmPinGate())
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(12)
+    .backgroundColor(Palette.bg)
+    .borderRadius(10)
   }
 }
