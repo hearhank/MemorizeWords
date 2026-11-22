@@ -22,7 +22,7 @@ export struct ReportView {
 
   private learnerName(): string {
     const child = this.child();
-    return child ? child.name : 'Learner';
+    return child ? child.name : 'User';
   }
 
   private totalWords(): number {
@@ -170,7 +170,7 @@ export struct ReportView {
               .fontSize(24)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)
-            Text(this.t('A quick look at progress for this learner.', '查看这个孩子的学习进展。'))
+            Text(this.t('A quick look at progress for this user.', '查看这个用户的学习进展。'))
               .fontSize(12)
               .fontColor(Palette.sub)
           }

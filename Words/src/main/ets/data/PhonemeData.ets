@@ -1,6 +1,11 @@
 export interface PhonemeInfo {
   symbol: string;
   group: string;
+  // 具体发音类型：短元音、爆破音、摩擦音等
+  type: string;
+  typeCn: string;
+  // 常见字母拼写形式
+  spellings: string[];
   description: string;
   fallback: string[];
 }
@@ -8,57 +13,57 @@ export interface PhonemeInfo {
 export const PHONEME_GROUPS: string[] = ['Short Vowels', 'Long Vowels', 'Diphthongs', 'Consonants'];
 
 export const PHONEMES: PhonemeInfo[] = [
-  { symbol: 'ɪ', group: 'Short Vowels', description: 'short i, as in fish', fallback: ['fish', 'milk', 'big'] },
-  { symbol: 'e', group: 'Short Vowels', description: 'short e, as in pen', fallback: ['pen', 'red', 'desk'] },
-  { symbol: 'æ', group: 'Short Vowels', description: 'short a, as in cat', fallback: ['cat', 'bag', 'hand'] },
-  { symbol: 'ʌ', group: 'Short Vowels', description: 'short u, as in sun', fallback: ['sun', 'bus', 'run'] },
-  { symbol: 'ɒ', group: 'Short Vowels', description: 'short o, as in dog', fallback: ['dog', 'hot', 'orange'] },
-  { symbol: 'ʊ', group: 'Short Vowels', description: 'short oo, as in book', fallback: ['book', 'foot', 'good'] },
-  { symbol: 'ə', group: 'Short Vowels', description: 'schwa, as in teacher', fallback: ['teacher', 'water', 'banana'] },
+  { symbol: 'ɪ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['i', 'y', 'ui', 'e'], description: 'short i, as in fish', fallback: ['fish', 'milk', 'big'] },
+  { symbol: 'e', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'short e, as in pen', fallback: ['pen', 'red', 'desk'] },
+  { symbol: 'æ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['a'], description: 'short a, as in cat', fallback: ['cat', 'bag', 'hand'] },
+  { symbol: 'ʌ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'short u, as in sun', fallback: ['sun', 'bus', 'run'] },
+  { symbol: 'ɒ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['o', 'a', 'ou'], description: 'short o, as in dog', fallback: ['dog', 'hot', 'orange'] },
+  { symbol: 'ʊ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['oo', 'u', 'ou', 'o'], description: 'short oo, as in book', fallback: ['book', 'foot', 'good'] },
+  { symbol: 'ə', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['a', 'e', 'o', 'u', 'i'], description: 'schwa, as in teacher', fallback: ['teacher', 'water', 'banana'] },
 
-  { symbol: 'iː', group: 'Long Vowels', description: 'long ee, as in green', fallback: ['green', 'three', 'teacher'] },
-  { symbol: 'ɑː', group: 'Long Vowels', description: 'long a, as in car', fallback: ['car', 'arm', 'father'] },
-  { symbol: 'ɔː', group: 'Long Vowels', description: 'long aw, as in horse', fallback: ['horse', 'door', 'tall'] },
-  { symbol: 'uː', group: 'Long Vowels', description: 'long oo, as in moon', fallback: ['moon', 'school', 'room'] },
-  { symbol: 'ɜː', group: 'Long Vowels', description: 'long er, as in bird', fallback: ['bird', 'girl', 'nurse'] },
+  { symbol: 'iː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ee', 'ea', 'e', 'ie', 'y'], description: 'long ee, as in green', fallback: ['green', 'three', 'teacher'] },
+  { symbol: 'ɑː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ar', 'a', 'al', 'ear'], description: 'long a, as in car', fallback: ['car', 'arm', 'father'] },
+  { symbol: 'ɔː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['or', 'aw', 'ough', 'oor', 'al', 'ore'], description: 'long aw, as in horse', fallback: ['horse', 'door', 'tall'] },
+  { symbol: 'uː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou'], description: 'long oo, as in moon', fallback: ['moon', 'school', 'room'] },
+  { symbol: 'ɜː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ir', 'er', 'ur', 'or', 'ear'], description: 'long er, as in bird', fallback: ['bird', 'girl', 'nurse'] },
 
-  { symbol: 'eɪ', group: 'Diphthongs', description: 'as in cake', fallback: ['cake', 'train', 'play'] },
-  { symbol: 'aɪ', group: 'Diphthongs', description: 'as in bike', fallback: ['five', 'bike', 'tiger'] },
-  { symbol: 'ɔɪ', group: 'Diphthongs', description: 'as in boy', fallback: ['boy', 'toy', 'coin'] },
-  { symbol: 'əʊ', group: 'Diphthongs', description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
-  { symbol: 'aʊ', group: 'Diphthongs', description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
-  { symbol: 'ɪə', group: 'Diphthongs', description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
-  { symbol: 'eə', group: 'Diphthongs', description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
-  { symbol: 'ʊə', group: 'Diphthongs', description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
+  { symbol: 'eɪ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['a', 'ai', 'ay', 'ea', 'ey'], description: 'as in cake', fallback: ['cake', 'train', 'play'] },
+  { symbol: 'aɪ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['i', 'igh', 'y', 'ie', 'i-e'], description: 'as in bike', fallback: ['five', 'bike', 'tiger'] },
+  { symbol: 'ɔɪ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['oi', 'oy'], description: 'as in boy', fallback: ['boy', 'toy', 'coin'] },
+  { symbol: 'əʊ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou'], description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
+  { symbol: 'aʊ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ou', 'ow'], description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
+  { symbol: 'ɪə', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ear', 'eer', 'ere', 'ier'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
+  { symbol: 'eə', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['air', 'are', 'ear', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
+  { symbol: 'ʊə', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ure', 'our', 'oor'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
 
-  { symbol: 'p', group: 'Consonants', description: 'as in pen', fallback: ['pen', 'apple', 'panda'] },
-  { symbol: 'b', group: 'Consonants', description: 'as in book', fallback: ['book', 'bag', 'big'] },
-  { symbol: 't', group: 'Consonants', description: 'as in tiger', fallback: ['tiger', 'cat', 'ten'] },
-  { symbol: 'd', group: 'Consonants', description: 'as in dog', fallback: ['dog', 'desk', 'door'] },
-  { symbol: 'k', group: 'Consonants', description: 'as in cat', fallback: ['cat', 'cake', 'school'] },
-  { symbol: 'ɡ', group: 'Consonants', description: 'as in good', fallback: ['good', 'green', 'dog'] },
-  { symbol: 'f', group: 'Consonants', description: 'as in fish', fallback: ['fish', 'five', 'foot'] },
-  { symbol: 'v', group: 'Consonants', description: 'as in five', fallback: ['five', 'river', 'love'] },
-  { symbol: 'θ', group: 'Consonants', description: 'as in three', fallback: ['three', 'mouth', 'thank you'] },
-  { symbol: 'ð', group: 'Consonants', description: 'as in father', fallback: ['father', 'mother', 'brother'] },
-  { symbol: 's', group: 'Consonants', description: 'as in sun', fallback: ['sun', 'school', 'bus'] },
-  { symbol: 'z', group: 'Consonants', description: 'as in zoo', fallback: ['nose', 'zoo', 'zero'] },
-  { symbol: 'ʃ', group: 'Consonants', description: 'as in ship', fallback: ['fish', 'ship', 'she'] },
-  { symbol: 'ʒ', group: 'Consonants', description: 'as in measure', fallback: ['measure', 'television', 'usually'] },
-  { symbol: 'h', group: 'Consonants', description: 'as in hand', fallback: ['hand', 'happy', 'horse'] },
-  { symbol: 'tʃ', group: 'Consonants', description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
-  { symbol: 'dʒ', group: 'Consonants', description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
-  { symbol: 'tr', group: 'Consonants', description: 'as in tree', fallback: ['tree', 'train', 'try'] },
-  { symbol: 'dr', group: 'Consonants', description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
-  { symbol: 'ts', group: 'Consonants', description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
-  { symbol: 'dz', group: 'Consonants', description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
-  { symbol: 'm', group: 'Consonants', description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },
-  { symbol: 'n', group: 'Consonants', description: 'as in nose', fallback: ['nose', 'night', 'sun'] },
-  { symbol: 'ŋ', group: 'Consonants', description: 'as in sing', fallback: ['sing', 'morning', 'evening'] },
-  { symbol: 'l', group: 'Consonants', description: 'as in lion', fallback: ['lion', 'milk', 'school'] },
-  { symbol: 'r', group: 'Consonants', description: 'as in red', fallback: ['red', 'run', 'rain'] },
-  { symbol: 'j', group: 'Consonants', description: 'as in yellow', fallback: ['yellow', 'yes', 'you'] },
-  { symbol: 'w', group: 'Consonants', description: 'as in water', fallback: ['water', 'wind', 'window'] }
+  { symbol: 'p', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['p', 'pp'], description: 'as in pen', fallback: ['pen', 'apple', 'panda'] },
+  { symbol: 'b', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['b', 'bb'], description: 'as in book', fallback: ['book', 'bag', 'big'] },
+  { symbol: 't', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['t', 'tt', 'ed'], description: 'as in tiger', fallback: ['tiger', 'cat', 'ten'] },
+  { symbol: 'd', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['d', 'dd', 'ed'], description: 'as in dog', fallback: ['dog', 'desk', 'door'] },
+  { symbol: 'k', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['k', 'c', 'ck', 'ch', 'q'], description: 'as in cat', fallback: ['cat', 'cake', 'school'] },
+  { symbol: 'ɡ', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['g', 'gg', 'gu'], description: 'as in good', fallback: ['good', 'green', 'dog'] },
+  { symbol: 'f', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['f', 'ff', 'ph', 'gh'], description: 'as in fish', fallback: ['fish', 'five', 'foot'] },
+  { symbol: 'v', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['v', 've'], description: 'as in five', fallback: ['five', 'river', 'love'] },
+  { symbol: 'θ', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['th'], description: 'as in three', fallback: ['three', 'mouth', 'thank you'] },
+  { symbol: 'ð', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['th', 'the'], description: 'as in father', fallback: ['father', 'mother', 'brother'] },
+  { symbol: 's', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['s', 'ss', 'c', 'sc'], description: 'as in sun', fallback: ['sun', 'school', 'bus'] },
+  { symbol: 'z', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['z', 's', 'zz', 'se'], description: 'as in zoo', fallback: ['nose', 'zoo', 'zero'] },
+  { symbol: 'ʃ', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['sh', 'ti', 'ci', 's', 'ch'], description: 'as in ship', fallback: ['fish', 'ship', 'she'] },
+  { symbol: 'ʒ', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['s', 'si', 'ge'], description: 'as in measure', fallback: ['measure', 'television', 'usually'] },
+  { symbol: 'h', group: 'Consonants', type: 'Fricative', typeCn: '摩擦音', spellings: ['h', 'wh'], description: 'as in hand', fallback: ['hand', 'happy', 'horse'] },
+  { symbol: 'tʃ', group: 'Consonants', type: 'Affricate', typeCn: '破擦音', spellings: ['ch', 'tch', 't'], description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
+  { symbol: 'dʒ', group: 'Consonants', type: 'Affricate', typeCn: '破擦音', spellings: ['j', 'g', 'dge'], description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
+  { symbol: 'tr', group: 'Consonants', type: 'Affricate', typeCn: '破擦音', spellings: ['tr'], description: 'as in tree', fallback: ['tree', 'train', 'try'] },
+  { symbol: 'dr', group: 'Consonants', type: 'Affricate', typeCn: '破擦音', spellings: ['dr'], description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
+  { symbol: 'ts', group: 'Consonants', type: 'Affricate', typeCn: '破擦音', spellings: ['ts', 'tes'], description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
+  { symbol: 'dz', group: 'Consonants', type: 'Affricate', typeCn: '破擦音', spellings: ['ds'], description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
+  { symbol: 'm', group: 'Consonants', type: 'Nasal', typeCn: '鼻音', spellings: ['m', 'mm', 'mb'], description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },
+  { symbol: 'n', group: 'Consonants', type: 'Nasal', typeCn: '鼻音', spellings: ['n', 'nn', 'kn'], description: 'as in nose', fallback: ['nose', 'night', 'sun'] },
+  { symbol: 'ŋ', group: 'Consonants', type: 'Nasal', typeCn: '鼻音', spellings: ['ng', 'n', 'nk'], description: 'as in sing', fallback: ['sing', 'morning', 'evening'] },
+  { symbol: 'l', group: 'Consonants', type: 'Lateral', typeCn: '舌侧音', spellings: ['l', 'll', 'le'], description: 'as in lion', fallback: ['lion', 'milk', 'school'] },
+  { symbol: 'r', group: 'Consonants', type: 'Approximant', typeCn: '近音', spellings: ['r', 'rr', 'wr'], description: 'as in red', fallback: ['red', 'run', 'rain'] },
+  { symbol: 'j', group: 'Consonants', type: 'Semi-vowel', typeCn: '半元音', spellings: ['y', 'i', 'u'], description: 'as in yellow', fallback: ['yellow', 'yes', 'you'] },
+  { symbol: 'w', group: 'Consonants', type: 'Semi-vowel', typeCn: '半元音', spellings: ['w', 'wh', 'u'], description: 'as in water', fallback: ['water', 'wind', 'window'] }
 ];
 
 const SORTED_SYMBOLS: string[] = PHONEMES.map((p: PhonemeInfo) => p.symbol).sort((a: string, b: string) => b.length - a.length);
@@ -183,6 +188,139 @@ export function phonemeColorFor(symbol: string): string {
 export function phonemeBgFor(symbol: string): string {
   const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
   return info ? phonemeGroupBg(info.group) : '#EEF1F8';
+}
+
+// 按具体发音类型着色（短元音、爆破音、摩擦音等）
+export function phonemeTypeBg(type: string): string {
+  if (darkTheme) {
+    if (type === 'Short vowel') {
+      return '#3A2418';
+    }
+    if (type === 'Long vowel') {
+      return '#1C2A4A';
+    }
+    if (type === 'Diphthong') {
+      return '#382F14';
+    }
+    if (type === 'Plosive') {
+      return '#3A1A16';
+    }
+    if (type === 'Fricative') {
+      return '#122F33';
+    }
+    if (type === 'Affricate') {
+      return '#2B1A3A';
+    }
+    if (type === 'Nasal') {
+      return '#16302A';
+    }
+    if (type === 'Lateral') {
+      return '#1A2340';
+    }
+    if (type === 'Approximant') {
+      return '#332414';
+    }
+    return '#38182A';
+  }
+  if (type === 'Short vowel') {
+    return '#FFF0E8';
+  }
+  if (type === 'Long vowel') {
+    return '#E9F1FF';
+  }
+  if (type === 'Diphthong') {
+    return '#FFF6DE';
+  }
+  if (type === 'Plosive') {
+    return '#FFECEA';
+  }
+  if (type === 'Fricative') {
+    return '#E4F6F8';
+  }
+  if (type === 'Affricate') {
+    return '#F3EAFB';
+  }
+  if (type === 'Nasal') {
+    return '#E7F7EF';
+  }
+  if (type === 'Lateral') {
+    return '#E9EEFB';
+  }
+  if (type === 'Approximant') {
+    return '#F7EEDF';
+  }
+  return '#FCE9F1';
+}
+
+export function phonemeTypeColor(type: string): string {
+  if (darkTheme) {
+    if (type === 'Short vowel') {
+      return '#F2A97A';
+    }
+    if (type === 'Long vowel') {
+      return '#9DBBFF';
+    }
+    if (type === 'Diphthong') {
+      return '#E5C97A';
+    }
+    if (type === 'Plosive') {
+      return '#FF9B8A';
+    }
+    if (type === 'Fricative') {
+      return '#6FD8E6';
+    }
+    if (type === 'Affricate') {
+      return '#C9A6F0';
+    }
+    if (type === 'Nasal') {
+      return '#7FE0B4';
+    }
+    if (type === 'Lateral') {
+      return '#A8BCE8';
+    }
+    if (type === 'Approximant') {
+      return '#D8B07A';
+    }
+    return '#F2A0C4';
+  }
+  if (type === 'Short vowel') {
+    return '#C4501E';
+  }
+  if (type === 'Long vowel') {
+    return '#2F5FD0';
+  }
+  if (type === 'Diphthong') {
+    return '#A97400';
+  }
+  if (type === 'Plosive') {
+    return '#C0392B';
+  }
+  if (type === 'Fricative') {
+    return '#0F7B8A';
+  }
+  if (type === 'Affricate') {
+    return '#7A3FB0';
+  }
+  if (type === 'Nasal') {
+    return '#1B8A5E';
+  }
+  if (type === 'Lateral') {
+    return '#3B5BA5';
+  }
+  if (type === 'Approximant') {
+    return '#8A5A1B';
+  }
+  return '#B03A6B';
+}
+
+export function phonemeTypeColorFor(symbol: string): string {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  return info ? phonemeTypeColor(info.type) : '#17203A';
+}
+
+export function phonemeTypeBgFor(symbol: string): string {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  return info ? phonemeTypeBg(info.type) : '#EEF1F8';
 }
 
 function normalizeIpa(ipa: string): string {

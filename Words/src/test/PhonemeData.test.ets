@@ -57,6 +57,14 @@ export default function phonemeTest() {
       expect(displayPhoneme('iː').startsWith('/')).assertTrue();
       expect(displayPhoneme('iː').endsWith('/')).assertTrue();
     });
+
+    it('every_phoneme_has_type_and_spellings', 0, () => {
+      for (const info of PHONEMES) {
+        expect(info.type.length).assertLarger(0);
+        expect(info.typeCn.length).assertLarger(0);
+        expect(info.spellings.length).assertLarger(0);
+      }
+    });
   });
 
   describe('phonemeAudio', () => {

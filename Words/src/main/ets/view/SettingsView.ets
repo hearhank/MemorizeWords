@@ -79,7 +79,7 @@ export struct SettingsView {
 
   private activeLearnerName(): string {
     const child = this.store.activeChild();
-    return child ? child.name : 'Learner';
+    return child ? child.name : 'User';
   }
 
   private zh(): boolean {
@@ -140,13 +140,13 @@ export struct SettingsView {
     }
     const exists = this.store.state.children.some((c: ChildProfile) => c.name.toLowerCase() === name.toLowerCase());
     if (exists) {
-      this.onToast(this.t('This learner already exists', '这个孩子档案已存在'));
+      this.onToast(this.t('This user already exists', '这个用户档案已存在'));
       return;
     }
     this.store.createChild(name);
     this.newChildName = '';
     this.refreshLists();
-    this.onToast(this.t('Learner added', '已添加孩子'));
+    this.onToast(this.t('User added', '已添加用户'));
     this.onChange();
   }
 
@@ -221,7 +221,7 @@ export struct SettingsView {
   private addStarterLibrary(): void {
     const child = this.store.activeChild();
     if (!child) {
-      this.onToast(this.t('Add a learner first', '请先添加孩子'));
+      this.onToast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     this.store.addStarterLibrary(child.id);
@@ -271,7 +271,7 @@ export struct SettingsView {
     await this.store.resetChildProgress(child.id);
     this.resetChildConfirm = false;
     this.refreshLists();
-    this.onToast(this.t('Progress reset for this learner', '已重置该孩子的学习进度'));
+    this.onToast(this.t('Progress reset for this user', '已重置该用户的学习进度'));
     this.onChange();
   }
 
@@ -333,7 +333,7 @@ export struct SettingsView {
           .width('100%')
 
           Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Learners', '孩子档案') })
+            SectionTitle({ title: this.t('Users', '用户档案') })
             ForEach(this.learnerList, (child: ChildProfile) => {
               Column({ space: 8 }) {
                 Row({ space: 8 }) {
@@ -383,7 +383,7 @@ export struct SettingsView {
 
                 if (this.deletingId === child.id) {
                   Row({ space: 8 }) {
-                    Text(this.t('Delete this learner and all progress?', '删除这个孩子及其全部学习进度？'))
+                    Text(this.t('Delete this user and all progress?', '删除这个用户及其全部学习进度？'))
                       .fontSize(12)
                       .fontColor(Palette.danger)
                       .layoutWeight(1)
@@ -400,7 +400,7 @@ export struct SettingsView {
                         this.store.deleteChild(child.id);
                         this.deletingId = '';
                         this.refreshLists();
-                        this.onToast(this.t('Learner deleted', '已删除孩子'));
+                        this.onToast(this.t('User deleted', '已删除用户'));
                         this.onChange();
                       })
                   }
@@ -414,7 +414,7 @@ export struct SettingsView {
             }, (child: ChildProfile) => child.id)
 
             Row({ space: 8 }) {
-              TextInput({ placeholder: this.t('New learner name', '新孩子的名字'), text: this.newChildName })
+              TextInput({ placeholder: this.t('New user name', '新用户的名字'), text: this.newChildName })
                 .layoutWeight(1)
                 .constraintSize({ minHeight: 44 })
                 .borderRadius(10)
@@ -437,8 +437,8 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Word libraries', '词库') })
-            Text(this.t('A library usually holds one semester. Learners choose a library and its units in the Words tab.',
-              '一个词库一般是一学期的内容。孩子在学习页的 Words 标签里选择词库和单元。'))
+            Text(this.t('A library usually holds one semester. Users choose a library and its units in the Words tab.',
+              '一个词库一般是一学期的内容。用户在学习页的 Words 标签里选择词库和单元。'))
               .fontSize(12)
               .fontColor(Palette.sub)
               .lineHeight(18)
@@ -699,7 +699,7 @@ export struct SettingsView {
 
             Column({ space: 8 }) {
               if (!this.resetChildConfirm) {
-                Text(this.t("Reset this learner's progress", '重置该孩子的学习进度'))
+                Text(this.t("Reset this user's progress", '重置该用户的学习进度'))
                   .fontSize(13)
                   .fontColor(Palette.danger)
                   .width('100%')
@@ -709,7 +709,7 @@ export struct SettingsView {
                   })
               } else {
                 Row({ space: 8 }) {
-                  Text(this.t('Reset reviews and history for this learner?', '重置这个孩子的复习记录与历史？'))
+                  Text(this.t('Reset reviews and history for this user?', '重置这个用户的复习记录与历史？'))
                     .fontSize(11)
                     .fontColor(Palette.danger)
                     .layoutWeight(1)
@@ -740,8 +740,8 @@ export struct SettingsView {
                   })
               } else {
                 Column({ space: 8 }) {
-                  Text(this.t('This deletes all learners, libraries and progress. Type DELETE to confirm.',
-                    '这会删除所有孩子、词库和学习进度。请输入 DELETE 确认。'))
+                  Text(this.t('This deletes all users, libraries and progress. Type DELETE to confirm.',
+                    '这会删除所有用户、词库和学习进度。请输入 DELETE 确认。'))
                     .fontSize(11)
                     .fontColor(Palette.danger)
                     .width('100%')
@@ -813,7 +813,7 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Parent PIN', '家长密码') })
-            Text(this.t('Used to protect this settings page from children.', '用于防止孩子自行修改设置。'))
+            Text(this.t('Used to protect this settings page from users.', '用于防止用户自行修改设置。'))
               .fontSize(12)
               .fontColor(Palette.sub)
               .width('100%')

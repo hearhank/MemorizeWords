@@ -43,6 +43,7 @@ import {
   buildStudyPlan,
   buildWordQuestion,
   childLibraries,
+  completeRound,
   currentLibrary,
   currentUnit,
   dueWordCount,
@@ -59,6 +60,7 @@ import {
   setCursor,
   streakDays,
   weakWordCards,
+  withWeakWords,
   WORD_QUIZ_TYPES
 } from '../logic/Scheduler';
 
@@ -200,6 +202,16 @@ function normalizeState(raw: AppState): AppState {
     if (!entry.ipaUs) {
       entry.ipaUs = '';
     }
+    // 旧数据里的修改记录没有 origin，按原拼写补齐；副本本身不是内置词条
+    if (!entry.origin) {
+      entry.origin = normWord(entry.word);
+    }
+    entry.builtin = false;
+  }
+  for (const entry of state.dictionary) {
+    if (entry.origin) {
+      entry.builtin = false;
+    }
   }
   for (const review of state.reviews) {
     if (!review.lapses) {
@@ -209,12 +221,18 @@ function normalizeState(raw: AppState): AppState {
       review.weakScore = Math.min(6, review.lapses * 2);
     }
   }
+  // 旧数据只在日状态里记 sessions（学完 + 练完各加一次），按两倍折算成完整轮次
+  for (const day of state.days) {
+    if (day.rounds === undefined) {
+      day.rounds = Math.floor(day.sessions / 2);
+    }
+  }
   return state;
 }
 
 function sanitizeName(raw: string): string {
   const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : 'Learner';
+  return trimmed.length > 0 ? trimmed : 'User';
 }
 
 function fileBaseName(name: string): string {
@@ -294,19 +312,50 @@ export class AppStore {
     }
   }
 
+  private copyEntry(entry: DictEntry, origin: string): DictEntry {
+    return {
+      word: entry.word,
+      ipa: entry.ipa,
+      ipaUs: entry.ipaUs,
+      pos: entry.pos,
+      meaning: entry.meaning,
+      meaningCn: entry.meaningCn,
+      example: entry.example,
+      builtin: false,
+      origin: origin
+    };
+  }
+
+  private editOrigin(entry: DictEntry): string {
+    return entry.origin && entry.origin.length > 0 ? normWord(entry.origin) : normWord(entry.word);
+  }
+
   private mergeBundledDictionary(): void {
+    // 修改记录按被覆盖的系统词条归组，重新解析出当前生效的词条
+    const edits = new Map<string, DictEntry>();
+    for (const edit of this.state.dictionaryEdits) {
+      const origin = this.editOrigin(edit);
+      edits.set(origin, this.copyEntry(edit, origin));
+    }
     const used = new Set<string>();
     const next: DictEntry[] = [];
     for (const entry of this.bundledDictionary) {
-      const key = normWord(entry.word);
+      const origin = normWord(entry.word);
+      if (used.has(origin)) {
+        continue;
+      }
+      const edit = edits.get(origin);
+      const effective = edit ? edit : entry;
+      const key = normWord(effective.word);
       if (used.has(key)) {
         continue;
       }
       used.add(key);
-      next.push(entry);
+      next.push(effective);
     }
+    // 用户自建词条（副本由 dictionaryEdits 单独处理）
     for (const entry of this.state.dictionary) {
-      if (entry.builtin) {
+      if (entry.builtin || (entry.origin && entry.origin.length > 0)) {
         continue;
       }
       const key = normWord(entry.word);
@@ -316,22 +365,14 @@ export class AppStore {
       used.add(key);
       next.push(entry);
     }
-    // 应用用户对内置词条的本地修改
-    const edits = new Map<string, DictEntry>();
-    for (const edit of this.state.dictionaryEdits) {
-      edits.set(normWord(edit.word), edit);
-    }
-    for (const entry of next) {
-      const edit = edits.get(normWord(entry.word));
-      if (!edit) {
+    // 找不到对应系统词条的副本也保留，避免修改记录丢失
+    for (const edit of edits.values()) {
+      const key = normWord(edit.word);
+      if (used.has(key)) {
         continue;
       }
-      entry.ipa = edit.ipa;
-      entry.ipaUs = edit.ipaUs;
-      entry.pos = edit.pos;
-      entry.meaning = edit.meaning;
-      entry.meaningCn = edit.meaningCn;
-      entry.example = edit.example;
+      used.add(key);
+      next.push(edit);
     }
     this.state.dictionary = next;
   }
@@ -623,6 +664,11 @@ export class AppStore {
     return day.sessions;
   }
 
+  todayRounds(childId: string): number {
+    const day = getDayState(this.state, childId, todayKey());
+    return day.rounds;
+  }
+
   settings(): Settings {
     return this.state.settings;
   }
@@ -699,8 +745,37 @@ export class AppStore {
     return weakWordCards(this.state, childId, limit);
   }
 
+  // 弱项学习：按弱项分排序取前 10 个，不限制学习次数，也不消耗每日轮次
+  startWeakStudy(childId: string): number {
+    const cards = weakWordCards(this.state, childId, 10);
+    if (cards.length === 0) {
+      return 0;
+    }
+    this.session = {
+      childId: childId,
+      mode: 'weak',
+      cards: cards,
+      index: 0,
+      revealed: false,
+      results: [],
+      startedAt: Date.now()
+    };
+    return cards.length;
+  }
+
   streak(childId: string): number {
     return streakDays(this.state, childId);
+  }
+
+  // 完成过至少一轮的天数
+  completedDays(childId: string): number {
+    let count = 0;
+    for (const day of this.state.days) {
+      if (day.childId === childId && day.rounds > 0) {
+        count += 1;
+      }
+    }
+    return count;
   }
 
   currentUnitFor(childId: string): Unit | undefined {
@@ -766,7 +841,12 @@ export class AppStore {
     session.revealed = false;
     const done = session.index >= session.cards.length;
     if (done) {
-      this.finalizeStudy();
+      // 弱项学习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
+      if (session.mode === 'weak') {
+        this.save();
+      } else {
+        this.finalizeStudy();
+      }
     } else {
       this.save();
     }
@@ -779,7 +859,6 @@ export class AppStore {
       return;
     }
     const day = getDayState(this.state, session.childId, todayKey());
-    day.sessions += 1;
     let bad = 0;
     for (const result of session.results) {
       if (result !== Grade.GOOD) {
@@ -795,9 +874,10 @@ export class AppStore {
     this.session = null;
   }
 
-  // 刚学完那一轮的练习：单词与音标混成一个队列；没有最近学习记录时退回已学单词
+  // 刚学完那一轮的练习：单词与音标混成一个队列；再并进最多 5 个弱项词
   startPractice(childId: string): string {
-    const words = this.lastStudyWords.slice();
+    const weak = weakWordCards(this.state, childId, 5);
+    const words = withWeakWords(this.lastStudyWords.slice(), weak);
     const sounds = this.lastStudySounds.slice();
     if (words.length === 0 && sounds.length === 0) {
       return this.startQuiz(childId);
@@ -863,6 +943,7 @@ export class AppStore {
       picked: -1,
       typed: '',
       reviewing: null,
+      roundDone: false,
       startedAt: Date.now()
     };
   }
@@ -997,10 +1078,21 @@ export class AppStore {
   }
 
   private finalizeQuiz(quiz: QuizSession): void {
-    const day = getDayState(this.state, quiz.childId, todayKey());
-    day.sessions += 1;
+    if (!quiz.roundDone) {
+      completeRound(this.state, quiz.childId, todayKey());
+      quiz.roundDone = true;
+    }
     advanceIfComplete(this.state, quiz.childId, Date.now());
     this.save();
+  }
+
+  // 练习已经走到小结（所有题都处理完）时，确保本轮计入今日轮次；重复调用不会多记
+  ensureRoundCompleted(): void {
+    const quiz = this.quiz;
+    if (!quiz || quiz.roundDone || quiz.index < quiz.items.length) {
+      return;
+    }
+    this.finalizeQuiz(quiz);
   }
 
   quizFirstTryCorrect(): number {
@@ -1220,8 +1312,7 @@ export class AppStore {
   }
 
   canEditEntry(word: string): boolean {
-    const entry = findEntry(this.state, word);
-    return entry !== undefined && !entry.builtin;
+    return findEntry(this.state, word) !== undefined;
   }
 
   async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string): Promise<boolean> {
@@ -1233,69 +1324,74 @@ export class AppStore {
     if (clean.length === 0) {
       return false;
     }
-    // 内置词条允许修改释义等字段，但不能改名；修改记录到 dictionaryEdits，重启后仍然生效
-    if (entry.builtin) {
-      if (normWord(clean) !== normWord(entry.word)) {
-        return false;
+    const oldKey = normWord(entry.word);
+    const newKey = normWord(clean);
+    const clash = findEntry(this.state, clean);
+    if (clash && normWord(clash.word) !== oldKey) {
+      return false;
+    }
+    if (entry.builtin || (entry.origin !== undefined && entry.origin.length > 0)) {
+      // 内置词条及其副本：只改副本，系统原词条保留在 bundledDictionary 中
+      const origin = entry.origin !== undefined && entry.origin.length > 0 ? normWord(entry.origin) : oldKey;
+      if (oldKey !== newKey) {
+        this.renameWordEverywhere(oldKey, clean);
       }
-      entry.ipa = ipa.trim();
-      entry.pos = pos.trim();
-      entry.meaning = meaning.trim();
-      entry.example = example.trim();
-      this.recordBuiltinEdit(entry);
+      const copy: DictEntry = {
+        word: clean,
+        ipa: ipa.trim(),
+        ipaUs: entry.ipaUs,
+        pos: pos.trim(),
+        meaning: meaning.trim(),
+        meaningCn: entry.meaningCn,
+        example: example.trim(),
+        builtin: false,
+        origin: origin
+      };
+      this.upsertDictionaryEdit(copy);
+      this.mergeBundledDictionary();
       await this.save();
       return true;
     }
-    const clash = findEntry(this.state, clean);
-    if (clash && clash !== entry) {
-      return false;
+    if (oldKey !== newKey) {
+      this.renameWordEverywhere(oldKey, clean);
     }
-    const oldKey = normWord(entry.word);
     entry.word = clean;
     entry.ipa = ipa.trim();
     entry.pos = pos.trim();
     entry.meaning = meaning.trim();
     entry.example = example.trim();
-    const newKey = normWord(entry.word);
-    if (oldKey !== newKey) {
-      for (const review of this.state.reviews) {
-        if (review.kind === ItemKind.WORD && review.key === oldKey) {
-          review.key = newKey;
-        }
-      }
-      for (const library of this.state.libraries) {
-        for (const unit of library.units) {
-          for (let i = 0; i < unit.words.length; i++) {
-            if (normWord(unit.words[i]) === oldKey) {
-              unit.words[i] = clean;
-            }
-          }
-        }
-      }
-    }
     await this.save();
     return true;
   }
 
-  private recordBuiltinEdit(entry: DictEntry): void {
-    const key = normWord(entry.word);
-    const copy: DictEntry = {
-      word: entry.word,
-      ipa: entry.ipa,
-      ipaUs: entry.ipaUs,
-      pos: entry.pos,
-      meaning: entry.meaning,
-      meaningCn: entry.meaningCn,
-      example: entry.example,
-      builtin: true
-    };
+  private upsertDictionaryEdit(copy: DictEntry): void {
+    const origin = this.editOrigin(copy);
     for (let i = 0; i < this.state.dictionaryEdits.length; i++) {
-      if (normWord(this.state.dictionaryEdits[i].word) === key) {
+      if (this.editOrigin(this.state.dictionaryEdits[i]) === origin) {
         this.state.dictionaryEdits[i] = copy;
         return;
       }
     }
     this.state.dictionaryEdits.push(copy);
+  }
+
+  // 拼写变化时同步词库单元和复习记录，避免指向不存在的词条
+  private renameWordEverywhere(oldKey: string, displayWord: string): void {
+    const newKey = normWord(displayWord);
+    for (const review of this.state.reviews) {
+      if (review.kind === ItemKind.WORD && review.key === oldKey) {
+        review.key = newKey;
+      }
+    }
+    for (const library of this.state.libraries) {
+      for (const unit of library.units) {
+        for (let i = 0; i < unit.words.length; i++) {
+          if (normWord(unit.words[i]) === oldKey) {
+            unit.words[i] = displayWord;
+          }
+        }
+      }
+    }
   }
 
   async markCleanupDone(word: string): Promise<void> {
@@ -1314,7 +1410,24 @@ export class AppStore {
 
   async deleteWord(word: string): Promise<boolean> {
     const entry = findEntry(this.state, word);
-    if (!entry || entry.builtin) {
+    if (!entry) {
+      return false;
+    }
+    if (entry.origin !== undefined && entry.origin.length > 0) {
+      // 删除副本：撤掉修改记录，恢复被覆盖的系统词条
+      const origin = normWord(entry.origin);
+      const currentKey = normWord(entry.word);
+      if (currentKey !== origin) {
+        const original = this.bundledDictionary.find((e: DictEntry) => normWord(e.word) === origin);
+        this.renameWordEverywhere(currentKey, original ? original.word : origin);
+      }
+      this.state.dictionaryEdits = this.state.dictionaryEdits.filter((e: DictEntry) =>
+        this.editOrigin(e) !== origin);
+      this.mergeBundledDictionary();
+      await this.save();
+      return true;
+    }
+    if (entry.builtin) {
       return false;
     }
     this.state.dictionary = this.state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));

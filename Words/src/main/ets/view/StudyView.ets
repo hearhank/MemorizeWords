@@ -24,6 +24,8 @@ export struct StudyView {
   @State cardCounter: string = '';
   onChange: () => void = () => {};
   onExit: () => void = () => {};
+  // 学完最后一卡后自动进入练习，不再展示学习小结
+  onDone: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
@@ -90,7 +92,12 @@ export struct StudyView {
     const done = this.store.gradeStudy(grade);
     this.syncFromStore();
     this.onChange();
-    if (!done && !this.empty) {
+    if (done) {
+      this.store.clearSession();
+      this.onDone();
+      return;
+    }
+    if (!this.empty) {
       this.speakCard();
     }
   }
@@ -144,14 +151,25 @@ export struct StudyView {
             Column({ space: 12 }) {
               Row({ space: 10 }) {
                 if (this.cardPos.length > 0) {
+                  // 非交互标签：用中性灰底小字，和右侧可点击的蓝色按钮区分
                   Text(this.cardPos)
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-                    .backgroundColor(Palette.primarySoft)
-                    .borderRadius(8)
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Palette.sub)
+                    .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                    .backgroundColor(Palette.chipBg)
+                    .borderRadius(6)
                 }
                 Blank()
+                if (!this.isWordCard) {
+                  Text('Details')
+                    .fontSize(13)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(10)
+                    .onClick(() => this.onOpenPhoneme(this.cardKey))
+                }
                 Text('Listen')
                   .fontSize(13)
                   .fontColor(this.canListen() ? Palette.primary : Palette.sub)
@@ -172,6 +190,13 @@ export struct StudyView {
                 .fontColor(Palette.ink)
                 .textAlign(TextAlign.Center)
                 .width('100%')
+                .decoration(this.isWordCard ? { type: TextDecorationType.None } :
+                  { type: TextDecorationType.Underline, color: Palette.primary })
+                .onClick(() => {
+                  if (!this.isWordCard) {
+                    this.onOpenPhoneme(this.cardKey);
+                  }
+                })
 
               if (this.cardIpa.length > 0) {
                 Text() {

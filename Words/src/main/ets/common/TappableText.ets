@@ -5,10 +5,12 @@ import { Palette } from './Ui';
 @Component
 export struct TappableText {
   store: AppStore = AppStore.get();
-  text: string = '';
-  fontSize: number = 16;
-  color: string = Palette.ink;
-  linkColor: string = Palette.primary;
+  // 这些属性必须用 @Prop 才能随父组件（换卡/换词）同步更新；
+  // 普通成员只在组件创建时赋值一次，会导致释义、例句停留在旧内容
+  @Prop text: string = '';
+  @Prop fontSize: number = 16;
+  @Prop color: string = Palette.ink;
+  @Prop linkColor: string = Palette.primary;
   onWord: (word: string) => void = () => {};
 
   private tokens(): string[] {

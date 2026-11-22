@@ -28,6 +28,8 @@ export interface DictEntry {
   meaningCn: string;
   example: string;
   builtin: boolean;
+  // 修改内置词条时生成的副本，指向被覆盖的系统词条；删除副本后恢复原词条
+  origin?: string;
 }
 
 // accent 为 us 时优先美式音标，没有美式时退回英式
@@ -76,7 +78,10 @@ export interface DayState {
   key: string;
   childId: string;
   date: string;
+  // 兼容旧数据：历史完成次数，用于连续天数与周/月统计
   sessions: number;
+  // 今日已完成的完整轮次（学习 + 练习 + 小结）
+  rounds: number;
   newIntroduced: number;
   lastUnmasteredRatio: number;
 }
@@ -162,6 +167,8 @@ export interface QuizSession {
   typed: string;
   // 答错后正在展示学习卡复习，复习完再继续
   reviewing: QuizItem | null;
+  // 本轮是否已经计入今日轮次，避免重复计数
+  roundDone: boolean;
   startedAt: number;
 }
 

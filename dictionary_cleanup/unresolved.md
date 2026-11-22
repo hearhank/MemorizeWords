@@ -1,0 +1,364 @@
+# 未自动解决的词条
+
+- Australia — proper noun / title（澳大利亚）
+- Africa — proper noun / title（非洲）
+- South Africa — proper noun / title（南非）
+- Julie — proper noun / title（朱莉（女名））
+- Becky — proper noun / title（贝姬（女名））
+- Thailand — proper noun / title（泰国）
+- the United States — proper noun / title（美国）
+- Dragon Boat Festival — proper noun / title（端午节）
+- Toronto — proper noun / title（多伦多）
+- India — proper noun / title（印度）
+- Central Park — proper noun / title（中央公园）
+- Hong Kong — proper noun / title（香港）
+- Malaysia — proper noun / title（马来西亚）
+- Georgetown — proper noun / title（乔治城（圭亚那首都））
+- Weld Quay — proper noun / title（海乾街/码头, 位于马来西亚槟城岛(州)）
+- Penang Hill — proper noun / title（马来西亚槟榔山（升旗山））
+- the Palace Museum — proper noun / title（故宫博物院）
+- England — proper noun / title（英格兰）
+- Asia — proper noun / title（亚洲）
+- the Pacific Ocean — proper noun / title（太平洋）
+- Annie — proper noun / title（安妮（女名））
+- Alexander Graham Bell — proper noun / title（亚历山大 • 格雷厄姆 • 贝尔）
+- Macao — proper noun / title（澳门）
+- Chiang Mai — proper noun / title（清迈（泰国城市））
+- Valentine’s Day — proper noun / title（情人节）
+- Clara — proper noun / title（克拉拉（女名））
+- Santa — proper noun / title（圣诞老人）
+- Charles Dickens — proper noun / title（查尔斯 • 狄更斯（英国作家））
+- Jacob Marley — proper noun / title（雅各布 • 马利）
+- Kevin — proper noun / title（凯文（男名））
+- Tim — proper noun / title（蒂姆（男名））
+- Paula — proper noun / title（葆拉 （女名））
+- Alfred — proper noun / title（艾尔弗雷德（男名））
+- Billy — proper noun / title（比利（男名））
+- Jerry — proper noun / title（杰里（男名））
+- Emily — proper noun / title（埃米莉（女名））
+- France — proper noun / title（法国）
+- Korea — proper noun / title（朝鲜）
+- Switzerland — proper noun / title（瑞士）
+- San Francisco — proper noun / title（圣弗朗西斯科（旧金山，美国城市））
+- Pam — proper noun / title（帕姆（女名））
+- the Olympics — proper noun / title（奥林匹克运动会）
+- Chelsea Lanmon — proper noun / title（切尔西 • 兰曼）
+- Jayce Coziar — proper noun / title（杰斯 • 克里亚）
+- Jamie Ellsworth — proper noun / title（杰米 • 埃尔斯沃恩）
+- Julie Thompson — proper noun / title（朱莉 • 汤普森）
+- Whitcomb Judson — proper noun / title（惠特科姆 • 贾德森）
+- Thomas Watson — proper noun / title（托马斯 • 沃森）
+- George Crum — proper noun / title（乔治 • 克拉姆）
+- James Naismith — proper noun / title（詹姆斯 • 奈史密斯）
+- Picasso — proper noun / title（毕加索（西班牙画家））
+- Britain — proper noun / title（( Great Britain) 大不列颠）
+- Stonehenge — proper noun / title（巨石阵）
+- Carla — proper noun / title（卡拉（女名））
+- J. K. Rowling — proper noun / title（J. K. 罗琳（英国作家））
+- Victor — proper noun / title（维克托（男名））
+- Jean — proper noun / title（琼（女名））
+- Paul Stoker — proper noun / title（保罗 • 斯托克）
+- World War II — proper noun / title（第二次世界大战）
+- Carmen — proper noun / title（卡门（女名））
+- Dan — proper noun / title（丹 • 德维什）
+- Brazil — proper noun / title（巴西）
+- Mexico — proper noun / title（墨西哥）
+- Cali — proper noun / title（卡利（哥伦比亚城市））
+- Colombia VmbI — proper noun / title（哥伦比亚（南美洲国家））
+- Lausanne — proper noun / title（洛桑（瑞士城市））
+- Norway — proper noun / title（挪威）
+- Maria — proper noun / title（玛丽亚（女名））
+- Katie — proper noun / title（凯蒂（女名））
+- Sato — proper noun / title（佐藤（日本姓氏））
+- Marie — proper noun / title（玛丽（女名））
+- Teresa Lopez Upez — proper noun / title（特蕾莎 • 洛佩斯（人名））
+- Marc LeBlanc — proper noun / title（马克 • 勒布朗（人名））
+- Bert — proper noun / title（伯特（男名））
+- Holly — proper noun / title（霍莉（女名））
+- New Zealand — proper noun / title（新西兰）
+- Italy — proper noun / title（意大利）
+- Carl — proper noun / title（卡尔（男名））
+- Orson — proper noun / title（奥森）
+- WildAid — proper noun / title（野生救援协会（美国））
+- Jason — proper noun / title（杰森（男名））
+- Ken — proper noun / title（肯（男名））
+- Hayes — proper noun / title（海斯（姓））
+- Jessica — proper noun / title（杰茜卡（女名））
+- Brian — proper noun / title（布莱恩（男名））
+- Luke — proper noun / title（卢克（男名））
+- Griffin — proper noun / title（格里芬（姓））
+- Trent — proper noun / title（特伦特（姓））
+- Kitty — proper noun / title（基蒂（女名））
+- Margot — proper noun / title（玛戈（女名））
+- Amy — proper noun / title（艾米（女名））
+- Shakespeare — proper noun / title（莎士比亚（英国剧作家，诗人））
+- Samuel Johnson — proper noun / title（塞缪尔•约翰逊（英国作家，批评家））
+- Noah Webster — proper noun / title（诺厄•韦伯斯特（美国词典编纂家））
+- Lori — proper noun / title（罗丽（女名））
+- Houston — proper noun / title（休斯顿（美国城市））
+- Texas — proper noun / title（德克萨斯州（美国州名））
+- Buford — proper noun / title（布福德（姓氏）
+- Lester — proper noun / title（莱斯特（姓错）
+- Mekong — proper noun / title（湄公河）
+- Qomolangma — proper noun / title（珠穆朗玛峰）
+- Laos — proper noun / title（老挝（东南亚国家））
+- Nelson Mandela — proper noun / title（纳尔逊•曼德拉（前南非共和国总统））
+- William Tyndale — proper noun / title（威廉•廷代尔（英国早期新教改革者））
+- Norman Bethune — proper noun / title（诺曼•白求恩（加拿大胸外科医师））
+- Mohandas Gandhi — proper noun / title（莫罕达斯•甘地（印度国民大会党领袖））
+- Elias — proper noun / title（伊莱亚斯（男名））
+- Johannesburg — proper noun / title（约翰内斯堡（南非城市））
+- Youth League — proper noun / title（青年团）
+- Robben Island — proper noun / title（罗本岛）
+- Transkei — proper noun / title（特兰斯凯（南非东南部一地区））
+- Cape Town — proper noun / title（开普敦（南非立法首都））
+- Nobel Peace Prize — proper noun / title（诺贝尔和平奖）
+- Perce Blackborrow — proper noun / title（珀斯.布莱克鲍罗）
+- Sir Ernest Shackleton — proper noun / title（欧内斯特.沙克尔顿爵士）
+- Tom Orde-Lees — proper noun / title（汤姆.奥德.利兹）
+- Hussey — proper noun / title（赫西）
+- Frank Worsley — proper noun / title（弗兰克.沃斯利）
+- Hubert Hudson — proper noun / title（休伯特.哈德逊）
+- Lionel Greenstreet — proper noun / title（莱昂内尔.格林斯特里特）
+- King Lear — proper noun / title（李尔王）
+- Regan — proper noun / title（里根）
+- Goneril — proper noun / title（贡纳莉）
+- Cordelia — proper noun / title（科迪莉亚）
+- Albany — proper noun / title（奥尔巴尼）
+- Cornwall — proper noun / title（康沃尔）
+- Kent — proper noun / title（肯特）
+- Stratford-on-Avon — proper noun / title（埃文河畔斯特拉特福镇（莎翁故乡））
+- Oswald — proper noun / title（奥斯瓦尔德）
+- Caius — proper noun / title（凯厄斯）
+- Maryann Jines — proper noun / title（玛丽安.琼斯）
+- Montgomery — proper noun / title（蒙哥马利（城市名））
+- Martin Luther King Jr — proper noun / title（马丁.路德.金）
+- Serena — proper noun / title（赛丽娜）
+- Scout — proper noun / title（斯考特）
+- Atticus — proper noun / title（阿提斯库）
+- Jem — proper noun / title（杰姆）
+- Arthur — proper noun / title（亚瑟）
+- Walter Cunningham — proper noun / title（沃尔特.坎宁安）
+- Caroline — proper noun / title（卡罗琳）
+- Alabama — proper noun / title（阿拉巴马州（美国的一个州））
+- Ewell — proper noun / title（尤厄尔）
+- Mayella — proper noun / title（梅耶拉）
+- Agnes Grey — proper noun / title（艾格妮斯.格雷（人名，书名））
+- Jane Austin — proper noun / title（简.奥斯丁）
+- Charlotte Bronte — proper noun / title（夏洛蒂.勃朗特）
+- Wuthering Heights — proper noun / title（呼啸山庄（书名））
+- Margaret Mitchell — proper noun / title（玛格丽特.米切尔）
+- Rudyard Kipling — proper noun / title（拉迪亚德.吉普林）
+- George Eliot — proper noun / title（乔治.艾略特）
+- Betsy Trotwood — proper noun / title（贝特西.特洛特伍德）
+- Auckland — proper noun / title（奥克兰（新西兰北岛西北岸港口城市））
+- Stewart Island — proper noun / title（斯图尔特岛（新西兰一岛屿））
+- Alps — proper noun / title（阿尔卑斯山）
+- Christchurch — proper noun / title（克莱斯特彻奇（新西兰南岛东岸港口城市））
+- Napier — proper noun / title（内皮尔（新西兰北岛东岸港口城市））
+- Burma — proper noun / title（缅甸）
+- Lake Taupo — proper noun / title（陶波湖（新西兰最大湖））
+- Bahmad — proper noun / title（巴姆德（姓））
+- Dempsey — proper noun / title（登普西（姓））
+- Shipley — proper noun / title（希普利（姓））
+- Arthur Conan Doyle — proper noun / title（亚瑟.柯南道尔（1859-1930，英国医师、小说家、推理小说家，创造了私人侦探福尔摩斯的形象））
+- Jaez Wilson — proper noun / title（杰贝兹.威尔逊）
+- Sherlock Holmes — proper noun / title（夏洛克.福尔摩斯（英国作家柯南.道尔作品中的名侦探））
+- Ithaca — proper noun / title（伊萨卡岛（希腊西部爱奥尼海中亚群岛之一））
+- Sinis — proper noun / title（西尼斯（古希腊神话中的一个强盗））
+- Crete — proper noun / title（克里特岛（希腊位于地中海西部的一个岛屿））
+- Taj Mahal — proper noun / title（泰姬陵）
+- Frederick William I — proper noun / title（腓特烈•威廉一世（普鲁士国王））
+- Prussia — proper noun / title（（史）普鲁士（位于北欧））
+- Peter the Great — proper noun / title（彼得大帝（俄国皇帝））
+- Czar — proper noun / title（沙皇）
+- St Petersburg — proper noun / title（圣彼得堡（俄罗斯城市））
+- CatherineⅡ — proper noun / title（叶卡捷琳娜二世（俄国女皇））
+- Konigsberg — proper noun / title（哥尼斯堡（俄罗斯港市Kaliningrad的旧称））
+- the Baltic Sea — proper noun / title（波罗的海）
+- Leningrad — proper noun / title（列宁格勒（苏联城市））
+- Windsor Castle — proper noun / title（温莎城堡（英国著名城堡））
+- Jan Hasek — proper noun / title（简•哈兹克（男名））
+- Czech Republic — proper noun / title（捷克共和国（东欧国家））
+- Hans Braun — proper noun / title（汉斯•布朗（男名））
+- Anna Petrov — proper noun / title（安娜•帕特罗夫（女名））
+- Johann Webber — proper noun / title（约翰•韦伯（男名））
+- Pausanias — proper noun / title（帕萨尼亚斯（男名）
+- Greece — proper noun / title（希腊）
+- Athens — proper noun / title（雅典（希腊首都））
+- Atlanta — proper noun / title（亚特兰大（女名）
+- Charles Babbage — proper noun / title（查尔斯•巴比奇（英国数学教授））
+- Alan Turing — proper noun / title（艾伦•图灵（英国数学家））
+- Nagoya — proper noun / title（名古屋（日本港市））
+- Seattle — proper noun / title（西雅图（美国城市））
+- Zimbabwe — proper noun / title（津巴布韦（非洲东南部国家））
+- Indonesia — proper noun / title（印度尼西亚（东南亚岛国））
+- Mauritius — proper noun / title（毛里求斯（非洲东部岛国））
+- the Monkees — proper noun / title（门基乐队）
+- Freddy — proper noun / title（弗雷迪（男名））
+- Obon — proper noun / title（（日本）盂兰盆节）
+- Christopher Columbus — proper noun / title（克利斯朵夫•哥伦布（意大利航海家））
+- Trinidad — proper noun / title（特立尼达岛）
+- Hari — proper noun / title（哈利（男名））
+- the Milky Way — proper noun / title（银河）
+- Mark Twain — proper noun / title（马克•吐温(美国作家)）
+- Florida — proper noun / title（佛罗里达镇（位于密苏里州）佛罗里达州（美国州名））
+- Hannibal — proper noun / title（汉尼拔（美国城市））
+- Missouri — proper noun / title（密苏里州（美国州名））
+- Mississippi — proper noun / title（密西西比河）
+- Tom Sawyer — proper noun / title（汤姆•索亚（人名））
+- Huckleberry Finn — proper noun / title（哈克贝利•费恩（人名））
+- Samuel Langhorne Clemens — proper noun / title（塞缪尔•兰霍恩•克莱门斯（人名））
+- Roderick — proper noun / title（罗德里克（男名））
+- Oliver — proper noun / title（奥利弗（男名））
+- Horace — proper noun / title（霍勒斯（男名））
+- Isaac Newton — proper noun / title（艾萨克•牛顿（英国科学家））
+- Albert Einstein — proper noun / title（阿尔伯特•爱因斯坦（德裔美国科学家））
+- Stephen Hawking — proper noun / title（斯蒂芬•霍金（英国科学家））
+- Vancouver — proper noun / title（温哥华（加拿大城市））
+- Calgary — proper noun / title（卡尔加里（加拿大城市））
+- Ottawa — proper noun / title（渥太华（加拿大首都））
+- the Rocky Mountains — proper noun / title（落基山脉）
+- Thunder Bay — proper noun / title（桑德湾）
+- Lake Superior — proper noun / title（苏必利尔湖）
+- the Vatican City State — proper noun / title（梵蒂冈城国）
+- Niagara — proper noun / title（尼亚加拉（河）
+- St Lawrence River — proper noun / title（圣劳伦斯河）
+- Joan of Arc — proper noun / title（圣女贞德（法国民族女英雄））
+- Elizabeth Fry — proper noun / title（伊丽莎白•弗赖伊（英国慈善家））
+- China Welfare Institute — proper noun / title（中国福利基金会）
+- Jane Goodall — proper noun / title（简•古道尔(英国动物学家)）
+- Jody Williams — proper noun / title（乔迪•威廉斯（美国诺贝尔和平奖得者））
+- Gombe National Park — proper noun / title（贡贝国家公园(位于坦桑尼亚)）
+- Vietnam — proper noun / title（越南（东南亚国家））
+- Charlie Chaplin — proper noun / title（查理•卓别林（英国喜剧大师））
+- Edward Lear — proper noun / title（爱德华•李尔（英国作家、画家））
+- Victor Hugo — proper noun / title（维克多•雨果（法国文学家））
+- Garcia — proper noun / title（加西亚（姓））
+- Colombia — proper noun / title（哥伦比亚（南美洲国家））
+- Akira Nagata — proper noun / title（永田明）
+- Ahmed Aziz — proper noun / title（艾哈迈德•阿齐兹）
+- Jordan — proper noun / title（约旦（西亚国家））
+- Darlene Coulon — proper noun / title（达琳•库隆）
+- Camelot Park — proper noun / title（卡默洛特公园（位于英国））
+- Dollywood — proper noun / title（多莱坞（公园名，位于美国））
+- Merlin the Wizard — proper noun / title（魔术师梅林）
+- Futuroscope — proper noun / title（观测未来（公园名，位于法国））
+- T-Rex — proper noun / title（霸王龙）
+- Cambridge — proper noun / title（剑桥大学）
+- Nicolaus Copernicus — proper noun / title（尼古拉•哥白尼（波兰天文学家））
+- London Heathrow Airport — proper noun / title（伦敦希思罗机场）
+- River Avon — proper noun / title（埃文河）
+- River Thames — proper noun / title（泰晤士河）
+- River Severn — proper noun / title（塞文河）
+- Wales — proper noun / title（威尔士（英））
+- Northern Ireland — proper noun / title（北爱尔兰（英））
+- the Union Jack — proper noun / title（英国国旗）
+- St Paul’s Cathedral — proper noun / title（圣保罗大教堂）
+- Buckingham Palace — proper noun / title（白金汉宫）
+- Greenwich — proper noun / title（格林尼治（英城市））
+- Highgate Cemetery — proper noun / title（海格特墓地（英伦敦北郊，内有马克思及其家人的坟墓））
+- Casey — proper noun / title（凯西（姓））
+- Janson — proper noun / title（詹森（姓））
+- Slade — proper noun / title（斯莱德（姓））
+- Southerton — proper noun / title（萨瑟顿（姓））
+- the Renaissance — proper noun / title（文艺复兴（时期））
+- Masaccio — proper noun / title（马萨乔（意大利画家））
+- Michelangelo — proper noun / title（米开朗基罗（意大利文艺复兴雕刻家、画家、建筑师和诗人））
+- Matisse — proper noun / title（马蒂斯（法国画家））
+- Manhattan — proper noun / title（曼哈顿岛）
+- Guggenheim Museum — proper noun / title（古根海姆博物馆）
+- Egypt — proper noun / title（埃及（东北非国家））
+- Monet — proper noun / title（莫奈（法国画家））
+- Whitney — proper noun / title（惠特尼）
+- Madison — proper noun / title（麦迪逊）
+- Sophie — proper noun / title（索菲（女名））
+- Armstrong — proper noun / title（阿姆斯特朗（姓））
+- Janice — proper noun / title（贾尼丝（女名））
+- Foster — proper noun / title（福斯特（姓或男名））
+- Charles Keeling — proper noun / title（查尔斯•基林）
+- George Hambley — proper noun / title（乔治•汗布利）
+- Mount Kilauea — proper noun / title（基拉韦厄火山）
+- Mount Etna — proper noun / title（埃特纳火山（意大利西西里岛东北部））
+- Sicily — proper noun / title（西西里岛（意大利南部））
+- Mount Vesuvius — proper noun / title（维苏威火山）
+- Pompeii — proper noun / title（庞培（意大利古都））
+- Manchu — proper noun / title（满族的）
+- Rosalyn — proper noun / title（罗莎琳（女名））
+- Sally — proper noun / title（萨利（女名））
+- Marty — proper noun / title（马蒂•菲尔丁）
+- Barry Minto — proper noun / title（巴里•明托）
+- Mount Kilimanjaro — proper noun / title（乞力马扎罗山（位于坦桑尼亚）
+- Sanders — proper noun / title（桑德斯（姓））
+- Isaac Asimov — proper noun / title（艾萨克•阿西莫夫）
+- Larry Belmont — proper noun / title（拉里•贝尔蒙特）
+- Claire — proper noun / title（克莱尔（女名））
+- Gladys Claffern — proper noun / title（格拉迪斯•克拉芬）
+- Marion — proper noun / title（玛丽安（女名））
+- Philadelphia — proper noun / title（费城（美国宾西法尼亚州重要港口））
+- PhD=Doctor of Philosophy — proper noun / title（哲学博士学位）
+- the Foundation — proper noun / title（《基地》三部曲）
+- Clancy — proper noun / title（克兰西（男名））
+- the Antarctic — proper noun / title（南极洲）
+- Papua — proper noun / title（巴布亚新几内亚）
+- Kenya — proper noun / title（肯尼亚（非洲国家））
+- Bangladesh — proper noun / title（孟加拉国（亚洲国家））
+- Tanzania — proper noun / title（坦桑尼亚（东非国家））
+- Nepal — proper noun / title（尼泊尔（亚洲国家））
+- Uganda — proper noun / title（乌干达（东非国家））
+- Sudan — proper noun / title（苏丹（非洲国家））
+- Malawi — proper noun / title（马拉维（非洲国家））
+- Jamie — proper noun / title（杰米（男名））
+- Sam — proper noun / title（萨姆（男名））
+- Lima — proper noun / title（利马（秘鲁首都））
+- Cuzco — proper noun / title（库斯科（秘鲁南部城市））
+- the Andes — proper noun / title（安第斯山脉）
+- Peru — proper noun / title（秘鲁（南美国家））
+- Lia — proper noun / title（莉亚（女名））
+- Lake Titicaca — proper noun / title（的的喀喀湖）
+- Machu Picchu — proper noun / title（马丘比丘（秘鲁））
+- Puno — proper noun / title（普诺（秘鲁））
+- the Amazon — proper noun / title（亚马孙河热带丛林）
+- California — proper noun / title（加利福尼亚（州））
+- Californian — proper noun / title（加利福尼亚（州）人）
+- Bering — proper noun / title（白令海峡）
+- the Arctic — proper noun / title（北极）
+- Los Angeles — proper noun / title（洛杉矶）
+- Denmark — proper noun / title（丹麦（北欧国家））
+- Pakistan — proper noun / title（巴基斯坦）
+- Andrew Hallidie — proper noun / title（安德鲁•海利迪）
+- Angel Island — proper noun / title（天使岛）
+- Jurassic Park — proper noun / title（侏罗纪公园（美国电影名））
+- George Stephenson — proper noun / title（乔治•斯蒂芬森（英国发明家，蒸汽机的发明人））
+- Alexander Graham — proper noun / title（亚历山大•格雷厄姆•贝尔）
+- Morse — proper noun / title（莫尔斯电码）
+- James Dyson — proper noun / title（詹姆斯•戴森（英国发明家））
+- George Bernard Shaw — proper noun / title（乔治•伯纳德•萧 （也译萧伯纳，英国剧作家））
+- Higgins — proper noun / title（希金斯 （姓））
+- Pickering — proper noun / title（皮克林（姓））
+- Pearce — proper noun / title（皮尔斯（姓））
+- Ashrita Furman — proper noun / title（阿什里塔.弗曼）
+- Guinness — proper noun / title（吉尼斯）
+- Barcelona — proper noun / title（巴塞罗那（西班牙东北部港口城市））
+- Slovenia — proper noun / title（斯洛文尼亚（国名））
+- the Danube River — proper noun / title（多瑙河（位于欧洲））
+- the Parana River — proper noun / title（巴拉那河(位于南美洲中南部，该州第二大河)）
+- Marco Polo — proper noun / title（马可.波罗）
+- Captain Bligh — proper noun / title（布莱船长）
+- Tahiti — proper noun / title（塔西提岛（位于太平洋））
+- Timor — proper noun / title（帝汶岛（位于东南亚））
+- Greenland — proper noun / title（格林兰（位于北美洲东北部，世界第一大岛））
+- Shetland Islands — proper noun / title（设得兰群岛（位于英国苏格兰北部））
+- the Faroe Islands — proper noun / title（法罗群岛（位于丹麦北大西洋））
+- Perth — proper noun / title（珀思（澳大利亚西南部港口城市））
+- Kakadu — proper noun / title（卡卡杜湾）
+- Uluru — proper noun / title（乌卢鲁，埃尔斯岩（Ayres Rock）的土著名）
+- Great Barrier Reef — proper noun / title（大堡礁）
+- Kosciuszko — proper noun / title（科西阿斯科山（位于澳大利亚东南部））
+- Melbourne — proper noun / title（墨尔本（澳大利亚东南部港市，维多利亚州首府））
+- Adelaide — proper noun / title（阿德莱德（澳大利亚东南部港市，南澳大利亚前首府））
+- Nullarbor — proper noun / title（纳拉伯平原（位于澳大利亚西南部，火箭制造基地和试验场））
+- Hobart — proper noun / title（奥巴特（澳大利亚塔斯马尼亚岛东南岸港市））
+- Joseph — proper noun / title（约瑟夫）
+- Nathaniel Ward — proper noun / title（纳撒尼尔.沃德）
+- Father Farges — proper noun / title（法尔热神父（法））

@@ -1,0 +1,262 @@
+import { AppStore } from '../data/AppStore';
+import { ChildProfile, Library, SessionCard } from '../model/Models';
+import { masteredCount } from '../logic/Scheduler';
+import { AppButton, EmptyState, Palette, Tag } from '../common/Ui';
+import { tr } from '../common/I18n';
+
+@Component
+export struct ChildView {
+  store: AppStore = AppStore.get();
+  @Prop revision: number = 0;
+  onBack: () => void = () => {};
+  onSwitch: (childId: string) => void = () => {};
+  onOpenLibrary: (libraryId: string) => void = () => {};
+  onStartWeakStudy: () => void = () => {};
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
+
+  private children(): ChildProfile[] {
+    return this.store.state.children;
+  }
+
+  private child(): ChildProfile | undefined {
+    return this.store.activeChild();
+  }
+
+  // 弱项词：按弱项分从高到低排序，最多展示前 10 个
+  private weak(): SessionCard[] {
+    const child = this.child();
+    return child ? this.store.weakCards(child.id, 10) : [];
+  }
+
+  private libraries(): Library[] {
+    const child = this.child();
+    if (!child) {
+      return [];
+    }
+    return this.store.state.libraries.filter((l: Library) => l.childId === child.id);
+  }
+
+  private wordCount(library: Library): number {
+    let count = 0;
+    for (const unit of library.units) {
+      count += unit.words.length;
+    }
+    return count;
+  }
+
+  private mastered(library: Library): number {
+    const child = this.child();
+    if (!child) {
+      return 0;
+    }
+    let count = 0;
+    for (const unit of library.units) {
+      count += masteredCount(this.store.state, child.id, unit);
+    }
+    return count;
+  }
+
+  private isCurrentChild(child: ChildProfile): boolean {
+    const active = this.child();
+    return active !== undefined && active.id === child.id;
+  }
+
+  private isCurrent(library: Library): boolean {
+    const child = this.child();
+    if (!child) {
+      return false;
+    }
+    const current = this.store.currentLibraryFor(child.id);
+    return current !== undefined && current.id === library.id;
+  }
+
+  build() {
+    Column() {
+      Row() {
+        Text(this.t('Back', '返回'))
+          .fontSize(14)
+          .fontColor(Palette.primary)
+          .onClick(() => this.onBack())
+        Blank()
+        Text(this.t('Users', '用户'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Blank()
+        Text('')
+          .width(40)
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 8 })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          Column({ space: 8 }) {
+            Text(this.t('Switch user', '切换用户'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .width('100%')
+            ForEach(this.children(), (child: ChildProfile) => {
+              Row({ space: 8 }) {
+                Text(child.name)
+                  .fontSize(17)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.ink)
+                if (this.isCurrentChild(child)) {
+                  Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
+                }
+                Blank()
+              }
+              .width('100%')
+              .padding(16)
+              .backgroundColor(Palette.surface)
+              .borderRadius(16)
+              .onClick(() => this.onSwitch(child.id))
+            }, (child: ChildProfile) => child.id)
+          }
+          .width('100%')
+
+          Column({ space: 8 }) {
+            Row() {
+              Text(this.t('Weak words', '弱项学习'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+              Blank()
+              Text(`${this.weak().length}/10`)
+                .fontSize(11)
+                .fontColor(Palette.sub)
+            }
+            .width('100%')
+
+            if (this.weak().length === 0) {
+              Text(this.t('No weak words yet. Words answered with Again or wrong will appear here.',
+                '暂无弱项词。评 Again 或答错的词会出现在这里。'))
+                .fontSize(12)
+                .fontColor(Palette.sub)
+                .lineHeight(18)
+                .width('100%')
+            } else {
+              Text(this.t('Sorted by weakness, up to 10 shown. Study them as many times as you like.',
+                '按弱项程度排序，最多展示 10 个，可无限次学习。'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .lineHeight(16)
+                .width('100%')
+
+              ForEach(this.weak(), (card: SessionCard, index: number) => {
+                Row({ space: 10 }) {
+                  Text(`${index + 1}`)
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                    .width(18)
+                  Column({ space: 2 }) {
+                    Text(card.word)
+                      .fontSize(16)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(Palette.ink)
+                    if (card.ipa.length > 0) {
+                      Text(card.ipa)
+                        .fontSize(12)
+                        .fontColor(Palette.sub)
+                    }
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  Blank()
+                  if (card.pos.length > 0) {
+                    Text(card.pos)
+                      .fontSize(10)
+                      .fontColor(Palette.sub)
+                      .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                      .backgroundColor(Palette.chipBg)
+                      .borderRadius(6)
+                  }
+                }
+                .width('100%')
+                .padding(12)
+                .backgroundColor(Palette.surface)
+                .borderRadius(12)
+              }, (card: SessionCard, index: number) => `${index}_${card.key}`)
+
+              AppButton({
+                label: this.t('Study these weak words', '学习这些弱项词'),
+                onTap: () => this.onStartWeakStudy()
+              })
+            }
+          }
+          .width('100%')
+
+          Column({ space: 8 }) {
+            Text(this.t('Word libraries', '词库'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .width('100%')
+            if (this.libraries().length === 0) {
+              EmptyState({
+                title: this.t('No word library yet', '还没有词库'),
+                body: this.t('A parent can add a library in Settings: Settings > Word libraries.',
+                  '家长可以在设置 > 词库中添加词库。')
+              })
+            } else {
+              ForEach(this.libraries(), (library: Library) => {
+                Column({ space: 10 }) {
+                  Row({ space: 8 }) {
+                    Column({ space: 3 }) {
+                      Text(library.name)
+                        .fontSize(18)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(Palette.ink)
+                      Text(this.t(`${library.units.length} units · ${this.wordCount(library)} words`,
+                        `${library.units.length} 个单元 · ${this.wordCount(library)} 个词`))
+                        .fontSize(12)
+                        .fontColor(Palette.sub)
+                    }
+                    .alignItems(HorizontalAlign.Start)
+                    if (this.isCurrent(library)) {
+                      Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
+                    }
+                    Blank()
+                    Text(this.t('Open', '打开'))
+                      .fontSize(13)
+                      .fontColor(Palette.primary)
+                  }
+                  .width('100%')
+
+                  Progress({
+                    value: this.mastered(library),
+                    total: this.wordCount(library) === 0 ? 1 : this.wordCount(library),
+                    type: ProgressType.Linear
+                  })
+                    .color(Palette.primary)
+                    .backgroundColor(Palette.primarySoft)
+                    .height(6)
+                    .width('100%')
+
+                  Text(this.t(`${this.mastered(library)} mastered`, `已掌握 ${this.mastered(library)} 个`))
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                    .width('100%')
+                }
+                .width('100%')
+                .padding(16)
+                .backgroundColor(Palette.surface)
+                .borderRadius(16)
+                .onClick(() => this.onOpenLibrary(library.id))
+              }, (library: Library) => library.id)
+            }
+          }
+          .width('100%')
+        }
+        .padding({ left: 20, right: 20, bottom: 24 })
+        .width('100%')
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Palette.bg)
+  }
+}

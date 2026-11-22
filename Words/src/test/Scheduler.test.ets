@@ -10,7 +10,8 @@ import {
   SessionCard,
   Unit,
   createEmptyState,
-  defaultSettings
+  defaultSettings,
+  todayKey
 } from '../main/ets/model/Models';
 import {
   allPhonemesMastered,
@@ -19,9 +20,13 @@ import {
   buildSoundQuestion,
   buildStudyPlan,
   buildWordQuestion,
+  completeRound,
+  dueWordBuckets,
   dueWordKeys,
   effectiveSettings,
-  weakWordCards
+  getDayState,
+  weakWordCards,
+  withWeakWords
 } from '../main/ets/logic/Scheduler';
 import { PHONEMES, PhonemeInfo } from '../main/ets/data/PhonemeData';
 
@@ -288,6 +293,83 @@ export default function schedulerTest() {
         expect(question.options.includes('cat')).assertTrue();
         expect(question.options[question.correctIndex]).assertEqual('cat');
       }
+    });
+
+    it('extra_round_fills_with_old_learned_words', 0, () => {
+      const state = baseState();
+      const now = Date.now();
+      const cat = reviewOf('cat', 'c1');
+      cat.mastered = true;
+      cat.dueAt = now + 3 * 24 * 60 * 60 * 1000;
+      cat.lastAt = now - 3000;
+      const dog = reviewOf('dog', 'c1');
+      dog.mastered = true;
+      dog.dueAt = now + 5 * 24 * 60 * 60 * 1000;
+      dog.lastAt = now - 1000;
+      state.reviews = [cat, dog];
+      // 标签成今天已完成一轮，额外轮次没有新词也没有到期词
+      const day = getDayState(state, 'c1', todayKey());
+      day.rounds = 1;
+      const plan = buildStudyPlan(state, 'c1', now);
+      const words = plan.cards
+        .filter((card: SessionCard) => card.kind === ItemKind.WORD)
+        .map((card: SessionCard) => card.key);
+      // 用最久没碰过的旧词补足，且按 lastAt 从早到晚
+      expect(words.includes('cat')).assertTrue();
+      expect(words.includes('dog')).assertTrue();
+      expect(words[0]).assertEqual('cat');
+    });
+
+    it('first_round_does_not_fill_with_old_words', 0, () => {
+      const state = baseState();
+      const now = Date.now();
+      const cat = reviewOf('cat', 'c1');
+      cat.mastered = true;
+      cat.dueAt = now + 3 * 24 * 60 * 60 * 1000;
+      state.reviews = [cat];
+      const plan = buildStudyPlan(state, 'c1', now);
+      const words = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.WORD);
+      // 首轮没有到期词，不应把不该复习的旧词塞进来
+      expect(words.some((card: SessionCard) => card.key === 'cat')).assertFalse();
+    });
+
+    it('due_buckets_group_words_by_day', 0, () => {
+      const state = baseState();
+      const now = new Date();
+      now.setHours(10, 0, 0, 0);
+      const today = now.getTime();
+      const overdue = reviewOf('cat', 'c1');
+      overdue.dueAt = today - 24 * 60 * 60 * 1000;
+      const later = reviewOf('dog', 'c1');
+      later.dueAt = today + 1000;
+      state.reviews = [overdue, later];
+      const buckets = dueWordBuckets(state, 'c1', [], today);
+      expect(buckets[0].includes('cat')).assertTrue();
+      expect(buckets[1].includes('dog')).assertTrue();
+      expect(buckets[2].length).assertEqual(0);
+    });
+
+    it('weak_words_merge_without_duplicates', 0, () => {
+      const weak: SessionCard[] = [
+        { kind: ItemKind.WORD, key: 'cat', word: 'cat', ipa: '', pos: '', meaning: '' },
+        { kind: ItemKind.WORD, key: 'dog', word: 'dog', ipa: '', pos: '', meaning: '' }
+      ];
+      const merged = withWeakWords(['cat'], weak);
+      expect(merged.length).assertEqual(2);
+      expect(merged[0]).assertEqual('cat');
+      expect(merged[1]).assertEqual('dog');
+    });
+
+    it('complete_round_marks_today_done', 0, () => {
+      const state = baseState();
+      // 完成一轮前：今日未完成
+      expect(getDayState(state, 'c1', '2026-11-22').rounds).assertEqual(0);
+      const day = completeRound(state, 'c1', '2026-11-22');
+      expect(day.rounds).assertEqual(1);
+      expect(day.sessions).assertEqual(1);
+      // 同一天再完成一轮，计数累加
+      completeRound(state, 'c1', '2026-11-22');
+      expect(getDayState(state, 'c1', '2026-11-22').rounds).assertEqual(2);
     });
   });
 }

@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { canPlayPhoneme, containsPhoneme, displayPhoneme } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme, phonemeTypeBgFor,
+  phonemeTypeColorFor } from '../data/PhonemeData';
 import { SessionCard, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
@@ -36,7 +37,37 @@ export struct SoundPracticeView {
   @State answered: boolean = false;
   @State finished: boolean = false;
   @State seed: number = 0;
+  // 详情浮层：练习中用浮层展示，避免离开页面丢失答题进度
+  @State showDetail: boolean = false;
   @StorageProp('audioBusy') audioBusy: boolean = false;
+
+  private detailInfo(): PhonemeInfo | undefined {
+    return PHONEMES.find((p: PhonemeInfo) => p.symbol === this.currentSymbol());
+  }
+
+  // 音标内容保持英文
+  private detailType(): string {
+    const info = this.detailInfo();
+    return info ? info.type : '';
+  }
+
+  private detailColor(): string {
+    return phonemeTypeColorFor(this.currentSymbol());
+  }
+
+  private detailBg(): string {
+    return phonemeTypeBgFor(this.currentSymbol());
+  }
+
+  private detailDescription(): string {
+    const info = this.detailInfo();
+    return info ? info.description : '';
+  }
+
+  private detailSpellings(): string[] {
+    const info = this.detailInfo();
+    return info ? info.spellings : [];
+  }
 
   aboutToAppear(): void {
     this.total = this.symbols.length > 0 ? Math.max(5, this.symbols.length) : 5;
@@ -150,6 +181,14 @@ export struct SoundPracticeView {
     return -1;
   }
 
+  // 未作答时 picked 为 -1，必须越界保护，避免读取 undefined 后调用 normWord 崩溃
+  private pickedIsCorrect(): boolean {
+    if (this.picked < 0 || this.picked >= this.options.length) {
+      return false;
+    }
+    return normWord(this.options[this.picked]) === normWord(this.correctWord);
+  }
+
   private score(): number {
     let count = 0;
     for (const item of this.results) {
@@ -187,34 +226,158 @@ export struct SoundPracticeView {
   }
 
   build() {
-    Column() {
-      Row() {
-        Text('Back')
-          .fontSize(14)
-          .fontColor(Palette.primary)
-          .onClick(() => this.onBack())
-        Blank()
-        Text('Sound practice')
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.ink)
-        Blank()
-        Text(`${this.questionIndex + 1} / ${this.total}`)
-          .fontSize(12)
-          .fontColor(Palette.sub)
+    Stack() {
+      Column() {
+        Row() {
+          Text('Back')
+            .fontSize(14)
+            .fontColor(Palette.primary)
+            .onClick(() => this.onBack())
+          Blank()
+          Text('Sound practice')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.ink)
+          Blank()
+          Text(`${this.questionIndex + 1} / ${this.total}`)
+            .fontSize(12)
+            .fontColor(Palette.sub)
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20, top: 12, bottom: 8 })
+
+        if (this.finished) {
+          this.summaryView()
+        } else {
+          this.questionView()
+        }
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 12, bottom: 8 })
+      .height('100%')
+      .backgroundColor(Palette.bg)
 
-      if (this.finished) {
-        this.summaryView()
-      } else {
-        this.questionView()
+      if (this.showDetail) {
+        this.detailSheet()
       }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+  }
+
+  // 音标详情浮层：类型、常见拼写、例词、发音
+  @Builder
+  detailSheet() {
+    Column() {
+      Row() {
+        Text('Sound Details')
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Blank()
+        Text('Close')
+          .fontSize(14)
+          .fontColor(Palette.primary)
+          .onClick(() => {
+            this.showDetail = false;
+          })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 14, bottom: 4 })
+
+      Scroll() {
+        Column({ space: 14 }) {
+          Text(displayPhoneme(this.currentSymbol()))
+            .fontSize(64)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.detailColor())
+            .textAlign(TextAlign.Center)
+            .width('100%')
+
+          Text(this.detailType())
+            .fontSize(12)
+            .fontColor(this.detailColor())
+            .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(8)
+
+          Text(this.detailDescription())
+            .fontSize(14)
+            .fontColor(Palette.sub)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+
+          if (this.detailSpellings().length > 0) {
+            Column({ space: 6 }) {
+              Text('Common spellings')
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .width('100%')
+              Flex({ wrap: FlexWrap.Wrap }) {
+                ForEach(this.detailSpellings(), (spelling: string) => {
+                  Text(spelling)
+                    .fontSize(13)
+                    .fontColor(this.detailColor())
+                    .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                    .backgroundColor(Palette.surface)
+                    .borderRadius(8)
+                    .margin({ right: 6, bottom: 6 })
+                }, (spelling: string) => spelling)
+              }
+              .width('100%')
+            }
+            .width('100%')
+          }
+
+          Divider().color(Palette.line)
+
+          Text('Example words')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.ink)
+            .width('100%')
+
+          if (this.examples().length === 0) {
+            Text('No example words yet')
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .width('100%')
+          } else {
+            ForEach(this.examples(), (card: SessionCard) => {
+              Text(card.word)
+                .fontSize(15)
+                .fontColor(Palette.ink)
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+                .backgroundColor(Palette.bg)
+                .borderRadius(10)
+                .width('100%')
+            }, (card: SessionCard) => card.key)
+          }
+
+          Column() {
+            AppButton({
+              label: 'Listen',
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => {
+                if (!this.audioBusy) {
+                  this.speakQuestion();
+                }
+              }
+            })
+          }
+          .width('100%')
+          .padding({ top: 4, bottom: 24 })
+        }
+        .padding({ left: 20, right: 20 })
+        .width('100%')
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(this.detailBg())
   }
 
   @Builder
@@ -223,10 +386,23 @@ export struct SoundPracticeView {
       Column({ space: 16 }) {
         Column({ space: 8 }) {
           Row({ space: 10 }) {
-            Text(displayPhoneme(this.symbol))
+            Text(displayPhoneme(this.currentSymbol()))
               .fontSize(48)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)
+              .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+              .onClick(() => {
+                this.showDetail = true;
+              })
+            Text('Details')
+              .fontSize(13)
+              .fontColor(Palette.primary)
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(10)
+              .onClick(() => {
+                this.showDetail = true;
+              })
             Text('Listen')
               .fontSize(13)
               .fontColor(canPlayPhoneme(this.symbol) && !this.audioBusy ? Palette.primary : Palette.sub)
@@ -272,11 +448,9 @@ export struct SoundPracticeView {
           // 反馈区固定占位，答完后原位显示文字并改变背景色
           Column({ space: 8 }) {
             Text(this.answered ?
-              (normWord(this.options[this.picked]) === normWord(this.correctWord) ? 'Correct' :
-                `Answer: ${this.correctWord}`) : '')
+              (this.pickedIsCorrect() ? 'Correct' : `Answer: ${this.correctWord}`) : '')
               .fontSize(15)
-              .fontColor(normWord(this.options[this.picked]) === normWord(this.correctWord)
-                ? Palette.success : Palette.danger)
+              .fontColor(this.pickedIsCorrect() ? Palette.success : Palette.danger)
               .width('100%')
               .textAlign(TextAlign.Center)
           }
@@ -284,8 +458,7 @@ export struct SoundPracticeView {
           .height(56)
           .justifyContent(FlexAlign.Center)
           .backgroundColor(this.answered ?
-            (normWord(this.options[this.picked]) === normWord(this.correctWord) ? Palette.successSoft :
-              Palette.dangerSoft) : Palette.bg)
+            (this.pickedIsCorrect() ? Palette.successSoft : Palette.dangerSoft) : Palette.bg)
           .borderRadius(14)
 
           if (this.answered) {

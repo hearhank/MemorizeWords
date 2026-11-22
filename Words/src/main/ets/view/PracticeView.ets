@@ -5,6 +5,7 @@ import { canPlayPhoneme, displayPhoneme } from '../data/PhonemeData';
 import { ItemKind } from '../model/Models';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct PracticeView {
@@ -38,8 +39,24 @@ export struct PracticeView {
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onChange: () => void = () => {};
   onExit: () => void = () => {};
+  onOpenPhoneme: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
   private lastReviewing: boolean = false;
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
+
+  private roundText(): string {
+    const child = this.store.activeChild();
+    if (!child) {
+      return '';
+    }
+    const rounds = this.store.todayRounds(child.id);
+    const max = this.store.settingsFor(child.id).maxSessionsPerDay;
+    return this.t(`Today is done · Round ${rounds}/${max}`,
+      `今日任务已完成 · 第 ${rounds}/${max} 轮`);
+  }
 
   aboutToAppear(): void {
     TtsService.get().ensure();
@@ -84,6 +101,8 @@ export struct PracticeView {
     this.reviewing = false;
     this.lastReviewing = false;
     if (quiz.index >= quiz.items.length) {
+      // 到达小结即视为本轮完成，兜底避免个别路径漏记轮次
+      this.store.ensureRoundCompleted();
       this.qDone = true;
       this.qEmpty = false;
       return;
@@ -280,6 +299,15 @@ export struct PracticeView {
                   .fontSize(48)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Palette.ink)
+                  .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                  .onClick(() => this.onOpenPhoneme(this.qKey))
+                Text('Details')
+                  .fontSize(13)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(10)
+                  .onClick(() => this.onOpenPhoneme(this.qKey))
                 Text('Listen')
                   .fontSize(13)
                   .fontColor(canPlayPhoneme(this.qKey) && !this.audioBusy ? Palette.primary : Palette.sub)
@@ -455,6 +483,13 @@ export struct PracticeView {
               .fontColor(Palette.ink)
               .textAlign(TextAlign.Center)
               .width('100%')
+              .decoration(this.reviewIsSound ? { type: TextDecorationType.Underline, color: Palette.primary } :
+                { type: TextDecorationType.None })
+              .onClick(() => {
+                if (this.reviewIsSound) {
+                  this.onOpenPhoneme(this.reviewKey);
+                }
+              })
 
             if (this.reviewIpa.length > 0) {
               Text(this.reviewIpa)
@@ -550,10 +585,13 @@ export struct PracticeView {
   resultView() {
     Column({ space: 14 }) {
       Blank()
-      Text('Practice complete')
+      Text(this.t('Round complete', '本轮完成'))
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
+      Text(this.roundText())
+        .fontSize(13)
+        .fontColor(Palette.success)
       Text(`${this.qFirstTry} / ${this.qTotal} correct on first try`)
         .fontSize(15)
         .fontColor(Palette.sub)

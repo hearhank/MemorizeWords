@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
-  phonemeColorFor } from '../data/PhonemeData';
+  phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningText,
   normWord } from '../model/Models';
 import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
@@ -89,6 +89,27 @@ export struct CardView {
   private descriptionText(): string {
     const info = this.phoneme();
     return info ? info.description : '';
+  }
+
+  // 具体发音类型：短元音、爆破音、摩擦音等（音标内容保持英文）
+  private typeLabel(): string {
+    const info = this.phoneme();
+    return info ? info.type : '';
+  }
+
+  // 按发音类型着色
+  private typeColor(): string {
+    return phonemeTypeColorFor(this.cardKey);
+  }
+
+  private typeBg(): string {
+    return phonemeTypeBgFor(this.cardKey);
+  }
+
+  // 常见字母拼写
+  private spellings(): string[] {
+    const info = this.phoneme();
+    return info ? info.spellings : [];
   }
 
   private wordReview(): ReviewState | undefined {
@@ -338,11 +359,11 @@ export struct CardView {
   soundCard() {
     Column({ space: 14 }) {
       Row({ space: 8 }) {
-        Text(this.phonemeGroup())
+        Text(this.typeLabel())
           .fontSize(11)
-          .fontColor(Palette.primary)
+          .fontColor(this.typeColor())
           .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-          .backgroundColor(Palette.primarySoft)
+          .backgroundColor(Palette.surface)
           .borderRadius(8)
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
         Blank()
@@ -356,7 +377,7 @@ export struct CardView {
       Text(displayPhoneme(this.cardKey))
         .fontSize(64)
         .fontWeight(FontWeight.Bold)
-        .fontColor(Palette.ink)
+        .fontColor(this.typeColor())
         .textAlign(TextAlign.Center)
         .width('100%')
         .onClick(() => this.listenSound())
@@ -366,6 +387,28 @@ export struct CardView {
         .fontColor(Palette.sub)
         .textAlign(TextAlign.Center)
         .width('100%')
+
+      if (this.spellings().length > 0) {
+        Column({ space: 6 }) {
+          Text('Common spellings')
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .width('100%')
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(this.spellings(), (spelling: string) => {
+              Text(spelling)
+                .fontSize(13)
+                .fontColor(this.typeColor())
+                .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                .backgroundColor(Palette.surface)
+                .borderRadius(8)
+                .margin({ right: 6, bottom: 6 })
+            }, (spelling: string) => spelling)
+          }
+          .width('100%')
+        }
+        .width('100%')
+      }
 
       Divider().color(Palette.line)
 
@@ -391,7 +434,7 @@ export struct CardView {
     }
     .width('100%')
     .padding(22)
-    .backgroundColor(Palette.surface)
+    .backgroundColor(this.typeBg())
     .borderRadius(22)
   }
 
@@ -476,11 +519,6 @@ export struct CardView {
   private exampleText(): string {
     const example = this.entryExample();
     return example.length > 0 ? example : '[This is an example sentence.]';
-  }
-
-  private phonemeGroup(): string {
-    const info = this.phoneme();
-    return info ? info.group : 'Sound';
   }
 
   private reviewLine(): string {

@@ -12,7 +12,8 @@ import {
   explanationNeedsWork
 } from '../logic/DictionaryCleanup';
 
-const VISIBLE_LIMIT: number = 100;
+const PAGE_SIZE: number = 50;
+const CATEGORY_ALL: string = 'ALL';
 
 @Component
 export struct DictionaryView {
@@ -31,6 +32,8 @@ export struct DictionaryView {
   @State query: string = '';
   @State mode: string = 'list';
   @State cleanupMode: boolean = false;
+  @State category: string = CATEGORY_ALL;
+  @State page: number = 0;
   @State formWord: string = '';
   @State formIpa: string = '';
   @State formPos: string = '';
@@ -45,8 +48,9 @@ export struct DictionaryView {
       return list;
     }
     return list.filter((e: DictEntry) =>
-      normWord(e.word).includes(q) || e.meaning.toLowerCase().includes(q) ||
-      e.meaningCn.toLowerCase().includes(q));
+      normWord(e.word).includes(q) ||
+      (e.origin !== undefined && normWord(e.origin).includes(q)) ||
+      e.meaning.toLowerCase().includes(q) || e.meaningCn.toLowerCase().includes(q));
   }
 
   private allEntries(): DictEntry[] {
@@ -55,29 +59,8 @@ export struct DictionaryView {
     return custom.concat(list);
   }
 
-  private libraryKeys(): Set<string> {
-    const keys = new Set<string>();
-    const child = this.store.activeChild();
-    if (!child) {
-      return keys;
-    }
-    for (const library of this.store.state.libraries) {
-      if (library.childId !== child.id) {
-        continue;
-      }
-      for (const unit of library.units) {
-        for (const word of unit.words) {
-          keys.add(normWord(word));
-        }
-      }
-    }
-    return keys;
-  }
-
-  // 释义为空 / 为中文，或未加入当前孩子任何词库；编辑确认过的词不再出现
+  // 释义为空或为中文的词条需要整理；已确认过的词不再出现
   private cleanupEntries(): DictEntry[] {
-    const hasChild = this.store.activeChild() !== undefined;
-    const included = this.libraryKeys();
     const done = new Set<string>();
     for (const word of this.store.state.cleanupDone) {
       done.add(normWord(word));
@@ -88,8 +71,7 @@ export struct DictionaryView {
       if (done.has(key)) {
         continue;
       }
-      const inLibrary = !hasChild || included.has(key);
-      if (cleanupReason(entry, inLibrary) === CLEANUP_NONE) {
+      if (cleanupReason(entry) === CLEANUP_NONE) {
         continue;
       }
       list.push(entry);
@@ -112,7 +94,7 @@ export struct DictionaryView {
     if (explanationNeedsWork(entry)) {
       return this.t('Chinese explanation', '释义为中文');
     }
-    return this.t('Not in libraries', '未加入词库');
+    return this.t('Needs review', '待检查');
   }
 
   private canDeleteEditing(): boolean {
@@ -121,10 +103,81 @@ export struct DictionaryView {
     return entry !== undefined && !entry.builtin;
   }
 
-  // 系统词库有数千条，列表只渲染前一部分，避免一次性创建大量组件
-  private visibleEntries(): DictEntry[] {
+  private editingEntry(): DictEntry | undefined {
+    return this.store.state.dictionary.find((e: DictEntry) =>
+      normWord(e.word) === normWord(this.editingOriginal));
+  }
+
+  private editingHasCopy(): boolean {
+    const entry = this.editingEntry();
+    return entry !== undefined && entry.origin !== undefined && entry.origin.length > 0;
+  }
+
+  private editingIsSystem(): boolean {
+    const entry = this.editingEntry();
+    if (!entry) {
+      return false;
+    }
+    return entry.builtin || (entry.origin !== undefined && entry.origin.length > 0);
+  }
+
+  private categoryOf(word: string): string {
+    const text = word.trim();
+    if (text.length === 0) {
+      return '#';
+    }
+    const first = text.charAt(0);
+    const upper = first.toUpperCase();
+    if (upper.length === 1 && upper >= 'A' && upper <= 'Z') {
+      return upper;
+    }
+    return '#';
+  }
+
+  private categories(): string[] {
+    const list: string[] = [CATEGORY_ALL];
+    for (let i = 0; i < 26; i++) {
+      list.push(String.fromCharCode(65 + i));
+    }
+    list.push('#');
+    return list;
+  }
+
+  private categorizedEntries(): DictEntry[] {
     const all = this.entries();
-    return all.length > VISIBLE_LIMIT ? all.slice(0, VISIBLE_LIMIT) : all;
+    if (this.category === CATEGORY_ALL) {
+      return all;
+    }
+    return all.filter((e: DictEntry) => this.categoryOf(e.word) === this.category);
+  }
+
+  private pageCount(): number {
+    const total = this.categorizedEntries().length;
+    return total === 0 ? 1 : Math.ceil(total / PAGE_SIZE);
+  }
+
+  private currentPage(): number {
+    const last = this.pageCount() - 1;
+    return this.page > last ? last : this.page;
+  }
+
+  private pageEntries(): DictEntry[] {
+    const all = this.categorizedEntries();
+    const start = this.currentPage() * PAGE_SIZE;
+    return all.slice(start, start + PAGE_SIZE);
+  }
+
+  private setCategory(next: string): void {
+    this.category = next;
+    this.page = 0;
+  }
+
+  private goPage(delta: number): void {
+    const next = this.currentPage() + delta;
+    if (next < 0 || next >= this.pageCount()) {
+      return;
+    }
+    this.page = next;
   }
 
   // 搜索词是否命中任何词条的拼写（只命中释义时不提示补词）
@@ -133,7 +186,8 @@ export struct DictionaryView {
     if (q.length === 0) {
       return true;
     }
-    return this.store.state.dictionary.some((e: DictEntry) => normWord(e.word).includes(q));
+    return this.store.state.dictionary.some((e: DictEntry) =>
+      normWord(e.word).includes(q) || (e.origin !== undefined && normWord(e.origin).includes(q)));
   }
 
   // used/books 这类未收录的变形词，反查词库里存在的原形
@@ -228,17 +282,18 @@ export struct DictionaryView {
 
   private async save(): Promise<void> {
     if (this.formWord.trim().length === 0) {
-      this.onToast('Word cannot be empty');
+      this.onToast(this.t('Word cannot be empty', '单词不能为空'));
       return;
     }
     if (this.mode === 'add') {
       const ok = await this.store.addWord(this.formWord, this.formIpa, this.formPos, this.formMeaning, this.formExample);
       if (!ok) {
-        this.onToast('This word already exists');
+        this.onToast(this.t('This word already exists', '该词条已存在'));
         return;
       }
-      this.onToast('Word added');
+      this.onToast(this.t('Word added', '词条已添加'));
     } else {
+      const systemEdit = this.editingIsSystem();
       const ok = await this.store.updateWord(this.editingOriginal, this.formWord, this.formIpa, this.formPos,
         this.formMeaning, this.formExample);
       if (!ok) {
@@ -248,8 +303,10 @@ export struct DictionaryView {
       if (this.cleanupMode) {
         await this.store.markCleanupDone(this.formWord);
         this.onToast(this.t('Saved and removed from the list', '已保存并移出列表'));
+      } else if (systemEdit) {
+        this.onToast(this.t('Saved as an editable copy', '已保存为可编辑副本'));
       } else {
-        this.onToast('Word updated');
+        this.onToast(this.t('Word updated', '词条已更新'));
       }
     }
     this.mode = 'list';
@@ -257,13 +314,16 @@ export struct DictionaryView {
   }
 
   private async remove(): Promise<void> {
+    const hadCopy = this.editingHasCopy();
     const ok = await this.store.deleteWord(this.editingOriginal);
     if (!ok) {
-      this.onToast('Built-in words cannot be deleted');
+      this.onToast(this.t('Built-in words cannot be deleted', '内置词条不能删除'));
       return;
     }
     this.mode = 'list';
-    this.onToast('Word deleted');
+    this.onToast(hadCopy
+      ? this.t('Copy deleted, original restored', '已删除副本，恢复原词条')
+      : this.t('Word deleted', '词条已删除'));
     this.onChange();
   }
 
@@ -301,10 +361,10 @@ export struct DictionaryView {
   listView() {
     Column({ space: 12 }) {
       Text(this.cleanupMode
-        ? this.t('Words whose English explanation is empty or Chinese, or that are not in any of this learner’s libraries. Saving an edit removes it from this list.',
-          '列出英文释义为空或为中文的词，以及未加入当前孩子任何词库的词。编辑保存后自动移出列表。')
-        : this.t('Built-in entries are read-only. Add a word when a library reports a missing word.',
-          '内置词条只读。词库提示缺词时可以在这里添加。'))
+        ? this.t('Words whose English explanation is empty or Chinese, or that are not in any of this user’s libraries. Saving an edit removes it from this list.',
+          '列出英文释义为空或为中文的词，以及未加入当前用户任何词库的词。编辑保存后自动移出列表。')
+        : this.t('All entries can be edited. Editing a built-in word saves an editable copy; the original stays in the system and returns if the copy is deleted.',
+          '所有词条都可以修改。修改内置词条会保存一份可编辑副本，系统原词条仍然保留；删除副本即可恢复。'))
         .fontSize(12)
         .fontColor(Palette.sub)
         .lineHeight(18)
@@ -319,6 +379,7 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
         .onChange((value: string) => {
           this.query = value;
+          this.page = 0;
         })
 
       if (!this.cleanupMode) {
@@ -371,9 +432,31 @@ export struct DictionaryView {
           .onClick(() => {
             this.cleanupMode = !this.cleanupMode;
             this.query = '';
+            this.page = 0;
           })
       }
       .margin({ left: 20, right: 20 })
+
+      if (!this.cleanupMode) {
+        Scroll() {
+          Row({ space: 8 }) {
+            ForEach(this.categories(), (item: string) => {
+              Text(item === CATEGORY_ALL ? this.t('All', '全部') : item)
+                .fontSize(12)
+                .fontColor(this.category === item ? Palette.onPrimary : Palette.ink)
+                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                .backgroundColor(this.category === item ? Palette.primary : Palette.surface)
+                .borderRadius(9)
+                .onClick(() => this.setCategory(item))
+            }, (item: string) => item)
+          }
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .width('100%')
+        .padding({ left: 20, right: 20 })
+        .margin({ top: 8, bottom: 4 })
+      }
 
       if (!this.spellingMatched() && this.suggestionWord().length > 0) {
         Column({ space: 8 }) {
@@ -414,11 +497,9 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
       }
 
-      Text(this.cleanupMode
-        ? this.t(`Showing ${this.visibleEntries().length} of ${this.entries().length} words to clean up.`,
-          `共 ${this.entries().length} 个待整理词条，当前显示 ${this.visibleEntries().length} 个。`)
-        : this.t(`Showing ${this.visibleEntries().length} of ${this.entries().length} entries. Search to see more.`,
-          `共 ${this.entries().length} 个词条，当前显示 ${this.visibleEntries().length} 个，输入关键词可查看其余词条。`))
+      Text(this.t(
+        `${this.entries().length} entries · page ${this.currentPage() + 1}/${this.pageCount()}`,
+        `共 ${this.entries().length} 个词条 · 第 ${this.currentPage() + 1}/${this.pageCount()} 页`))
         .fontSize(11)
         .fontColor(Palette.sub)
         .width('100%')
@@ -426,7 +507,7 @@ export struct DictionaryView {
 
       Scroll() {
         Column({ space: 8 }) {
-          ForEach(this.visibleEntries(), (entry: DictEntry) => {
+          ForEach(this.pageEntries(), (entry: DictEntry) => {
             Column({ space: 4 }) {
               Row({ space: 8 }) {
                 Text(entry.word)
@@ -451,8 +532,18 @@ export struct DictionaryView {
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => this.startEdit(entry))
+                } else if (entry.origin !== undefined && entry.origin.length > 0) {
+                  Tag({ label: this.t('Edited', '已修改') })
+                  Text(this.t('Edit', '编辑'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => this.startEdit(entry))
                 } else if (entry.builtin) {
                   Tag({ label: this.t('Built-in', '内置') })
+                  Text(this.t('Edit', '编辑'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => this.startEdit(entry))
                 } else {
                   Text(this.t('Edit', '编辑'))
                     .fontSize(12)
@@ -482,6 +573,12 @@ export struct DictionaryView {
                   .fontColor(Palette.sub)
                   .width('100%')
               }
+              if (entry.origin !== undefined && normWord(entry.origin) !== normWord(entry.word)) {
+                Text(this.t(`Replaces “${entry.origin}”`, `替代原词条 “${entry.origin}”`))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+              }
             }
             .width('100%')
             .padding(12)
@@ -494,6 +591,27 @@ export struct DictionaryView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+
+      Row({ space: 16 }) {
+        Text(this.t('‹ Previous', '‹ 上一页'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .opacity(this.currentPage() > 0 ? 1 : 0.35)
+          .padding({ top: 8, bottom: 8 })
+          .onClick(() => this.goPage(-1))
+        Text(`${this.currentPage() + 1} / ${this.pageCount()}`)
+          .fontSize(12)
+          .fontColor(Palette.sub)
+        Text(this.t('Next ›', '下一页 ›'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .opacity(this.currentPage() < this.pageCount() - 1 ? 1 : 0.35)
+          .padding({ top: 8, bottom: 8 })
+          .onClick(() => this.goPage(1))
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+      .padding({ top: 6, bottom: 10 })
     }
     .width('100%')
     .height('100%')
@@ -508,6 +626,15 @@ export struct DictionaryView {
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.ink)
           .width('100%')
+
+        if (this.mode === 'edit' && this.editingIsSystem()) {
+          Text(this.t('Saving creates an editable copy. The original system entry is kept and returns if you delete the copy.',
+            '保存会生成一份可编辑副本，系统原词条继续保留；删除副本即可恢复。'))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .lineHeight(18)
+            .width('100%')
+        }
 
         Text(this.t('Word', '单词'))
           .fontSize(12)
@@ -590,7 +717,9 @@ export struct DictionaryView {
         })
         if (this.mode === 'edit' && this.canDeleteEditing()) {
           AppButton({
-            label: this.t('Delete this word', '删除这个词条'),
+            label: this.editingHasCopy()
+              ? this.t('Restore original entry', '恢复原词条')
+              : this.t('Delete this word', '删除这个词条'),
             bg: Palette.dangerSoft,
             fg: Palette.danger,
             onTap: () => {

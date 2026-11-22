@@ -75,8 +75,8 @@ export struct SoundsView {
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text(this.t('All 48 IPA sounds are open to every learner. Tap one to listen and practise.',
-            '48 个国际音标对所有孩子开放。点击任意音标即可学习与练习。'))
+          Text(this.t('All 48 IPA sounds are open to every user. Tap one to listen and practise.',
+            '48 个国际音标对所有用户开放。点击任意音标即可学习与练习。'))
             .fontSize(13)
             .fontColor(Palette.sub)
             .lineHeight(19)
@@ -122,8 +122,8 @@ export struct SoundsView {
           .width('100%')
         })
 
-        Text(this.t('Sounds are shared content. Progress is saved for the current learner.',
-          '音标是共享内容，学习进度按当前孩子保存。'))
+        Text(this.t('Sounds are shared content. Progress is saved for the current user.',
+          '音标是共享内容，学习进度按当前用户保存。'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .padding({ top: 4, bottom: 24 })
