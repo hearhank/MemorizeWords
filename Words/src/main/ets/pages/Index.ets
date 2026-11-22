@@ -39,6 +39,7 @@ struct Index {
   @State cardStack: CardTarget[] = [];
   @State cardIndex: number = 0;
   @State cardReturnRoute: string = 'main';
+  @State practiceReturnTab: number = 1;
   @State mainKey: number = 0;
   @State themeKey: number = 0;
   @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
@@ -215,6 +216,25 @@ struct Index {
       this.bump();
       return;
     }
+    this.practiceReturnTab = 1;
+    this.route = 'practice';
+    this.bump();
+  }
+
+  // 图表页选中某一天后直接复习该天到期的词，不计入每日轮次
+  private reviewDay(keys: string[]): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.toast('Add a user first');
+      return;
+    }
+    const reason = this.store.startQuickReview(child.id, keys);
+    if (reason.length > 0) {
+      this.toast(this.reasonText(reason));
+      this.bump();
+      return;
+    }
+    this.practiceReturnTab = 2;
     this.route = 'practice';
     this.bump();
   }
@@ -268,6 +288,7 @@ struct Index {
         message += this.t(` · ${report.missing.length} missing from dictionary`,
           ` · 词典缺 ${report.missing.length} 个词`);
       }
+      message += this.t(' · Export a backup to keep it safe', ' · 建议导出一次备份');
       this.toast(message);
       this.bump();
     } catch (error) {
@@ -279,6 +300,10 @@ struct Index {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const ok = await FileService.saveText(context, 'memorize-backup.json', this.store.exportJson());
+      if (ok) {
+        await this.store.markBackupExported();
+        this.bump();
+      }
       this.toast(ok ? 'Backup saved' : 'Export cancelled');
     } catch (error) {
       this.toast('Could not export the backup');
@@ -406,7 +431,7 @@ struct Index {
         PracticeView({
           revision: this.revision,
           onChange: () => this.bump(),
-          onExit: () => this.goMain(1),
+          onExit: () => this.goMain(this.practiceReturnTab),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'practice'),
           onToast: (message: string) => this.toast(message)
         })
@@ -670,6 +695,9 @@ struct Index {
             onOpenChart: () => {
               this.tab = 2;
               this.bump();
+            },
+            onExportBackup: () => {
+              this.exportBackup();
             }
           })
         }
@@ -678,7 +706,8 @@ struct Index {
         TabContent() {
           ChartView({
             revision: this.revision,
-            onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'main')
+            onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'main'),
+            onReviewWords: (keys: string[]) => this.reviewDay(keys)
           })
         }
         .tabBar(this.t('Chart', '图表'))

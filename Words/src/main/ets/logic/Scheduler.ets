@@ -583,6 +583,77 @@ export function streakDays(state: AppState, childId: string): number {
   return count;
 }
 
+export interface Milestone {
+  // streak 连续天数，mastered 已掌握单词数
+  type: string;
+  value: number;
+}
+
+const STREAK_MILESTONES: number[] = [7, 30, 100];
+const MASTERED_MILESTONES: number[] = [100, 500, 1000];
+
+export function masteredWordTotal(state: AppState, childId: string): number {
+  let count = 0;
+  for (const library of childLibraries(state, childId)) {
+    for (const unit of library.units) {
+      count += masteredCount(state, childId, unit);
+    }
+  }
+  return count;
+}
+
+// 当前已经达到的所有里程碑（含之前提示过的）
+export function reachedMilestones(state: AppState, childId: string): Milestone[] {
+  const result: Milestone[] = [];
+  if (!childId) {
+    return result;
+  }
+  const streak = streakDays(state, childId);
+  for (const value of STREAK_MILESTONES) {
+    if (streak >= value) {
+      result.push({ type: 'streak', value: value });
+    }
+  }
+  const mastered = masteredWordTotal(state, childId);
+  for (const value of MASTERED_MILESTONES) {
+    if (mastered >= value) {
+      result.push({ type: 'mastered', value: value });
+    }
+  }
+  return result;
+}
+
+export function milestoneKey(childId: string, milestone: Milestone): string {
+  return `${childId}|${milestone.type}|${milestone.value}`;
+}
+
+// 过滤掉已经提示过的里程碑，保证同一档只弹一次
+export function freshMilestones(state: AppState, childId: string): Milestone[] {
+  const result: Milestone[] = [];
+  for (const milestone of reachedMilestones(state, childId)) {
+    if (!state.milestones.includes(milestoneKey(childId, milestone))) {
+      result.push(milestone);
+    }
+  }
+  return result;
+}
+
+const BACKUP_REMINDER_MS = 30 * DAY_MS;
+
+// 导入或恢复后有新数据，或超过 30 天没导出，或从未备份但已有学习记录时提醒
+export function needsBackupReminder(state: AppState, now: number): boolean {
+  if (state.children.length === 0) {
+    return false;
+  }
+  if (state.dirtySinceBackup) {
+    return true;
+  }
+  if (state.lastBackupAt === 0) {
+    return state.days.some((d: DayState) => d.rounds > 0);
+  }
+  return now - state.lastBackupAt > BACKUP_REMINDER_MS;
+}
+
 function toCard(entry: DictEntry, state: AppState): SessionCard {
   return {
     kind: ItemKind.WORD,

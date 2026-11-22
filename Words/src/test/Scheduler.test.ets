@@ -2,6 +2,7 @@ import { describe, it, expect } from '@ohos/hypium';
 import {
   AppState,
   ChildProfile,
+  DayState,
   DictEntry,
   Grade,
   ItemKind,
@@ -24,7 +25,11 @@ import {
   dueWordBuckets,
   dueWordKeys,
   effectiveSettings,
+  freshMilestones,
   getDayState,
+  milestoneKey,
+  needsBackupReminder,
+  reachedMilestones,
   weakWordCards,
   withWeakWords
 } from '../main/ets/logic/Scheduler';
@@ -67,6 +72,27 @@ function baseState(): AppState {
   const library: Library = { id: 'l1', childId: 'c1', name: 'Library', units: [unit] };
   state.libraries = [library];
   return state;
+}
+
+// 造最近 days 天的完成记录，用于连续天数相关用例
+function addStreak(state: AppState, childId: string, days: number): void {
+  const dayMs = 24 * 60 * 60 * 1000;
+  for (let offset = 0; offset < days; offset++) {
+    const d = new Date(Date.now() - offset * dayMs);
+    const m = d.getMonth() + 1;
+    const dd = d.getDate();
+    const date = `${d.getFullYear()}-${m < 10 ? '0' : ''}${m}-${dd < 10 ? '0' : ''}${dd}`;
+    const item: DayState = {
+      key: `${childId}|${date}`,
+      childId: childId,
+      date: date,
+      sessions: 1,
+      rounds: 1,
+      newIntroduced: 0,
+      lastUnmasteredRatio: 0
+    };
+    state.days.push(item);
+  }
 }
 
 export default function schedulerTest() {
@@ -388,6 +414,84 @@ export default function schedulerTest() {
       // 同一天再完成一轮，计数累加
       completeRound(state, 'c1', '2026-11-22');
       expect(getDayState(state, 'c1', '2026-11-22').rounds).assertEqual(2);
+    });
+
+    it('milestones_include_streak_thresholds', 0, () => {
+      const state = baseState();
+      addStreak(state, 'c1', 8);
+      const reached = reachedMilestones(state, 'c1');
+      let hasSeven = false;
+      let hasThirty = false;
+      for (const milestone of reached) {
+        if (milestone.type === 'streak' && milestone.value === 7) {
+          hasSeven = true;
+        }
+        if (milestone.type === 'streak' && milestone.value === 30) {
+          hasThirty = true;
+        }
+      }
+      expect(hasSeven).assertTrue();
+      expect(hasThirty).assertFalse();
+    });
+
+    it('milestones_include_mastered_threshold', 0, () => {
+      const state = baseState();
+      const words: string[] = [];
+      for (let i = 0; i < 100; i++) {
+        words.push(`w${i}`);
+      }
+      const unit: Unit = { id: 'u2', title: 'Big unit', words: words };
+      state.libraries = [{ id: 'l1', childId: 'c1', name: 'Library', units: [unit] }];
+      const reviews: ReviewState[] = [];
+      for (const word of words) {
+        const review = reviewOf(word, 'c1');
+        review.mastered = true;
+        reviews.push(review);
+      }
+      state.reviews = reviews;
+      const reached = reachedMilestones(state, 'c1');
+      let hasHundred = false;
+      for (const milestone of reached) {
+        if (milestone.type === 'mastered' && milestone.value === 100) {
+          hasHundred = true;
+        }
+      }
+      expect(hasHundred).assertTrue();
+    });
+
+    it('shown_milestones_are_not_repeated', 0, () => {
+      const state = baseState();
+      addStreak(state, 'c1', 8);
+      state.milestones = [milestoneKey('c1', { type: 'streak', value: 7 })];
+      const fresh = freshMilestones(state, 'c1');
+      let repeated = false;
+      for (const milestone of fresh) {
+        if (milestone.type === 'streak' && milestone.value === 7) {
+          repeated = true;
+        }
+      }
+      expect(repeated).assertFalse();
+    });
+
+    it('backup_reminder_after_import', 0, () => {
+      const state = baseState();
+      state.dirtySinceBackup = true;
+      expect(needsBackupReminder(state, Date.now())).assertTrue();
+    });
+
+    it('backup_reminder_when_never_backed_up', 0, () => {
+      const state = baseState();
+      const day = getDayState(state, 'c1', todayKey());
+      day.rounds = 1;
+      expect(needsBackupReminder(state, Date.now())).assertTrue();
+    });
+
+    it('backup_reminder_quiet_when_recent', 0, () => {
+      const state = baseState();
+      state.lastBackupAt = Date.now() - 24 * 60 * 60 * 1000;
+      const day = getDayState(state, 'c1', todayKey());
+      day.rounds = 1;
+      expect(needsBackupReminder(state, Date.now())).assertFalse();
     });
   });
 }

@@ -12,6 +12,7 @@ export struct ChartView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onOpenWord: (word: string) => void = () => {};
+  onReviewWords: (keys: string[]) => void = () => {};
   @State selectedLibraryId: string = CURRENT_LIBRARY;
   @State selectedBucket: number = -1;
   @State periodDays: number = 14;
@@ -279,11 +280,23 @@ export struct ChartView {
   @Builder
   bucketList() {
     Column({ space: 8 }) {
-      Text(this.t(`${this.selectedKeys().length} words · ${this.bucketLabel(this.selectedBucket)}`,
-        `${this.selectedKeys().length} 个词 · ${this.bucketLabel(this.selectedBucket)}`))
-        .fontSize(13)
-        .fontColor(Palette.sub)
-        .width('100%')
+      Row({ space: 10 }) {
+        Text(this.t(`${this.selectedKeys().length} words · ${this.bucketLabel(this.selectedBucket)}`,
+          `${this.selectedKeys().length} 个词 · ${this.bucketLabel(this.selectedBucket)}`))
+          .fontSize(13)
+          .fontColor(Palette.sub)
+          .layoutWeight(1)
+        if (this.selectedKeys().length > 0) {
+          Text(this.t('Review these', '复习这些'))
+            .fontSize(13)
+            .fontColor(Palette.primary)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => this.onReviewWords(this.selectedKeys()))
+        }
+      }
+      .width('100%')
       ForEach(this.selectedKeys(), (key: string) => {
         Row({ space: 10 }) {
           Column({ space: 3 }) {

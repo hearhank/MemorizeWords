@@ -118,6 +118,12 @@ export interface AppState {
   settings: Settings;
   activeChildId: string;
   parentPin: string;
+  // 最近一次导出备份的时间，0 表示从未备份
+  lastBackupAt: number;
+  // 导入或恢复后有新数据，提示用户导出一次备份
+  dirtySinceBackup: boolean;
+  // 已经提示过的里程碑，格式 childId|type|value
+  milestones: string[];
 }
 
 export interface SessionCard {
@@ -169,6 +175,8 @@ export interface QuizSession {
   reviewing: QuizItem | null;
   // 本轮是否已经计入今日轮次，避免重复计数
   roundDone: boolean;
+  // 快捷复习：临时队列，不计入每日轮次
+  noRound: boolean;
   startedAt: number;
 }
 
@@ -220,7 +228,10 @@ export function createEmptyState(): AppState {
     cursors: [],
     settings: defaultSettings(),
     activeChildId: '',
-    parentPin: '1234'
+    parentPin: '1234',
+    lastBackupAt: 0,
+    dirtySinceBackup: false,
+    milestones: []
   };
 }
 

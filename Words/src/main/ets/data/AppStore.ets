@@ -53,8 +53,12 @@ import {
   ensureReview,
   findEntry,
   findReview,
+  freshMilestones,
   getCursor,
   getDayState,
+  milestoneKey,
+  Milestone,
+  needsBackupReminder,
   phonemeCard,
   rebuildQuestion,
   setCursor,
@@ -177,6 +181,15 @@ function normalizeState(raw: AppState): AppState {
   }
   if (!state.parentPin) {
     state.parentPin = '1234';
+  }
+  if (!state.lastBackupAt) {
+    state.lastBackupAt = 0;
+  }
+  if (!state.dirtySinceBackup) {
+    state.dirtySinceBackup = false;
+  }
+  if (!state.milestones) {
+    state.milestones = [];
   }
   if (!state.activeChildId && state.children.length > 0) {
     state.activeChildId = state.children[0].id;
@@ -778,6 +791,28 @@ export class AppStore {
     return count;
   }
 
+  // 取一次新达到的里程碑并记为已提示，同一档不会重复弹
+  takeMilestones(childId: string): Milestone[] {
+    const fresh = freshMilestones(this.state, childId);
+    for (const milestone of fresh) {
+      this.state.milestones.push(milestoneKey(childId, milestone));
+    }
+    if (fresh.length > 0) {
+      this.save();
+    }
+    return fresh;
+  }
+
+  needsBackupReminder(now: number): boolean {
+    return needsBackupReminder(this.state, now);
+  }
+
+  async markBackupExported(): Promise<void> {
+    this.state.lastBackupAt = Date.now();
+    this.state.dirtySinceBackup = false;
+    await this.save();
+  }
+
   currentUnitFor(childId: string): Unit | undefined {
     return currentUnit(this.state, childId);
   }
@@ -930,7 +965,17 @@ export class AppStore {
     return REASON_NONE;
   }
 
-  private newQuizSession(childId: string, questions: QuizQuestion[]): QuizSession {
+  // 图表页的快捷复习：只练习选中日期到期的词，临时队列，不计入今日轮次
+  startQuickReview(childId: string, keys: string[]): string {
+    const built = buildQuizForKeys(this.state, childId, keys);
+    if (built.questions.length === 0) {
+      return built.reason;
+    }
+    this.quiz = this.newQuizSession(childId, shuffleQuiz(built.questions), true);
+    return REASON_NONE;
+  }
+
+  private newQuizSession(childId: string, questions: QuizQuestion[], noRound: boolean = false): QuizSession {
     const items: QuizItem[] = [];
     for (const question of questions) {
       items.push({ question: question, attempts: 0, firstTry: -1, resolved: false });
@@ -944,6 +989,7 @@ export class AppStore {
       typed: '',
       reviewing: null,
       roundDone: false,
+      noRound: noRound,
       startedAt: Date.now()
     };
   }
@@ -1078,6 +1124,11 @@ export class AppStore {
   }
 
   private finalizeQuiz(quiz: QuizSession): void {
+    if (quiz.noRound) {
+      // 快捷复习是临时队列，不写入今日轮次
+      this.save();
+      return;
+    }
     if (!quiz.roundDone) {
       completeRound(this.state, quiz.childId, todayKey());
       quiz.roundDone = true;
@@ -1544,6 +1595,7 @@ export class AppStore {
 
   async applyImport(report: ImportReport): Promise<void> {
     if (!report.empty) {
+      this.state.dirtySinceBackup = true;
       await this.save();
     }
   }
@@ -1575,6 +1627,7 @@ export class AppStore {
         parsed.dictionary = this.state.dictionary;
       }
       this.state = parsed;
+      this.state.dirtySinceBackup = true;
       if (this.bundledDictionary.length > 0) {
         this.mergeBundledDictionary();
       } else if (this.state.dictionary.length === 0) {
@@ -1658,6 +1711,7 @@ export class AppStore {
     if (!this.state.activeChildId && this.state.children.length > 0) {
       this.state.activeChildId = this.state.children[0].id;
     }
+    this.state.dirtySinceBackup = true;
     await this.save();
     return true;
   }

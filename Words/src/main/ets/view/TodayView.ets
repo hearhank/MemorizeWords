@@ -11,6 +11,7 @@ export struct TodayView {
   onStudy: () => void = () => {};
   onOpenReport: () => void = () => {};
   onOpenChart: () => void = () => {};
+  onExportBackup: () => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -116,6 +117,10 @@ export struct TodayView {
   private daysDone(): number {
     const child = this.store.activeChild();
     return child ? this.store.completedDays(child.id) : 0;
+  }
+
+  private backupDue(): boolean {
+    return this.store.needsBackupReminder(Date.now());
   }
 
   @Builder
@@ -227,6 +232,27 @@ export struct TodayView {
           isEnabled: this.canStart(),
           onTap: () => this.onStudy()
         })
+
+        if (this.backupDue()) {
+          Row({ space: 10 }) {
+            Text(this.t('No recent backup. Export one to keep your data safe.',
+              '很久没有备份了，导出一次以防数据丢失。'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .layoutWeight(1)
+            Text(this.t('Export', '导出'))
+              .fontSize(13)
+              .fontColor(Palette.primary)
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(10)
+              .onClick(() => this.onExportBackup())
+          }
+          .width('100%')
+          .padding(14)
+          .backgroundColor(Palette.surface)
+          .borderRadius(14)
+        }
       }
     }
     .padding({ left: 20, right: 20, top: 8, bottom: 24 })

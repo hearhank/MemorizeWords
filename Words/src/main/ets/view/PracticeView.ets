@@ -28,6 +28,7 @@ export struct PracticeView {
   @State qReviewed: number = 0;
   @State qNeedsReview: string[] = [];
   @State reviewing: boolean = false;
+  @State quick: boolean = false;
   @State showResult: boolean = false;
   @State resultCorrect: boolean = false;
   @State reviewIsSound: boolean = false;
@@ -58,6 +59,28 @@ export struct PracticeView {
       `今日任务已完成 · 第 ${rounds}/${max} 轮`);
   }
 
+  // 正常轮次结束后提示新达到的里程碑；快捷复习不计入轮次，也不提示
+  private announceMilestones(): void {
+    if (this.quick) {
+      return;
+    }
+    const child = this.store.activeChild();
+    if (!child) {
+      return;
+    }
+    const milestones = this.store.takeMilestones(child.id);
+    for (const milestone of milestones) {
+      this.onToast(this.milestoneText(milestone.type, milestone.value));
+    }
+  }
+
+  private milestoneText(type: string, value: number): string {
+    if (type === 'streak') {
+      return this.t(`${value}-day streak! Keep it going.`, `连续 ${value} 天！继续保持。`);
+    }
+    return this.t(`${value} words mastered!`, `已掌握 ${value} 个单词！`);
+  }
+
   aboutToAppear(): void {
     TtsService.get().ensure();
     this.sync();
@@ -73,6 +96,7 @@ export struct PracticeView {
       return;
     }
     this.qTotal = quiz.items.length;
+    this.quick = quiz.noRound;
     this.qIndex = Math.min(quiz.index + 1, this.qTotal);
     this.qFirstTry = this.store.quizFirstTryCorrect();
     const needs = this.store.quizNeedsReviewCards();
@@ -103,6 +127,7 @@ export struct PracticeView {
     if (quiz.index >= quiz.items.length) {
       // 到达小结即视为本轮完成，兜底避免个别路径漏记轮次
       this.store.ensureRoundCompleted();
+      this.announceMilestones();
       this.qDone = true;
       this.qEmpty = false;
       return;
@@ -585,13 +610,15 @@ export struct PracticeView {
   resultView() {
     Column({ space: 14 }) {
       Blank()
-      Text(this.t('Round complete', '本轮完成'))
+      Text(this.quick ? this.t('Review complete', '复习完成') : this.t('Round complete', '本轮完成'))
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
-      Text(this.roundText())
+      Text(this.quick
+        ? this.t('Quick review · not counted in today\'s rounds', '快捷复习 · 不计入今日轮次')
+        : this.roundText())
         .fontSize(13)
-        .fontColor(Palette.success)
+        .fontColor(this.quick ? Palette.sub : Palette.success)
       Text(`${this.qFirstTry} / ${this.qTotal} correct on first try`)
         .fontSize(15)
         .fontColor(Palette.sub)
@@ -621,7 +648,10 @@ export struct PracticeView {
           .fontColor(Palette.success)
       }
       Blank()
-      AppButton({ label: 'Back to Today', onTap: () => this.finish() })
+      AppButton({
+        label: this.quick ? this.t('Back to chart', '返回图表') : this.t('Back to Today', '返回今天'),
+        onTap: () => this.finish()
+      })
     }
     .width('100%')
     .height('100%')
