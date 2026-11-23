@@ -24,7 +24,7 @@
 | D8 提醒配置 | M2 | 已通过 | 1/3 | c0c0540 | 包名取应用信息；发布失败写入消息中心 |
 | D9 i18n 清理 | M3 | 已通过 | 2/3 | c202842 | 5 个视图 + Index/CardConfig/查词弹窗；新增自检脚本 |
 | D10 查词安全 | M3 | 已通过 | 2/3 | 2239c8e | https + 域名白名单（内置有道/用户登记）、512 KB 上限、设置页即时校验 |
-| D11 代码清理 | M3 | 未开始 | - | - | - |
+| D11 代码清理 | M3 | 已通过 | 1/3 | eff3dc1 | 删除 WordsView；去掉无用 revision；switchChild 不再整页重建 |
 | D12 异常可观测 | M3 | 未开始 | - | - | 依赖 D2.2 |
 | D13 AppStore 拆分 | M3 | 未开始 | - | - | 最后执行 |
 | D14 回归与构建 | M4 | 未开始 | - | - | 持续执行 |
@@ -320,3 +320,17 @@
 - 采纳建议：`maxRedirects: 0`；补充后缀伪装/通配根域/反斜杠/空白用例。
 - 遗留建议：反斜杠与空白被归类为 `scheme`，提示文案略笼统；结尾点号/IDNA 域名会被拒绝（失败关闭）；自建域若服务端 302 会查词失败，设置页未说明；IPv6 自建域暂不支持。
 - 结论：接受，进入 D11 代码清理。
+
+#### D11 代码清理（已通过）
+
+- 目标：清除未引用视图与无用属性，明确重建计数器职责，切换孩子不再整页重建。
+- 改动：
+  - 删除 `view/WordsView.ets`（源码与配置零引用）。
+  - `view/StudyView.ets`、`view/PracticeView.ets`：删除未使用的 `@Prop revision`；`pages/Index.ets` 对应调用去掉传参。
+  - `pages/Index.ets`：`switchChild()` 移除 `mainKey += 1`，仅 `bump()` 让依赖当前孩子的子树刷新；`revision/mainKey/themeKey` 三个状态补充职责注释。
+  - `common/Ui.ets`：`Palette` 上方注明“applyTheme 原地改写、页面靠 themeKey 重建读取；Dialog/Toast 不参与 themeKey 重建”的约束。
+- 验证：`assembleHap` BUILD SUCCESSFUL（8.3 s / 注释修正后 7.1 s），改动文件无未使用告警；全文无 `WordsView` 引用；切换孩子闪动需真机回归（D14）。
+- 评审：第 1 轮 **PASS**。确认 `WordsView` 无残留引用；Sounds/Today/Chart 均通过 `@Prop revision` 刷新（Today 另有 `@Watch`），无只靠 `mainKey` 才能更新的缓存；`StudyView/PracticeView` 删除 `revision` 后无内部依赖；三处注释与实际行为一致；无死代码/越界改动。
+- 采纳建议：`revision` 注释从“写操作后 +1”改为“写操作或导航后 +1”。
+- 遗留建议：`mainKey` 在多数 `goMain` 场景页面本就重建，后续可评估移除；`switchChild` 与调用方 `onSwitch` 各 bump 一次（无害）；切换孩子无闪动需 D14 真机确认。
+- 结论：接受，进入 D12 异常可观测性。
