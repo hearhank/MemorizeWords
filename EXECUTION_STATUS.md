@@ -30,6 +30,8 @@
 | D13.2 词典合并抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D4/D5；DictionaryMerge 纯函数 + 单测 |
 | D13.3 LearningSession 抽取 | M3 | 未开始 | - | - | 遗留：AppStore 仍 2584 行，需连带拆分其他域 |
 | D14 回归与构建 | M4 | 已完成（自动化） | 1/3 | 30814b1 | 构建/单测/i18n 通过；无设备，手工回归清单待用户执行 |
+| D14.1 会话内容恢复 | M4 | 已通过 | 3/3 | 8c4458a | 退出后 30 分钟内只恢复内容、进度从头；新增 Today 待练入口 |
+| D14.2 单测结果脚本 | M4 | 已通过 | 1/3 | - | `scripts/run-tests.ps1`：以 Tests run 汇总与失败用例为准，失败返回非零 |
 
 ## 执行日志
 
@@ -388,6 +390,30 @@
   6. 系统提醒开关切换后下次提醒时间正确；
   7. 关键路径提交后立即杀进程，重启进度不丢（D2.3 验收）。
 - 结论：D14 自动化部分通过；M4 手工回归与 D13.3 拆分遗留，见文末待办。
+
+#### D14.1 会话内容恢复（已通过，3 轮）
+
+- 需求（用户真机回归后明确）：学习/练习中途退出，30 分钟内重新进入，**只恢复内容、不恢复进度**；恢复后从第 1 张/第 1 题重来，已评分卡片允许再评一次；练习题型可重新随机；学完未练退出，30 分钟内再练仍是同一批词；轮次仍只在整轮完成时 +1。
+- 改动：
+  - 新增 `logic/SessionResume.ets`：内容快照 `StudyContent`（cards/words/sounds）、`QuizContent`（仅 kind+key）、`PracticeSeed`（学完待练内容）；`SESSION_RESUME_MS=30min`；三组 text/parse，校验 childId、key、数组元素类型。
+  - `model/Models.ets`：`AppState` 新增 `sessionSnapshot/quizSnapshot/practiceSnapshot`；`QuizSession.resumable` 标记主练习。
+  - `data/AppDatabase.ets`：三个快照写入/读取 `app_meta`。
+  - `data/AppStore.ets`：`resumeStudy` 重建 `Session`（index=0/results=[]/revealed=false）；`resumeQuiz` 按 key 重建题目（随机题型）并清零作答；新学习轮次清旧练习快照；`practiceSnapshot` 只在整轮学完时写入，`startPractice` 优先使用；弱项/快捷复习不写快照；删除/重置/导入备份清对应快照。
+  - `view/TodayView.ets` + `pages/Index.ets`：存在待练内容时显示“去练习”入口，避免学完退出后无练习入口。
+  - 新增 `src/test/SessionResume.test.ets`（5 例）并注册。
+- 验证：`assembleHap` BUILD SUCCESSFUL（7.8–9.6 s）；单测 `Tests run: 144, Failure: 0, Pass: 144`；i18n 自检退出码 0。
+- 评审：
+  1. 第 1 轮 **FAIL**：①新学习轮次未清旧练习快照，会练到上一轮内容；②学完未练缺少练习入口。
+  2. 第 2 轮 **FAIL**：`saveStudySnapshot` 在开始学习时就写待练内容，学习途中退出也能进练习，违背“学完未练”前提。
+  3. 第 3 轮 **PASS**：两处阻塞关闭，轮次计数与快照生命周期正确。
+- 遗留（非阻塞，已记录）：①Today 入口无定时重建，30 分钟过期后需页面刷新才消失；过期点击会回落正常出题；②练习进行中不刷新待练 `savedAt`，窗口仍以学习完成时间为准（练习本身有独立快照兜底）。
+
+#### D14.2 单测结果脚本（已通过）
+
+- 问题：`hvigorw ... test` 有用例失败时仍返回 BUILD SUCCESSFUL，人工容易误判“全绿”。
+- 改动：新增 `scripts/run-tests.ps1`。运行前删除旧 `test_result.txt`；运行测试后解析 `test=` / `result=Failure` 找出失败用例，读取最后一行 `Tests run:`；仅当 `Failure: 0, Error: 0`、无失败用例且 hvigor 退出码为 0 时 exit 0，否则 exit 1；hvigorw 缺失 exit 2。
+- 验证：脚本输出 `Tests run: 144, Failure: 0, Error: 0, Pass: 144` 与 `TESTS PASSED`，退出码 0。
+- 评审：第 1 轮 **PASS**。确认 `Pop-Location` 在 finally、失败解析只影响展示、编译失败由退出码兜住；已采纳“运行前清理旧结果文件”的建议。
 
 ## 遗留待办
 
