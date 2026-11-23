@@ -2,10 +2,17 @@ import { textToSpeech } from '@kit.CoreSpeechKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AUDIO_OWNER_TTS, markAudioBusy } from '../common/AudioState';
+import { DeadlineQueue } from '../common/DeadlineQueue';
 import { clampTtsRate } from '../model/Models';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizeTts';
+// 朗读时长估算：按字符数 + 固定启动开销；余量用于吸收引擎起播延迟
+const SPEECH_MS_PER_CHAR = 180;
+const SPEECH_BASE_MS = 3000;
+const WATCHDOG_MARGIN_MS = 4000;
+// 列音色 + 创建引擎的总超时，超时按"引擎不可用"降级
+const ENGINE_CREATE_TIMEOUT_MS = 8000;
 
 export interface TtsVoice {
   person: number;
@@ -16,6 +23,10 @@ export interface TtsVoice {
 interface SpeechRequest {
   requestId: string;
   text: string;
+}
+
+function estimateSpeechMs(text: string): number {
+  return text.length * SPEECH_MS_PER_CHAR + SPEECH_BASE_MS;
 }
 
 export class TtsService {
@@ -29,13 +40,21 @@ export class TtsService {
   }
 
   private engine: textToSpeech.TextToSpeechEngine | null = null;
+  // 引擎代次：迟到的创建结果与旧引擎的请求都不允许影响当前引擎
+  private engineGen: number = 0;
   private creating: boolean = false;
+  private createAttempt: number = 0;
+  private createTimer: number = -1;
   private unavailable: boolean = false;
   private autoTried: boolean = false;
   private sequence: number = 0;
   private pending: SpeechRequest[] = [];
   // 已持有 audioBusy、但还没收到 onComplete/onStop/onError 的请求
   private active: Set<string> = new Set<string>();
+  // 已交给引擎的请求 → 所属引擎代次；超时时只有仍属当前引擎才停引擎
+  private submitted: Map<string, number> = new Map<string, number>();
+  private watch: DeadlineQueue = new DeadlineQueue(WATCHDOG_MARGIN_MS);
+  private timer: number = -1;
   private preferredPerson: number = 8;
   // requestedPerson 为 0 表示自动选择；activePerson 是当前引擎实际使用的音色
   private requestedPerson: number = 0;
@@ -63,11 +82,11 @@ export class TtsService {
     this.activePerson = -1;
     this.creating = false;
     this.unavailable = false;
+    // 换音色会打断旧引擎的朗读，旧请求收不到回调，直接放弃并解锁
+    this.pending = [];
+    this.releaseAll();
     if (engine !== null) {
-      try {
-        engine.stop();
-      } catch (error) {
-      }
+      this.stopEngine(engine);
     }
     this.ensure();
   }
@@ -101,12 +120,18 @@ export class TtsService {
       return;
     }
     this.creating = true;
+    this.createAttempt += 1;
+    const attempt = this.createAttempt;
+    this.armCreateTimer(attempt);
     if (this.requestedPerson > 0) {
-      this.createWithPerson(this.requestedPerson);
+      this.createWithPerson(this.requestedPerson, attempt);
       return;
     }
     textToSpeech.listVoices({ requestId: 'memorize-voices', online: 1 })
       .then((voices: textToSpeech.VoiceInfo[]) => {
+        if (attempt !== this.createAttempt) {
+          return;
+        }
         let chosen: textToSpeech.VoiceInfo | null = null;
         for (const voice of voices) {
           if (voice.language.toLowerCase().startsWith('en') && voice.status === 'INSTALLED') {
@@ -125,14 +150,17 @@ export class TtsService {
         if (chosen !== null) {
           this.preferredPerson = chosen.person;
         }
-        this.createWithPerson(this.preferredPerson);
+        this.createWithPerson(this.preferredPerson, attempt);
       })
       .catch((error: BusinessError) => {
-        this.createWithPerson(this.preferredPerson);
+        if (attempt !== this.createAttempt) {
+          return;
+        }
+        this.createWithPerson(this.preferredPerson, attempt);
       });
   }
 
-  private createWithPerson(person: number): void {
+  private createWithPerson(person: number, attempt: number): void {
     const params: textToSpeech.CreateEngineParams = {
       language: 'en-US',
       person: person,
@@ -140,8 +168,9 @@ export class TtsService {
     };
     const listener: textToSpeech.SpeakListener = {
       onStart: (requestId: string, response: textToSpeech.StartResponse): void => {
-        // speak() 已持锁，这里保证引擎换用其他 requestId 时也能追踪到
-        this.hold(requestId);
+        // 真正开口时重新计时，避免把引擎创建耗时算进朗读超时
+        this.watch.restartFrom(requestId, Date.now());
+        this.armWatchdog();
       },
       onComplete: (requestId: string, response: textToSpeech.CompleteResponse): void => {
         this.release(requestId);
@@ -156,14 +185,26 @@ export class TtsService {
     };
     textToSpeech.createEngine(params)
       .then((engine: textToSpeech.TextToSpeechEngine) => {
+        if (attempt !== this.createAttempt) {
+          // 迟到的结果：直接销毁，避免覆盖当前引擎
+          this.shutdownEngine(engine);
+          return;
+        }
+        this.cancelCreateTimer();
         this.engine = engine;
+        this.engineGen += 1;
         this.activePerson = person;
         this.creating = false;
         this.unavailable = false;
         try {
           engine.setListener(listener);
         } catch (error) {
+          // 收不到终态回调就永远无法释放锁，按引擎不可用处理
           hilog.warn(DOMAIN, TAG, 'setListener failed');
+          this.engine = null;
+          this.shutdownEngine(engine);
+          this.abandon();
+          return;
         }
         const queued = this.pending;
         this.pending = [];
@@ -172,6 +213,10 @@ export class TtsService {
         }
       })
       .catch((error: BusinessError) => {
+        if (attempt !== this.createAttempt) {
+          return;
+        }
+        this.cancelCreateTimer();
         this.creating = false;
         hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
         if (this.requestedPerson > 0) {
@@ -207,7 +252,7 @@ export class TtsService {
     }
     this.sequence += 1;
     const requestId = `m${this.sequence}`;
-    this.hold(requestId);
+    this.hold(requestId, value);
     if (this.engine === null) {
       this.ensure();
       this.enqueue(requestId, value);
@@ -231,10 +276,14 @@ export class TtsService {
       extraParams: extra
     };
     try {
+      this.submitted.set(requestId, this.engineGen);
       engine.speak(value, params);
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'speak failed, rebuilding the engine');
+      this.submitted.delete(requestId);
+      // 先停掉旧引擎，避免它仍在播的句子残留锁
       this.engine = null;
+      this.stopEngine(engine);
       if (!this.unavailable) {
         this.ensure();
         this.enqueue(requestId, value);
@@ -253,9 +302,11 @@ export class TtsService {
     this.pending.push({ requestId: requestId, text: value });
   }
 
-  private hold(requestId: string): void {
+  private hold(requestId: string, text: string): void {
     this.active.add(requestId);
     markAudioBusy(this.ownerOf(requestId), true);
+    this.watch.add(requestId, estimateSpeechMs(text), Date.now());
+    this.armWatchdog();
   }
 
   // 只释放本次请求；同一时刻还有别的请求在播时不会提前解锁
@@ -263,7 +314,11 @@ export class TtsService {
     if (!this.active.delete(requestId)) {
       return;
     }
+    this.submitted.delete(requestId);
+    this.watch.remove(requestId, Date.now());
+    this.removePending(requestId);
     markAudioBusy(this.ownerOf(requestId), false);
+    this.armWatchdog();
   }
 
   private releaseAll(): void {
@@ -272,6 +327,9 @@ export class TtsService {
       ids.push(requestId);
     });
     this.active.clear();
+    this.submitted.clear();
+    this.watch.clear();
+    this.cancelWatchdog();
     for (const requestId of ids) {
       markAudioBusy(this.ownerOf(requestId), false);
     }
@@ -282,6 +340,98 @@ export class TtsService {
     this.unavailable = true;
     this.pending = [];
     this.releaseAll();
+  }
+
+  private removePending(requestId: string): void {
+    const next: SpeechRequest[] = [];
+    for (const item of this.pending) {
+      if (item.requestId !== requestId) {
+        next.push(item);
+      }
+    }
+    this.pending = next;
+  }
+
+  // 只盯队首：队首超时视为卡死，释放它自己；后面排队的请求按各自截止时间处理
+  private armWatchdog(): void {
+    this.cancelWatchdog();
+    if (this.watch.size() === 0) {
+      return;
+    }
+    const delay = this.watch.firstDeadline() - Date.now();
+    this.timer = setTimeout(() => {
+      this.onWatchdog();
+    }, delay > 0 ? delay : 0);
+  }
+
+  private cancelWatchdog(): void {
+    if (this.timer !== -1) {
+      clearTimeout(this.timer);
+      this.timer = -1;
+    }
+  }
+
+  private onWatchdog(): void {
+    this.timer = -1;
+    const head = this.watch.firstId();
+    if (head.length === 0) {
+      return;
+    }
+    if (Date.now() < this.watch.firstDeadline()) {
+      this.armWatchdog();
+      return;
+    }
+    hilog.warn(DOMAIN, TAG, 'tts watchdog release %{public}s', head);
+    const gen = this.submitted.get(head);
+    const engine = this.engine;
+    if (gen !== undefined && gen === this.engineGen && engine !== null) {
+      // 该请求确实卡在当前引擎上：停引擎；其后请求各自等到自己的截止时间
+      this.stopEngine(engine);
+    }
+    this.release(head);
+  }
+
+  private armCreateTimer(attempt: number): void {
+    this.cancelCreateTimer();
+    this.createTimer = setTimeout(() => {
+      this.createTimer = -1;
+      if (attempt !== this.createAttempt || this.engine !== null) {
+        return;
+      }
+      hilog.warn(DOMAIN, TAG, 'create engine timeout');
+      this.creating = false;
+      if (this.requestedPerson > 0) {
+        // 指定音色创建超时：退回自动选择再试一次
+        this.requestedPerson = 0;
+        this.preferredPerson = 8;
+        this.ensure();
+        return;
+      }
+      this.abandon();
+    }, ENGINE_CREATE_TIMEOUT_MS);
+  }
+
+  private cancelCreateTimer(): void {
+    if (this.createTimer !== -1) {
+      clearTimeout(this.createTimer);
+      this.createTimer = -1;
+    }
+  }
+
+  private stopEngine(engine: textToSpeech.TextToSpeechEngine): void {
+    try {
+      engine.stop();
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'stop failed');
+    }
+  }
+
+  private shutdownEngine(engine: textToSpeech.TextToSpeechEngine): void {
+    try {
+      engine.shutdown();
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'shutdown failed');
+    }
   }
 
   private ownerOf(requestId: string): string {

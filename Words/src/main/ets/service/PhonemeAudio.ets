@@ -107,7 +107,8 @@ export class PhonemeAudio {
           hilog.warn(DOMAIN, TAG, 'play failed %{public}d', error.code);
           this.finish(session);
         });
-      } else if (state === 'completed') {
+      } else if (state === 'completed' || state === 'stopped' || state === 'paused') {
+        // completed 为正常播完；stopped/paused 通常是来电或其他应用抢占，短音标直接收尾释放
         this.finish(session);
       }
     });

@@ -10,7 +10,7 @@
 | D1.1 音频锁持有者计数 | M1 | 已通过 | 1/3 | 5bf1e13 | 评审 PASS；2 条建议转入 D1.2/D1.3 |
 | D1.2 TTS watchdog | M1 | 已回滚 | 3/3 | 8545fad | 三轮评审未通过，代码已回滚；拆分为 D1.2a/D1.2b |
 | D1.2a TTS 按请求 token 持锁 | M1 | 已通过 | 1/3 | 4886e1f | 依赖 D1.1；评审 PASS |
-| D1.2b TTS 队列感知 watchdog | M1 | 未开始 | - | - | 依赖 D1.2a |
+| D1.2b TTS 队列感知 watchdog | M1 | 已通过 | 2/3 | 待提交 | 依赖 D1.2a；含创建超时与代次保护 |
 | D1.3 音标兜底与 fd 修复 | M1 | 已通过 | 1/3 | 464d663 | 依赖 D1.1；评审 PASS |
 | D2.1 脏标记时机 | M1 | 未开始 | - | - | - |
 | D2.2 重试与降级 | M1 | 未开始 | - | - | 依赖 D2.1 |
@@ -95,3 +95,26 @@
   3. `setListener` 失败仅告警，无回调会让 token 永久持有；
   4. `configure()` 依赖 `stop()` 的 onStop 回传释放旧 token，否则泄漏。
 - 结论：接受，进入 D1.2b（上述 4 条与音标 `paused/stopped` 一并处理）。
+
+#### D1.2b TTS 队列感知 watchdog（已通过）
+
+- 目标：朗读卡死时锁能自动复位；排队短句不得被自己的估算提前判超时；创建/提交超时只释放自身，且旧引擎不得影响新引擎。
+- 改动：
+  - 新增 `common/DeadlineQueue.ets`（纯逻辑）：按提交顺序分配截止时间 `now + 前面估算之和 + 自身估算 + 余量`；`remove` 后按当前时刻整体重算；`restartFrom` 供真正开口时重新计时。
+  - `service/TtsService.ets`：
+    - 看门狗只盯队首，超时只释放队首自身；队首确属当前引擎代次时才 `stop()` 引擎。
+    - `submitted: Map<requestId, engineGen>` + `engineGen` 代次，旧引擎的请求超时不会去停新引擎。
+    - `onStart` 时 `restartFrom`，把引擎创建耗时排除在朗读超时之外。
+    - 新增 `ENGINE_CREATE_TIMEOUT_MS = 8000`（覆盖 listVoices + createEngine）与 `createAttempt` 代次：超时置 `creating=false`，指定音色退回自动重试一次，否则 `abandon()`；迟到引擎 `shutdown()`，迟到 listVoices 结果被代次丢弃。
+    - `speakNow` 抛异常时先停旧引擎再重建；`setListener` 失败 `shutdown + abandon`；`configure()` 换音色时清队列并 `releaseAll()`，不依赖 onStop 回传。
+  - `service/PhonemeAudio.ets`：`completed/stopped/paused` 统一走 `finish()`，处理来电/被其他应用抢占。
+  - `src/test/DeadlineQueue.test.ets`（4 个用例）+ `List.test.ets` 注册。
+- 验证：`assembleHap` BUILD SUCCESSFUL（7.7 s），无新增警告（仅 PhonemeAudio 原有 media 设备能力提示）。
+- 评审：
+  - 第 1 轮 **FAIL**：①createEngine/listVoices 无超时，`creating` 永真；②watchdog 对当前新引擎 `stop()`，会截断新长句（旧引擎请求超时误停新引擎）；③deadline 从 `speak()` 起算包含创建耗时，短句可能未开口就被释放。
+  - 第 2 轮 **PASS**：三点均已修复并给出行号证据；无锁泄漏、无重复定时器、无代次误判；单测数值与实现一致；无越界改动。
+- 遗留建议（非阻塞，转 D14 回归时复核）：
+  1. 最短请求的 watchdog 截止约 7.2 s，与 8 s 创建超时窗重叠，创建极慢时短句可能被提前丢弃（不会截断他句、不会永久置灰）；可考虑"未提交引擎的请求不进看门狗"。
+  2. `abandon()` 未自增 `createAttempt`，超时后迟到的创建结果仍可能"复活"引擎（无锁泄漏）。
+  3. `installEnglishVoice` 的 `listVoices/downloadVoice` 无独立超时，但此时锁由看门狗兜底释放。
+- 结论：D1 全部子任务（D1.1/D1.2a/D1.2b/D1.3）完成，B1、M2 关闭；进入 M1 的数据层任务 D2.1。
