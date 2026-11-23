@@ -46,6 +46,12 @@ const SCHEMA: string[] = [
     id TEXT PRIMARY KEY, kind TEXT, title TEXT, body TEXT, created_at INTEGER, read_flag INTEGER)`
 ];
 
+// 查询与级联删除依赖的索引；IF NOT EXISTS 让旧库升级时直接补建，无需重建表
+const INDEXES: string[] = [
+  'CREATE INDEX IF NOT EXISTS idx_review_child ON review(child_id)',
+  'CREATE INDEX IF NOT EXISTS idx_unit_library ON unit(library_id)'
+];
+
 function parseIntSafe(value: string | undefined, fallback: number): number {
   if (value === undefined) {
     return fallback;
@@ -120,6 +126,13 @@ export class AppDatabase {
         await store.executeSql(sql);
       }
       this.store = store;
+      // 索引只是性能优化：创建失败不应让整库降级到 JSON 兜底
+      for (const sql of INDEXES) {
+        try {
+          await store.executeSql(sql);
+        } catch (error) {
+        }
+      }
       return true;
     } catch (error) {
       this.store = null;
@@ -718,6 +731,14 @@ export class AppDatabase {
     if (store === null) {
       return;
     }
+    // 显式级联清理该孩子的词库与单元，不依赖 syncLibraries 的后续比对；
+    // 调用方需同步从 state.libraries 移除该孩子的词库，否则快照与库行会不一致
+    await store.executeSql(
+      'DELETE FROM unit_word WHERE unit_id IN (SELECT id FROM unit WHERE library_id IN ' +
+        '(SELECT id FROM library WHERE child_id = ?))', [childId]);
+    await store.executeSql(
+      'DELETE FROM unit WHERE library_id IN (SELECT id FROM library WHERE child_id = ?)', [childId]);
+    await this.deleteWhere('library', 'child_id', childId);
     await this.deleteWhere('child', 'id', childId);
     await this.deleteWhere('pinned', 'child_id', childId);
     await this.deleteWhere('review', 'child_id', childId);
