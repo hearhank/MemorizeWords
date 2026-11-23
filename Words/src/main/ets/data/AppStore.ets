@@ -1454,6 +1454,12 @@ export class AppStore {
     }
   }
 
+  // 当前应用包名：提醒等系统服务从这里取，避免业务代码硬编码
+  bundleName(): string {
+    const context = this.context;
+    return context === null ? '' : context.applicationInfo.name;
+  }
+
   // 记录一条消息；同样内容在 24 小时内不重复添加
   logMessage(kind: string, title: string, body: string): void {
     const now = Date.now();

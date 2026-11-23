@@ -4,7 +4,6 @@ import { reminderDaysOfWeek, roundsFinishedToday } from '../logic/Scheduler';
 import { todayKey } from '../model/Models';
 
 const NOTIFICATION_ID = 4201;
-const BUNDLE_NAME = 'com.chenhan.Memorize';
 const ABILITY_NAME = 'WordsAbility';
 
 export class ReminderService {
@@ -41,7 +40,7 @@ export class ReminderService {
           : 'Finish today\'s rounds to keep your words.'),
       notificationId: NOTIFICATION_ID,
       wantAgent: {
-        pkgName: BUNDLE_NAME,
+        pkgName: store.bundleName(),
         abilityName: ABILITY_NAME
       }
     };
@@ -50,6 +49,11 @@ export class ReminderService {
       await store.setReminderId(id);
     } catch (error) {
       await store.setReminderId(0);
+      // 发布失败（常见原因是通知权限被关闭）不再静默，写入应用内消息中心
+      store.logMessage('error',
+        zh ? '提醒发布失败' : 'Reminder failed',
+        zh ? '无法创建系统提醒，请在系统设置中检查通知权限。'
+          : 'Could not schedule the reminder. Check notification permission in system settings.');
     }
   }
 
