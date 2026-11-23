@@ -1,5 +1,6 @@
 import { media } from '@kit.MediaKit';
 import { common } from '@kit.AbilityKit';
+import { resourceManager } from '@kit.LocalizationKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { phonemeAudioFile } from '../data/PhonemeData';
@@ -7,6 +8,15 @@ import { AUDIO_OWNER_PHONEME, markAudioBusy } from '../common/AudioState';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizePhonemeAudio';
+
+// 一次播放请求持有的全部资源；released 保证释放幂等（完成/出错/被新请求抢占可能重复触发）
+interface PlaySession {
+  seq: number;
+  player: media.AVPlayer;
+  resMgr: resourceManager.ResourceManager;
+  file: string;
+  released: boolean;
+}
 
 // 只播放 rawfile 里的音标录音；没有录音的音标保持不可播放
 export class PhonemeAudio {
@@ -19,25 +29,131 @@ export class PhonemeAudio {
     return PhonemeAudio.instance;
   }
 
-  private player: media.AVPlayer | null = null;
+  private session: PlaySession | null = null;
+  // 播放序号：并发 play() 时只有最新的请求负责持有忙碌状态与最终解锁
+  private seq: number = 0;
 
   play(context: common.Context, symbol: string): void {
     const file = phonemeAudioFile(symbol);
     if (file.length === 0) {
       return;
     }
-    this.playFile(context, file).catch((error: BusinessError) => {
+    this.seq += 1;
+    const seq = this.seq;
+    markAudioBusy(AUDIO_OWNER_PHONEME, true);
+    this.playFile(context.resourceManager, file, seq).catch((error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'phoneme audio failed %{public}s', `${error.code}`);
-      markAudioBusy(AUDIO_OWNER_PHONEME, false);
+      this.abort(seq);
     });
   }
 
+  // 释放当前会话；忙碌状态由最新请求的结束路径统一解除
   private async stopCurrent(): Promise<void> {
-    const player = this.player;
-    this.player = null;
-    if (player === null) {
+    const session = this.session;
+    this.session = null;
+    await this.releaseSession(session);
+  }
+
+  private async playFile(resMgr: resourceManager.ResourceManager, file: string, seq: number): Promise<void> {
+    let player: media.AVPlayer | null = null;
+    let raw: resourceManager.RawFileDescriptor | null = null;
+    let session: PlaySession | null = null;
+    try {
+      await this.stopCurrent();
+      if (seq !== this.seq) {
+        // 等待释放期间已有更新的请求接手，本次直接放弃
+        return;
+      }
+      player = await media.createAVPlayer();
+      raw = await resMgr.getRawFd(file);
+      if (seq !== this.seq) {
+        await this.releaseDetached(player, raw, resMgr, file);
+        return;
+      }
+      session = {
+        seq: seq,
+        player: player,
+        resMgr: resMgr,
+        file: file,
+        released: false
+      };
+      this.session = session;
+      this.bind(session);
+      player.fdSrc = { fd: raw.fd, offset: raw.offset, length: raw.length };
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'phoneme audio init failed');
+      if (session !== null) {
+        if (this.session === session) {
+          this.session = null;
+        }
+        await this.releaseSession(session);
+      } else {
+        await this.releaseDetached(player, raw, resMgr, file);
+      }
+      this.abort(seq);
+    }
+  }
+
+  private bind(session: PlaySession): void {
+    const player = session.player;
+    player.on('stateChange', (state: media.AVPlayerState) => {
+      if (state === 'initialized') {
+        player.prepare().catch((error: BusinessError) => {
+          hilog.warn(DOMAIN, TAG, 'prepare failed %{public}d', error.code);
+          this.finish(session);
+        });
+      } else if (state === 'prepared') {
+        player.play().catch((error: BusinessError) => {
+          hilog.warn(DOMAIN, TAG, 'play failed %{public}d', error.code);
+          this.finish(session);
+        });
+      } else if (state === 'completed') {
+        this.finish(session);
+      }
+    });
+    player.on('error', (error: BusinessError) => {
+      hilog.warn(DOMAIN, TAG, 'player error %{public}d', error.code);
+      this.finish(session);
+    });
+  }
+
+  // 会话自然结束或出错：清空引用、释放资源，并只由最新请求解除忙碌状态
+  private finish(session: PlaySession): void {
+    if (this.session === session) {
+      this.session = null;
+    }
+    this.abort(session.seq);
+    this.releaseSession(session);
+  }
+
+  private abort(seq: number): void {
+    if (seq === this.seq) {
+      markAudioBusy(AUDIO_OWNER_PHONEME, false);
+    }
+  }
+
+  // 幂等释放：会话已标记 released 时直接返回
+  private async releaseSession(session: PlaySession | null): Promise<void> {
+    if (session === null || session.released) {
       return;
     }
+    session.released = true;
+    await this.releasePlayer(session.player);
+    await this.closeRawFd(session.resMgr, session.file);
+  }
+
+  // 释放创建过程中被抢占、尚未挂到会话上的资源
+  private async releaseDetached(player: media.AVPlayer | null, raw: resourceManager.RawFileDescriptor | null,
+    resMgr: resourceManager.ResourceManager, file: string): Promise<void> {
+    if (player !== null) {
+      await this.releasePlayer(player);
+    }
+    if (raw !== null) {
+      await this.closeRawFd(resMgr, file);
+    }
+  }
+
+  private async releasePlayer(player: media.AVPlayer): Promise<void> {
     try {
       if (player.state !== 'released') {
         await player.release();
@@ -47,43 +163,12 @@ export class PhonemeAudio {
     }
   }
 
-  private async playFile(context: common.Context, file: string): Promise<void> {
-    await this.stopCurrent();
-    markAudioBusy(AUDIO_OWNER_PHONEME, true);
-    const player = await media.createAVPlayer();
-    this.player = player;
-    const raw = await context.resourceManager.getRawFd(file);
-    player.on('stateChange', (state: media.AVPlayerState, reason: media.StateChangeReason) => {
-      if (state === 'initialized') {
-        player.prepare().catch((error: BusinessError) => {
-          hilog.warn(DOMAIN, TAG, 'prepare failed %{public}d', error.code);
-        });
-      } else if (state === 'prepared') {
-        player.play().catch((error: BusinessError) => {
-          hilog.warn(DOMAIN, TAG, 'play failed %{public}d', error.code);
-        });
-      } else if (state === 'completed') {
-        this.releasePlayer(player);
-      }
-    });
-    player.on('error', (error: BusinessError) => {
-      hilog.warn(DOMAIN, TAG, 'player error %{public}d', error.code);
-      this.releasePlayer(player);
-    });
-    player.fdSrc = { fd: raw.fd, offset: raw.offset, length: raw.length };
-  }
-
-  private releasePlayer(player: media.AVPlayer): void {
-    if (this.player === player) {
-      this.player = null;
-      markAudioBusy(AUDIO_OWNER_PHONEME, false);
-    }
+  // getRawFd 与 closeRawFd 成对调用，避免 fd 泄漏
+  private async closeRawFd(resMgr: resourceManager.ResourceManager, file: string): Promise<void> {
     try {
-      if (player.state !== 'released') {
-        player.release();
-      }
+      await resMgr.closeRawFd(file);
     } catch (error) {
-      hilog.warn(DOMAIN, TAG, 'release failed');
+      hilog.warn(DOMAIN, TAG, 'closeRawFd failed');
     }
   }
 }

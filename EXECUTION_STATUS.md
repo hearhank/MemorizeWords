@@ -7,9 +7,11 @@
 
 | 任务 | 里程碑 | 状态 | 评审轮次 | 提交 | 备注 |
 |---|---|---|---|---|---|
-| D1.1 音频锁持有者计数 | M1 | 已通过 | 1/3 | 待提交 | 评审 PASS；2 条建议转入 D1.2/D1.3 |
-| D1.2 TTS watchdog | M1 | 已回滚 | 3/3 | - | 三轮评审未通过，代码已回滚；需重新设计后另立任务 |
-| D1.3 音标兜底与 fd 修复 | M1 | 未开始 | - | - | 依赖 D1.1 |
+| D1.1 音频锁持有者计数 | M1 | 已通过 | 1/3 | 5bf1e13 | 评审 PASS；2 条建议转入 D1.2/D1.3 |
+| D1.2 TTS watchdog | M1 | 已回滚 | 3/3 | 8545fad | 三轮评审未通过，代码已回滚；拆分为 D1.2a/D1.2b |
+| D1.2a TTS 按请求 token 持锁 | M1 | 未开始 | - | - | 依赖 D1.1；不引入 watchdog |
+| D1.2b TTS 队列感知 watchdog | M1 | 未开始 | - | - | 依赖 D1.2a |
+| D1.3 音标兜底与 fd 修复 | M1 | 已通过 | 1/3 | 待提交 | 依赖 D1.1；评审 PASS |
 | D2.1 脏标记时机 | M1 | 未开始 | - | - | - |
 | D2.2 重试与降级 | M1 | 未开始 | - | - | 依赖 D2.1 |
 | D2.3 persist() 落盘 | M1 | 未开始 | - | - | 依赖 D2.1 |
@@ -59,3 +61,20 @@
   - `listVoices` 与 `createEngine` 共用同一套代次与超时；
   - 建议拆成两个更小的任务（先"按请求持锁 + 无 watchdog"，再"队列感知 watchdog"），降低单任务复杂度。
 - 结论：回滚完成，B1 的看门狗部分仍待解决；D1.3（音标兜底与 fd 修复）不受影响，按计划继续。
+
+#### D1.3 音标兜底与 fd 修复（已通过）
+
+- 目标：失败/打断路径必定释放播放器与忙碌状态；`getRawFd` 与 `closeRawFd` 成对；释放幂等；并发 `play()` 串行化。
+- 改动（仅 `service/PhonemeAudio.ets`）：
+  - 新增 `PlaySession`（seq/player/resMgr/file/released）与播放序号 `seq`，最新请求独占忙碌状态。
+  - `play()` 同步 `markAudioBusy(true)` 后再异步创建，避免连点时锁闪烁；只在 `seq === this.seq` 时解锁（`abort`）。
+  - `prepare`/`play` 的 catch 与 `error` 事件统一走 `finish()`：清引用 → `abort` → `releaseSession`。
+  - 每个 `await` 之后复检 seq，被抢占的请求自行释放播放器与 fd 且不解锁新请求。
+  - `releaseSession` 以 `released` 标志保证幂等；`releasePlayer` 判 `state !== 'released'`；新增 `closeRawFd(resMgr, file)` 与 `getRawFd` 成对。
+- 验证：`assembleHap` BUILD SUCCESSFUL（6.4 s）；仅保留原有 media 设备能力提示警告，无新增警告。
+- 评审：第 1 轮 **PASS**。确认 5 条验收点（失败释放、fd 成对、幂等、并发串行化、无越界改动）全部满足；非阻塞建议 2 条见下。
+- 采纳建议：移除 `PlaySession.raw` 未使用字段（非逻辑改动，移除后重新构建通过）。
+- 遗留建议（转后续任务）：
+  - 音标播放器未处理 `paused/stopped`（被其他应用打断时可能不复位忙碌状态）→ 并入 D1.2b 的"播放中断兜底"一起设计；
+  - `D1.1` 遗留的"TTS 同 owner 多句叠加提前解锁"由 D1.2a 处理。
+- 结论：接受，进入 D1.2a。
