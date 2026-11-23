@@ -23,7 +23,7 @@
 | D7 表结构与级联 | M2 | 已通过 | 1/3 | f1561ec | 依赖 D2/D3；索引独立建表后补建，删除孩子显式级联 |
 | D8 提醒配置 | M2 | 已通过 | 1/3 | c0c0540 | 包名取应用信息；发布失败写入消息中心 |
 | D9 i18n 清理 | M3 | 已通过 | 2/3 | c202842 | 5 个视图 + Index/CardConfig/查词弹窗；新增自检脚本 |
-| D10 查词安全 | M3 | 未开始 | - | - | - |
+| D10 查词安全 | M3 | 已通过 | 2/3 | 2239c8e | https + 域名白名单（内置有道/用户登记）、512 KB 上限、设置页即时校验 |
 | D11 代码清理 | M3 | 未开始 | - | - | - |
 | D12 异常可观测 | M3 | 未开始 | - | - | 依赖 D2.2 |
 | D13 AppStore 拆分 | M3 | 未开始 | - | - | 最后执行 |
@@ -302,3 +302,21 @@
   - 桌面卡片组件 `widget/pages/*` 有 12 处英文，组件无 store/语言上下文，需在快照中携带语言后再处理，单列后续任务；本次验收口径为“App 页面零残留”。
   - `Index` 新建用户默认名 `User` 在中文下仍为英文（数据默认值，非界面文案）。
 - 结论：接受，进入 D10 在线查词安全收口。
+
+#### D10 在线查词安全收口（已通过）
+
+- 目标：在线查词只允许 https 与白名单域名；响应体限制 512 KB；非法地址在设置页即时提示。
+- 改动：
+  - `logic/DictionaryLookup.ets`：新增 `DEFAULT_LOOKUP_HOST`、`LOOKUP_MAX_BYTES`、`hostOf()` 与 `lookupUrlError(template, extraHosts)`；仅接受 https，剥离 userinfo/端口，权威段含反斜杠/空白/控制字符直接拒绝；白名单 = 内置有道 + 用户逗号分隔域名（支持 `*.` 通配子域，不匹配根域）。
+  - `service/LookupService.ets`：请求前做白名单校验，非法直接失败；`maxLimit: 512 KB`、`maxRedirects: 0`（不跟随重定向），响应文本再兜底检查长度。
+  - `model/Models.ets`：`Settings` 新增 `lookupHosts`，默认 ''；`Scheduler.effectiveSettings` 透传；`AppStore.normalizeState` 补默认值。
+  - `view/SettingsView.ets`：新增自建域名输入框与错误状态，两个输入框 onChange 即时校验，非法时显示提示并阻止保存。
+  - `view/WordLookupDialog.ets`：调用时传入 `settings.lookupHosts`。
+  - `src/test/DictionaryLookup.test.ets`：新增 http/ftp、未登记域名、端口、通配、大小写、后缀伪装、反斜杠/空白、userinfo 绕过等断言。
+- 验证：`assembleHap` BUILD SUCCESSFUL（9.7 s / 修复后 7.0 s）；i18n 自检退出码 0；无真机，在线查词与 DNS 行为留待 D14。
+- 评审：
+  - 第 1 轮 **FAIL**：①数据库加载路径不经过 `normalizeState`，旧库 `settings.lookupHosts` 为 undefined，`split()` 会崩；②反斜杠可被解析成分隔符，绕过白名单。
+  - 第 2 轮 **PASS**：①init 的 DB 分支改为 `normalizeState(merged)`，全项目仅此一处 `db.loadState()`，`false/0` 字段不被覆盖；②权威段过滤反斜杠/空白/控制字符，重新排查未发现绕过路径；测试断言与实现一致。
+- 采纳建议：`maxRedirects: 0`；补充后缀伪装/通配根域/反斜杠/空白用例。
+- 遗留建议：反斜杠与空白被归类为 `scheme`，提示文案略笼统；结尾点号/IDNA 域名会被拒绝（失败关闭）；自建域若服务端 302 会查词失败，设置页未说明；IPv6 自建域暂不支持。
+- 结论：接受，进入 D11 代码清理。
