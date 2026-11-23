@@ -25,9 +25,11 @@
 | D9 i18n 清理 | M3 | 已通过 | 2/3 | c202842 | 5 个视图 + Index/CardConfig/查词弹窗；新增自检脚本 |
 | D10 查词安全 | M3 | 已通过 | 2/3 | 2239c8e | https + 域名白名单（内置有道/用户登记）、512 KB 上限、设置页即时校验 |
 | D11 代码清理 | M3 | 已通过 | 1/3 | eff3dc1 | 删除 WordsView；去掉无用 revision；switchChild 不再整页重建 |
-| D12 异常可观测 | M3 | 未开始 | - | - | 依赖 D2.2 |
-| D13 AppStore 拆分 | M3 | 未开始 | - | - | 最后执行 |
-| D14 回归与构建 | M4 | 未开始 | - | - | 持续执行 |
+| D12 异常可观测 | M3 | 已通过 | 2/3 | 68651a8 | 依赖 D2.2；db/media/reminder 统一上报消息中心 |
+| D13.1 消息中心抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D12；MessageCenter 纯函数 + 单测 |
+| D13.2 词典合并抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D4/D5；DictionaryMerge 纯函数 + 单测 |
+| D13.3 LearningSession 抽取 | M3 | 未开始 | - | - | 遗留：AppStore 仍 2584 行，需连带拆分其他域 |
+| D14 回归与构建 | M4 | 进行中 | - | - | 无真机，手工回归清单交由用户执行 |
 
 ## 执行日志
 
@@ -334,3 +336,35 @@
 - 采纳建议：`revision` 注释从“写操作后 +1”改为“写操作或导航后 +1”。
 - 遗留建议：`mainKey` 在多数 `goMain` 场景页面本就重建，后续可评估移除；`switchChild` 与调用方 `onSwitch` 各 bump 一次（无害）；切换孩子无闪动需 D14 真机确认。
 - 结论：接受，进入 D12 异常可观测性。
+
+#### D12 异常可观测性（已通过）
+
+- 目标：数据库、媒体、提醒三类异常不再静默；统一入口写入 24 小时去重的消息中心，控制台只保留 error 级。
+- 改动：
+  - 新增 `common/ErrorReporter.ets`：`reportError(scope, code, detail)` 先 `console.error`，再交给注入的 sink；sink 注入前的错误进入上限 20 条的待报队列，`setErrorSink` 注入后补报（`null` 会清空队列）。
+  - `data/AppStore.ets`：新增 `reportError()`，按 scope 生成中英文可读标题/正文并调用 `logMessage`；init 末尾注入 sink；`degradeToFileArchive` 改用统一入口。
+  - `data/AppDatabase.ets`：open/load/import/sync 的 catch 上报 `db` 对应阶段。
+  - `service/TtsService.ets`：引擎创建失败与播放错误上报 `media/tts-*`；`service/PhonemeAudio.ets` 初始化失败与播放错误上报 `media/phoneme-*`。
+  - `service/ReminderService.ets`：发布失败改用模块级 `reportError('reminder','publish')`。
+- 验证：`assembleHap` BUILD SUCCESSFUL（8.3 s / 6.9 s / 6.4 s），警告均为既有类别；无真机，消息中心实测留待 D14。
+- 评审：
+  - 第 1 轮 **PASS**（无阻塞）：确认 `logMessage` 先查重再 `save()`，`sync` 与降级文案一致可去重，无递归；媒体四类合并为一条；三类覆盖完整。
+  - 第 2 轮 **PASS**：队列补报在 init 末尾同步触发，但 `save()` 只排定时器且有去重，无递归；4 处 db code 与阶段对应；接口字面量合法。
+- 采纳建议：启动阶段异常补报队列；importAll 的 code 从 `sync` 纠正为 `import`；reminder 改走模块级 `reportError`；`setErrorSink(null)` 清空待报队列。
+- 遗留建议：open/load 失败文案沿用“数据保存失败”，略不准确；已知 scope 的 `code/detail` 只进控制台；媒体同次失败仍有 hilog.warn + console.error 两份日志；切换语言后 24 小时内可能出现第二条同义消息。
+- 结论：接受，进入 D13 AppStore 渐进拆分。
+
+#### D13 AppStore 渐进拆分（分批，D13.1/D13.2 通过）
+
+- 目标：把 AppStore 的职责按域拆出，尽量逼近 < 800 行，且不改变外部行为。
+- 本批改动（提交 `3eea129`，6 files / +300 / −123）：
+  - 新增 `data/MessageCenter.ets`：`MESSAGE_TTL_MS`、`pruneMessages`、`appendMessage`（按标题+正文 24 小时去重）、`upsertNotice`、`sortedMessages`、`unreadCount`。
+  - 新增 `logic/DictionaryMerge.ets`：`editOriginOf`、`copyAsEdit`、`mergeDictionaryEntries`（原位覆盖内置词条、自建词条追加、副本保留、按规范化拼写去重）。
+  - `data/AppStore.ets`：`logMessage/syncNotices/pruneMessages/unreadMessageCount` 委托消息中心；`mergeBundledDictionary` 委托 `mergeDictionaryEntries`；删除私有 `copyEntry`，`editOrigin` 保留为 `editOriginOf` 委托。
+  - 新增 `src/test/MessageCenter.test.ets`（4 例）、`src/test/DictionaryMerge.test.ets`（4 例）并注册进 `List.test.ets`。
+- 验证：`assembleHap` BUILD SUCCESSFUL（8.6 s），无新增警告；纯逻辑用例无法在无设备环境执行，随评审确认。
+- 评审：
+  - 第 1 轮 **FAIL**：`DictionaryMerge.test.ets` 的追加用例期望长度 3，实际含 4 条（apple/banana/zebra/yak），断言与实现不符。
+  - 第 2 轮 **PASS**：断言修正为 4 且校验末位为 yak；委托前后行为等价（消息去重/排序/未读、合并覆盖与追加顺序）；无越界改动。
+- 范围偏差：AppStore 仍为 2584 行，未达 < 800 行目标。剩余批次（LearningSession 会话状态、词典仓库的编辑/CSV/删除、词库与单元管理、备份与设置）彼此耦合较紧，需连带迁移 `persist/publishCard/syncNotices` 等副作用，属于 L 级重构，本轮不扩大范围，记为 D13.3 遗留。
+- 结论：D13.1/D13.2 接受；D13.3 未开始，转入 D14 回归与发布。
