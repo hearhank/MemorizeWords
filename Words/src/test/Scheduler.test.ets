@@ -361,7 +361,7 @@ export default function schedulerTest() {
       expect(words[0]).assertEqual('cat');
     });
 
-    it('first_round_does_not_fill_with_old_words', 0, () => {
+    it('first_round_fills_short_plan_with_old_words', 0, () => {
       const state = baseState();
       const now = Date.now();
       const cat = reviewOf('cat', 'c1');
@@ -369,9 +369,12 @@ export default function schedulerTest() {
       cat.dueAt = now + 3 * 24 * 60 * 60 * 1000;
       state.reviews = [cat];
       const plan = buildStudyPlan(state, 'c1', now);
-      const words = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.WORD);
-      // 首轮没有到期词，不应把不该复习的旧词塞进来
-      expect(words.some((card: SessionCard) => card.key === 'cat')).assertFalse();
+      const words = plan.cards
+        .filter((card: SessionCard) => card.kind === ItemKind.WORD)
+        .map((card: SessionCard) => card.key);
+      // 首轮只有 1 个新词，名额不足时用已学但未到期的旧词补足，且排在已选词之后
+      expect(words[0]).assertEqual('dog');
+      expect(words.includes('cat')).assertTrue();
     });
 
     it('due_buckets_group_words_by_day', 0, () => {
