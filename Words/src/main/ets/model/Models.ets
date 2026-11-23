@@ -200,6 +200,8 @@ export interface AppState {
   dirtySinceBackup: boolean;
   // 最近一次成功写盘的时间戳，用于启动时比较 JSON 存档与数据库哪份更新
   lastSavedAt: number;
+  // 随包词典指纹：与当前资源一致时启动可跳过解析和合并
+  dictionaryFingerprint: string;
   // 已经提示过的里程碑，格式 childId|type|value
   milestones: string[];
   // 24 小时内的应用内消息，过期自动清理
@@ -323,6 +325,7 @@ export function createEmptyState(): AppState {
     lastBackupAt: 0,
     dirtySinceBackup: false,
     lastSavedAt: 0,
+    dictionaryFingerprint: '',
     milestones: [],
     messages: []
   };

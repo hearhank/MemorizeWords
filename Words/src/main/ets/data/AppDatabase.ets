@@ -172,6 +172,7 @@ export class AppDatabase {
       lastBackupAt: parseIntSafe(meta.get('last_backup_at'), 0),
       dirtySinceBackup: meta.get('dirty_since_backup') === '1',
       lastSavedAt: parseIntSafe(meta.get('last_saved_at'), 0),
+      dictionaryFingerprint: text(meta.get('dict_fingerprint')),
       milestones: await this.loadMilestones(),
       messages: await this.loadMessages()
     };
@@ -374,6 +375,7 @@ export class AppDatabase {
     meta.set('last_backup_at', `${state.lastBackupAt}`);
     meta.set('dirty_since_backup', state.dirtySinceBackup ? '1' : '0');
     meta.set('last_saved_at', `${state.lastSavedAt}`);
+    meta.set('dict_fingerprint', state.dictionaryFingerprint);
     meta.set('settings', JSON.stringify(state.settings));
     return meta;
   }
@@ -390,10 +392,18 @@ export class AppDatabase {
       entries.set(key, entry);
     }
     const diff: RowDiff = diffRows(previous, next);
+    // 先收集差异再分批写入，避免逐行 await；batchInsert 默认 ON_CONFLICT_REPLACE
+    const upserts: relationalStore.ValuesBucket[] = [];
     for (const key of diff.upsertKeys) {
       const entry = entries.get(key);
       if (entry !== undefined) {
-        await this.putDictionary(table, key, entry);
+        upserts.push(this.dictBucket(key, entry));
+      }
+    }
+    const store = this.store;
+    if (store !== null) {
+      for (let i = 0; i < upserts.length; i += 500) {
+        await store.batchInsert(table, upserts.slice(i, i + 500));
       }
     }
     for (const key of diff.deleteKeys) {
@@ -630,13 +640,9 @@ export class AppDatabase {
 
   // ---------- 单表写入 ----------
 
-  private async putDictionary(table: string, key: string, entry: DictEntry): Promise<void> {
-    const store = this.store;
-    if (store === null) {
-      return;
-    }
+  private dictBucket(key: string, entry: DictEntry): relationalStore.ValuesBucket {
     const row: DictRow = dictRowOf(entry);
-    await store.insert(table, {
+    return {
       word_key: key,
       word: row.word,
       ipa: row.ipa,
@@ -647,7 +653,7 @@ export class AppDatabase {
       example: row.example,
       builtin: row.builtin,
       origin: row.origin
-    }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+    };
   }
 
   private async putChild(child: ChildProfile): Promise<void> {

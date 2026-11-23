@@ -237,6 +237,9 @@ function normalizeState(raw: AppState): AppState {
   if (!state.lastSavedAt) {
     state.lastSavedAt = 0;
   }
+  if (!state.dictionaryFingerprint) {
+    state.dictionaryFingerprint = '';
+  }
   if (!state.milestones) {
     state.milestones = [];
   }
@@ -329,6 +332,11 @@ export class AppStore {
   private publishedAccent: string = '';
   private context: common.Context | null = null;
   private bundledDictionary: DictEntry[] = [];
+  private bundledLoaded: boolean = false;
+  // 卡片快照只在这些数据变化后需要推送，避免每次写盘都重建
+  private cardDirty: boolean = false;
+  // 上次推送卡片时的日期：跨零点后到期数会变化，退后台时需重算一次
+  private publishedCardDay: string = '';
   // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
   private db: AppDatabase = new AppDatabase();
   private writeChain: Promise<void> = Promise.resolve();
@@ -398,11 +406,20 @@ export class AppStore {
         }
       }
     }
-    this.bundledDictionary = this.loadBundledDictionary(context);
-    if (this.bundledDictionary.length > 0) {
-      this.mergeBundledDictionary();
-    } else if (this.state.dictionary.length === 0) {
-      this.state.dictionary = seedDictionary();
+    // 二次启动：随包词典未变化时跳过 3 MB JSON 解析，直接用数据库中已合并的结果
+    const fingerprint = this.bundledFingerprint(context);
+    if (this.state.dictionary.length === 0 || this.state.dictionaryFingerprint !== fingerprint) {
+      this.bundledDictionary = this.loadBundledDictionary(context);
+      this.bundledLoaded = true;
+      if (this.bundledDictionary.length > 0) {
+        this.mergeBundledDictionary();
+        this.state.dictionaryFingerprint = fingerprint;
+      } else if (this.state.dictionary.length === 0) {
+        this.state.dictionary = seedDictionary();
+      }
+      // 合并完成后释放随包词典对象；编辑内置词条时再按需加载
+      this.bundledDictionary = [];
+      this.bundledLoaded = false;
     }
     if (this.db.ready()) {
       if (this.pendingImportAll) {
@@ -549,20 +566,21 @@ export class AppStore {
       this.rememberPublishedConfig();
       CardService.writeActiveSnapshot(context, activeSnapshot);
       const ids = CardService.formIds(context);
-      if (ids.length === 0) {
-        return;
+      if (ids.length > 0) {
+        const bindings = CardService.bindings(context);
+        for (const formId of ids) {
+          const bound = bindings[formId] ? bindings[formId] : '';
+          const valid = bound.length > 0 &&
+            this.state.children.some((c: ChildProfile) => c.id === bound);
+          const childId = valid ? bound : this.state.activeChildId;
+          const snapshot = childId === this.state.activeChildId
+            ? activeSnapshot
+            : buildCardSnapshotFor(this.state, childId, now);
+          CardService.pushForm(context, formId, snapshot);
+        }
       }
-      const bindings = CardService.bindings(context);
-      for (const formId of ids) {
-        const bound = bindings[formId] ? bindings[formId] : '';
-        const valid = bound.length > 0 &&
-          this.state.children.some((c: ChildProfile) => c.id === bound);
-        const childId = valid ? bound : this.state.activeChildId;
-        const snapshot = childId === this.state.activeChildId
-          ? activeSnapshot
-          : buildCardSnapshotFor(this.state, childId, now);
-        CardService.pushForm(context, formId, snapshot);
-      }
+      this.cardDirty = false;
+      this.publishedCardDay = todayKey();
     } catch (error) {
     }
   }
@@ -633,6 +651,29 @@ export class AppStore {
     }
   }
 
+  // 随包词典指纹：只读字节不解析 JSON，内容未变时跳过启动合并
+  private bundledFingerprint(context: common.Context): string {
+    try {
+      const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
+      let hash = 0;
+      for (let i = 0; i < bytes.length; i++) {
+        hash = (hash * 31 + bytes[i]) | 0;
+      }
+      return `${bytes.length}:${hash}`;
+    } catch (error) {
+      return '';
+    }
+  }
+
+  // 按需加载随包词典：启动合并后即释放，只有编辑内置词条时才需要原件
+  private bundledEntries(): DictEntry[] {
+    if (!this.bundledLoaded) {
+      this.bundledDictionary = this.context === null ? [] : this.loadBundledDictionary(this.context);
+      this.bundledLoaded = true;
+    }
+    return this.bundledDictionary;
+  }
+
   private copyEntry(entry: DictEntry, origin: string): DictEntry {
     return {
       word: entry.word,
@@ -660,7 +701,7 @@ export class AppStore {
     }
     const used = new Set<string>();
     const next: DictEntry[] = [];
-    for (const entry of this.bundledDictionary) {
+    for (const entry of this.bundledEntries()) {
       const origin = normWord(entry.word);
       if (used.has(origin)) {
         continue;
@@ -698,6 +739,7 @@ export class AppStore {
     this.state.dictionary = next;
     // 合并后词典整体变化，查询索引必须重建
     markDictionaryIndexDirty();
+    this.markCardDirty();
     this.dirty.dictionary = true;
     this.dirty.dictionaryEdits = true;
   }
@@ -763,7 +805,10 @@ export class AppStore {
     while (this.flushing) {
       await this.writeChain;
     }
-    this.publishCard();
+    // 只有影响卡片的数据变化过才重建快照，避免每次退后台都推送一遍；跨零点需重算到期数
+    if (this.cardDirty || this.publishedCardDay !== todayKey()) {
+      this.publishCard();
+    }
   }
 
   // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功
@@ -784,16 +829,23 @@ export class AppStore {
     return !this.lastFlushFailed;
   }
 
+  private markCardDirty(): void {
+    this.cardDirty = true;
+  }
+
   private markDictionaryDirty(): void {
     this.dirty.dictionary = true;
+    this.markCardDirty();
   }
 
   private markDictionaryEditsDirty(): void {
     this.dirty.dictionaryEdits = true;
+    this.markCardDirty();
   }
 
   private markReviewsDirty(): void {
     this.dirty.reviews = true;
+    this.markCardDirty();
   }
 
   private flushState(): void {
@@ -907,6 +959,7 @@ export class AppStore {
 
   async switchChild(childId: string): Promise<void> {
     this.state.activeChildId = childId;
+    this.markCardDirty();
     await this.persist();
     this.publishCard();
   }
@@ -916,6 +969,7 @@ export class AppStore {
     const existing = this.state.children.find((c: ChildProfile) => c.name.toLowerCase() === clean.toLowerCase());
     if (existing) {
       this.state.activeChildId = existing.id;
+      this.markCardDirty();
       await this.persist();
       this.publishCard();
       return existing.id;
@@ -930,6 +984,7 @@ export class AppStore {
     };
     this.state.children.push(child);
     this.state.activeChildId = childId;
+    this.markCardDirty();
     this.createStarterLibrary(childId);
     await this.persist();
     this.publishCard();
@@ -940,6 +995,7 @@ export class AppStore {
     const child = this.state.children.find((c: ChildProfile) => c.id === childId);
     if (child) {
       child.name = sanitizeName(name);
+      this.markCardDirty();
       await this.persist();
       this.publishCard();
     }
@@ -954,6 +1010,7 @@ export class AppStore {
     if (this.state.activeChildId === childId) {
       this.state.activeChildId = this.state.children.length > 0 ? this.state.children[0].id : '';
     }
+    this.markCardDirty();
     await this.persist();
     this.publishCard();
   }
@@ -980,6 +1037,7 @@ export class AppStore {
       name: existing === 0 ? 'Starter Library' : `Starter Library ${existing + 1}`,
       units: units
     });
+    this.markCardDirty();
     return libraryId;
   }
 
@@ -991,6 +1049,7 @@ export class AppStore {
   async deleteLibrary(libraryId: string): Promise<void> {
     this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== libraryId);
     this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== libraryId);
+    this.markCardDirty();
     await this.persist();
   }
 
@@ -998,6 +1057,7 @@ export class AppStore {
     const library = this.state.libraries.find((l: Library) => l.id === libraryId);
     if (library) {
       library.name = name.trim().length > 0 ? name.trim() : 'Library';
+      this.markCardDirty();
       await this.persist();
     }
   }
@@ -1017,6 +1077,7 @@ export class AppStore {
       title: clean.length > 0 ? clean : 'Unit',
       words: []
     });
+    this.markCardDirty();
     await this.persist();
   }
 
@@ -1029,6 +1090,7 @@ export class AppStore {
     if (unit) {
       const clean = title.trim();
       unit.title = clean.length > 0 ? clean : 'Unit';
+      this.markCardDirty();
       await this.persist();
     }
   }
@@ -1040,6 +1102,7 @@ export class AppStore {
     }
     library.units = library.units.filter((u: Unit) => u.id !== unitId);
     this.state.cursors = this.state.cursors.filter((c: Cursor) => c.unitId !== unitId);
+    this.markCardDirty();
     await this.persist();
   }
 
@@ -1066,6 +1129,7 @@ export class AppStore {
       added += 1;
     }
     if (added > 0) {
+      this.markCardDirty();
       await this.persist();
     }
     return added;
@@ -1082,6 +1146,7 @@ export class AppStore {
     }
     const key = normWord(spelling);
     unit.words = unit.words.filter((w: string) => normWord(w) !== key);
+    this.markCardDirty();
     await this.persist();
   }
 
@@ -1100,6 +1165,7 @@ export class AppStore {
       name: `${library.name} Copy`,
       units: units
     });
+    this.markCardDirty();
     await this.persist();
   }
 
@@ -1127,6 +1193,7 @@ export class AppStore {
     }
     this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== sourceId);
     this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== sourceId);
+    this.markCardDirty();
     await this.persist();
   }
 
@@ -1176,6 +1243,7 @@ export class AppStore {
 
   focusUnit(childId: string, libraryId: string, unitId: string): void {
     setCursor(this.state, childId, libraryId, unitId, Date.now());
+    this.markCardDirty();
     this.save();
   }
 
@@ -1195,6 +1263,7 @@ export class AppStore {
 
   async updateSettings(next: Settings): Promise<void> {
     this.state.settings = next;
+    this.markCardDirty();
     this.save();
     if (this.cardConfigChanged()) {
       this.publishCard();
@@ -1223,6 +1292,7 @@ export class AppStore {
     child.wordsPerSession = wordsPerSession;
     child.maxSessionsPerDay = maxSessionsPerDay;
     child.pauseNewRatio = pauseNewRatio;
+    this.markCardDirty();
     this.save();
     // 每轮最大轮次直接影响卡片进度，设置保存后同步一次
     this.publishCard();
@@ -2280,7 +2350,7 @@ export class AppStore {
       const origin = normWord(entry.origin);
       const currentKey = normWord(entry.word);
       if (currentKey !== origin) {
-        const original = this.bundledDictionary.find((e: DictEntry) => normWord(e.word) === origin);
+        const original = this.bundledEntries().find((e: DictEntry) => normWord(e.word) === origin);
         this.renameWordEverywhere(currentKey, original ? original.word : origin);
       }
       this.state.dictionaryEdits = this.state.dictionaryEdits.filter((e: DictEntry) =>
@@ -2441,8 +2511,10 @@ export class AppStore {
       }
       this.state = parsed;
       this.state.dirtySinceBackup = true;
-      if (this.bundledDictionary.length > 0) {
+      if (this.bundledEntries().length > 0) {
         this.mergeBundledDictionary();
+        this.state.dictionaryFingerprint =
+          this.context === null ? this.state.dictionaryFingerprint : this.bundledFingerprint(this.context);
       } else if (this.state.dictionary.length === 0) {
         this.state.dictionary = seedDictionary();
       }
