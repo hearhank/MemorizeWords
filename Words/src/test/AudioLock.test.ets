@@ -21,6 +21,16 @@ export default function audioLockTest() {
       expect(lock.mark('tts', false)).assertFalse();
     });
 
+    it('keeps_busy_until_last_request_finishes', 0, () => {
+      const lock = new AudioLock();
+      // TTS 每个朗读请求单独持锁：先完成的一句不能解除后一句的锁
+      expect(lock.mark('tts:m1', true)).assertTrue();
+      expect(lock.mark('tts:m2', true)).assertTrue();
+      expect(lock.mark('tts:m1', false)).assertTrue();
+      expect(lock.isBusy()).assertTrue();
+      expect(lock.mark('tts:m2', false)).assertFalse();
+    });
+
     it('reset_clears_all_holders', 0, () => {
       const lock = new AudioLock();
       lock.mark('tts', true);

@@ -9,7 +9,7 @@
 |---|---|---|---|---|---|
 | D1.1 音频锁持有者计数 | M1 | 已通过 | 1/3 | 5bf1e13 | 评审 PASS；2 条建议转入 D1.2/D1.3 |
 | D1.2 TTS watchdog | M1 | 已回滚 | 3/3 | 8545fad | 三轮评审未通过，代码已回滚；拆分为 D1.2a/D1.2b |
-| D1.2a TTS 按请求 token 持锁 | M1 | 未开始 | - | - | 依赖 D1.1；不引入 watchdog |
+| D1.2a TTS 按请求 token 持锁 | M1 | 已通过 | 1/3 | 待提交 | 依赖 D1.1；评审 PASS |
 | D1.2b TTS 队列感知 watchdog | M1 | 未开始 | - | - | 依赖 D1.2a |
 | D1.3 音标兜底与 fd 修复 | M1 | 已通过 | 1/3 | 464d663 | 依赖 D1.1；评审 PASS |
 | D2.1 脏标记时机 | M1 | 未开始 | - | - | - |
@@ -78,3 +78,20 @@
   - 音标播放器未处理 `paused/stopped`（被其他应用打断时可能不复位忙碌状态）→ 并入 D1.2b 的"播放中断兜底"一起设计；
   - `D1.1` 遗留的"TTS 同 owner 多句叠加提前解锁"由 D1.2a 处理。
 - 结论：接受，进入 D1.2a。
+
+#### D1.2a TTS 按请求 token 持锁（已通过）
+
+- 目标：同一时刻多个朗读请求各自持锁，先完成的一句不得解除后一句的锁；被放弃的请求必须释放自己的 token。
+- 改动：
+  - `service/TtsService.ets`：新增 `SpeechRequest`、`active: Set<string>`；`speak()` 时生成 `m<N>` 并 `hold()`（owner 为 `tts:m<N>`），`onComplete/onStop/onError` 按回调的 requestId `release()`；`release` 用 `Set.delete` 保证重复释放无副作用。
+  - 队列满（>4 句）、引擎确认不可用、`speak()` 抛异常无法重建时释放对应 token；新增 `abandon()` 统一"不可用 + 清队列 + 释放全部"。
+  - `speakNow` 在 engine 为空/抛异常时重新入队（原实现会静默丢弃并泄漏锁），入队前统一走 `enqueue()` 判上限。
+  - `src/test/AudioLock.test.ets`：新增"两个请求各自持锁，先完成的一句不解锁后一句"用例。
+- 验证：`assembleHap` BUILD SUCCESSFUL（7.5 s），TtsService 无新增警告；无设备，单测无法真机执行（用例为纯逻辑，随代码审查确认）。
+- 评审：第 1 轮 **PASS**。确认 token 独立、放弃路径释放、无提前解锁、无 watchdog、原有行为（队列 4、音色回退、自动安装）未变、无越界改动。
+- 未阻塞建议（并入 D1.2b 处理）：
+  1. `speakNow` 抛异常时未先 `stop()` 旧引擎，若连续重建失败，`abandon()` 的 `releaseAll` 可能解掉旧引擎仍在播的锁；
+  2. `onStart` 里按引擎回传 id 再 `hold()`，若与 `m<N>` 不一致会泄漏自身 token（该保护无效）；
+  3. `setListener` 失败仅告警，无回调会让 token 永久持有；
+  4. `configure()` 依赖 `stop()` 的 onStop 回传释放旧 token，否则泄漏。
+- 结论：接受，进入 D1.2b（上述 4 条与音标 `paused/stopped` 一并处理）。

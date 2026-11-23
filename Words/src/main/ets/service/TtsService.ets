@@ -12,6 +12,12 @@ export interface TtsVoice {
   label: string;
 }
 
+// 一次朗读请求：token 在 speak() 时创建，收到终态回调后释放
+interface SpeechRequest {
+  requestId: string;
+  text: string;
+}
+
 export class TtsService {
   private static instance: TtsService | null = null;
 
@@ -27,7 +33,9 @@ export class TtsService {
   private unavailable: boolean = false;
   private autoTried: boolean = false;
   private sequence: number = 0;
-  private pending: string[] = [];
+  private pending: SpeechRequest[] = [];
+  // 已持有 audioBusy、但还没收到 onComplete/onStop/onError 的请求
+  private active: Set<string> = new Set<string>();
   private preferredPerson: number = 8;
   // requestedPerson 为 0 表示自动选择；activePerson 是当前引擎实际使用的音色
   private requestedPerson: number = 0;
@@ -132,17 +140,18 @@ export class TtsService {
     };
     const listener: textToSpeech.SpeakListener = {
       onStart: (requestId: string, response: textToSpeech.StartResponse): void => {
-        markAudioBusy(AUDIO_OWNER_TTS, true);
+        // speak() 已持锁，这里保证引擎换用其他 requestId 时也能追踪到
+        this.hold(requestId);
       },
       onComplete: (requestId: string, response: textToSpeech.CompleteResponse): void => {
-        markAudioBusy(AUDIO_OWNER_TTS, false);
+        this.release(requestId);
       },
       onStop: (requestId: string, response: textToSpeech.StopResponse): void => {
-        markAudioBusy(AUDIO_OWNER_TTS, false);
+        this.release(requestId);
       },
       onError: (requestId: string, errorCode: number, errorMessage: string): void => {
         hilog.warn(DOMAIN, TAG, 'tts error %{public}d %{public}s', errorCode, errorMessage);
-        markAudioBusy(AUDIO_OWNER_TTS, false);
+        this.release(requestId);
       }
     };
     textToSpeech.createEngine(params)
@@ -159,7 +168,7 @@ export class TtsService {
         const queued = this.pending;
         this.pending = [];
         for (const item of queued) {
-          this.speakNow(item);
+          this.speakNow(item.requestId, item.text);
         }
       })
       .catch((error: BusinessError) => {
@@ -177,13 +186,11 @@ export class TtsService {
           this.autoTried = true;
           this.installEnglishVoice().then((ok: boolean) => {
             if (!ok) {
-              this.unavailable = true;
-              markAudioBusy(AUDIO_OWNER_TTS, false);
+              this.abandon();
             }
           });
         } else {
-          this.unavailable = true;
-          markAudioBusy(AUDIO_OWNER_TTS, false);
+          this.abandon();
         }
       });
   }
@@ -195,31 +202,32 @@ export class TtsService {
     }
     // 引擎确认不可用时直接放弃，避免界面一直停留在“播放中”
     if (this.unavailable) {
-      markAudioBusy(AUDIO_OWNER_TTS, false);
-      return;
-    }
-    markAudioBusy(AUDIO_OWNER_TTS, true);
-    if (this.engine === null) {
-      this.ensure();
-      if (this.pending.length < 4) {
-        this.pending.push(value);
-      }
-      return;
-    }
-    this.speakNow(value);
-  }
-
-  private speakNow(value: string): void {
-    const engine = this.engine;
-    if (engine === null) {
+      this.releaseAll();
       return;
     }
     this.sequence += 1;
+    const requestId = `m${this.sequence}`;
+    this.hold(requestId);
+    if (this.engine === null) {
+      this.ensure();
+      this.enqueue(requestId, value);
+      return;
+    }
+    this.speakNow(requestId, value);
+  }
+
+  private speakNow(requestId: string, value: string): void {
+    const engine = this.engine;
+    if (engine === null) {
+      // 出队瞬间引擎已失效：放回队列等待重建，锁继续由该请求持有
+      this.enqueue(requestId, value);
+      return;
+    }
     const extra: Record<string, Object> = {
       'speed': this.rate
     };
     const params: textToSpeech.SpeakParams = {
-      requestId: `m${this.sequence}`,
+      requestId: requestId,
       extraParams: extra
     };
     try {
@@ -229,13 +237,55 @@ export class TtsService {
       this.engine = null;
       if (!this.unavailable) {
         this.ensure();
-        if (this.pending.length < 4) {
-          this.pending.push(value);
-        }
+        this.enqueue(requestId, value);
       } else {
-        markAudioBusy(AUDIO_OWNER_TTS, false);
+        this.release(requestId);
       }
     }
+  }
+
+  // 队列最多保留 4 句，超出直接放弃并释放该请求的锁
+  private enqueue(requestId: string, value: string): void {
+    if (this.unavailable || this.pending.length >= 4) {
+      this.release(requestId);
+      return;
+    }
+    this.pending.push({ requestId: requestId, text: value });
+  }
+
+  private hold(requestId: string): void {
+    this.active.add(requestId);
+    markAudioBusy(this.ownerOf(requestId), true);
+  }
+
+  // 只释放本次请求；同一时刻还有别的请求在播时不会提前解锁
+  private release(requestId: string): void {
+    if (!this.active.delete(requestId)) {
+      return;
+    }
+    markAudioBusy(this.ownerOf(requestId), false);
+  }
+
+  private releaseAll(): void {
+    const ids: string[] = [];
+    this.active.forEach((requestId: string) => {
+      ids.push(requestId);
+    });
+    this.active.clear();
+    for (const requestId of ids) {
+      markAudioBusy(this.ownerOf(requestId), false);
+    }
+  }
+
+  // 引擎确认不可用：放弃排队请求并释放全部持锁，避免按钮永久置灰
+  private abandon(): void {
+    this.unavailable = true;
+    this.pending = [];
+    this.releaseAll();
+  }
+
+  private ownerOf(requestId: string): string {
+    return `${AUDIO_OWNER_TTS}:${requestId}`;
   }
 
   async installEnglishVoice(): Promise<boolean> {
