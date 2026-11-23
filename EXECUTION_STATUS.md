@@ -8,7 +8,7 @@
 | 任务 | 里程碑 | 状态 | 评审轮次 | 提交 | 备注 |
 |---|---|---|---|---|---|
 | D1.1 音频锁持有者计数 | M1 | 已通过 | 1/3 | 待提交 | 评审 PASS；2 条建议转入 D1.2/D1.3 |
-| D1.2 TTS watchdog | M1 | 未开始 | - | - | 依赖 D1.1 |
+| D1.2 TTS watchdog | M1 | 已回滚 | 3/3 | - | 三轮评审未通过，代码已回滚；需重新设计后另立任务 |
 | D1.3 音标兜底与 fd 修复 | M1 | 未开始 | - | - | 依赖 D1.1 |
 | D2.1 脏标记时机 | M1 | 未开始 | - | - | - |
 | D2.2 重试与降级 | M1 | 未开始 | - | - | 依赖 D2.1 |
@@ -43,3 +43,19 @@
   - 第 1 轮：**PASS**。确认全仓 22 处 `markAudioBusy` 均为新签名、计数语义正确、`audioBusy` 键名未变、无越界改动；单测覆盖并发/重复 mark/未知 owner/reset。
   - 转入后续任务：①TTS 同一 owner 多句叠加时首句完成会提前解锁 → D1.2 改为按请求 token 计数；②音标并发 `play()` 可能误解锁 → D1.3 串行化播放；③`resetAudioBusy` 留给 D1.2 watchdog 使用。
 - 结论：接受，进入 D1.2。
+
+#### D1.2 TTS watchdog（已回滚）
+
+- 目标：TTS 按请求 token 持锁、朗读超时强制解锁、引擎创建 8 秒超时，修复"按钮永久置灰"。
+- 改动（均已回滚）：`TtsService.ets` 增加 `active/estimates/deadlines` 与看门狗、`createAttempt` 代次保护、`listVoices` 超时；新增 `AudioTiming.ets` 与单测；`AudioState` 移除 `AUDIO_OWNER_TTS` 常量。
+- 评审记录（3 轮，均 FAIL）：
+  1. 第 1 轮：固定 6 秒重排导致长句被短句截断；计时从 `speak()` 起算包含引擎创建耗时；无创建代次保护；空引擎分支漏释放。
+  2. 第 2 轮：`listVoices` 分支无超时，挂死时 `creating` 永真、看门狗每 3 秒自延长；deadline 仍按提交时刻起算，引擎串行播放时第二句会被提前截断；`listVoices` 迟到 resolve 会作废用户指定音色。
+  3. 第 3 轮：排队短句的宽松兜底 `estimate×2+5000` 与"前方长句剩余时长"无关——先点长句（估算 13 秒以上）再点短词，短词的 13 秒兜底先到期，触发 `stop()` 把长句截断并提前解锁。
+- 处理：按规则（最多 3 轮）回滚全部改动，`git checkout` 恢复 `TtsService.ets`/`AudioState.ets`/`List.test.ets`，删除新增的 `AudioTiming.ets` 与测试；回滚后 `assembleHap` BUILD SUCCESSFUL。
+- 复盘/下次设计要点：
+  - 看门狗必须**队列感知**：排队请求的 deadline = 前方所有在播/排队请求的估算时长之和 + 自身估算 + 余量，而不是自身估算的倍数；
+  - 或改为"只对已收到 `onStart` 的请求计时"，未开口的请求只由创建/提交超时兜底，且超时只释放自身 token；
+  - `listVoices` 与 `createEngine` 共用同一套代次与超时；
+  - 建议拆成两个更小的任务（先"按请求持锁 + 无 watchdog"，再"队列感知 watchdog"），降低单任务复杂度。
+- 结论：回滚完成，B1 的看门狗部分仍待解决；D1.3（音标兜底与 fd 修复）不受影响，按计划继续。
