@@ -1136,9 +1136,15 @@ export class AppStore {
       return [];
     }
     const missing: string[] = [];
+    const seen = new Set<string>();
     for (const unit of library.units) {
       for (const spelling of unit.words) {
-        if (!findEntry(this.state, spelling) && !missing.some((m: string) => normWord(m) === normWord(spelling))) {
+        const key = normWord(spelling);
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        if (!findEntry(this.state, spelling)) {
           missing.push(spelling);
         }
       }
