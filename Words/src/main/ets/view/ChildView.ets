@@ -1,10 +1,12 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Library, SessionCard, recallSecondsOf } from '../model/Models';
+import { ChildProfile, Library, SessionCard, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { TtsService, TtsVoice } from '../service/TtsService';
 import { masteredCount } from '../logic/Scheduler';
 import { AppButton, Chip, EmptyState, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 const RECALL_OPTIONS: number[] = [10, 20, 30, 45, 60];
+const TTS_RATE_OPTIONS: number[] = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2];
 
 @Component
 export struct ChildView {
@@ -15,6 +17,13 @@ export struct ChildView {
   onOpenLibrary: (libraryId: string) => void = () => {};
   onStartWeakStudy: () => void = () => {};
   onChange: () => void = () => {};
+  @State ttsVoices: TtsVoice[] = [];
+
+  aboutToAppear(): void {
+    TtsService.englishVoices().then((voices: TtsVoice[]) => {
+      this.ttsVoices = voices;
+    });
+  }
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -77,6 +86,43 @@ export struct ChildView {
       return;
     }
     this.store.updateRecallSeconds(child.id, seconds).then(() => this.onChange());
+  }
+
+  private ttsRate(): number {
+    return ttsRateOf(this.child());
+  }
+
+  private ttsPerson(): number {
+    return ttsPersonOf(this.child());
+  }
+
+  private setTtsRate(rate: number): void {
+    const child = this.child();
+    if (!child) {
+      return;
+    }
+    const person = ttsPersonOf(child);
+    this.store.updateTtsSettings(child.id, rate, person).then(() => {
+      TtsService.get().configure(rate, person);
+      this.onChange();
+    });
+  }
+
+  private setTtsVoice(person: number): void {
+    const child = this.child();
+    if (!child) {
+      return;
+    }
+    const rate = ttsRateOf(child);
+    this.store.updateTtsSettings(child.id, rate, person).then(() => {
+      TtsService.get().configure(rate, person);
+      this.onChange();
+    });
+  }
+
+  private previewVoice(): void {
+    TtsService.get().configure(this.ttsRate(), this.ttsPerson());
+    TtsService.get().speak('Hello, this is your reading voice.');
   }
 
   private isPinned(key: string): boolean {
@@ -177,7 +223,76 @@ export struct ChildView {
                   })
                 }
                 .margin({ right: 8, bottom: 6 })
-              }, (seconds: number) => `recall_${seconds}`)
+              }, (seconds: number) => `recall_${this.recallSeconds()}_${seconds}`)
+            }
+            .width('100%')
+          }
+          .width('100%')
+
+          Column({ space: 10 }) {
+            Row() {
+              Text(this.t('Reading voice', '朗读声音'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+              Blank()
+              Text(`${this.ttsRate().toFixed(1)}x`)
+                .fontSize(11)
+                .fontColor(Palette.sub)
+            }
+            .width('100%')
+
+            Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
+              '作用于单词和例句朗读，音标录音保持原始速度。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
+              .width('100%')
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(TTS_RATE_OPTIONS, (rate: number) => {
+                Column() {
+                  Chip({
+                    label: `${rate.toFixed(1)}x`,
+                    active: Math.abs(this.ttsRate() - rate) < 0.01,
+                    onTap: () => this.setTtsRate(rate)
+                  })
+                }
+                .margin({ right: 8, bottom: 6 })
+              }, (rate: number) => `tts_rate_${this.ttsRate().toFixed(1)}_${rate}`)
+            }
+            .width('100%')
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              Column() {
+                Chip({
+                  label: this.t('Auto', '自动'),
+                  active: this.ttsPerson() === 0,
+                  onTap: () => this.setTtsVoice(0)
+                })
+              }
+              .margin({ right: 8, bottom: 6 })
+
+              ForEach(this.ttsVoices, (voice: TtsVoice) => {
+                Column() {
+                  Chip({
+                    label: voice.label,
+                    active: this.ttsPerson() === voice.person,
+                    onTap: () => this.setTtsVoice(voice.person)
+                  })
+                }
+                .margin({ right: 8, bottom: 6 })
+              }, (voice: TtsVoice) => `tts_voice_${this.ttsPerson()}_${voice.person}`)
+            }
+            .width('100%')
+
+            Row() {
+              Text(this.t('Listen', '试听'))
+                .fontSize(13)
+                .fontColor(Palette.primary)
+                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                .backgroundColor(Palette.primarySoft)
+                .borderRadius(10)
+                .onClick(() => this.previewVoice())
             }
             .width('100%')
           }
@@ -247,7 +362,8 @@ export struct ChildView {
                 .padding(12)
                 .backgroundColor(Palette.surface)
                 .borderRadius(12)
-              }, (card: SessionCard, index: number) => `${index}_${card.key}`)
+              }, (card: SessionCard, index: number) =>
+                `${index}_${card.key}_${this.isPinned(card.key) ? 1 : 0}`)
 
               AppButton({
                 label: this.t('Study these weak words', '学习这些弱项词'),

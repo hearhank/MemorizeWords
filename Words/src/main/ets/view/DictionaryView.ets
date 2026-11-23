@@ -5,7 +5,7 @@ import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
-import { baseCandidates, derivedIpa } from '../logic/WordForms';
+import { baseCandidates } from '../logic/WordForms';
 import {
   CLEANUP_NONE,
   cleanupReason,
@@ -210,22 +210,6 @@ export struct DictionaryView {
     return base ? base.word : '';
   }
 
-  private async addSuggested(): Promise<void> {
-    const base = this.suggestedBase();
-    const typed = this.query.trim();
-    if (!base || typed.length === 0) {
-      return;
-    }
-    const ok = await this.store.addDerivedWord(typed, derivedIpa(base, typed, 'uk'),
-      derivedIpa(base, typed, 'us'), base);
-    if (!ok) {
-      this.onToast(this.t('This word already exists', '该词条已存在'));
-      return;
-    }
-    this.onToast(this.t('Word added', '词条已添加'));
-    this.onChange();
-  }
-
   private async exportCsv(): Promise<void> {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -385,18 +369,14 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
         .onChange((value: string) => {
           this.query = value;
+          // 搜索时跳到全部字母，避免被当前字母筛选挡住
+          if (value.trim().length > 0) {
+            this.category = CATEGORY_ALL;
+          }
           this.page = 0;
         })
 
       if (!this.cleanupMode) {
-        Column() {
-          AppButton({
-            label: this.t('Add a word', '添加词条'),
-            onTap: () => this.startAdd()
-          })
-        }
-        .margin({ left: 20, right: 20 })
-
         Row({ space: 8 }) {
           Text(this.t('Export CSV', '导出 CSV'))
             .fontSize(12)
@@ -484,15 +464,6 @@ export struct DictionaryView {
               .backgroundColor(Palette.primarySoft)
               .borderRadius(8)
               .onClick(() => this.onOpenWord(this.suggestionWord()))
-            Text(this.t(`Add “${this.query.trim()}”`, `添加 “${this.query.trim()}”`))
-              .fontSize(12)
-              .fontColor(Palette.onPrimary)
-              .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-              .backgroundColor(Palette.primary)
-              .borderRadius(8)
-              .onClick(() => {
-                this.addSuggested();
-              })
           }
           .width('100%')
         }
@@ -503,6 +474,27 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
       }
 
+      if (this.categorizedEntries().length === 0) {
+        Column({ space: 8 }) {
+          Text(this.t('No matching entries', '没有匹配的词条'))
+            .fontSize(14)
+            .fontColor(Palette.ink)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+          if (this.query.trim().length > 0) {
+            Text(this.t('Try another spelling or browse the dictionary.',
+              '换个拼写再试，或直接浏览词典。'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Start)
+        .padding({ top: 24 })
+      } else {
       Text(this.t(
         `${this.entries().length} entries · page ${this.currentPage() + 1}/${this.pageCount()}`,
         `共 ${this.entries().length} 个词条 · 第 ${this.currentPage() + 1}/${this.pageCount()} 页`))
@@ -617,7 +609,9 @@ export struct DictionaryView {
       }
       .width('100%')
       .justifyContent(FlexAlign.Center)
-      .padding({ top: 6, bottom: 10 })
+      // 页码导航单独上移，留出约 1.5 倍字号的高度，避开系统交互区
+      .padding({ top: 6, bottom: 18 })
+      }
     }
     .width('100%')
     .height('100%')

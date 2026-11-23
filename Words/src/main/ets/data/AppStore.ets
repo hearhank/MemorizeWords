@@ -24,12 +24,15 @@ import {
   Unit,
   createEmptyState,
   defaultSettings,
+  clampTtsRate,
   ipaFor,
   meaningText,
   newId,
   normWord,
   recallSecondsOf,
-  todayKey
+  todayKey,
+  ttsPersonOf,
+  ttsRateOf
 } from '../model/Models';
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
@@ -204,6 +207,9 @@ function normalizeState(raw: AppState): AppState {
     }
     if (state.settings.pinReset === undefined) {
       state.settings.pinReset = true;
+    }
+    if (!state.settings.lookupUrl) {
+      state.settings.lookupUrl = 'https://dict.youdao.com/jsonapi?q={word}';
     }
   }
   if (!state.parentPin) {
@@ -811,6 +817,28 @@ export class AppStore {
     return missing;
   }
 
+  // 所有用户词库中出现、但词典还没收录的词和短语，跨词库与跨用户去重
+  missingWordsForAllLibraries(): string[] {
+    const missing: string[] = [];
+    const seen = new Set<string>();
+    for (const library of this.state.libraries) {
+      for (const unit of library.units) {
+        for (const spelling of unit.words) {
+          const key = normWord(spelling);
+          if (seen.has(key)) {
+            continue;
+          }
+          seen.add(key);
+          if (!findEntry(this.state, spelling)) {
+            missing.push(spelling);
+          }
+        }
+      }
+    }
+    missing.sort((a: string, b: string) => a.localeCompare(b));
+    return missing;
+  }
+
   focusUnit(childId: string, libraryId: string, unitId: string): void {
     setCursor(this.state, childId, libraryId, unitId, Date.now());
     this.save();
@@ -876,6 +904,26 @@ export class AppStore {
       return;
     }
     child.recallSeconds = seconds;
+    await this.save();
+  }
+
+  ttsRateFor(childId: string): number {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    return ttsRateOf(child);
+  }
+
+  ttsPersonFor(childId: string): number {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    return ttsPersonOf(child);
+  }
+
+  async updateTtsSettings(childId: string, rate: number, person: number): Promise<void> {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    if (!child) {
+      return;
+    }
+    child.ttsRate = clampTtsRate(rate);
+    child.ttsPerson = person > 0 ? person : 0;
     await this.save();
   }
 
@@ -1480,7 +1528,8 @@ export class AppStore {
     };
   }
 
-  async addWord(word: string, ipa: string, pos: string, meaning: string, example: string): Promise<boolean> {
+  async addWord(word: string, ipa: string, pos: string, meaning: string, example: string,
+    meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
     const clean = word.trim();
     if (clean.length === 0 || findEntry(this.state, clean)) {
       return false;
@@ -1488,10 +1537,10 @@ export class AppStore {
     this.state.dictionary.push({
       word: clean,
       ipa: ipa.trim(),
-      ipaUs: '',
+      ipaUs: ipaUs.trim(),
       pos: pos.trim(),
       meaning: meaning.trim(),
-      meaningCn: '',
+      meaningCn: meaningCn.trim(),
       example: example.trim(),
       builtin: false
     });

@@ -4,6 +4,7 @@ import phonemeTest from './PhonemeData.test';
 import wordFormsTest from './WordForms.test';
 import dictionaryCsvTest from './DictionaryCsv.test';
 import dictionaryCleanupTest from './DictionaryCleanup.test';
+import dictionaryLookupTest from './DictionaryLookup.test';
 import cardDataTest from './CardData.test';
 
 export default function testsuite() {
@@ -13,5 +14,6 @@ export default function testsuite() {
   wordFormsTest();
   dictionaryCsvTest();
   dictionaryCleanupTest();
+  dictionaryLookupTest();
   cardDataTest();
 }

@@ -2,9 +2,15 @@ import { textToSpeech } from '@kit.CoreSpeechKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { markAudioBusy } from '../common/AudioState';
+import { clampTtsRate } from '../model/Models';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizeTts';
+
+export interface TtsVoice {
+  person: number;
+  label: string;
+}
 
 export class TtsService {
   private static instance: TtsService | null = null;
@@ -23,9 +29,63 @@ export class TtsService {
   private sequence: number = 0;
   private pending: string[] = [];
   private preferredPerson: number = 8;
+  // requestedPerson 为 0 表示自动选择；activePerson 是当前引擎实际使用的音色
+  private requestedPerson: number = 0;
+  private activePerson: number = -1;
+  private rate: number = 1.0;
 
   isReady(): boolean {
     return this.engine !== null;
+  }
+
+  // 切换孩子或修改设置后调用：语速立即生效，音色变化时重建引擎
+  configure(rate: number, person: number): void {
+    this.rate = clampTtsRate(rate);
+    const target = person > 0 ? person : 0;
+    if (target === this.requestedPerson) {
+      if (this.engine === null && !this.creating) {
+        this.unavailable = false;
+        this.ensure();
+      }
+      return;
+    }
+    this.requestedPerson = target;
+    const engine = this.engine;
+    this.engine = null;
+    this.activePerson = -1;
+    this.creating = false;
+    this.unavailable = false;
+    if (engine !== null) {
+      try {
+        engine.stop();
+      } catch (error) {
+      }
+    }
+    this.ensure();
+  }
+
+  // 供设置页展示可选音色；只保留可用的英文音色，并按 person 去重
+  static async englishVoices(): Promise<TtsVoice[]> {
+    try {
+      const voices = await textToSpeech.listVoices({
+        requestId: `memorize-voices-${Date.now()}`,
+        online: 1
+      });
+      const result: TtsVoice[] = [];
+      for (const voice of voices) {
+        if (!voice.language.toLowerCase().startsWith('en') || voice.status === 'EOM') {
+          continue;
+        }
+        if (result.some((item: TtsVoice) => item.person === voice.person)) {
+          continue;
+        }
+        const label = voice.gender.length > 0 ? `${voice.gender} #${voice.person}` : `Voice #${voice.person}`;
+        result.push({ person: voice.person, label: label });
+      }
+      return result;
+    } catch (error) {
+      return [];
+    }
   }
 
   ensure(): void {
@@ -33,6 +93,10 @@ export class TtsService {
       return;
     }
     this.creating = true;
+    if (this.requestedPerson > 0) {
+      this.createWithPerson(this.requestedPerson);
+      return;
+    }
     textToSpeech.listVoices({ requestId: 'memorize-voices', online: 1 })
       .then((voices: textToSpeech.VoiceInfo[]) => {
         let chosen: textToSpeech.VoiceInfo | null = null;
@@ -84,6 +148,7 @@ export class TtsService {
     textToSpeech.createEngine(params)
       .then((engine: textToSpeech.TextToSpeechEngine) => {
         this.engine = engine;
+        this.activePerson = person;
         this.creating = false;
         this.unavailable = false;
         try {
@@ -100,6 +165,14 @@ export class TtsService {
       .catch((error: BusinessError) => {
         this.creating = false;
         hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
+        if (this.requestedPerson > 0) {
+          // 指定的音色不可用时退回自动选择，避免从此没有声音
+          hilog.warn(DOMAIN, TAG, 'selected voice unavailable, falling back to auto');
+          this.requestedPerson = 0;
+          this.preferredPerson = 8;
+          this.ensure();
+          return;
+        }
         if (!this.autoTried) {
           this.autoTried = true;
           this.installEnglishVoice().then((ok: boolean) => {
@@ -137,7 +210,13 @@ export class TtsService {
       return;
     }
     this.sequence += 1;
-    const params: textToSpeech.SpeakParams = { requestId: `m${this.sequence}` };
+    const extra: Record<string, Object> = {
+      'speed': this.rate
+    };
+    const params: textToSpeech.SpeakParams = {
+      requestId: `m${this.sequence}`,
+      extraParams: extra
+    };
     try {
       engine.speak(value, params);
     } catch (error) {

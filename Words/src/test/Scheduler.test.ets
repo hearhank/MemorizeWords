@@ -11,14 +11,21 @@ import {
   SessionCard,
   Unit,
   DEFAULT_RECALL_SECONDS,
+  MAX_TTS_RATE,
+  MIN_TTS_RATE,
+  clampTtsRate,
   createEmptyState,
   defaultSettings,
   recallSecondsOf,
-  todayKey
+  todayKey,
+  ttsPersonOf,
+  ttsRateOf
 } from '../main/ets/model/Models';
 import {
   allPhonemesMastered,
+  alignPhonemeChunks,
   applyGrade,
+  buildPhonemeFillPlan,
   buildQuiz,
   buildFillPlan,
   buildSoundQuestion,
@@ -522,6 +529,19 @@ export default function schedulerTest() {
       expect(state.dirtySinceBackup).assertTrue();
     });
 
+    it('tts_rate_clamps_and_person_defaults_to_auto', 0, () => {
+      const child = baseState().children[0];
+      expect(ttsRateOf(child)).assertEqual(1.0);
+      expect(ttsPersonOf(child)).assertEqual(0);
+      expect(clampTtsRate(0.1)).assertEqual(MIN_TTS_RATE);
+      expect(clampTtsRate(2.5)).assertEqual(MAX_TTS_RATE);
+      expect(clampTtsRate(0.92)).assertEqual(0.92);
+      child.ttsRate = 1.2;
+      child.ttsPerson = 8;
+      expect(ttsRateOf(child)).assertEqual(1.2);
+      expect(ttsPersonOf(child)).assertEqual(8);
+    });
+
     it('reminder_skips_today_after_rounds_done', 0, () => {
       const state = baseState();
       const day = getDayState(state, 'c1', todayKey());
@@ -669,6 +689,47 @@ export default function schedulerTest() {
       expect(recallSecondsOf(child)).assertEqual(45);
       child.recallSeconds = 0;
       expect(recallSecondsOf(child)).assertEqual(DEFAULT_RECALL_SECONDS);
+    });
+
+    it('phoneme_chunks_follow_sounds', 0, () => {
+      const cat = alignPhonemeChunks('cat', ['k', 'æ', 't']);
+      expect(cat !== null).assertTrue();
+      if (cat !== null) {
+        expect(cat.length).assertEqual(3);
+        expect(cat[0]).assertEqual('c');
+        expect(cat[1]).assertEqual('a');
+        expect(cat[2]).assertEqual('t');
+      }
+      const school = alignPhonemeChunks('school', ['s', 'k', 'uː', 'l']);
+      expect(school !== null).assertTrue();
+      if (school !== null) {
+        expect(school.join('')).assertEqual('school');
+        expect(school[1]).assertEqual('ch');
+      }
+      // 含空格或连字符的词不做音标对齐
+      expect(alignPhonemeChunks('ice cream', ['aɪs', 'kriːm'])).assertEqual(null);
+    });
+
+    it('phoneme_fill_adds_confusable_distractors', 0, () => {
+      const plan = buildPhonemeFillPlan('cat', '/kæt/', () => 0.5);
+      expect(plan !== null).assertTrue();
+      if (plan !== null) {
+        expect(plan.maskedWord).assertEqual('___');
+        expect(plan.options.includes('c')).assertTrue();
+        expect(plan.options.includes('a')).assertTrue();
+        expect(plan.options.includes('t')).assertTrue();
+        // 正确块只出现一次，另外还有干扰块
+        let cCount = 0;
+        for (const option of plan.options) {
+          if (option === 'c') {
+            cCount += 1;
+          }
+        }
+        expect(cCount).assertEqual(1);
+        expect(plan.options.length > 3).assertTrue();
+      }
+      // 单音标词不做分块
+      expect(buildPhonemeFillPlan('a', '/ə/')).assertEqual(null);
     });
   });
 }

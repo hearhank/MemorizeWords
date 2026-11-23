@@ -1,0 +1,230 @@
+import { AppStore } from '../data/AppStore';
+import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
+import { LookupService } from '../service/LookupService';
+import { AppButton, Palette } from '../common/Ui';
+import { tr } from '../common/I18n';
+
+// 用户词库管理里的在线查词弹窗：查询后回填，确认后写入词典
+@CustomDialog
+export struct WordLookupDialog {
+  controller?: CustomDialogController;
+  store: AppStore = AppStore.get();
+  // 从缺失词列表打开时预填单词，并直接展示可编辑的录入表单
+  initialWord: string = '';
+  showForm: boolean = false;
+  onSaved: () => void = () => {};
+  onToast: (message: string) => void = () => {};
+
+  @State query: string = '';
+  @State busy: boolean = false;
+  @State found: boolean = false;
+  @State status: string = '';
+  @State formWord: string = '';
+  @State formIpa: string = '';
+  @State formIpaUs: string = '';
+  @State formPos: string = '';
+  @State formMeaning: string = '';
+  @State formMeaningCn: string = '';
+  @State formExample: string = '';
+
+  aboutToAppear(): void {
+    if (this.initialWord.length > 0) {
+      this.query = this.initialWord;
+    }
+    if (this.showForm && this.initialWord.length > 0) {
+      this.formWord = this.initialWord;
+      this.found = true;
+    }
+  }
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
+
+  private async lookup(): Promise<void> {
+    const word = this.query.trim();
+    if (word.length === 0 || this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.found = false;
+    this.status = '';
+    const result = await LookupService.fetchWord(word, this.store.settings().lookupUrl);
+    this.busy = false;
+    if (result === null) {
+      this.status = this.t('No result. Check the lookup URL in Settings.',
+        '没有查询到结果，请检查设置里的查词地址。');
+      return;
+    }
+    this.formWord = result.word.length > 0 ? result.word : word;
+    this.formIpa = result.ipa;
+    this.formIpaUs = result.ipaUs;
+    this.formPos = result.pos;
+    this.formMeaning = result.meaning;
+    this.formMeaningCn = result.meaningCn;
+    this.formExample = result.example;
+    this.found = true;
+  }
+
+  private async confirm(): Promise<void> {
+    const word = this.formWord.trim();
+    if (word.length === 0) {
+      this.onToast(this.t('Enter a word first', '请先填写单词'));
+      return;
+    }
+    const ok = await this.store.addWord(word, this.formIpa, this.formPos, this.formMeaning,
+      this.formExample, this.formMeaningCn, this.formIpaUs);
+    if (!ok) {
+      this.onToast(this.t('This word already exists', '该词条已存在'));
+      return;
+    }
+    this.onToast(this.t('Word added', '词条已添加'));
+    this.onSaved();
+    this.controller?.close();
+  }
+
+  build() {
+    Column({ space: 12 }) {
+      Row() {
+        Text(this.t('Online add word', '在线添加词条'))
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Blank()
+        Text('✕')
+          .fontSize(16)
+          .fontColor(Palette.sub)
+          .padding(6)
+          .onClick(() => this.controller?.close())
+      }
+      .width('100%')
+
+      Text(this.t(`Source: ${this.lookupSource()}`, `查词地址：${this.lookupSource()}`))
+        .fontSize(10)
+        .fontColor(Palette.sub)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+
+      Row({ space: 8 }) {
+        TextInput({ placeholder: this.t('Word or phrase', '单词或短语'), text: this.query })
+          .layoutWeight(1)
+          .constraintSize({ minHeight: 42 })
+          .borderRadius(10)
+          .backgroundColor(Palette.surface)
+          .padding({ left: 12, right: 12 })
+          .onChange((value: string) => {
+            this.query = value;
+          })
+        Text(this.busy ? this.t('Looking up…', '查询中…') : this.t('Look up', '查询'))
+          .fontSize(12)
+          .fontColor(this.busy ? Palette.sub : Palette.onPrimary)
+          .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+          .backgroundColor(this.busy ? Palette.chipBg : Palette.primary)
+          .borderRadius(10)
+          .onClick(() => {
+            this.lookup();
+          })
+      }
+      .width('100%')
+
+      if (this.status.length > 0) {
+        Text(this.status)
+          .fontSize(11)
+          .fontColor(Palette.danger)
+          .width('100%')
+      }
+
+      if (this.found) {
+        Scroll() {
+          Column({ space: 8 }) {
+            TextInput({ placeholder: 'Word', text: this.formWord })
+              .constraintSize({ minHeight: 42 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12 })
+              .onChange((value: string) => {
+                this.formWord = value;
+              })
+            Row({ space: 8 }) {
+              TextInput({ placeholder: this.t('IPA (UK)', '英式音标'), text: this.formIpa })
+                .layoutWeight(1)
+                .constraintSize({ minHeight: 42 })
+                .borderRadius(10)
+                .backgroundColor(Palette.surface)
+                .padding({ left: 12, right: 12 })
+                .onChange((value: string) => {
+                  this.formIpa = value;
+                })
+              TextInput({ placeholder: this.t('IPA (US)', '美式音标'), text: this.formIpaUs })
+                .layoutWeight(1)
+                .constraintSize({ minHeight: 42 })
+                .borderRadius(10)
+                .backgroundColor(Palette.surface)
+                .padding({ left: 12, right: 12 })
+                .onChange((value: string) => {
+                  this.formIpaUs = value;
+                })
+            }
+            .width('100%')
+            TextInput({ placeholder: this.t('Part of speech', '词性'), text: this.formPos })
+              .constraintSize({ minHeight: 42 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12 })
+              .onChange((value: string) => {
+                this.formPos = value;
+              })
+            TextArea({ placeholder: this.t('Chinese meaning', '中文释义'), text: this.formMeaningCn })
+              .constraintSize({ minHeight: 76 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+              .onChange((value: string) => {
+                this.formMeaningCn = value;
+              })
+            TextArea({ placeholder: 'N/A', text: this.formMeaning })
+              .constraintSize({ minHeight: 60 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+              .onChange((value: string) => {
+                this.formMeaning = value;
+              })
+            Text(this.t('English meaning (leave N/A if none)',
+              '英文释义（没有时显示 N/A）'))
+              .fontSize(10)
+              .fontColor(Palette.sub)
+              .width('100%')
+            TextArea({ placeholder: this.t('Example sentence', '例句'), text: this.formExample })
+              .constraintSize({ minHeight: 60 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+              .onChange((value: string) => {
+                this.formExample = value;
+              })
+            AppButton({
+              label: this.t('Confirm and add', '确认添加'),
+              onTap: () => {
+                this.confirm();
+              }
+            })
+          }
+          .width('100%')
+        }
+        .constraintSize({ maxHeight: 420 })
+        .scrollBar(BarState.Off)
+      }
+    }
+    .width('92%')
+    .padding(16)
+    .backgroundColor(Palette.bg)
+    .borderRadius(16)
+  }
+
+  private lookupSource(): string {
+    const url = this.store.settings().lookupUrl;
+    return url.length > 0 ? url : DEFAULT_LOOKUP_URL;
+  }
+}

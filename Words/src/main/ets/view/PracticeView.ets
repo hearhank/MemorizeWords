@@ -159,7 +159,8 @@ export struct PracticeView {
 
   // 题目变化（含错题重试时选项重洗）才重建填空状态，作答过程不重置
   private syncFill(): void {
-    if (this.qType !== 'spelling' || this.qMasked.length === 0) {
+    const fillType = this.qType === 'spelling' || this.qType === 'listen-spell';
+    if (!fillType || this.qMasked.length === 0) {
       if (this.fillSig.length > 0) {
         this.fillSig = '';
         this.fillChars = [];
@@ -535,7 +536,7 @@ export struct PracticeView {
           .backgroundColor(Palette.surface)
           .borderRadius(22)
 
-          if (this.qType === 'spelling' && this.qMasked.length > 0) {
+          if ((this.qType === 'spelling' || this.qType === 'listen-spell') && this.qMasked.length > 0) {
             this.fillArea()
           } else if (this.qType === 'spelling' || this.qType === 'listen-spell') {
             this.spellingArea()
@@ -578,12 +579,12 @@ export struct PracticeView {
         ForEach(this.fillChars, (ch: string, index: number) => {
           if (ch === '_') {
             Text(this.slotLetter(index))
-              .fontSize(24)
+              .fontSize(20)
               .fontWeight(FontWeight.Medium)
               .fontColor(Palette.ink)
               .textAlign(TextAlign.Center)
-              .width(28)
-              .height(44)
+              .constraintSize({ minWidth: 34, minHeight: 44 })
+              .padding({ left: 4, right: 4 })
               .backgroundColor(this.slotLetter(index).length > 0 ? Palette.primarySoft : Palette.chipBg)
               .borderRadius(8)
               .onClick(() => this.unsetSlot(this.fillCharSlot[index]))
@@ -608,12 +609,12 @@ export struct PracticeView {
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
         ForEach(this.qOptions, (letter: string, index: number) => {
           Text(letter)
-            .fontSize(20)
+            .fontSize(18)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.fillUsed[index] ? Palette.sub : Palette.ink)
             .textAlign(TextAlign.Center)
-            .width(40)
-            .height(44)
+            .constraintSize({ minWidth: 40, minHeight: 44 })
+            .padding({ left: 6, right: 6 })
             .margin(4)
             .backgroundColor(this.fillUsed[index] ? Palette.chipBg : Palette.surface)
             .borderRadius(10)
@@ -872,6 +873,9 @@ export struct PracticeView {
       return 'Choose the word with this sound';
     }
     if (this.qType === 'listen-spell') {
+      if (this.qMasked.length > 0) {
+        return 'Listen and build the word';
+      }
       return 'Listen and spell the word';
     }
     if (this.qType === 'spelling' && this.qMasked.length > 0) {

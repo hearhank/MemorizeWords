@@ -3,6 +3,7 @@ import { Library, Unit } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AppButton, Palette, SectionTitle, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
+import { WordLookupDialog } from './WordLookupDialog';
 
 @Component
 export struct LibraryManageView {
@@ -26,10 +27,18 @@ export struct LibraryManageView {
   @State renameUnitText: string = '';
   @State deletingUnitId: string = '';
   @State addWordsText: string = '';
-  @State missingWord: string = '';
-  @State missingIpa: string = '';
-  @State missingPos: string = '';
-  @State missingMeaning: string = '';
+  private lookupDialog: CustomDialogController = new CustomDialogController({
+    builder: WordLookupDialog({
+      onSaved: () => {
+        this.refresh();
+        this.onChange();
+      },
+      onToast: (message: string) => this.onToast(message)
+    }),
+    autoCancel: true,
+    alignment: DialogAlignment.Center,
+    customStyle: true
+  });
 
   aboutToAppear(): void {
     this.refresh();
@@ -106,28 +115,6 @@ export struct LibraryManageView {
     this.refresh();
   }
 
-  private startAddMissing(word: string): void {
-    this.missingWord = word;
-    this.missingIpa = '';
-    this.missingPos = '';
-    this.missingMeaning = '';
-  }
-
-  private async saveMissing(): Promise<void> {
-    if (this.missingWord.length === 0) {
-      return;
-    }
-    const ok = await this.store.addWord(this.missingWord, this.missingIpa, this.missingPos, this.missingMeaning, '');
-    if (!ok) {
-      this.onToast('This word already exists in the dictionary');
-      return;
-    }
-    this.onToast('Word added to the dictionary');
-    this.missingWord = '';
-    this.refresh();
-    this.onChange();
-  }
-
   build() {
     Column() {
       Row() {
@@ -165,6 +152,15 @@ export struct LibraryManageView {
             }
           }
           .width('100%')
+
+          AppButton({
+            label: this.t('Add a word online', '在线添加词条'),
+            bg: Palette.primarySoft,
+            fg: Palette.primary,
+            onTap: () => {
+              this.lookupDialog.open();
+            }
+          })
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Units', '单元') })
@@ -320,83 +316,6 @@ export struct LibraryManageView {
             })
           }
           .width('100%')
-
-          if (this.missing.length > 0) {
-            Column({ space: 10 }) {
-              SectionTitle({ title: 'Missing words' })
-              Text(this.t('These spellings are not in the shared dictionary yet. Add them here so they can be studied.',
-                '这些拼写还没有收录到共享词典。在这里补全后就能学习了。'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-                .lineHeight(18)
-                .width('100%')
-              ForEach(this.missing, (word: string) => {
-                Row() {
-                  Text(word)
-                    .fontSize(14)
-                    .fontColor(Palette.warning)
-                  Blank()
-                  Text(this.t('Add', '添加'))
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .onClick(() => this.startAddMissing(word))
-                }
-                .width('100%')
-                .padding({ left: 12, right: 12, top: 9, bottom: 9 })
-                .backgroundColor(Palette.surface)
-                .borderRadius(10)
-              }, (word: string, index: number) => `${index}_${word}`)
-
-              if (this.missingWord.length > 0) {
-                Column({ space: 8 }) {
-                  Text(`Add "${this.missingWord}" to the dictionary`)
-                    .fontSize(13)
-                    .fontColor(Palette.ink)
-                    .width('100%')
-                  TextInput({ placeholder: this.t('IPA, e.g. /ˈæpl/', '音标，例如 /ˈæpl/'), text: this.missingIpa })
-                    .constraintSize({ minHeight: 40 })
-                    .borderRadius(10)
-                    .backgroundColor(Palette.bg)
-                    .onChange((value: string) => {
-                      this.missingIpa = value;
-                    })
-                  TextInput({ placeholder: this.t('Part of speech, e.g. n.', '词性，例如 n.'), text: this.missingPos })
-                    .constraintSize({ minHeight: 40 })
-                    .borderRadius(10)
-                    .backgroundColor(Palette.bg)
-                    .onChange((value: string) => {
-                      this.missingPos = value;
-                    })
-                  TextInput({ placeholder: this.t('English meaning', '英文释义'), text: this.missingMeaning })
-                    .constraintSize({ minHeight: 40 })
-                    .borderRadius(10)
-                    .backgroundColor(Palette.bg)
-                    .onChange((value: string) => {
-                      this.missingMeaning = value;
-                    })
-                  Row({ space: 10 }) {
-                    Text(this.t('Cancel', '取消'))
-                      .fontSize(12)
-                      .fontColor(Palette.sub)
-                      .onClick(() => {
-                        this.missingWord = '';
-                      })
-                    Blank()
-                    Text(this.t('Add to dictionary', '加入词典'))
-                      .fontSize(12)
-                      .fontColor(Palette.primary)
-                      .onClick(() => this.saveMissing())
-                  }
-                  .width('100%')
-                }
-                .width('100%')
-                .padding(12)
-                .backgroundColor(Palette.surface)
-                .borderRadius(12)
-              }
-            }
-            .width('100%')
-          }
         }
         .padding({ left: 20, right: 20, bottom: 28 })
         .width('100%')

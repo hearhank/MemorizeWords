@@ -19,17 +19,44 @@ export interface ChildProfile {
   pauseNewRatio?: number;
   // 学完后闭眼回想的倒计时秒数，默认 30
   recallSeconds?: number;
+  // TTS 朗读速度，默认 1.0；ttsPerson 为 0 表示自动选择系统英文音色
+  ttsRate?: number;
+  ttsPerson?: number;
   // 固定到首页的错词，按添加顺序保存
   pinnedWords?: string[];
 }
 
 export const DEFAULT_RECALL_SECONDS: number = 30;
+export const DEFAULT_TTS_RATE: number = 1.0;
+export const MIN_TTS_RATE: number = 0.6;
+export const MAX_TTS_RATE: number = 1.4;
 
 export function recallSecondsOf(child: ChildProfile | undefined): number {
   if (child && child.recallSeconds !== undefined && child.recallSeconds > 0) {
     return child.recallSeconds;
   }
   return DEFAULT_RECALL_SECONDS;
+}
+
+export function clampTtsRate(rate: number): number {
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return DEFAULT_TTS_RATE;
+  }
+  return Math.min(MAX_TTS_RATE, Math.max(MIN_TTS_RATE, Math.round(rate * 100) / 100));
+}
+
+export function ttsRateOf(child: ChildProfile | undefined): number {
+  if (child && child.ttsRate !== undefined && child.ttsRate > 0) {
+    return clampTtsRate(child.ttsRate);
+  }
+  return DEFAULT_TTS_RATE;
+}
+
+export function ttsPersonOf(child: ChildProfile | undefined): number {
+  if (child && child.ttsPerson !== undefined && child.ttsPerson > 0) {
+    return child.ttsPerson;
+  }
+  return 0;
 }
 
 export interface DictEntry {
@@ -53,9 +80,12 @@ export function ipaFor(entry: DictEntry, accent: string): string {
   return entry.ipa;
 }
 
-// 英文释义为空时（部分短语）退回中文释义，避免卡片释义空白
+// 英文释义为空时退回中文释义；都没有时显示 N/A，避免卡片释义空白
 export function meaningText(entry: DictEntry): string {
-  return entry.meaning.length > 0 ? entry.meaning : entry.meaningCn;
+  if (entry.meaning.length > 0) {
+    return entry.meaning;
+  }
+  return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
 }
 
 export interface Unit {
@@ -124,6 +154,8 @@ export interface Settings {
   pinSettings: boolean;
   pinDelete: boolean;
   pinReset: boolean;
+  // 在线查词地址模板，用 {word} 作为单词占位符
+  lookupUrl: string;
 }
 
 export interface AppState {
@@ -243,7 +275,8 @@ export function defaultSettings(): Settings {
     reminderId: 0,
     pinSettings: true,
     pinDelete: true,
-    pinReset: true
+    pinReset: true,
+    lookupUrl: 'https://dict.youdao.com/jsonapi?q={word}'
   };
 }
 

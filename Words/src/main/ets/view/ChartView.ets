@@ -111,6 +111,20 @@ export struct ChartView {
     return buckets[this.selectedBucket];
   }
 
+  // 弱项词表：按弱项程度取前 20 个，供不限次数的巩固练习
+  private weakKeys(): string[] {
+    const child = this.child();
+    if (!child) {
+      return [];
+    }
+    const cards = this.store.weakCards(child.id, 20);
+    const keys: string[] = [];
+    for (const card of cards) {
+      keys.push(card.key);
+    }
+    return keys;
+  }
+
   private wordIpa(key: string): string {
     const entry = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === key);
     const child = this.child();
@@ -166,6 +180,10 @@ export struct ChartView {
 
           if (this.selectedBucket >= 0) {
             this.bucketList()
+          }
+
+          if (this.weakKeys().length > 0) {
+            this.weakList()
           }
         }
 
@@ -323,6 +341,53 @@ export struct ChartView {
         .borderRadius(12)
         .onClick(() => this.onOpenWord(key))
       }, (key: string) => key)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  weakList() {
+    Column({ space: 8 }) {
+      Row({ space: 10 }) {
+        Text(this.t(`Weak words · ${this.weakKeys().length}`, `弱项 · ${this.weakKeys().length} 个`))
+          .fontSize(13)
+          .fontColor(Palette.sub)
+          .layoutWeight(1)
+        Text(this.t('Practice', '巩固练习'))
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(10)
+          .onClick(() => this.onReviewWords(this.weakKeys()))
+      }
+      .width('100%')
+      ForEach(this.weakKeys(), (key: string) => {
+        Row({ space: 10 }) {
+          Column({ space: 3 }) {
+            Text(this.wordText(key))
+              .fontSize(16)
+              .fontColor(Palette.ink)
+            if (this.wordIpa(key).length > 0) {
+              Text(this.wordIpa(key))
+                .fontSize(12)
+                .fontColor(Palette.sub)
+            }
+          }
+          .alignItems(HorizontalAlign.Start)
+          Blank()
+          Text(this.wordMeaning(key))
+            .fontSize(13)
+            .fontColor(Palette.ink)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .width('100%')
+        .padding(12)
+        .backgroundColor(Palette.surface)
+        .borderRadius(12)
+        .onClick(() => this.onOpenWord(key))
+      }, (key: string) => `weak_${key}`)
     }
     .width('100%')
   }

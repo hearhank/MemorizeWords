@@ -314,12 +314,6 @@ export struct StudyView {
                 .onAction(() => this.advance())
             )
 
-            if (!this.revealed) {
-              AppButton({
-                label: 'Show meaning',
-                onTap: () => this.reveal()
-              })
-            }
             AppButton({
               label: 'Next',
               onTap: () => this.advance()

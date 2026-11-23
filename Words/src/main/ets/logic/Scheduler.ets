@@ -736,7 +736,8 @@ export function effectiveSettings(state: AppState, childId: string): Settings {
     reminderId: base.reminderId,
     pinSettings: base.pinSettings,
     pinDelete: base.pinDelete,
-    pinReset: base.pinReset
+    pinReset: base.pinReset,
+    lookupUrl: base.lookupUrl
   };
   const child = state.children.find((c: ChildProfile) => c.id === childId);
   if (child) {
@@ -908,6 +909,143 @@ export interface FillPlan {
   options: string[];
 }
 
+// 音标 → 常见字母组合，用于把单词按音标切块
+function spellingsOf(symbol: string): string[] {
+  for (const info of PHONEMES) {
+    if (info.symbol === symbol) {
+      return info.spellings;
+    }
+  }
+  return [];
+}
+
+// 近似音标：元音按长短元音/双元音互相混淆，辅音按同类发音找
+function confusableSymbols(symbol: string): string[] {
+  const pool: string[] = [];
+  let base: PhonemeInfo | undefined = undefined;
+  for (const info of PHONEMES) {
+    if (info.symbol === symbol) {
+      base = info;
+      break;
+    }
+  }
+  if (!base) {
+    return pool;
+  }
+  for (const other of PHONEMES) {
+    if (other.symbol === symbol) {
+      continue;
+    }
+    const vowelGroup = base.group === 'Short Vowels' || base.group === 'Long Vowels' ||
+      base.group === 'Diphthongs';
+    const same = vowelGroup ? other.group === base.group : other.type === base.type;
+    const vowelPair = (base.group === 'Short Vowels' && other.group === 'Long Vowels') ||
+      (base.group === 'Long Vowels' && other.group === 'Short Vowels');
+    if (same || vowelPair) {
+      pool.push(other.symbol);
+    }
+  }
+  return pool;
+}
+
+// 递归尝试字母块切分，失败时回退到较短的拼写或跳过静音字母
+function alignFrom(lower: string, symbols: string[], index: number, pos: number,
+  pending: string, chunks: string[]): string[] | null {
+  if (index >= symbols.length) {
+    const tail = lower.substring(pos);
+    if (tail.length > 2 || (tail.length > 0 && chunks.length === 0)) {
+      return null;
+    }
+    const result = chunks.slice();
+    if (tail.length > 0) {
+      result[result.length - 1] = result[result.length - 1] + tail;
+    }
+    return result;
+  }
+  const spellings = spellingsOf(symbols[index]).slice()
+    .sort((a: string, b: string) => b.length - a.length);
+  if (spellings.length === 0) {
+    return null;
+  }
+  for (const candidate of spellings) {
+    if (!lower.startsWith(candidate, pos)) {
+      continue;
+    }
+    const remainingLetters = lower.length - (pos + candidate.length);
+    const remainingSymbols = symbols.length - index - 1;
+    if (remainingLetters < remainingSymbols) {
+      continue;
+    }
+    const next = chunks.slice();
+    next.push(pending + candidate);
+    const solved = alignFrom(lower, symbols, index + 1, pos + candidate.length, '', next);
+    if (solved !== null) {
+      return solved;
+    }
+  }
+  // 没有匹配时把一个静音字母挂到下一块，最多连续两个
+  if (pending.length < 2 && pos < lower.length) {
+    return alignFrom(lower, symbols, index, pos + 1, pending + lower.charAt(pos), chunks);
+  }
+  return null;
+}
+
+// 按音标顺序把单词切成字母块；无法可靠对齐时返回 null
+export function alignPhonemeChunks(word: string, symbols: string[]): string[] | null {
+  const lower = word.toLowerCase();
+  if (lower.length === 0 || symbols.length === 0 || symbols.length > 12) {
+    return null;
+  }
+  for (let i = 0; i < lower.length; i++) {
+    const code = lower.charCodeAt(i);
+    if (code < 97 || code > 122) {
+      return null;
+    }
+  }
+  return alignFrom(lower, symbols, 0, 0, '', []);
+}
+
+// 音标分块填空：一个音标一个选项，另加近似音标的字母组合干扰项
+export function buildPhonemeFillPlan(word: string, ipa: string,
+  random: () => number = Math.random): FillPlan | null {
+  const symbols = ipaPhonemes(ipa);
+  const chunks = alignPhonemeChunks(word, symbols);
+  if (chunks === null || chunks.length < 2) {
+    return null;
+  }
+  const used = new Set<string>();
+  for (const chunk of chunks) {
+    used.add(chunk);
+  }
+  const pool: string[] = [];
+  for (const symbol of symbols) {
+    for (const similar of confusableSymbols(symbol)) {
+      const spellings = spellingsOf(similar);
+      for (const spelling of spellings) {
+        if (spelling.length === 0 || used.has(spelling)) {
+          continue;
+        }
+        used.add(spelling);
+        pool.push(spelling);
+      }
+    }
+  }
+  const wanted = Math.min(4, Math.max(2, Math.round(chunks.length * 0.5)));
+  const distractors = shuffleWith(pool, random).slice(0, Math.min(wanted, pool.length));
+  const tiles: string[] = [];
+  for (const chunk of chunks) {
+    tiles.push(chunk);
+  }
+  for (const item of distractors) {
+    tiles.push(item);
+  }
+  let masked = '';
+  for (let i = 0; i < chunks.length; i++) {
+    masked += '_';
+  }
+  return { maskedWord: masked, options: shuffleWith(tiles, random) };
+}
+
 function isFillLetter(ch: string): boolean {
   return ch >= 'a' && ch <= 'z';
 }
@@ -997,28 +1135,38 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
   const pool = state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
   const key = normWord(entry.word);
   if (type === 'audio') {
-    const distractors = shuffle(pool).slice(0, 3);
-    const correctText = meaningText(entry);
-    const texts: string[] = [correctText];
-    for (const item of distractors) {
-      texts.push(meaningText(item));
-    }
-    const options = shuffle(texts);
-    let correct = 0;
-    for (let j = 0; j < options.length; j++) {
-      if (options[j] === correctText) {
-        correct = j;
+    // 选项只用英文释义，避免出现中文；英文释义不足时改用选单词题型
+    const correctText = entry.meaning;
+    const unique: string[] = [];
+    for (const item of pool) {
+      if (item.meaning.length === 0 || item.meaning === correctText || unique.includes(item.meaning)) {
+        continue;
       }
+      unique.push(item.meaning);
     }
-    return {
-      kind: ItemKind.WORD,
-      type: 'audio',
-      key: key,
-      prompt: entry.word,
-      hint: ipaFor(entry, state.settings.ipaAccent),
-      options: options,
-      correctIndex: correct
-    };
+    if (correctText.length > 0 && unique.length >= 1) {
+      const texts: string[] = [correctText];
+      for (const text of shuffle(unique).slice(0, 3)) {
+        texts.push(text);
+      }
+      const options = shuffle(texts);
+      let correct = 0;
+      for (let j = 0; j < options.length; j++) {
+        if (options[j] === correctText) {
+          correct = j;
+        }
+      }
+      return {
+        kind: ItemKind.WORD,
+        type: 'audio',
+        key: key,
+        prompt: entry.word,
+        hint: ipaFor(entry, state.settings.ipaAccent),
+        options: options,
+        correctIndex: correct
+      };
+    }
+    return wordQuestionOfType(state, entry, 'meaning');
   }
   if (type === 'meaning') {
     const distractors = shuffle(pool).slice(0, 3);
@@ -1069,6 +1217,21 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     return wordQuestionOfType(state, entry, 'spelling');
   }
   if (type === 'listen-spell') {
+    // 先按音标切块做选项；对齐不可靠时退回字母填空，仍不再要求键盘输入
+    const phonemePlan = buildPhonemeFillPlan(entry.word, ipaFor(entry, state.settings.ipaAccent));
+    const fill = phonemePlan !== null ? phonemePlan : buildFillPlan(entry.word);
+    if (fill !== null) {
+      return {
+        kind: ItemKind.WORD,
+        type: 'listen-spell',
+        key: key,
+        prompt: entry.word,
+        hint: '',
+        options: fill.options,
+        correctIndex: -1,
+        maskedWord: fill.maskedWord
+      };
+    }
     return {
       kind: ItemKind.WORD,
       type: 'listen-spell',
@@ -1207,7 +1370,8 @@ export function rebuildQuestion(state: AppState, childId: string, question: Quiz
     return question;
   }
   // 填空题重试时沿用同一挖空位置，只重新洗牌选项
-  if (question.type === 'spelling' && question.maskedWord !== undefined && question.maskedWord.length > 0) {
+  if ((question.type === 'spelling' || question.type === 'listen-spell') &&
+    question.maskedWord !== undefined && question.maskedWord.length > 0) {
     return {
       kind: question.kind,
       type: question.type,

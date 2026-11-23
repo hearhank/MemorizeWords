@@ -1,7 +1,8 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
-import { CardTarget, ChildProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord } from './../model/Models';
+import { CardTarget, ChildProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { FileService, SaveResult } from './../service/FileService';
+import { TtsService } from './../service/TtsService';
 import { ReminderService } from './../service/ReminderService';
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
@@ -117,6 +118,7 @@ struct Index {
     this.ready = true;
     this.route = this.store.state.children.length > 0 ? 'main' : 'onboarding';
     this.bump();
+    this.syncTts();
     this.consumeCardRoute();
     // 启动时按当前设置刷新提醒；当天任务已完成会跳过今天
     ReminderService.reschedule(this.store).catch(() => {});
@@ -130,8 +132,18 @@ struct Index {
     const name = this.newChildName.trim().length > 0 ? this.newChildName.trim() : 'User';
     this.newChildName = '';
     this.store.createChild(name);
+    this.syncTts();
     this.route = 'main';
     this.bump();
+  }
+
+  // 把当前孩子的语速与音色同步给 TTS；切换孩子后同样调用
+  private syncTts(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      return;
+    }
+    TtsService.get().configure(ttsRateOf(child), ttsPersonOf(child));
   }
 
   private toast(message: string): void {
@@ -147,6 +159,7 @@ struct Index {
 
   private switchChild(childId: string): void {
     this.store.switchChild(childId);
+    this.syncTts();
     // 提醒跳过今天的判断依赖当前孩子，切换后重新发布
     ReminderService.reschedule(this.store).catch(() => {});
     this.tab = 1;
@@ -710,12 +723,11 @@ struct Index {
         '会自动添加一个包含 11 个单元的初始词库。'))
         .fontSize(12)
         .fontColor(Palette.sub)
-      Blank()
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 28, right: 28 })
-    .justifyContent(FlexAlign.Center)
+    .padding({ left: 28, right: 28, top: 48 })
+    .justifyContent(FlexAlign.Start)
     .backgroundColor(Palette.bg)
   }
 

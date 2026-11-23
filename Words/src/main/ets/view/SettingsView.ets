@@ -2,7 +2,9 @@ import { AppStore } from '../data/AppStore';
 import { ChildProfile, Library, Settings } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { ReminderService } from '../service/ReminderService';
+import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
+import { WordLookupDialog } from './WordLookupDialog';
 
 @Component
 export struct SettingsView {
@@ -49,8 +51,16 @@ export struct SettingsView {
   @State pinGateAction: string = '';
   @State pinGateText: string = '';
   @State pinGateError: string = '';
+  @State lookupUrl: string = '';
+  @State lookupSaved: boolean = false;
+  @State missingWords: string[] = [];
+  @State missingQuery: string = '';
+  private lookupDialog: CustomDialogController | null = null;
+  // 空串显示分类列表，其余值进入对应二级设置页
+  @State section: string = '';
 
   aboutToAppear(): void {
+    this.section = '';
     const settings = this.store.settings();
     this.lang = settings.uiLanguage;
     this.reminderEnabled = settings.reminderEnabled;
@@ -59,6 +69,7 @@ export struct SettingsView {
     this.pinSettings = settings.pinSettings;
     this.pinDelete = settings.pinDelete;
     this.pinReset = settings.pinReset;
+    this.lookupUrl = settings.lookupUrl;
     this.refreshLists();
   }
 
@@ -66,6 +77,7 @@ export struct SettingsView {
     this.learnerList = this.store.state.children.slice();
     this.activeChildId = this.store.state.activeChildId;
     this.libraryList = this.libraries();
+    this.missingWords = this.store.missingWordsForAllLibraries();
     this.studyMode = this.store.settings().studyMode;
     this.ipaAccent = this.store.settings().ipaAccent;
     this.syncRoundSettings();
@@ -106,9 +118,77 @@ export struct SettingsView {
     return this.zh() ? zhText : en;
   }
 
+  private shown(section: string): Visibility {
+    return this.section === section ? Visibility.Visible : Visibility.None;
+  }
+
+  // 只有一个设置项的分类直接放在一级页，不再进入二级
+  private shownInline(): Visibility {
+    return this.section === '' ? Visibility.Visible : Visibility.None;
+  }
+
+  private sectionTitle(): string {
+    if (this.section === 'users') {
+      return this.t('Users & libraries', '用户与词库');
+    }
+    if (this.section === 'study') {
+      return this.t('Study preferences', '学习偏好');
+    }
+    if (this.section === 'voice') {
+      return this.t('Lookup & voice', '查词与发音');
+    }
+    if (this.section === 'data') {
+      return this.t('Data & backup', '数据与备份');
+    }
+    if (this.section === 'missing') {
+      return this.t('Missing words', '缺失词条');
+    }
+    if (this.section === 'pin') {
+      return this.t('Parent PIN', '家长密码');
+    }
+    return this.t('Settings', '设置');
+  }
+
   private async saveSettings(next: Settings): Promise<void> {
     await this.store.updateSettings(next);
     this.onChange();
+  }
+
+  private saveLookupUrl(): void {
+    const next = this.store.settings();
+    const trimmed = this.lookupUrl.trim();
+    next.lookupUrl = trimmed.length > 0 ? trimmed : DEFAULT_LOOKUP_URL;
+    this.lookupUrl = next.lookupUrl;
+    this.lookupSaved = true;
+    this.saveSettings(next);
+  }
+
+  private missingList(): string[] {
+    const q = this.missingQuery.trim().toLowerCase();
+    if (q.length === 0) {
+      return this.missingWords;
+    }
+    return this.missingWords.filter((word: string) => word.toLowerCase().includes(q));
+  }
+
+  // 打开时预填缺失词，查询成功后回填，确认后写入共享词典
+  private openMissingLookup(word: string): void {
+    const dialog = new CustomDialogController({
+      builder: WordLookupDialog({
+        initialWord: word,
+        showForm: true,
+        onSaved: () => {
+          this.refreshLists();
+          this.onChange();
+        },
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.lookupDialog = dialog;
+    dialog.open();
   }
 
   private reminderTimeText(): string {
@@ -408,9 +488,15 @@ export struct SettingsView {
         Text(this.t('Back', '返回'))
           .fontSize(14)
           .fontColor(Palette.primary)
-          .onClick(() => this.onBack())
+          .onClick(() => {
+            if (this.section.length > 0) {
+              this.section = '';
+            } else {
+              this.onBack();
+            }
+          })
         Blank()
-        Text(this.t('Settings', '设置'))
+        Text(this.sectionTitle())
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -423,6 +509,34 @@ export struct SettingsView {
 
       Scroll() {
         Column({ space: 16 }) {
+          if (this.section === '') {
+            Column({ space: 8 }) {
+              this.menuRow(this.t('Users & libraries', '用户与词库'),
+                this.t(`${this.learnerList.length} learners · ${this.libraryList.length} libraries`,
+                  `${this.learnerList.length} 位学习者 · ${this.libraryList.length} 个词库`),
+                'users')
+              this.menuRow(this.t('Study preferences', '学习偏好'),
+                this.t(`${this.wordsPerSession} words/round · ${this.roundsPerDay} rounds/day`,
+                  `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`),
+                'study')
+              this.menuRow(this.t('Lookup & voice', '查词与发音'),
+                this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Online lookup`,
+                  `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 在线查词`),
+                'voice')
+              this.menuRow(this.t('Data & backup', '数据与备份'),
+                this.t('Backup, dictionary and reset', '备份、词条与重置'),
+                'data')
+              this.menuRow(this.t('Missing words', '缺失词条'),
+                this.t(`${this.missingWords.length} words not in the dictionary`,
+                  `${this.missingWords.length} 个词未被词典收录`),
+                'missing')
+              this.menuRow(this.t('Parent PIN', '家长密码'),
+                this.t('PIN and protection scope', '密码与保护范围'),
+                'pin')
+            }
+            .width('100%')
+          }
+
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Language', '语言') })
             Row({ space: 8 }) {
@@ -440,6 +554,7 @@ export struct SettingsView {
             .width('100%')
           }
           .width('100%')
+          .visibility(this.shown('study'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Users', '用户档案') })
@@ -543,6 +658,7 @@ export struct SettingsView {
             .width('100%')
           }
           .width('100%')
+          .visibility(this.shown('users'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Word libraries', '词库') })
@@ -698,6 +814,7 @@ export struct SettingsView {
             })
           }
           .width('100%')
+          .visibility(this.shown('users'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Daily rounds', '每日学习节奏') })
@@ -730,34 +847,29 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
+          .visibility(this.shown('study'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Daily reminder', '每日提醒') })
-            Row({ space: 8 }) {
-              Chip({
-                label: this.t('On', '开启'),
-                active: this.reminderEnabled,
-                onTap: () => this.setReminderEnabled(true)
-              })
-              Chip({
-                label: this.t('Off', '关闭'),
-                active: !this.reminderEnabled,
-                onTap: () => this.setReminderEnabled(false)
-              })
+            Row() {
+              Text(this.t('Daily reminder', '每日提醒'))
+                .fontSize(14)
+                .fontColor(Palette.ink)
+              Blank()
+              if (this.reminderEnabled) {
+                Text(this.reminderTimeText())
+                  .fontSize(13)
+                  .fontColor(Palette.primary)
+                  .margin({ right: 10 })
+              }
+              Toggle({ type: ToggleType.Switch, isOn: this.reminderEnabled })
+                .onChange((isOn: boolean) => {
+                  this.setReminderEnabled(isOn);
+                })
             }
             .width('100%')
+            .padding({ top: 4, bottom: 4 })
             if (this.reminderEnabled) {
-              Row() {
-                Text(this.t('Reminder time', '提醒时间'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Blank()
-                Text(this.reminderTimeText())
-                  .fontSize(16)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(Palette.primary)
-              }
-              .width('100%')
               Row({ space: 8 }) {
                 this.reminderTimeButton('-1h', -60)
                 this.reminderTimeButton('-5m', -5)
@@ -773,6 +885,7 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
+          .visibility(this.shownInline())
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Study mode', '学习模式') })
@@ -799,6 +912,7 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
+          .visibility(this.shown('study'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('IPA accent', '音标口音') })
@@ -822,6 +936,39 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
+          .visibility(this.shown('study'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Online word lookup', '在线查词') })
+            Text(this.t('Use {word} as the placeholder in the lookup URL. JSON dictionaries such as Youdao work best.',
+              '查词地址用 {word} 作为占位符，推荐使用有道等 JSON 词典接口。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+            TextInput({ placeholder: DEFAULT_LOOKUP_URL, text: this.lookupUrl })
+              .constraintSize({ minHeight: 44 })
+              .borderRadius(12)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 14, right: 14 })
+              .onChange((value: string) => {
+                this.lookupUrl = value;
+                this.lookupSaved = false;
+              })
+            if (this.lookupSaved) {
+              Text(this.t('Lookup URL saved', '查词地址已保存'))
+                .fontSize(11)
+                .fontColor(Palette.primary)
+                .width('100%')
+            }
+            AppButton({
+              label: this.t('Save lookup URL', '保存查词地址'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => this.saveLookupUrl()
+            })
+          }
+          .width('100%')
+          .visibility(this.shown('voice'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Data', '数据') })
@@ -943,6 +1090,76 @@ export struct SettingsView {
             .borderRadius(14)
           }
           .width('100%')
+          .visibility(this.shown('data'))
+
+          if (this.section === 'missing') {
+            Column({ space: 10 }) {
+              SectionTitle({ title: this.t('Missing words', '缺失词条') })
+              Text(this.t(
+                'Words and phrases used in any user\'s libraries that the dictionary does not contain. Look one up online and add it here.',
+                '所有用户词库中出现、但词典尚未收录的单词和短语。可以按已配置的在线词典查询后直接添加。'))
+                .fontSize(12)
+                .fontColor(Palette.sub)
+                .lineHeight(18)
+                .width('100%')
+
+              if (this.missingWords.length === 0) {
+                Text(this.t('Every word in your libraries is already in the dictionary.',
+                  '词库里的单词都已收录。'))
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+                  .padding(14)
+                  .backgroundColor(Palette.surface)
+                  .borderRadius(14)
+              } else {
+                TextInput({
+                  placeholder: this.t('Search missing words', '搜索缺失词条'),
+                  text: this.missingQuery
+                })
+                  .constraintSize({ minHeight: 44 })
+                  .borderRadius(12)
+                  .backgroundColor(Palette.surface)
+                  .padding({ left: 14, right: 14 })
+                  .onChange((value: string) => {
+                    this.missingQuery = value;
+                  })
+                Text(this.t(`${this.missingList().length} of ${this.missingWords.length}`,
+                  `${this.missingList().length} / ${this.missingWords.length}`))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+                if (this.missingList().length === 0) {
+                  Text(this.t('No matching words', '没有匹配的词条'))
+                    .fontSize(12)
+                    .fontColor(Palette.sub)
+                    .width('100%')
+                } else {
+                  ForEach(this.missingList(), (word: string) => {
+                    Row() {
+                      Text(word)
+                        .fontSize(14)
+                        .fontColor(Palette.warning)
+                        .layoutWeight(1)
+                      Text(this.t('Look up & add', '查询并添加'))
+                        .fontSize(12)
+                        .fontColor(Palette.primary)
+                        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                        .backgroundColor(Palette.primarySoft)
+                        .borderRadius(8)
+                        .onClick(() => this.openMissingLookup(word))
+                    }
+                    .width('100%')
+                    .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+                    .backgroundColor(Palette.surface)
+                    .borderRadius(10)
+                  }, (word: string, index: number) => `${index}_${word}`)
+                }
+              }
+            }
+            .width('100%')
+            .padding({ bottom: 24 })
+          }
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Voice', '发音') })
@@ -971,6 +1188,7 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
+          .visibility(this.shown('voice'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Parent PIN', '家长密码') })
@@ -1012,6 +1230,7 @@ export struct SettingsView {
             })
           }
           .width('100%')
+          .visibility(this.shown('pin'))
 
           Text(this.t('Memorize 1.0 · Local only · No account', 'Memorize 1.0 · 仅本地 · 无账号'))
             .fontSize(11)
@@ -1019,16 +1238,48 @@ export struct SettingsView {
             .width('100%')
             .textAlign(TextAlign.Center)
             .padding({ top: 8, bottom: 28 })
+            .visibility(this.shown(''))
         }
         .padding({ left: 20, right: 20 })
         .width('100%')
+        .justifyContent(FlexAlign.Start)
       }
       .layoutWeight(1)
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
     }
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+  }
+
+  @Builder
+  menuRow(title: string, subtitle: string, key: string) {
+    Row() {
+      Column({ space: 3 }) {
+        Text(title)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Text(subtitle)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('›')
+        .fontSize(20)
+        .fontColor(Palette.sub)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => {
+      this.section = key;
+    })
   }
 
   @Builder
