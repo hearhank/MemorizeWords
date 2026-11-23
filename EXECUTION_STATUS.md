@@ -14,7 +14,7 @@
 | D1.3 音标兜底与 fd 修复 | M1 | 已通过 | 1/3 | 464d663 | 依赖 D1.1；评审 PASS |
 | D2.1 脏标记时机 | M1 | 已通过 | 1/3 | 103d718 | 评审 PASS |
 | D2.2 重试与降级 | M1 | 已通过 | 1/3 | 484aa88 | 依赖 D2.1；指数退避上限 5 次后切文件存档 |
-| D2.3 persist() 落盘 | M1 | 未开始 | - | - | 依赖 D2.1 |
+| D2.3 persist() 落盘 | M1 | 已通过 | 1/3 | 2f6d6bd | 依赖 D2.1；关键路径改 await 真实落盘 |
 | D2.4 降级会话恢复 | M1 | 未开始 | - | - | 依赖 D2.2 |
 | D3 数据层测试 | M1 | 未开始 | - | - | 依赖 D2.1 |
 | D4 词典索引与防抖 | M2 | 未开始 | - | - | - |
@@ -156,3 +156,23 @@
 - 采纳建议（非阻塞）：①`flushStateFile` 返回成功与否，JSON 失败时不清脏；②`rebuildDatabase` 成功后清零计数并退出降级；③修正 `SaveRetry` 注释。
 - 遗留说明：降级后本次会话不再回写数据库，下次启动的 JSON/DB 新旧合并由 D2.4 处理。
 - 结论：接受，进入 D2.3。
+
+#### D2.3 persist() 真实落盘（已通过）
+
+- 目标：提供等待真实写盘结果的 API，关键节点不再只做 400ms 节流；整库导入纳入写链。
+- 改动：
+  - `data/AppStore.ets`：
+    - 新增 `lastFlushFailed`，`flushState` 的 DB 成功/失败与文件兜底分支都维护该标志。
+    - 新增 `async persist(): Promise<boolean>`：取消防抖定时器 → `flushState()` → 等 `writeChain` → 等写库期间的补写，返回是否成功。
+    - 22 处 `await this.save()` 改为 `await this.persist()`；`switchChild/createChild/renameChild/deleteChild`、`gradeStudy/finalizeStudy/recordQuizAttempt/answerChoice/answerSpelling/finalizeQuiz/continueQuizReview/nextQuestion/ensureRoundCompleted` 改为 async 并在写入后返回；`markBackupExported/applyImport` 由 `saveNow` 改为 `await persist`。
+    - `rebuildDatabase()` 的 `db.importAll` 挂到 `writeChain` 并复用 `flushing`：导入期间不再有并发 `db.sync`；成功后补写导入期间的新修改，失败时整库标脏并排一次增量写，错误仍向调用方抛出。
+  - `view/StudyView.ets`：`advance()` 改 async 并 `await gradeStudy`。
+  - `view/PracticeView.ets`：`continueReview()` 改 async 并 `await continueQuizReview`；答题/下一题保持不 await（状态在首个 await 前已更新，写盘同步启动）。
+- 验证：`assembleHap` BUILD SUCCESSFUL（8.3 s / 修复后 7.3 s），无新增警告；现有单测不引用 AppStore，API 变更不影响编译；无设备，手工"杀进程重启不丢"待 D14 回归。
+- 评审：第 1 轮 **PASS**。确认关键路径覆盖齐全、UI 时序未变、`rebuildDatabase` 写链化后 `flushing` 成对、`writeChain` 不会变为 rejected、导入失败可由调用方感知。
+- 采纳建议（非阻塞）：导入失败时补 `allDirty()` 并排一次增量写，避免内存新状态等不到下次 flush。
+- 遗留观察：
+  1. `gradePhoneme`（音标跟读）仍走 400ms 节流，非计划列举节点，D14 回归时评估；
+  2. 文件降级模式下 `persist` 首次可能保守返回 false（实际随后写成功）；
+  3. `init` 在数据库打开失败分支的 persist 早于内置词典合并，仅下次保存补齐（罕见路径）。
+- 结论：接受，进入 D2.4。
