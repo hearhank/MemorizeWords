@@ -1,5 +1,7 @@
 import { setPhonemeTheme } from '../data/PhonemeData';
 
+// 全局静态配色：由 applyTheme() 原地改写，页面通过 Index 的 themeKey 重建读取新值。
+// 约束：Dialog/Toast 由系统侧渲染，创建后不参与 themeKey 重建，切换主题时不会重新取色。
 export class Palette {  static bg: string = '#F6F7FB';
   static surface: string = '#FFFFFF';
   static ink: string = '#17203A';

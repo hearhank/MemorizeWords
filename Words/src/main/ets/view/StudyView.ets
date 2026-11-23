@@ -12,7 +12,6 @@ import { tr } from '../common/I18n';
 @Component
 export struct StudyView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
   @State revealed: boolean = false;
   // 释义默认最多三行；只有点 more... 才展开并允许卡片变高
   @State meaningExpanded: boolean = false;

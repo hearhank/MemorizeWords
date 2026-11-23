@@ -12,7 +12,6 @@ import { tr } from '../common/I18n';
 @Component
 export struct PracticeView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
   @State typed: string = '';
   @State qDone: boolean = false;
   @State qEmpty: boolean = false;

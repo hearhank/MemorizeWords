@@ -32,6 +32,7 @@ const CARD_STACK_LIMIT = 50;
 struct Index {
   private store: AppStore = AppStore.get();
   @State ready: boolean = false;
+  // 数据/界面版本号：写操作或导航后 +1，驱动各 Tab 子视图重新读取 store（不销毁 Tabs）
   @State revision: number = 0;
   @State tab: number = 1;
   @State route: string = 'boot';
@@ -52,7 +53,9 @@ struct Index {
   @State practiceBackRoute: string = 'main';
   @State settingsSection: string = '';
   @State settingsBackTick: number = 0;
+  // 主界面重建计数器：返回主界面时 +1，重建 Today/Chart 等子树；切换孩子不再使用
   @State mainKey: number = 0;
+  // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
   @State themeKey: number = 0;
   @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
   @StorageProp('cardRouteSeq') @Watch('onCardRoute') cardRouteSeq: number = 0;
@@ -249,7 +252,7 @@ struct Index {
     // 提醒跳过今天的判断依赖当前孩子，切换后重新发布
     ReminderService.reschedule(this.store).catch(() => {});
     this.tab = 1;
-    this.mainKey += 1;
+    // 只通过 revision 让依赖当前孩子的子树刷新，避免整页 Tabs 重建导致闪动
     this.bump();
   }
 
@@ -610,7 +613,6 @@ struct Index {
         this.mainView()
       } else if (this.route === 'study') {
         StudyView({
-          revision: this.revision,
           onChange: () => this.bump(),
           onExit: () => this.leaveStudy(),
           onDone: () => this.startPractice(this.studyBackRoute),
@@ -638,7 +640,6 @@ struct Index {
         })
       } else if (this.route === 'weak-study') {
         StudyView({
-          revision: this.revision,
           onChange: () => this.bump(),
           onExit: () => {
             this.route = 'child';
@@ -654,7 +655,6 @@ struct Index {
         })
       } else if (this.route === 'practice') {
         PracticeView({
-          revision: this.revision,
           onChange: () => this.bump(),
           onExit: () => this.leavePractice(),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'practice'),
