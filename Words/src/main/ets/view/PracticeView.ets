@@ -356,7 +356,7 @@ export struct PracticeView {
     }
   }
 
-  private continueReview(): void {
+  private async continueReview(): Promise<void> {
     // 朗读中不切回复习队列
     if (this.audioBusy) {
       return;
@@ -369,7 +369,7 @@ export struct PracticeView {
         finalWrong = reviewing.attempts >= 3;
       }
     }
-    const finished = this.store.continueQuizReview();
+    const finished = await this.store.continueQuizReview();
     this.typed = '';
     this.fillSig = '';
     this.sync();

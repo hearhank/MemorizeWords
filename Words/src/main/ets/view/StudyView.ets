@@ -143,7 +143,7 @@ export struct StudyView {
   }
 
   // 不再自评：前进一张即默认按 Good 推进记忆曲线
-  private advance(): void {
+  private async advance(): Promise<void> {
     // 正在朗读时不响应下一步和滑动切卡
     if (this.empty || this.recalling || this.audioBusy) {
       return;
@@ -151,7 +151,7 @@ export struct StudyView {
     const session = this.store.session;
     // 弱项学习和到期复习不做闭眼回想，直接进入练习
     const skipRecall = session !== null && (session.mode === 'weak' || session.mode === 'review');
-    const done = this.store.gradeStudy(Grade.GOOD);
+    const done = await this.store.gradeStudy(Grade.GOOD);
     this.onChange();
     if (!done) {
       this.syncFromStore();

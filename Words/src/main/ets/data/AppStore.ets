@@ -38,7 +38,7 @@ import {
 } from '../model/Models';
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
 import { AppDatabase } from './AppDatabase';
-import { DirtyFlags, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
+import { DirtyFlags, allDirty, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
@@ -334,6 +334,8 @@ export class AppStore {
   // 连续写库失败次数；达到上限后本次会话改用单文件存档，不再反复全表重扫
   private flushFailures: number = 0;
   private degradedToFile: boolean = false;
+  // 最近一次实际写盘是否失败，供 persist() 反馈给关键节点
+  private lastFlushFailed: boolean = false;
 
   async init(context: common.Context): Promise<void> {
     if (this.initialized) {
@@ -370,7 +372,7 @@ export class AppStore {
         const backup = this.readStateFile(`${this.statePath}.bak`);
         if (backup) {
           this.state = backup;
-          await this.save();
+          await this.persist();
         }
       }
     }
@@ -660,6 +662,24 @@ export class AppStore {
     this.publishCard();
   }
 
+  // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功
+  async persist(): Promise<boolean> {
+    if (this.statePath.length === 0) {
+      return false;
+    }
+    if (this.saveTimer >= 0) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = -1;
+    }
+    this.flushState();
+    await this.writeChain;
+    // 写库期间产生的修改会自动补写，等它们一起落地
+    while (this.flushing) {
+      await this.writeChain;
+    }
+    return !this.lastFlushFailed;
+  }
+
   private markDictionaryDirty(): void {
     this.dirty.dictionary = true;
   }
@@ -674,7 +694,7 @@ export class AppStore {
 
   private flushState(): void {
     if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
-      this.flushStateFile();
+      this.lastFlushFailed = !this.flushStateFile();
       return;
     }
     if (this.flushing) {
@@ -702,6 +722,7 @@ export class AppStore {
       .then((): void => {
         this.flushing = false;
         this.flushFailures = 0;
+        this.lastFlushFailed = false;
         if (this.pendingFlush) {
           // 事务期间又有修改：立即补写，不等下一次节流
           if (this.saveTimer >= 0) {
@@ -713,6 +734,7 @@ export class AppStore {
       })
       .catch((): void => {
         this.flushing = false;
+        this.lastFlushFailed = true;
         // 写库失败：把本次脏域回填，按指数退避重试；超过上限切文件存档并提示
         mergeDirty(this.dirty, dirty);
         this.flushFailures++;
@@ -763,9 +785,9 @@ export class AppStore {
     return this.state.children.find((c: ChildProfile) => c.id === this.state.activeChildId);
   }
 
-  switchChild(childId: string): void {
+  async switchChild(childId: string): Promise<void> {
     this.state.activeChildId = childId;
-    this.saveNow();
+    await this.persist();
     this.publishCard();
   }
 
@@ -774,7 +796,7 @@ export class AppStore {
     const existing = this.state.children.find((c: ChildProfile) => c.name.toLowerCase() === clean.toLowerCase());
     if (existing) {
       this.state.activeChildId = existing.id;
-      this.saveNow();
+      await this.persist();
       this.publishCard();
       return existing.id;
     }
@@ -789,7 +811,7 @@ export class AppStore {
     this.state.children.push(child);
     this.state.activeChildId = childId;
     this.createStarterLibrary(childId);
-    this.saveNow();
+    await this.persist();
     this.publishCard();
     return childId;
   }
@@ -798,7 +820,7 @@ export class AppStore {
     const child = this.state.children.find((c: ChildProfile) => c.id === childId);
     if (child) {
       child.name = sanitizeName(name);
-      this.saveNow();
+      await this.persist();
       this.publishCard();
     }
   }
@@ -812,7 +834,7 @@ export class AppStore {
     if (this.state.activeChildId === childId) {
       this.state.activeChildId = this.state.children.length > 0 ? this.state.children[0].id : '';
     }
-    this.saveNow();
+    await this.persist();
     this.publishCard();
   }
 
@@ -843,20 +865,20 @@ export class AppStore {
 
   async addStarterLibrary(childId: string): Promise<void> {
     this.createStarterLibrary(childId);
-    await this.save();
+    await this.persist();
   }
 
   async deleteLibrary(libraryId: string): Promise<void> {
     this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== libraryId);
     this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== libraryId);
-    await this.save();
+    await this.persist();
   }
 
   async renameLibrary(libraryId: string, name: string): Promise<void> {
     const library = this.state.libraries.find((l: Library) => l.id === libraryId);
     if (library) {
       library.name = name.trim().length > 0 ? name.trim() : 'Library';
-      await this.save();
+      await this.persist();
     }
   }
 
@@ -875,7 +897,7 @@ export class AppStore {
       title: clean.length > 0 ? clean : 'Unit',
       words: []
     });
-    await this.save();
+    await this.persist();
   }
 
   async renameUnit(libraryId: string, unitId: string, title: string): Promise<void> {
@@ -887,7 +909,7 @@ export class AppStore {
     if (unit) {
       const clean = title.trim();
       unit.title = clean.length > 0 ? clean : 'Unit';
-      await this.save();
+      await this.persist();
     }
   }
 
@@ -898,7 +920,7 @@ export class AppStore {
     }
     library.units = library.units.filter((u: Unit) => u.id !== unitId);
     this.state.cursors = this.state.cursors.filter((c: Cursor) => c.unitId !== unitId);
-    await this.save();
+    await this.persist();
   }
 
   async addWordsToUnit(libraryId: string, unitId: string, words: string[]): Promise<number> {
@@ -924,7 +946,7 @@ export class AppStore {
       added += 1;
     }
     if (added > 0) {
-      await this.save();
+      await this.persist();
     }
     return added;
   }
@@ -940,7 +962,7 @@ export class AppStore {
     }
     const key = normWord(spelling);
     unit.words = unit.words.filter((w: string) => normWord(w) !== key);
-    await this.save();
+    await this.persist();
   }
 
   async copyLibrary(libraryId: string): Promise<void> {
@@ -958,7 +980,7 @@ export class AppStore {
       name: `${library.name} Copy`,
       units: units
     });
-    await this.save();
+    await this.persist();
   }
 
   async mergeLibrary(sourceId: string, targetId: string): Promise<void> {
@@ -985,7 +1007,7 @@ export class AppStore {
     }
     this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== sourceId);
     this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== sourceId);
-    await this.save();
+    await this.persist();
   }
 
   missingWordsFor(libraryId: string): string[] {
@@ -1059,7 +1081,7 @@ export class AppStore {
       return;
     }
     this.state.settings.reminderId = id;
-    await this.save();
+    await this.persist();
   }
 
   settingsFor(childId: string): Settings {
@@ -1091,7 +1113,7 @@ export class AppStore {
       return;
     }
     child.recallSeconds = seconds;
-    await this.save();
+    await this.persist();
   }
 
   ttsRateFor(childId: string): number {
@@ -1111,7 +1133,7 @@ export class AppStore {
     }
     child.ttsRate = clampTtsRate(rate);
     child.ttsPerson = person > 0 ? person : 0;
-    await this.save();
+    await this.persist();
   }
 
   async resetChildProgress(childId: string): Promise<void> {
@@ -1125,7 +1147,7 @@ export class AppStore {
     if (this.quiz && this.quiz.childId === childId) {
       this.quiz = null;
     }
-    await this.save();
+    await this.persist();
   }
 
   async resetAllData(): Promise<void> {
@@ -1138,7 +1160,7 @@ export class AppStore {
     this.markReviewsDirty();
     this.session = null;
     this.quiz = null;
-    await this.save();
+    await this.persist();
   }
 
   verifyPin(pin: string): boolean {
@@ -1148,7 +1170,7 @@ export class AppStore {
 
   async updatePin(pin: string): Promise<void> {
     this.state.parentPin = pin;
-    await this.save();
+    await this.persist();
   }
 
   dueCount(childId: string): number {
@@ -1417,7 +1439,7 @@ export class AppStore {
     // 备份完成是低频关键操作，立即落盘，避免合并保存尚未写入就重启导致提醒复现
     markBackupDone(this.state, Date.now());
     this.syncNotices();
-    this.saveNow();
+    await this.persist();
     this.publishCard();
   }
 
@@ -1499,7 +1521,7 @@ export class AppStore {
     }
   }
 
-  gradeStudy(grade: Grade): boolean {
+  async gradeStudy(grade: Grade): Promise<boolean> {
     const session = this.session;
     if (!session || session.index >= session.cards.length) {
       return true;
@@ -1515,17 +1537,17 @@ export class AppStore {
     if (done) {
       // 弱项学习和到期复习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
       if (session.mode === 'weak' || session.mode === 'review') {
-        this.save();
+        await this.persist();
       } else {
-        this.finalizeStudy();
+        await this.finalizeStudy();
       }
     } else {
-      this.save();
+      await this.persist();
     }
     return done;
   }
 
-  private finalizeStudy(): void {
+  private async finalizeStudy(): Promise<void> {
     const session = this.session;
     if (!session) {
       return;
@@ -1541,7 +1563,7 @@ export class AppStore {
     advanceIfComplete(this.state, session.childId, Date.now());
     this.markReviewsDirty();
     this.syncNotices();
-    this.saveNow();
+    await this.persist();
     this.publishCard();
   }
 
@@ -1666,28 +1688,28 @@ export class AppStore {
     return result;
   }
 
-  answerChoice(index: number): void {
+  async answerChoice(index: number): Promise<void> {
     const quiz = this.quiz;
     if (!quiz || quiz.answered || quiz.reviewing !== null || quiz.index >= quiz.items.length) {
       return;
     }
     const item = quiz.items[quiz.index];
     quiz.picked = index;
-    this.recordQuizAttempt(quiz, item, index === item.question.correctIndex);
+    await this.recordQuizAttempt(quiz, item, index === item.question.correctIndex);
   }
 
-  answerSpelling(text: string): void {
+  async answerSpelling(text: string): Promise<void> {
     const quiz = this.quiz;
     if (!quiz || quiz.answered || quiz.reviewing !== null || quiz.index >= quiz.items.length) {
       return;
     }
     const item = quiz.items[quiz.index];
     quiz.typed = text;
-    this.recordQuizAttempt(quiz, item, normWord(text) === item.question.key);
+    await this.recordQuizAttempt(quiz, item, normWord(text) === item.question.key);
   }
 
   // 只有首次作答计入记忆曲线；答错后进入学习卡复习，错题随机插回剩余题目中
-  private recordQuizAttempt(quiz: QuizSession, item: QuizItem, correct: boolean): void {
+  private async recordQuizAttempt(quiz: QuizSession, item: QuizItem, correct: boolean): Promise<void> {
     item.attempts += 1;
     if (item.attempts === 1) {
       item.firstTry = correct ? 1 : 0;
@@ -1698,7 +1720,7 @@ export class AppStore {
     if (correct) {
       item.resolved = true;
       quiz.answered = true;
-      this.save();
+      await this.persist();
       return;
     }
     quiz.reviewing = item;
@@ -1713,11 +1735,11 @@ export class AppStore {
       const offset = Math.floor(Math.random() * (span + 1));
       quiz.items.splice(quiz.index + offset, 0, item);
     }
-    this.save();
+    await this.persist();
   }
 
   // 学习卡复习结束，继续后面的练习；返回是否已经完成
-  continueQuizReview(): boolean {
+  async continueQuizReview(): Promise<boolean> {
     const quiz = this.quiz;
     if (!quiz || quiz.reviewing === null) {
       return true;
@@ -1727,14 +1749,14 @@ export class AppStore {
     quiz.picked = -1;
     quiz.typed = '';
     if (quiz.index >= quiz.items.length) {
-      this.finalizeQuiz(quiz);
+      await this.finalizeQuiz(quiz);
       return true;
     }
     this.prepareQuizItem(quiz);
     return false;
   }
 
-  nextQuestion(): boolean {
+  async nextQuestion(): Promise<boolean> {
     const quiz = this.quiz;
     if (!quiz) {
       return true;
@@ -1744,7 +1766,7 @@ export class AppStore {
     quiz.picked = -1;
     quiz.typed = '';
     if (quiz.index >= quiz.items.length) {
-      this.finalizeQuiz(quiz);
+      await this.finalizeQuiz(quiz);
       return true;
     }
     this.prepareQuizItem(quiz);
@@ -1762,13 +1784,13 @@ export class AppStore {
     }
   }
 
-  private finalizeQuiz(quiz: QuizSession): void {
+  private async finalizeQuiz(quiz: QuizSession): Promise<void> {
     if (quiz.noRound) {
       // 快捷复习是临时队列，不写入今日轮次；结算一次后刷新卡片到期数
       if (!quiz.roundDone) {
         quiz.roundDone = true;
         this.syncNotices();
-        this.save();
+        await this.persist();
         this.publishCard();
       }
       return;
@@ -1780,17 +1802,17 @@ export class AppStore {
     }
     advanceIfComplete(this.state, quiz.childId, Date.now());
     this.syncNotices();
-    this.saveNow();
+    await this.persist();
     this.publishCard();
   }
 
   // 练习已经走到小结（所有题都处理完）时，确保本轮计入今日轮次；重复调用不会多记
-  ensureRoundCompleted(): void {
+  async ensureRoundCompleted(): Promise<void> {
     const quiz = this.quiz;
     if (!quiz || quiz.roundDone || quiz.index < quiz.items.length) {
       return;
     }
-    this.finalizeQuiz(quiz);
+    await this.finalizeQuiz(quiz);
   }
 
   quizFirstTryCorrect(): number {
@@ -1942,7 +1964,7 @@ export class AppStore {
       builtin: false
     });
     this.markDictionaryDirty();
-    await this.save();
+    await this.persist();
     return true;
   }
 
@@ -1963,7 +1985,7 @@ export class AppStore {
       builtin: false
     });
     this.markDictionaryDirty();
-    await this.save();
+    await this.persist();
     return true;
   }
 
@@ -2009,7 +2031,7 @@ export class AppStore {
     }
     if (added > 0) {
       this.markDictionaryDirty();
-      await this.save();
+      await this.persist();
     }
     return { added: added, skipped: skipped, invalid: invalid };
   }
@@ -2053,7 +2075,7 @@ export class AppStore {
       };
       this.upsertDictionaryEdit(copy);
       this.mergeBundledDictionary();
-      await this.save();
+      await this.persist();
       return true;
     }
     if (oldKey !== newKey) {
@@ -2071,7 +2093,7 @@ export class AppStore {
     }
     entry.example = example.trim();
     this.markDictionaryDirty();
-    await this.save();
+    await this.persist();
     return true;
   }
 
@@ -2117,7 +2139,7 @@ export class AppStore {
       }
     }
     this.state.cleanupDone.push(key);
-    await this.save();
+    await this.persist();
   }
 
   async deleteWord(word: string): Promise<boolean> {
@@ -2136,7 +2158,7 @@ export class AppStore {
       this.state.dictionaryEdits = this.state.dictionaryEdits.filter((e: DictEntry) =>
         this.editOrigin(e) !== origin);
       this.mergeBundledDictionary();
-      await this.save();
+      await this.persist();
       return true;
     }
     if (entry.builtin) {
@@ -2144,7 +2166,7 @@ export class AppStore {
     }
     this.state.dictionary = this.state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
     this.markDictionaryDirty();
-    await this.save();
+    await this.persist();
     return true;
   }
 
@@ -2258,7 +2280,7 @@ export class AppStore {
   async applyImport(report: ImportReport): Promise<void> {
     if (!report.empty) {
       this.state.dirtySinceBackup = true;
-      this.saveNow();
+      await this.persist();
       this.publishCard();
     }
   }
@@ -2391,15 +2413,34 @@ export class AppStore {
       await this.writeChain;
     }
     this.dirty = emptyDirty();
-    await this.db.importAll(this.state);
-    // 整库导入成功说明数据库已恢复：清零失败计数并退出文件降级
-    this.flushFailures = 0;
-    this.degradedToFile = false;
-    if (this.saveTimer >= 0) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = -1;
+    const snapshot: AppState = this.state;
+    // 整库导入也进写链：避免导入期间定时器触发 db.sync 并发写同一批表
+    this.flushing = true;
+    const importTask = this.writeChain.then((): Promise<void> => this.db.importAll(snapshot));
+    this.writeChain = importTask.then((): void => {
+      this.flushing = false;
+      // 整库导入成功说明数据库已恢复：清零失败计数并退出文件降级
+      this.flushFailures = 0;
+      this.degradedToFile = false;
+      if (this.pendingFlush) {
+        // 导入期间的新修改：立即补写，避免只留在内存
+        if (this.saveTimer >= 0) {
+          clearTimeout(this.saveTimer);
+          this.saveTimer = -1;
+        }
+        this.flushState();
+      }
+    }, (): void => {
+      this.flushing = false;
+      // 导入失败时内存里已是新状态：整库标脏并排一次增量写，避免只留在内存
+      this.dirty = allDirty();
+      this.scheduleFlush(SAVE_DEBOUNCE_MS);
+    });
+    // 导入失败向上抛出，由调用方提示；写链本身保持可继续追加
+    await importTask;
+    while (this.flushing) {
+      await this.writeChain;
     }
-    this.pendingFlush = false;
   }
 
   exportJson(): string {
