@@ -15,7 +15,7 @@
 | D2.1 脏标记时机 | M1 | 已通过 | 1/3 | 103d718 | 评审 PASS |
 | D2.2 重试与降级 | M1 | 已通过 | 1/3 | 484aa88 | 依赖 D2.1；指数退避上限 5 次后切文件存档 |
 | D2.3 persist() 落盘 | M1 | 已通过 | 1/3 | 2f6d6bd | 依赖 D2.1；关键路径改 await 真实落盘 |
-| D2.4 降级会话恢复 | M1 | 未开始 | - | - | 依赖 D2.2 |
+| D2.4 降级会话恢复 | M1 | 已通过 | 3/3 | 48a021b | 依赖 D2.2；读库失败不自动合并，JSON/DB 按时间戳取舍 |
 | D3 数据层测试 | M1 | 未开始 | - | - | 依赖 D2.1 |
 | D4 词典索引与防抖 | M2 | 未开始 | - | - | - |
 | D5 缺口词条查询 | M2 | 未开始 | - | - | 依赖 D4 |
@@ -176,3 +176,24 @@
   2. 文件降级模式下 `persist` 首次可能保守返回 false（实际随后写成功）；
   3. `init` 在数据库打开失败分支的 persist 早于内置词典合并，仅下次保存补齐（罕见路径）。
 - 结论：接受，进入 D2.4。
+
+#### D2.4 降级会话恢复（已通过，3 轮）
+
+- 目标：文件降级或读库失败后，下次启动按时间戳判断 JSON 存档与数据库哪份更新，取较新一方并清理标记。
+- 改动：
+  - `model/Models.ets`：`AppState` 新增 `lastSavedAt`，`createEmptyState` 默认 0。
+  - `data/AppDatabase.ets`：`metaOf` 写入 `last_saved_at`，`loadStateInner` 读取；旧库缺该键按 0 处理。
+  - `data/AppStore.ets`：
+    - 新增 `stateMergeable`、标记文件 `${statePath}.pending-merge` 的读写/清除，以及 `discardStateFile()`。
+    - `flushStateFile()` 仅在 `stateMergeable` 时推进 `lastSavedAt` 并写标记；不可信会话沿用文件原时间戳。
+    - DB `sync` 成功、整库导入成功、迁移导入成功后均置 `stateMergeable=true` 并清标记；数据库胜出/合并成功后删除残留 JSON 与 `.bak`。
+    - `applyPendingMerge()`：启动时若有标记，用 `readLegacyState()` 取文件存档，`lastSavedAt` 更大则 `importAll` 覆盖；覆盖失败置 `degradedToFile` 并返回文件状态（保留标记与 JSON，下次重试）。
+    - 读库失败/开库失败分支：有存档时保留标记但不新增、不推进时间戳；无存档时才清标记，避免空状态在下次启动覆盖数据库。
+- 验证：`assembleHap` BUILD SUCCESSFUL（多轮 6.8–9.5 s），无新增警告（仅 AppDatabase 原有 "Function may throw exceptions"）。无设备，故障注入场景待 D14 手工回归。
+- 评审：
+  - 第 1 轮 **FAIL**：读库失败会话把空/旧 JSON 标成最新，重启后会覆盖完好数据库；`applyPendingMerge` 导入失败后标记被随后的 flush 清掉；标记文件 fd 泄漏。
+  - 第 2 轮 **FAIL**：读库失败会话无条件清标记，导致“降级→读失败→恢复”链路中唯一 JSON 副本在第三次启动被删。
+  - 第 3 轮 **PASS**：链路闭合，空/旧存档不再覆盖数据库，marker 生命周期无错误窗口。
+- 采纳建议：合并读取改用 `readLegacyState()`（主档损坏时可用 `.bak`）；补充不可信会话冻结时间戳的注释。
+- 与计划的差异：原计划“读库失败即写 pending-merge 标记”，评审确认该做法会让不可信状态反向覆盖数据库；改为仅“状态可信（来自成功读库/迁移）”时才写标记，读库失败会话保留既有标记、不再新增。
+- 结论：接受，进入 D3。
