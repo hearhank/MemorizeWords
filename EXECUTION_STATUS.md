@@ -13,7 +13,7 @@
 | D1.2b TTS 队列感知 watchdog | M1 | 已通过 | 2/3 | 3c3d8d5 | 依赖 D1.2a；含创建超时与代次保护 |
 | D1.3 音标兜底与 fd 修复 | M1 | 已通过 | 1/3 | 464d663 | 依赖 D1.1；评审 PASS |
 | D2.1 脏标记时机 | M1 | 已通过 | 1/3 | 103d718 | 评审 PASS |
-| D2.2 重试与降级 | M1 | 未开始 | - | - | 依赖 D2.1 |
+| D2.2 重试与降级 | M1 | 已通过 | 1/3 | 484aa88 | 依赖 D2.1；指数退避上限 5 次后切文件存档 |
 | D2.3 persist() 落盘 | M1 | 未开始 | - | - | 依赖 D2.1 |
 | D2.4 降级会话恢复 | M1 | 未开始 | - | - | 依赖 D2.2 |
 | D3 数据层测试 | M1 | 未开始 | - | - | 依赖 D2.1 |
@@ -138,3 +138,21 @@
   1. `rebuildDatabase()` 的 `db.importAll()` 未纳入写链，导入期间若 save 定时器触发会与 `db.sync` 并发写同一 store（改动前已存在）→ 并入 D2.3；
   2. 事务永久挂死时 `flushing` 会一直为真，后续 flush 只登记不写 → 由 D2.2 的重试上限/降级兜底。
 - 结论：接受，进入 D2.2。
+
+#### D2.2 重试与降级（已通过）
+
+- 目标：写库失败按指数退避重试、超过上限切文件存档并提示一次，不再每 400ms 无限全表重扫。
+- 改动：
+  - 新增 `data/SaveRetry.ets`：`SAVE_RETRY_LIMIT=5`、`retryDelayMs()`（400/800/1600/3200，封顶 3200）。
+  - `data/AppStore.ets`：
+    - 新增 `flushFailures`/`degradedToFile`；失败时回填脏域后按 `retryDelayMs` 调度，成功清零计数。
+    - 第 5 次失败进入 `degradeToFileArchive()`：本次会话 `flushState` 短路到 `flushStateFile()`，停止 `db.sync` 与逐表比对；`logMessage('error', ...)` 提示（内容去重，只出现一次）。
+    - `flushStateFile()` 改为返回是否写入成功；降级时仅在 JSON 写成功后才清脏域，失败保留 `pendingFlush` 供退后台重试。
+    - `rebuildDatabase()` 在整库导入成功后清零计数、退出文件降级并清理残留退避定时器。
+    - 抽出 `scheduleFlush(delay)` 供节流与退避共用；已有定时器不重置，避免退避被用户操作打断。
+  - `src/test/SaveRetry.test.ets`（3 个用例）+ `List.test.ets` 注册。
+- 验证：`assembleHap` BUILD SUCCESSFUL（7.9 s / 修复后 6.7 s），AppStore、SaveRetry 无新增警告；无设备，纯逻辑用例无法真机执行。
+- 评审：第 1 轮 **PASS**。确认退避序列与降级时机正确（第 5 次失败即降级，无第 6 次重试）、降级后确实停止 DB 重试、JSON 兜底为全量状态、`logMessage` 链路无递归/死循环、失败期间修改仍会写入。
+- 采纳建议（非阻塞）：①`flushStateFile` 返回成功与否，JSON 失败时不清脏；②`rebuildDatabase` 成功后清零计数并退出降级；③修正 `SaveRetry` 注释。
+- 遗留说明：降级后本次会话不再回写数据库，下次启动的 JSON/DB 新旧合并由 D2.4 处理。
+- 结论：接受，进入 D2.3。
