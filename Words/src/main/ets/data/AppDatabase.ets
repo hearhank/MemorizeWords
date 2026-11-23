@@ -5,6 +5,8 @@ import {
 } from '../model/Models';
 import { defaultSettings, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
+import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
+import { diffRows, RowDiff } from './RowDiff';
 
 const DB_NAME: string = 'memorize.db';
 
@@ -60,12 +62,6 @@ const SEP: string = '\u0001';
 
 function num(v: number | undefined): string {
   return v === undefined ? '' : `${v}`;
-}
-
-// 字段签名用于判断行内容是否变化；固定字段顺序并显式区分 undefined，避免加载前后表示差异误判
-function dictSignature(e: DictEntry): string {
-  return [e.word, e.ipa, e.ipaUs, e.pos, e.meaning, e.meaningCn, e.example,
-    e.builtin ? '1' : '0', e.origin === undefined ? '' : e.origin].join(SEP);
 }
 
 function childSignature(c: ChildProfile): string {
@@ -387,18 +383,21 @@ export class AppDatabase {
   private async syncDictionary(table: string, list: DictEntry[], isMain: boolean): Promise<void> {
     const previous: Map<string, string> = isMain ? this.snapDict : this.snapDictEdit;
     const next: Map<string, string> = new Map();
+    const entries: Map<string, DictEntry> = new Map();
     for (const entry of list) {
       const key = normWord(entry.word);
-      const json = dictSignature(entry);
-      next.set(key, json);
-      if (previous.get(key) !== json) {
+      next.set(key, dictSignature(entry));
+      entries.set(key, entry);
+    }
+    const diff: RowDiff = diffRows(previous, next);
+    for (const key of diff.upsertKeys) {
+      const entry = entries.get(key);
+      if (entry !== undefined) {
         await this.putDictionary(table, key, entry);
       }
     }
-    for (const key of previous.keys()) {
-      if (!next.has(key)) {
-        await this.deleteWhere(table, 'word_key', key);
-      }
+    for (const key of diff.deleteKeys) {
+      await this.deleteWhere(table, 'word_key', key);
     }
     if (isMain) {
       this.snapDict = next;
@@ -636,17 +635,18 @@ export class AppDatabase {
     if (store === null) {
       return;
     }
+    const row: DictRow = dictRowOf(entry);
     await store.insert(table, {
       word_key: key,
-      word: entry.word,
-      ipa: entry.ipa,
-      ipa_us: entry.ipaUs,
-      pos: entry.pos,
-      meaning: entry.meaning,
-      meaning_cn: entry.meaningCn,
-      example: entry.example,
-      builtin: entry.builtin ? 1 : 0,
-      origin: entry.origin === undefined ? '' : entry.origin
+      word: row.word,
+      ipa: row.ipa,
+      ipa_us: row.ipa_us,
+      pos: row.pos,
+      meaning: row.meaning,
+      meaning_cn: row.meaning_cn,
+      example: row.example,
+      builtin: row.builtin,
+      origin: row.origin
     }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
   }
 
@@ -775,23 +775,19 @@ export class AppDatabase {
       const iBuiltin = rs.getColumnIndex('builtin');
       const iOrigin = rs.getColumnIndex('origin');
       while (rs.goToNextRow()) {
-        const entry: DictEntry = {
+        const row: DictRow = {
+          word_key: '',
           word: rs.getString(iWord),
           ipa: rs.getString(iIpa),
-          ipaUs: rs.getString(iIpaUs),
+          ipa_us: rs.getString(iIpaUs),
           pos: rs.getString(iPos),
           meaning: rs.getString(iMeaning),
-          meaningCn: rs.getString(iMeaningCn),
+          meaning_cn: rs.getString(iMeaningCn),
           example: rs.getString(iExample),
-          builtin: rs.getLong(iBuiltin) === 1
+          builtin: rs.getLong(iBuiltin),
+          origin: rs.isColumnNull(iOrigin) ? '' : rs.getString(iOrigin)
         };
-        if (!rs.isColumnNull(iOrigin)) {
-          const origin = rs.getString(iOrigin);
-          if (origin.length > 0) {
-            entry.origin = origin;
-          }
-        }
-        list.push(entry);
+        list.push(dictEntryOf(row));
       }
     } finally {
       rs.close();

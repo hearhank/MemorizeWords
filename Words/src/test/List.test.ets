@@ -10,6 +10,8 @@ import audioLockTest from './AudioLock.test';
 import deadlineQueueTest from './DeadlineQueue.test';
 import dirtyFlagsTest from './DirtyFlags.test';
 import saveRetryTest from './SaveRetry.test';
+import rowDiffTest from './RowDiff.test';
+import dictRowTest from './DictRow.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -24,4 +26,6 @@ export default function testsuite() {
   deadlineQueueTest();
   dirtyFlagsTest();
   saveRetryTest();
+  rowDiffTest();
+  dictRowTest();
 }
