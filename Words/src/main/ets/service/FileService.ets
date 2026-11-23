@@ -3,6 +3,16 @@ import { picker } from '@kit.CoreFileKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+
+const DOMAIN = 0x0000;
+const TAG = 'FileService';
+
+export enum SaveResult {
+  SAVED,
+  CANCELLED,
+  FAILED
+}
 
 export interface PickedText {
   name: string;
@@ -58,7 +68,7 @@ export class FileService {
     }
   }
 
-  static async saveText(context: common.UIAbilityContext, fileName: string, content: string): Promise<boolean> {
+  static async saveText(context: common.UIAbilityContext, fileName: string, content: string): Promise<SaveResult> {
     try {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSaveOptions = {
@@ -66,14 +76,16 @@ export class FileService {
       };
       const uris = await documentPicker.save(options);
       if (uris.length === 0) {
-        return false;
+        return SaveResult.CANCELLED;
       }
-      const file = fs.openSync(uris[0], fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      const file = fs.openSync(uris[0], fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       fs.writeSync(file.fd, content);
       fs.closeSync(file);
-      return true;
+      return SaveResult.SAVED;
     } catch (error) {
-      return false;
+      const err = error as BusinessError;
+      hilog.error(DOMAIN, TAG, 'saveText failed: %{public}d %{public}s', err.code, err.message);
+      return SaveResult.FAILED;
     }
   }
 

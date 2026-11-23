@@ -1,6 +1,7 @@
 import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { AppStore } from '../data/AppStore';
 
 const DOMAIN = 0x0000;
 
@@ -54,6 +55,7 @@ export default class WordsAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    AppStore.get().flushNow();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
   }
 
@@ -94,7 +96,8 @@ export default class WordsAbility extends UIAbility {
   }
 
   onBackground(): void {
-    // Ability has back to background
+    // 退到后台立即落盘，避免未提交的答题进度丢失
+    AppStore.get().flushNow();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
   }
 }

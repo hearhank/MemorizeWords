@@ -61,6 +61,7 @@ import {
   getDayState,
   milestoneKey,
   Milestone,
+  markBackupDone,
   needsBackupReminder,
   phonemeCard,
   rebuildQuestion,
@@ -73,6 +74,8 @@ import {
 
 const STATE_FILE = 'memorize-state.json';
 const STATE_VERSION = 2;
+// 状态变化先合并，避免答题时每个操作都同步全量写盘
+const SAVE_DEBOUNCE_MS: number = 400;
 const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
 
 export interface ImportReport {
@@ -295,6 +298,10 @@ export class AppStore {
   private lastStudySounds: string[] = [];
   private statePath: string = '';
   private initialized: boolean = false;
+  private saveTimer: number = -1;
+  private pendingFlush: boolean = false;
+  private publishedMaxRounds: number = -1;
+  private publishedAccent: string = '';
   private context: common.Context | null = null;
   private bundledDictionary: DictEntry[] = [];
 
@@ -333,6 +340,7 @@ export class AppStore {
     try {
       const now = Date.now();
       const activeSnapshot = buildCardSnapshot(this.state, now);
+      this.rememberPublishedConfig();
       CardService.writeActiveSnapshot(context, activeSnapshot);
       const ids = CardService.formIds(context);
       if (ids.length === 0) {
@@ -357,6 +365,29 @@ export class AppStore {
   cardChildFor(formId: string): string {
     const context = this.context;
     return context === null ? '' : CardService.childForForm(context, formId);
+  }
+
+  private rememberPublishedConfig(): void {
+    const child = this.activeChild();
+    if (!child) {
+      this.publishedMaxRounds = -1;
+      this.publishedAccent = '';
+      return;
+    }
+    const config = effectiveSettings(this.state, child.id);
+    this.publishedMaxRounds = config.maxSessionsPerDay;
+    this.publishedAccent = config.ipaAccent;
+  }
+
+  // 只有影响卡片内容的设置变化才需要推送
+  private cardConfigChanged(): boolean {
+    const child = this.activeChild();
+    if (!child) {
+      return false;
+    }
+    const config = effectiveSettings(this.state, child.id);
+    return config.maxSessionsPerDay !== this.publishedMaxRounds ||
+      config.ipaAccent !== this.publishedAccent;
   }
 
   async bindCardChild(formId: string, childId: string): Promise<void> {
@@ -476,10 +507,46 @@ export class AppStore {
     }
   }
 
+  // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
   async save(): Promise<void> {
     if (this.statePath.length === 0) {
       return;
     }
+    this.pendingFlush = true;
+    if (this.saveTimer >= 0) {
+      return;
+    }
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = -1;
+      this.flushState();
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  // 立即落盘：回合结束、切换孩子、设置变更等关键节点
+  saveNow(): void {
+    if (this.statePath.length === 0) {
+      return;
+    }
+    if (this.saveTimer >= 0) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = -1;
+    }
+    this.flushState();
+  }
+
+  // 退到后台或退出时：有未落盘修改才写入并同步卡片，避免 onBackground 与 onDestroy 重复写
+  flushNow(): void {
+    if (!this.initialized) {
+      return;
+    }
+    if (this.saveTimer < 0 && !this.pendingFlush) {
+      return;
+    }
+    this.saveNow();
+    this.publishCard();
+  }
+
+  private flushState(): void {
     try {
       if (fs.accessSync(this.statePath)) {
         try {
@@ -493,10 +560,10 @@ export class AppStore {
       const file = fs.openSync(this.statePath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
       fs.writeSync(file.fd, JSON.stringify(this.state));
       fs.closeSync(file);
+      this.pendingFlush = false;
     } catch (error) {
       // Keep the app usable even if a write fails; the next save retries.
     }
-    this.publishCard();
   }
 
   activeChild(): ChildProfile | undefined {
@@ -505,7 +572,8 @@ export class AppStore {
 
   switchChild(childId: string): void {
     this.state.activeChildId = childId;
-    this.save();
+    this.saveNow();
+    this.publishCard();
   }
 
   async createChild(name: string): Promise<string> {
@@ -513,7 +581,8 @@ export class AppStore {
     const existing = this.state.children.find((c: ChildProfile) => c.name.toLowerCase() === clean.toLowerCase());
     if (existing) {
       this.state.activeChildId = existing.id;
-      await this.save();
+      this.saveNow();
+      this.publishCard();
       return existing.id;
     }
     const childId = newId('child');
@@ -527,7 +596,8 @@ export class AppStore {
     this.state.children.push(child);
     this.state.activeChildId = childId;
     this.createStarterLibrary(childId);
-    await this.save();
+    this.saveNow();
+    this.publishCard();
     return childId;
   }
 
@@ -535,7 +605,8 @@ export class AppStore {
     const child = this.state.children.find((c: ChildProfile) => c.id === childId);
     if (child) {
       child.name = sanitizeName(name);
-      await this.save();
+      this.saveNow();
+      this.publishCard();
     }
   }
 
@@ -548,7 +619,8 @@ export class AppStore {
     if (this.state.activeChildId === childId) {
       this.state.activeChildId = this.state.children.length > 0 ? this.state.children[0].id : '';
     }
-    await this.save();
+    this.saveNow();
+    this.publishCard();
   }
 
   createStarterLibrary(childId: string): string {
@@ -760,7 +832,10 @@ export class AppStore {
 
   async updateSettings(next: Settings): Promise<void> {
     this.state.settings = next;
-    await this.save();
+    this.save();
+    if (this.cardConfigChanged()) {
+      this.publishCard();
+    }
   }
 
   // 系统提醒发布后回写 id；没有变化时不重复写盘
@@ -785,7 +860,9 @@ export class AppStore {
     child.wordsPerSession = wordsPerSession;
     child.maxSessionsPerDay = maxSessionsPerDay;
     child.pauseNewRatio = pauseNewRatio;
-    await this.save();
+    this.save();
+    // 每轮最大轮次直接影响卡片进度，设置保存后同步一次
+    this.publishCard();
   }
 
   recallSecondsFor(childId: string): number {
@@ -929,9 +1006,10 @@ export class AppStore {
   }
 
   async markBackupExported(): Promise<void> {
-    this.state.lastBackupAt = Date.now();
-    this.state.dirtySinceBackup = false;
-    await this.save();
+    // 备份完成是低频关键操作，立即落盘，避免合并保存尚未写入就重启导致提醒复现
+    markBackupDone(this.state, Date.now());
+    this.saveNow();
+    this.publishCard();
   }
 
   currentUnitFor(childId: string): Unit | undefined {
@@ -1023,7 +1101,8 @@ export class AppStore {
     }
     day.lastUnmasteredRatio = session.results.length > 0 ? bad / session.results.length : 0;
     advanceIfComplete(this.state, session.childId, Date.now());
-    this.save();
+    this.saveNow();
+    this.publishCard();
   }
 
   clearSession(): void {
@@ -1211,7 +1290,6 @@ export class AppStore {
       return true;
     }
     this.prepareQuizItem(quiz);
-    this.save();
     return false;
   }
 
@@ -1229,7 +1307,6 @@ export class AppStore {
       return true;
     }
     this.prepareQuizItem(quiz);
-    this.save();
     return false;
   }
 
@@ -1246,8 +1323,12 @@ export class AppStore {
 
   private finalizeQuiz(quiz: QuizSession): void {
     if (quiz.noRound) {
-      // 快捷复习是临时队列，不写入今日轮次
-      this.save();
+      // 快捷复习是临时队列，不写入今日轮次；结算一次后刷新卡片到期数
+      if (!quiz.roundDone) {
+        quiz.roundDone = true;
+        this.save();
+        this.publishCard();
+      }
       return;
     }
     if (!quiz.roundDone) {
@@ -1255,7 +1336,8 @@ export class AppStore {
       quiz.roundDone = true;
     }
     advanceIfComplete(this.state, quiz.childId, Date.now());
-    this.save();
+    this.saveNow();
+    this.publishCard();
   }
 
   // 练习已经走到小结（所有题都处理完）时，确保本轮计入今日轮次；重复调用不会多记
@@ -1717,7 +1799,8 @@ export class AppStore {
   async applyImport(report: ImportReport): Promise<void> {
     if (!report.empty) {
       this.state.dirtySinceBackup = true;
-      await this.save();
+      this.saveNow();
+      this.publishCard();
     }
   }
 
@@ -1759,7 +1842,8 @@ export class AppStore {
       }
       this.session = null;
       this.quiz = null;
-      await this.save();
+      this.saveNow();
+      this.publishCard();
       return true;
     }
     const childMap = new Map<string, string>();
@@ -1833,7 +1917,8 @@ export class AppStore {
       this.state.activeChildId = this.state.children[0].id;
     }
     this.state.dirtySinceBackup = true;
-    await this.save();
+    this.saveNow();
+    this.publishCard();
     return true;
   }
 

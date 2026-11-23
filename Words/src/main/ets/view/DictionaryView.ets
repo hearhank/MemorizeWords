@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
-import { FileService } from '../service/FileService';
+import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
@@ -229,8 +229,14 @@ export struct DictionaryView {
   private async exportCsv(): Promise<void> {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const ok = await FileService.saveText(context, 'memorize-dictionary.csv', this.store.exportDictionaryCsv());
-      this.onToast(ok ? this.t('Dictionary exported', '词库已导出') : this.t('Export cancelled', '已取消导出'));
+      const result = await FileService.saveText(context, 'memorize-dictionary.csv', this.store.exportDictionaryCsv());
+      if (result === SaveResult.SAVED) {
+        this.onToast(this.t('Dictionary exported', '词库已导出'));
+      } else if (result === SaveResult.CANCELLED) {
+        this.onToast(this.t('Export cancelled', '已取消导出'));
+      } else {
+        this.onToast(this.t('Could not export the dictionary', '导出词库失败'));
+      }
     } catch (error) {
       this.onToast(this.t('Could not export the dictionary', '导出词库失败'));
     }

@@ -31,11 +31,13 @@ import {
   freshMilestones,
   getDayState,
   milestoneKey,
+  markBackupDone,
   needsBackupReminder,
   reachedMilestones,
   rebuildQuestion,
   reminderDaysOfWeek,
   roundsFinishedToday,
+  serializeBackup,
   weakWordCards,
   withWeakWords
 } from '../main/ets/logic/Scheduler';
@@ -498,6 +500,26 @@ export default function schedulerTest() {
       const day = getDayState(state, 'c1', todayKey());
       day.rounds = 1;
       expect(needsBackupReminder(state, Date.now())).assertFalse();
+    });
+
+    it('backup_reminder_clears_after_export', 0, () => {
+      const state = baseState();
+      state.lastBackupAt = 0;
+      state.dirtySinceBackup = true;
+      markBackupDone(state, 1000);
+      expect(needsBackupReminder(state, 1000)).assertFalse();
+    });
+
+    it('backup_serialization_stamps_export_time', 0, () => {
+      const state = baseState();
+      state.lastBackupAt = 0;
+      state.dirtySinceBackup = true;
+      const text = serializeBackup(state, 5000);
+      const parsed = JSON.parse(text) as AppState;
+      expect(parsed.lastBackupAt).assertEqual(5000);
+      expect(parsed.dirtySinceBackup).assertFalse();
+      expect(state.lastBackupAt).assertEqual(0);
+      expect(state.dirtySinceBackup).assertTrue();
     });
 
     it('reminder_skips_today_after_rounds_done', 0, () => {

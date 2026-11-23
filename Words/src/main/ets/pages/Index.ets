@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, ChildProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord } from './../model/Models';
-import { FileService } from './../service/FileService';
+import { FileService, SaveResult } from './../service/FileService';
 import { ReminderService } from './../service/ReminderService';
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
@@ -21,6 +21,7 @@ import { DictionaryView } from './../view/DictionaryView';
 import { SettingsView } from './../view/SettingsView';
 import { CardConfigView } from './../view/CardConfigView';
 import { tr } from './../common/I18n';
+import { serializeBackup } from './../logic/Scheduler';
 
 @Entry
 @Component
@@ -380,12 +381,16 @@ struct Index {
   private async exportBackup(): Promise<void> {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const ok = await FileService.saveText(context, 'memorize-backup.json', this.store.exportJson());
-      if (ok) {
+      // 备份文件里写入本次导出时间，但不提前改动运行中的提醒状态
+      const content = serializeBackup(this.store.state, Date.now());
+      const result = await FileService.saveText(context, 'memorize-backup.json', content);
+      if (result === SaveResult.SAVED) {
         await this.store.markBackupExported();
         this.bump();
+        this.toast('Backup saved');
+        return;
       }
-      this.toast(ok ? 'Backup saved' : 'Export cancelled');
+      this.toast(result === SaveResult.CANCELLED ? 'Export cancelled' : 'Could not export the backup');
     } catch (error) {
       this.toast('Could not export the backup');
     }

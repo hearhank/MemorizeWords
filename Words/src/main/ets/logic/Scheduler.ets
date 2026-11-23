@@ -640,6 +640,24 @@ export function freshMilestones(state: AppState, childId: string): Milestone[] {
 
 const BACKUP_REMINDER_MS = 30 * DAY_MS;
 
+// 导出成功后清除备份提醒；单独抽出便于测试
+export function markBackupDone(state: AppState, now: number): void {
+  state.lastBackupAt = now;
+  state.dirtySinceBackup = false;
+}
+
+// 序列化备份内容：文件里记录本次导出时间，但不改变运行中的实时状态
+export function serializeBackup(state: AppState, now: number): string {
+  const prevAt = state.lastBackupAt;
+  const prevDirty = state.dirtySinceBackup;
+  state.lastBackupAt = now;
+  state.dirtySinceBackup = false;
+  const text = JSON.stringify(state, null, 2);
+  state.lastBackupAt = prevAt;
+  state.dirtySinceBackup = prevDirty;
+  return text;
+}
+
 // 导入或恢复后有新数据，或超过 30 天没导出，或从未备份但已有学习记录时提醒
 export function needsBackupReminder(state: AppState, now: number): boolean {
   if (state.children.length === 0) {
