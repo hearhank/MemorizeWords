@@ -39,6 +39,14 @@ import {
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
 import { AppDatabase } from './AppDatabase';
 import { DirtyFlags, allDirty, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
+import {
+  appendMessage,
+  pruneMessages as pruneMessageList,
+  sortedMessages,
+  unreadCount,
+  upsertNotice as upsertNoticeEntry
+} from './MessageCenter';
+import { editOriginOf, mergeDictionaryEntries } from '../logic/DictionaryMerge';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { setErrorSink } from '../common/ErrorReporter';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
@@ -706,69 +714,13 @@ export class AppStore {
     return this.bundledDictionary;
   }
 
-  private copyEntry(entry: DictEntry, origin: string): DictEntry {
-    return {
-      word: entry.word,
-      ipa: entry.ipa,
-      ipaUs: entry.ipaUs,
-      pos: entry.pos,
-      meaning: entry.meaning,
-      meaningCn: entry.meaningCn,
-      example: entry.example,
-      builtin: false,
-      origin: origin
-    };
-  }
-
   private editOrigin(entry: DictEntry): string {
-    return entry.origin && entry.origin.length > 0 ? normWord(entry.origin) : normWord(entry.word);
+    return editOriginOf(entry);
   }
 
   private mergeBundledDictionary(): void {
-    // 修改记录按被覆盖的系统词条归组，重新解析出当前生效的词条
-    const edits = new Map<string, DictEntry>();
-    for (const edit of this.state.dictionaryEdits) {
-      const origin = this.editOrigin(edit);
-      edits.set(origin, this.copyEntry(edit, origin));
-    }
-    const used = new Set<string>();
-    const next: DictEntry[] = [];
-    for (const entry of this.bundledEntries()) {
-      const origin = normWord(entry.word);
-      if (used.has(origin)) {
-        continue;
-      }
-      const edit = edits.get(origin);
-      const effective = edit ? edit : entry;
-      const key = normWord(effective.word);
-      if (used.has(key)) {
-        continue;
-      }
-      used.add(key);
-      next.push(effective);
-    }
-    // 用户自建词条（副本由 dictionaryEdits 单独处理）
-    for (const entry of this.state.dictionary) {
-      if (entry.builtin || (entry.origin && entry.origin.length > 0)) {
-        continue;
-      }
-      const key = normWord(entry.word);
-      if (used.has(key)) {
-        continue;
-      }
-      used.add(key);
-      next.push(entry);
-    }
-    // 找不到对应系统词条的副本也保留，避免修改记录丢失
-    for (const edit of edits.values()) {
-      const key = normWord(edit.word);
-      if (used.has(key)) {
-        continue;
-      }
-      used.add(key);
-      next.push(edit);
-    }
-    this.state.dictionary = next;
+    this.state.dictionary = mergeDictionaryEntries(this.bundledEntries(),
+      this.state.dictionaryEdits, this.state.dictionary);
     // 合并后词典整体变化，查询索引必须重建
     markDictionaryIndexDirty();
     this.markCardDirty();
@@ -1442,35 +1394,15 @@ export class AppStore {
 
   // ---- 应用内消息：只在 24 小时内保留 ----
   private pruneMessages(now: number): boolean {
-    const cutoff = now - 24 * 60 * 60 * 1000;
-    const kept: AppMessage[] = [];
-    for (const message of this.state.messages) {
-      if (message.createdAt >= cutoff) {
-        kept.push(message);
-      }
-    }
-    if (kept.length === this.state.messages.length) {
-      return false;
-    }
-    this.state.messages = kept;
-    return true;
+    return pruneMessageList(this.state, now);
   }
 
   messagesIn24h(): AppMessage[] {
-    this.pruneMessages(Date.now());
-    const list = this.state.messages.slice();
-    list.sort((a: AppMessage, b: AppMessage) => b.createdAt - a.createdAt);
-    return list;
+    return sortedMessages(this.state, Date.now());
   }
 
   unreadMessageCount(): number {
-    let count = 0;
-    for (const message of this.messagesIn24h()) {
-      if (!message.read) {
-        count += 1;
-      }
-    }
-    return count;
+    return unreadCount(this.state, Date.now());
   }
 
   markMessagesRead(): void {
@@ -1494,52 +1426,14 @@ export class AppStore {
 
   // 记录一条消息；同样内容在 24 小时内不重复添加
   logMessage(kind: string, title: string, body: string): void {
-    const now = Date.now();
-    this.pruneMessages(now);
-    for (const message of this.state.messages) {
-      if (message.kind === kind && message.title === title && message.body === body) {
-        return;
-      }
+    if (appendMessage(this.state, kind, title, body, Date.now())) {
+      this.save();
     }
-    this.state.messages.push({
-      id: newId('msg'),
-      kind: kind,
-      title: title,
-      body: body,
-      createdAt: now,
-      read: false
-    });
-    this.save();
   }
 
   private upsertNotice(kind: string, active: boolean, title: string, body: string,
     doneTitle: string, doneBody: string): boolean {
-    const existing = this.state.messages.find((m: AppMessage) => m.kind === kind);
-    const nextTitle = active ? title : doneTitle;
-    const nextBody = active ? body : doneBody;
-    if (existing) {
-      if (existing.title !== nextTitle || existing.body !== nextBody || (!active && !existing.read)) {
-        existing.title = nextTitle;
-        existing.body = nextBody;
-        // 已解决的提醒不再算未读，避免消息条重复提示
-        existing.read = !active ? true : existing.read;
-        return true;
-      }
-      return false;
-    }
-    // 没有到期/备份需求时不主动创建消息，只保留已有记录的更新
-    if (!active) {
-      return false;
-    }
-    this.state.messages.push({
-      id: newId('msg'),
-      kind: kind,
-      title: nextTitle,
-      body: nextBody,
-      createdAt: Date.now(),
-      read: false
-    });
-    return true;
+    return upsertNoticeEntry(this.state, kind, active, title, body, doneTitle, doneBody, Date.now());
   }
 
   // 到期复习和备份提醒是持续状态：有就保留一条，没有就移除

@@ -13,6 +13,8 @@ import saveRetryTest from './SaveRetry.test';
 import rowDiffTest from './RowDiff.test';
 import dictRowTest from './DictRow.test';
 import dictionaryIndexTest from './DictionaryIndex.test';
+import messageCenterTest from './MessageCenter.test';
+import dictionaryMergeTest from './DictionaryMerge.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -30,4 +32,6 @@ export default function testsuite() {
   rowDiffTest();
   dictRowTest();
   dictionaryIndexTest();
+  messageCenterTest();
+  dictionaryMergeTest();
 }
