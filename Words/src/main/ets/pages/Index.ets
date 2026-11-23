@@ -19,6 +19,7 @@ import { ReportView } from './../view/ReportView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
 import { SettingsView } from './../view/SettingsView';
+import { CardConfigView } from './../view/CardConfigView';
 import { tr } from './../common/I18n';
 
 @Entry
@@ -40,14 +41,64 @@ struct Index {
   @State cardStack: CardTarget[] = [];
   @State cardIndex: number = 0;
   @State cardReturnRoute: string = 'main';
+  @State cardFormId: string = '';
   @State practiceReturnTab: number = 1;
   @State mainKey: number = 0;
   @State themeKey: number = 0;
   @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
+  @StorageProp('cardRouteSeq') @Watch('onCardRoute') cardRouteSeq: number = 0;
 
   aboutToAppear(): void {
     applyTheme(this.isDark);
     this.boot();
+  }
+
+  onCardRoute(): void {
+    this.consumeCardRoute();
+  }
+
+  private consumeCardRoute(): void {
+    if (!this.ready) {
+      return;
+    }
+    const route = AppStorage.get<string>('cardRoute');
+    if (route === 'word') {
+      const word = AppStorage.get<string>('cardWord');
+      AppStorage.setOrCreate('cardRoute', '');
+      AppStorage.setOrCreate('cardWord', '');
+      if (word !== undefined && word.length > 0) {
+        this.tab = 1;
+        this.startCard(ItemKind.WORD, word, 'main');
+      }
+      return;
+    }
+    if (route === 'chart') {
+      AppStorage.setOrCreate('cardRoute', '');
+      this.goMain(2);
+      return;
+    }
+    if (route === 'settings') {
+      AppStorage.setOrCreate('cardRoute', '');
+      this.route = this.store.settings().pinSettings ? 'pin' : 'settings';
+      this.bump();
+      return;
+    }
+    if (route === 'card-config') {
+      const formId = AppStorage.get<string>('cardFormId');
+      AppStorage.setOrCreate('cardRoute', '');
+      AppStorage.setOrCreate('cardFormId', '');
+      this.cardFormId = formId === undefined ? '' : formId;
+      this.route = 'card-config';
+      this.bump();
+      return;
+    }
+    if (route !== 'study') {
+      return;
+    }
+    AppStorage.setOrCreate('cardRoute', '');
+    this.tab = 1;
+    this.route = 'main';
+    this.startStudy();
   }
 
   onThemeChanged(): void {
@@ -65,6 +116,7 @@ struct Index {
     this.ready = true;
     this.route = this.store.state.children.length > 0 ? 'main' : 'onboarding';
     this.bump();
+    this.consumeCardRoute();
     // 启动时按当前设置刷新提醒；当天任务已完成会跳过今天
     ReminderService.reschedule(this.store).catch(() => {});
   }
@@ -573,6 +625,13 @@ struct Index {
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'dictionary'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
+        })
+      } else if (this.route === 'card-config') {
+        CardConfigView({
+          revision: this.revision,
+          formId: this.cardFormId,
+          onBack: () => this.goMain(1),
+          onChange: () => this.bump()
         })
       } else if (this.route === 'settings') {
         SettingsView({

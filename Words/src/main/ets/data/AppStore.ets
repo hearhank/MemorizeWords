@@ -33,6 +33,8 @@ import {
 } from '../model/Models';
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
+import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
+import { CardService } from '../service/CardService';
 import {
   advanceIfComplete,
   allDone,
@@ -293,12 +295,14 @@ export class AppStore {
   private lastStudySounds: string[] = [];
   private statePath: string = '';
   private initialized: boolean = false;
+  private context: common.Context | null = null;
   private bundledDictionary: DictEntry[] = [];
 
   async init(context: common.Context): Promise<void> {
     if (this.initialized) {
       return;
     }
+    this.context = context;
     this.statePath = `${context.filesDir}/${STATE_FILE}`;
     const primary = this.readStateFile(this.statePath);
     if (primary) {
@@ -317,6 +321,51 @@ export class AppStore {
       this.state.dictionary = seedDictionary();
     }
     this.initialized = true;
+    this.publishCard();
+  }
+
+  // 把当前进度同步给桌面卡片；每张卡按绑定孩子取快照，未绑定时跟随当前孩子
+  private publishCard(): void {
+    const context = this.context;
+    if (context === null) {
+      return;
+    }
+    try {
+      const now = Date.now();
+      const activeSnapshot = buildCardSnapshot(this.state, now);
+      CardService.writeActiveSnapshot(context, activeSnapshot);
+      const ids = CardService.formIds(context);
+      if (ids.length === 0) {
+        return;
+      }
+      const bindings = CardService.bindings(context);
+      for (const formId of ids) {
+        const bound = bindings[formId] ? bindings[formId] : '';
+        const valid = bound.length > 0 &&
+          this.state.children.some((c: ChildProfile) => c.id === bound);
+        const childId = valid ? bound : this.state.activeChildId;
+        const snapshot = childId === this.state.activeChildId
+          ? activeSnapshot
+          : buildCardSnapshotFor(this.state, childId, now);
+        CardService.pushForm(context, formId, snapshot);
+      }
+    } catch (error) {
+    }
+  }
+
+  // 卡片设置页：读取与保存某张卡绑定的孩子，空字符串表示跟随当前孩子
+  cardChildFor(formId: string): string {
+    const context = this.context;
+    return context === null ? '' : CardService.childForForm(context, formId);
+  }
+
+  async bindCardChild(formId: string, childId: string): Promise<void> {
+    const context = this.context;
+    if (context === null || formId.length === 0) {
+      return;
+    }
+    CardService.bindFormChild(context, formId, childId);
+    this.publishCard();
   }
 
   // 系统词库随包内置，启动时与用户自建词条合并；内置词条以随包数据为准
@@ -447,6 +496,7 @@ export class AppStore {
     } catch (error) {
       // Keep the app usable even if a write fails; the next save retries.
     }
+    this.publishCard();
   }
 
   activeChild(): ChildProfile | undefined {

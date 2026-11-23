@@ -1,0 +1,88 @@
+{
+  "forms": [
+    {
+      "name": "today_card",
+      "displayName": "$string:form_today_title",
+      "description": "$string:form_today_desc",
+      "src": "./ets/widget/pages/TodayCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "supportDimensions": [
+        "2*2"
+      ],
+      "defaultDimension": "2*2",
+      "isDefault": true,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "scheduledUpdateTime": "07:00",
+      "formConfigAbility": "ability://WordsAbility"
+    },
+    {
+      "name": "today_wide_card",
+      "displayName": "$string:form_today_wide_title",
+      "description": "$string:form_today_wide_desc",
+      "src": "./ets/widget/pages/TodayWideCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "supportDimensions": [
+        "2*4"
+      ],
+      "defaultDimension": "2*4",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "scheduledUpdateTime": "07:00",
+      "formConfigAbility": "ability://WordsAbility"
+    },
+    {
+      "name": "word_card",
+      "displayName": "$string:form_word_title",
+      "description": "$string:form_word_desc",
+      "src": "./ets/widget/pages/WordCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "supportDimensions": [
+        "2*2"
+      ],
+      "defaultDimension": "2*2",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "scheduledUpdateTime": "07:00",
+      "formConfigAbility": "ability://WordsAbility"
+    },
+    {
+      "name": "due_chart_card",
+      "displayName": "$string:form_due_chart_title",
+      "description": "$string:form_due_chart_desc",
+      "src": "./ets/widget/pages/DueChartCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "supportDimensions": [
+        "4*4"
+      ],
+      "defaultDimension": "4*4",
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "scheduledUpdateTime": "07:00",
+      "formConfigAbility": "ability://WordsAbility"
+    }
+  ]
+}

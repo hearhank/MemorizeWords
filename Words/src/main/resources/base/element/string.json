@@ -11,6 +11,38 @@
     {
       "name": "WordsAbility_label",
       "value": "Words"
+    },
+    {
+      "name": "form_today_title",
+      "value": "Today learning"
+    },
+    {
+      "name": "form_today_desc",
+      "value": "Due words, new words and today's rounds"
+    },
+    {
+      "name": "form_today_wide_title",
+      "value": "Today learning (wide)"
+    },
+    {
+      "name": "form_today_wide_desc",
+      "value": "Progress, rounds and streak at a glance"
+    },
+    {
+      "name": "form_word_title",
+      "value": "Word of the day"
+    },
+    {
+      "name": "form_word_desc",
+      "value": "One word with phonetics and meaning"
+    },
+    {
+      "name": "form_due_chart_title",
+      "value": "Due words chart"
+    },
+    {
+      "name": "form_due_chart_desc",
+      "value": "Review load over the next 14 days"
     }
   ]
 }

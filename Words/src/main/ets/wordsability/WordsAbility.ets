@@ -7,6 +7,45 @@ const DOMAIN = 0x0000;
 export default class WordsAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+    this.applyWantRoute(want);
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.applyWantRoute(want);
+  }
+
+  // 桌面卡片点击通过 router 动作带 memorize_route 参数进来
+  private applyWantRoute(want: Want): void {
+    const params = want.parameters;
+    if (!params) {
+      return;
+    }
+    // 长按卡片点“设置”时系统会带 formId 拉起本应用，进入这张卡的设置页
+    const formId = params['ohos.extra.param.key.form_identity'];
+    if (typeof formId === 'string' && (formId as string).length > 0) {
+      AppStorage.setOrCreate('cardRoute', 'card-config');
+      AppStorage.setOrCreate('cardFormId', formId as string);
+      AppStorage.setOrCreate('cardWord', '');
+      this.bumpCardRoute();
+      return;
+    }
+    const value = params['memorize_route'];
+    if (typeof value !== 'string') {
+      return;
+    }
+    const route = value as string;
+    if (route.length === 0) {
+      return;
+    }
+    AppStorage.setOrCreate('cardRoute', route);
+    const wordValue = params['memorize_word'];
+    AppStorage.setOrCreate('cardWord', typeof wordValue === 'string' ? wordValue as string : '');
+    this.bumpCardRoute();
+  }
+
+  private bumpCardRoute(): void {
+    const seq = AppStorage.get<number>('cardRouteSeq');
+    AppStorage.setOrCreate('cardRouteSeq', (seq === undefined ? 0 : seq) + 1);
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {

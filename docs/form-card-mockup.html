@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memorize · HarmonyOS 服务卡片 UI Mockup</title>
+<style>
+  :root {
+    --bg: #EEF1F8;
+    --panel: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-muted: #F6F7FB;
+    --ink: #17203A;
+    --sub: #6B7590;
+    --line: rgba(23, 32, 58, 0.10);
+    --primary: #4F7CFF;
+    --primary-soft: #E8EEFF;
+    --primary-text: #2B4FCC;
+    --success: #2FB380;
+    --danger: #E5484D;
+    --chip: #EEF1F8;
+    --shadow: 0 6px 20px rgba(23, 32, 58, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 40px 24px 72px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "SF Pro Text", "PingFang SC", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  .wrap { max-width: 1040px; margin: 0 auto; }
+
+  header { margin-bottom: 36px; }
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .lead {
+    margin: 0;
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--sub);
+    max-width: 720px;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .pill {
+    font-size: 12px;
+    color: var(--sub);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 12px;
+  }
+
+  section { margin-top: 40px; }
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .section-note {
+    margin: 0 0 20px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--sub);
+  }
+
+  .stage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 32px;
+    align-items: flex-start;
+    padding: 32px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+
+  .stage.dark {
+    background: #0B0F18;
+    border-color: rgba(242, 245, 255, 0.10);
+  }
+
+  figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  figcaption {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--sub);
+  }
+
+  .stage.dark figcaption { color: #9AA6BF; }
+
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--primary-text);
+    background: var(--primary-soft);
+    border-radius: 999px;
+    padding: 3px 9px;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+
+  .card.sq { width: 190px; height: 190px; }
+  .card.wide { width: 400px; height: 190px; }
+  .card.xl { width: 400px; height: 400px; }
+
+  .card.recommended { border-color: var(--primary); }
+
+  .card.done { opacity: 0.96; }
+
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .kicker {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sub);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .grow { flex: 1 1 auto; }
+
+  .metrics {
+    display: flex;
+    align-items: flex-end;
+    gap: 18px;
+  }
+
+  .metric-block {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .metric {
+    font-size: 30px;
+    font-weight: 650;
+    line-height: 34px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric.small { font-size: 24px; line-height: 28px; }
+
+  .unit {
+    font-size: 12px;
+    color: var(--sub);
+    white-space: nowrap;
+  }
+
+  .bar {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--chip);
+    overflow: hidden;
+  }
+
+  .bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+
+  .p30 { width: 30%; }
+  .p100 { width: 100%; }
+  .p0 { width: 0%; }
+
+  .cta {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: #FFFFFF;
+    background: var(--primary);
+    border-radius: 999px;
+    padding: 7px 16px;
+    white-space: nowrap;
+  }
+
+  .cta.ghost {
+    color: var(--primary-text);
+    background: var(--primary-soft);
+  }
+
+  .cta.muted {
+    color: var(--sub);
+    background: var(--chip);
+  }
+
+  .wide-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .subline {
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--sub);
+  }
+
+  .word {
+    font-size: 26px;
+    font-weight: 650;
+    line-height: 32px;
+  }
+
+  .ipa {
+    font-size: 12px;
+    color: var(--primary-text);
+  }
+
+  .divider {
+    height: 1px;
+    background: var(--line);
+  }
+
+  .meaning {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--sub);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .empty-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+
+  .empty-body {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--sub);
+  }
+
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 170px;
+    margin-top: 14px;
+  }
+
+  .bars i {
+    flex: 1 1 0;
+    min-height: 4px;
+    background: var(--primary-soft);
+    border-radius: 2px;
+  }
+
+  .bars i.hot { background: var(--primary); }
+
+  .bar-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--sub);
+  }
+
+  .spec {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+  }  .spec-item {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+  }
+
+  .spec-item h3 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .spec-item p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--sub);
+  }
+
+  .dark .card {
+    --surface: #1A2233;
+    --surface-muted: #0F1420;
+    --ink: #F2F5FF;
+    --sub: #9AA6BF;
+    --line: rgba(242, 245, 255, 0.12);
+    --primary: #6E93FF;
+    --primary-soft: #233152;
+    --primary-text: #DCE6FF;
+    --chip: #27324A;
+    --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    color: var(--ink);
+  }
+
+  .dark .metric, .dark .word, .dark .empty-title { color: var(--ink); }
+  .dark .card .cta { color: #0F1420; }
+  .dark .card .cta.ghost { color: var(--primary-text); }
+
+  footer {
+    margin-top: 40px;
+    font-size: 12px;
+    color: var(--sub);
+    line-height: 18px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Memorize · 服务卡片 UI Mockup</h1>
+    <p class="lead">
+      按应用现有配色绘制：今日学习卡为主卡，宽卡补充连续天数，单词卡用于每日一词。
+      卡片内容全部英文，尺寸按 HarmonyOS 卡片档位等比示意。
+    </p>
+    <div class="meta">
+      <span class="pill">2×2 · 190vp 示意</span>
+      <span class="pill">2×4 · 400vp 示意</span>
+      <span class="pill">安全边距 12–16vp</span>
+      <span class="pill">圆角由系统裁切</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>主布局</h2>
+    <p class="section-note">2×2 用于桌面一眼看进度；2×4 适合放孩子名字与连续天数；单词卡点击进入词条详情。</p>
+    <div class="stage">
+      <figure>
+        <div class="card sq recommended">
+          <div class="top"><span class="kicker">TODAY</span><span class="kicker">3 / 10</span></div>
+          <div class="grow"></div>
+          <div class="metrics">
+            <div class="metric-block"><span class="metric">12</span><span class="unit">due</span></div>
+            <div class="metric-block"><span class="metric">8</span><span class="unit">new</span></div>
+          </div>
+          <div class="bar"><i class="p30"></i></div>
+          <div class="cta">Start</div>
+        </div>
+        <figcaption>2×2 Today<span class="badge">推荐</span></figcaption>
+      </figure>
+
+      <figure>
+        <div class="card wide">
+          <div class="top"><span class="kicker">TODAY</span><span class="kicker">Mia</span></div>
+          <div class="grow"></div>
+          <div class="wide-main">
+            <div>
+              <div class="metrics">
+                <div class="metric-block"><span class="metric">12</span><span class="unit">due</span></div>
+                <div class="metric-block"><span class="metric">8</span><span class="unit">new</span></div>
+              </div>
+              <div class="subline" style="margin-top: 6px;">Round 3 / 10 · Streak 5</div>
+              <div class="bar" style="margin-top: 10px;"><i class="p30"></i></div>
+            </div>
+            <div class="cta">Start</div>
+          </div>
+        </div>
+        <figcaption>2×4 Today · 信息更完整</figcaption>
+      </figure>
+
+      <figure>
+        <div class="card sq">
+          <div class="top"><span class="kicker">WORD</span><span class="kicker">n.</span></div>
+          <div class="grow"></div>
+          <div class="word">journey</div>
+          <div class="ipa">/ˈdʒɜːni/</div>
+          <div class="divider"></div>
+          <div class="meaning">an act of traveling from one place to another</div>
+          <div class="grow"></div>
+          <div class="cta ghost">Open card</div>
+        </div>
+        <figcaption>2×2 Word · 每日一词</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>状态变体</h2>
+    <p class="section-note">同一张 2×2 卡片需要覆盖无任务、无词库、快照缺失三种情况，不能让卡片出现假数字。</p>
+    <div class="stage">
+      <figure>
+        <div class="card sq done">
+          <div class="top"><span class="kicker">TODAY</span><span class="kicker">10 / 10</span></div>
+          <div class="grow"></div>
+          <div class="empty-title">All done today</div>
+          <div class="empty-body">Come back tomorrow for reviews.</div>
+          <div class="bar"><i class="p100"></i></div>
+          <div class="cta ghost">Review</div>
+        </div>
+        <figcaption>已完成</figcaption>
+      </figure>
+
+      <figure>
+        <div class="card sq">
+          <div class="top"><span class="kicker">TODAY</span></div>
+          <div class="grow"></div>
+          <div class="empty-title">Add a library</div>
+          <div class="empty-body">Create or import words to begin.</div>
+          <div class="grow"></div>
+          <div class="cta ghost">Open</div>
+        </div>
+        <figcaption>没有词库</figcaption>
+      </figure>
+
+      <figure>
+        <div class="card sq">
+          <div class="top"><span class="kicker">TODAY</span></div>
+          <div class="grow"></div>
+          <div class="empty-title">Open to start</div>
+          <div class="empty-body">Your progress will show here.</div>
+          <div class="grow"></div>
+          <div class="cta muted">Open</div>
+        </div>
+        <figcaption>快照缺失</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>深色模式</h2>
+    <p class="section-note">沿用应用深色配色：卡片表面变深、主色提亮，文字与进度条保持层级不变。</p>
+    <div class="stage dark">
+      <figure>
+        <div class="card sq">
+          <div class="top"><span class="kicker">TODAY</span><span class="kicker">3 / 10</span></div>
+          <div class="grow"></div>
+          <div class="metrics">
+            <div class="metric-block"><span class="metric">12</span><span class="unit">due</span></div>
+            <div class="metric-block"><span class="metric">8</span><span class="unit">new</span></div>
+          </div>
+          <div class="bar"><i class="p30"></i></div>
+          <div class="cta">Start</div>
+        </div>
+        <figcaption>2×2 Today · Dark</figcaption>
+      </figure>
+
+      <figure>
+        <div class="card sq">
+          <div class="top"><span class="kicker">WORD</span><span class="kicker">n.</span></div>
+          <div class="grow"></div>
+          <div class="word">journey</div>
+          <div class="ipa">/ˈdʒɜːni/</div>
+          <div class="divider"></div>
+          <div class="meaning">an act of traveling from one place to another</div>
+          <div class="grow"></div>
+          <div class="cta ghost">Open card</div>
+        </div>
+        <figcaption>2×2 Word · Dark</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>4×4 图表卡</h2>
+    <p class="section-note">16 段到期柱状：已逾期、今天、+1~+14 天；统计当前词库，点击进入图表页。</p>
+    <div class="stage">
+      <figure>
+        <div class="card xl">
+          <div class="top"><span class="kicker">DUE WORDS</span><span class="kicker">36 due</span></div>
+          <div class="subline" style="margin-top: 2px;">Basics</div>
+          <div class="bars">
+            <i class="hot" style="height: 62%"></i>
+            <i class="hot" style="height: 84%"></i>
+            <i style="height: 70%"></i>
+            <i style="height: 55%"></i>
+            <i style="height: 47%"></i>
+            <i style="height: 40%"></i>
+            <i style="height: 34%"></i>
+            <i style="height: 28%"></i>
+            <i style="height: 22%"></i>
+            <i style="height: 18%"></i>
+            <i style="height: 15%"></i>
+            <i style="height: 12%"></i>
+            <i style="height: 10%"></i>
+            <i style="height: 8%"></i>
+            <i style="height: 6%"></i>
+            <i style="height: 4%"></i>
+          </div>
+          <div class="bar-labels"><span>Overdue</span><span>Today</span><span>+14</span></div>
+          <div class="grow"></div>
+          <div class="cta ghost">View chart</div>
+        </div>
+        <figcaption>4×4 · 到期图表</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>布局规则</h2>
+    <div class="spec">
+      <div class="spec-item">
+        <h3>信息层级</h3>
+        <p>顶部标签 12fp，数字 28–32fp，辅助文字 11–12fp。一张卡最多两个核心数字。</p>
+      </div>
+      <div class="spec-item">
+        <h3>点击目标</h3>
+        <p>整卡点击进入学习或词条详情，按钮只做视觉锚点，避免出现两个不同跳转。</p>
+      </div>
+      <div class="spec-item">
+        <h3>刷新方式</h3>
+        <p>主应用保存进度后主动更新卡片，30 分钟定时刷新只作兜底。</p>
+      </div>
+      <div class="spec-item">
+        <h3>边界处理</h3>
+        <p>孩子名字超过 8 个字符省略；释义最多两行；无数据时显示引导文案。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    配色取自应用现有 Palette：主色 #4F7CFF、正文 #17203A、次要文字 #6B7590、深色背景 #0F1420。
+    本文件仅用于布局评审，不对应最终 ArkTS 实现。
+  </footer>
+</div>
+</body>
+</html>

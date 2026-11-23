@@ -3,6 +3,34 @@
     {
       "name": "start_window_background",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "card_surface",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "card_ink",
+      "value": "#17203A"
+    },
+    {
+      "name": "card_sub",
+      "value": "#6B7590"
+    },
+    {
+      "name": "card_primary",
+      "value": "#4F7CFF"
+    },
+    {
+      "name": "card_primary_soft",
+      "value": "#E8EEFF"
+    },
+    {
+      "name": "card_on_primary",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "card_chip",
+      "value": "#EEF1F8"
     }
   ]
 }

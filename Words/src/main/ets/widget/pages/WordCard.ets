@@ -1,0 +1,115 @@
+let wordCardStorage = new LocalStorage();
+
+@Entry(wordCardStorage)
+@Component
+struct WordCard {
+  @LocalStorageProp('wordKey') wordKey: string = '';
+  @LocalStorageProp('word') word: string = '';
+  @LocalStorageProp('ipa') ipa: string = '';
+  @LocalStorageProp('pos') pos: string = '';
+  @LocalStorageProp('meaning') meaning: string = '';
+
+  private hasWord(): boolean {
+    return this.word.length > 0;
+  }
+
+  private openWord(): void {
+    if (this.hasWord()) {
+      postCardAction(this, {
+        action: 'router',
+        abilityName: 'WordsAbility',
+        params: { memorize_route: 'word', memorize_word: this.wordKey }
+      });
+      return;
+    }
+    postCardAction(this, {
+      action: 'router',
+      abilityName: 'WordsAbility',
+      params: { memorize_route: 'study' }
+    });
+  }
+
+  build() {
+    Column() {
+      Row() {
+        Text('WORD')
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.card_sub'))
+        Blank()
+        if (this.pos.length > 0) {
+          Text(this.pos)
+            .fontSize(11)
+            .fontColor($r('app.color.card_sub'))
+        }
+      }
+      .width('100%')
+
+      if (this.hasWord()) {
+        Column({ space: 2 }) {
+          Text(this.word)
+            .fontSize(26)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.card_ink'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.ipa.length > 0) {
+            Text(this.ipa)
+              .fontSize(12)
+              .fontColor($r('app.color.card_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .margin({ top: 10 })
+
+        Divider()
+          .color($r('app.color.card_chip'))
+          .margin({ top: 8, bottom: 8 })
+
+        Text(this.meaning)
+          .fontSize(11)
+          .fontColor($r('app.color.card_sub'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+      } else {
+        Column({ space: 2 }) {
+          Text('Open to start')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.card_ink'))
+          Text('Your daily word will show here.')
+            .fontSize(11)
+            .fontColor($r('app.color.card_sub'))
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .margin({ top: 10 })
+      }
+
+      Blank()
+
+      Text(this.hasWord() ? 'Open card' : 'Open')
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .padding({ top: 5, bottom: 5 })
+        .fontColor($r('app.color.card_primary'))
+        .backgroundColor($r('app.color.card_primary_soft'))
+        .borderRadius(14)
+    }
+    .width('100%')
+    .height('100%')
+    .padding(12)
+    .justifyContent(FlexAlign.SpaceBetween)
+    .backgroundColor($r('app.color.card_surface'))
+    .borderRadius(16)
+    .onClick(() => this.openWord())
+  }
+}
