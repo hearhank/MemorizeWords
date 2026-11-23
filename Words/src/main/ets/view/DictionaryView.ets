@@ -6,6 +6,8 @@ import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { baseCandidates } from '../logic/WordForms';
+import { findEntry } from '../logic/Scheduler';
+import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
 import { ipaNeedsNotationReview } from '../data/PhonemeData';
 import {
@@ -18,6 +20,8 @@ import {
 
 const PAGE_SIZE: number = 50;
 const CATEGORY_ALL: string = 'ALL';
+// 搜索输入防抖：1 万词条下逐键全量扫描会掉帧
+const SEARCH_DEBOUNCE_MS: number = 200;
 
 @Component
 export struct DictionaryView {
@@ -55,6 +59,11 @@ export struct DictionaryView {
   @State missingItems: string[] = [];
   @State missingTotal: number = 0;
   @State accent: string = 'uk';
+  // 搜索提示只按防抖后的查询计算一次，渲染时直接读，避免每次 build 全量扫描
+  @State hintQuery: string = '';
+  @State matchHint: boolean = true;
+  @State suggestWord: string = '';
+  private searchTimer: number = -1;
   private missingAll: string[] = [];
   private specCache: DictEntry[] = [];
   private lookupDialog: CustomDialogController | null = null;
@@ -63,6 +72,10 @@ export struct DictionaryView {
     const child = this.store.activeChild();
     this.accent = child ? this.store.settingsFor(child.id).ipaAccent : this.store.settings().ipaAccent;
     this.reloadAll();
+  }
+
+  aboutToDisappear(): void {
+    this.cancelSearch();
   }
 
   private filteredRows(): DictEntry[] {
@@ -263,6 +276,20 @@ export struct DictionaryView {
   }
 
   private categorizedRows(): DictEntry[] {
+    // 无搜索词时直接按首字母桶取数，避免为分类筛选扫描整本词典
+    if (this.category !== CATEGORY_ALL && !this.specMode && this.query.trim().length === 0) {
+      const bucket = dictionaryIndexFor(this.store.state.dictionary).bucket(this.category);
+      const custom: DictEntry[] = [];
+      const builtin: DictEntry[] = [];
+      for (const entry of bucket) {
+        if (entry.builtin) {
+          builtin.push(entry);
+        } else {
+          custom.push(entry);
+        }
+      }
+      return custom.concat(builtin);
+    }
     const all = this.filteredRows();
     if (this.category === CATEGORY_ALL) {
       return all;
@@ -301,7 +328,33 @@ export struct DictionaryView {
 
   private reloadAll(): void {
     this.reloadSpec();
+    this.refreshHint();
     this.reloadRows();
+  }
+
+  // 搜索提示（是否命中拼写、建议原形）只在防抖后或数据变化时算一次
+  private refreshHint(): void {
+    this.hintQuery = this.query;
+    this.matchHint = this.spellingMatched();
+    const base = this.suggestedBase();
+    this.suggestWord = base ? base.word : '';
+  }
+
+  private scheduleSearch(): void {
+    this.cancelSearch();
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = -1;
+      this.page = 0;
+      this.refreshHint();
+      this.reloadRows();
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  private cancelSearch(): void {
+    if (this.searchTimer !== -1) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = -1;
+    }
   }
 
   onRevision(): void {
@@ -333,24 +386,19 @@ export struct DictionaryView {
       normWord(e.word).includes(q) || (e.origin !== undefined && normWord(e.origin).includes(q)));
   }
 
-  // used/books 这类未收录的变形词，反查词库里存在的原形
+  // used/books 这类未收录的变形词，常数次索引命中反查词库里存在的原形
   private suggestedBase(): DictEntry | undefined {
     const q = normWord(this.query);
     if (q.length === 0) {
       return undefined;
     }
     for (const candidate of baseCandidates(q)) {
-      const found = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === candidate);
+      const found = findEntry(this.store.state, candidate);
       if (found) {
         return found;
       }
     }
     return undefined;
-  }
-
-  private suggestionWord(): string {
-    const base = this.suggestedBase();
-    return base ? base.word : '';
   }
 
   private async exportCsv(): Promise<void> {
@@ -542,8 +590,7 @@ export struct DictionaryView {
           if (value.trim().length > 0) {
             this.category = CATEGORY_ALL;
           }
-          this.page = 0;
-          this.reloadRows();
+          this.scheduleSearch();
         })
 
       if (!this.specMode) {
@@ -587,9 +634,11 @@ export struct DictionaryView {
           .borderRadius(10)
           .onClick(() => {
             this.specMode = !this.specMode;
+            this.cancelSearch();
             this.query = '';
             this.category = CATEGORY_ALL;
             this.page = 0;
+            this.refreshHint();
             this.reloadRows();
           })
       }
@@ -620,27 +669,27 @@ export struct DictionaryView {
         .margin({ top: 8, bottom: 4 })
       }
 
-      if (this.query.trim().length > 0 && !this.specMode &&
-        !this.spellingMatched() && this.suggestionWord().length > 0) {
+      if (this.query.trim().length > 0 && !this.specMode && this.hintQuery === this.query &&
+        !this.matchHint && this.suggestWord.length > 0) {
         Column({ space: 8 }) {
           Text(this.t(`“${this.query.trim()}” is not in the dictionary.`,
             `词库中没有 “${this.query.trim()}”。`))
             .fontSize(13)
             .fontColor(Palette.ink)
             .width('100%')
-          Text(this.t(`Did you mean “${this.suggestionWord()}”?`,
-            `您是不是要找 “${this.suggestionWord()}”？`))
+          Text(this.t(`Did you mean “${this.suggestWord}”?`,
+            `您是不是要找 “${this.suggestWord}”？`))
             .fontSize(12)
             .fontColor(Palette.sub)
             .width('100%')
           Row({ space: 8 }) {
-            Text(this.t(`Open ${this.suggestionWord()}`, `打开 ${this.suggestionWord()}`))
+            Text(this.t(`Open ${this.suggestWord}`, `打开 ${this.suggestWord}`))
               .fontSize(12)
               .fontColor(Palette.primary)
               .padding({ left: 10, right: 10, top: 6, bottom: 6 })
               .backgroundColor(Palette.primarySoft)
               .borderRadius(8)
-              .onClick(() => this.onOpenWord(this.suggestionWord()))
+              .onClick(() => this.onOpenWord(this.suggestWord))
           }
           .width('100%')
         }

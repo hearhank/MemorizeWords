@@ -27,6 +27,7 @@ import {
   todayKey
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
+import { dictionaryIndexFor } from './DictionaryIndex';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -210,9 +211,9 @@ export function unitDictEntries(state: AppState, unit: Unit): DictEntry[] {
   return entries;
 }
 
+// 词典查询走共享索引（O(1)），索引按词典数组变化自动失效
 export function findEntry(state: AppState, spelling: string): DictEntry | undefined {
-  const key = normWord(spelling);
-  return state.dictionary.find((e: DictEntry) => normWord(e.word) === key);
+  return dictionaryIndexFor(state.dictionary).find(spelling);
 }
 
 export function isUnitMastered(state: AppState, childId: string, unit: Unit): boolean {

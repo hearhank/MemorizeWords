@@ -42,6 +42,7 @@ import { DirtyFlags, allDirty, copyDirty, emptyDirty, mergeDirty } from './Dirty
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
+import { markDictionaryIndexDirty } from '../logic/DictionaryIndex';
 import { CardService } from '../service/CardService';
 import {
   advanceIfComplete,
@@ -695,6 +696,8 @@ export class AppStore {
       next.push(edit);
     }
     this.state.dictionary = next;
+    // 合并后词典整体变化，查询索引必须重建
+    markDictionaryIndexDirty();
     this.dirty.dictionary = true;
     this.dirty.dictionaryEdits = true;
   }
@@ -2209,6 +2212,8 @@ export class AppStore {
       entry.meaningCn = meaningCn.trim();
     }
     entry.example = example.trim();
+    // 词条对象原地改写（拼写可能变化），索引需重建
+    markDictionaryIndexDirty();
     this.markDictionaryDirty();
     await this.persist();
     return true;
