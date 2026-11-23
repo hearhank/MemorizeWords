@@ -29,7 +29,7 @@
 | D13.1 消息中心抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D12；MessageCenter 纯函数 + 单测 |
 | D13.2 词典合并抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D4/D5；DictionaryMerge 纯函数 + 单测 |
 | D13.3 LearningSession 抽取 | M3 | 未开始 | - | - | 遗留：AppStore 仍 2584 行，需连带拆分其他域 |
-| D14 回归与构建 | M4 | 进行中 | - | - | 无真机，手工回归清单交由用户执行 |
+| D14 回归与构建 | M4 | 已完成（自动化） | 1/3 | 30814b1 | 构建/单测/i18n 通过；无设备，手工回归清单待用户执行 |
 
 ## 执行日志
 
@@ -368,3 +368,31 @@
   - 第 2 轮 **PASS**：断言修正为 4 且校验末位为 yak；委托前后行为等价（消息去重/排序/未读、合并覆盖与追加顺序）；无越界改动。
 - 范围偏差：AppStore 仍为 2584 行，未达 < 800 行目标。剩余批次（LearningSession 会话状态、词典仓库的编辑/CSV/删除、词库与单元管理、备份与设置）彼此耦合较紧，需连带迁移 `persist/publishCard/syncNotices` 等副作用，属于 L 级重构，本轮不扩大范围，记为 D13.3 遗留。
 - 结论：D13.1/D13.2 接受；D13.3 未开始，转入 D14 回归与发布。
+
+#### D14 回归清单与验证（自动化通过，手工待回归）
+
+- 构建：`assembleHap`（debug）BUILD SUCCESSFUL，无新增 ArkTS 警告（仅既有 `Function may throw exceptions` 与 media 设备能力提示）。
+- 单测：本地单测任务可执行（此前误以为无设备不可跑），首次运行 139 例、1 例失败：
+  - `Scheduler.test.ets` 的 `first_round_does_not_fill_with_old_words`。追溯：断言自 `0b0a6cf` 引入后未更新；`086b690` 有意把“旧词补足”扩展到第 0 轮（`buildStudyPlan` 现有注释“每天第 0 轮同样适用”），属测试过期。
+  - 处理：用例改名 `first_round_fills_short_plan_with_old_words`，断言改为“dog 为已选词首项、未到期旧词 cat 作为补足被包含”（提交 `30814b1`）；重跑 **139/139 通过**。
+  - 注意：`hvigorw test` 在用例失败时仍返回 BUILD SUCCESSFUL，验收需读取 `Words/.test/default/intermediates/test/coverage_data/test_result.txt`。
+- i18n：`scripts/check-i18n.ps1` 退出码 0（无缺失中文分支或硬编码英文 UI）。
+- 评审：第 1 轮 **PASS**（评审 agent 核对 `buildStudyPlan` 顺序与 `oldLearnedWordCards` 过滤条件、断言非恒真、`086b690` 产品意图一致；实测 139/139）。
+- 采纳建议（未实施，留作后续）：①`allDone` 分支与“全部学过且未到期”注释表述不一致，建议补用例或修正注释；②补“新词已满额时不混入旧词”反例。
+- 手工回归：`hdc list targets` 返回 `[Empty]`，无可用设备，以下清单未能执行，交由用户真机确认：
+  1. 朗读中切卡/下一步禁用与恢复；音标连点 10 次、飞行模式下点喇叭；
+  2. 练习答错重试、弱项学习退出、设置二级页返回；
+  3. 词条规范大列表滚动 + 搜索；
+  4. 备份导出 → 清数据 → 导入 → 重启；
+  5. 删除孩子/词库后重启无残留；
+  6. 系统提醒开关切换后下次提醒时间正确；
+  7. 关键路径提交后立即杀进程，重启进度不丢（D2.3 验收）。
+- 结论：D14 自动化部分通过；M4 手工回归与 D13.3 拆分遗留，见文末待办。
+
+## 遗留待办
+
+1. **D13.3 AppStore 后续拆分**：当前 2584 行，计划目标 < 800 行。剩余域（学习/练习会话状态、词典编辑/CSV/删除、词库与单元管理、备份与设置）与 `persist/publishCard/syncNotices` 副作用耦合，建议按域单独立项、每项独立评审与回归。
+2. **D14 手工回归**：见上节 7 条清单，需真机；当前 `hdc list targets` 为空。
+3. **单测执行方式**：`hvigorw ... test` 即使有用例失败也返回 BUILD SUCCESSFUL，后续以 `test_result.txt` 的 `Tests run` 行为准。
+4. **D13 评审采纳建议**：`allDone` 与“全部学过且未到期”注释表述不一致；可补“新词满额不混入旧词”反例。
+5. **既有遗留**（来自 D9/D10/D12/D6 的评审建议）：桌面卡片 `widget/pages` 仍有 12 处英文待快照携带语言后处理；查词反斜杠提示文案偏笼统；`open/load` 失败文案沿用“数据保存失败”。
