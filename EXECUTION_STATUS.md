@@ -16,7 +16,7 @@
 | D2.2 重试与降级 | M1 | 已通过 | 1/3 | 484aa88 | 依赖 D2.1；指数退避上限 5 次后切文件存档 |
 | D2.3 persist() 落盘 | M1 | 已通过 | 1/3 | 2f6d6bd | 依赖 D2.1；关键路径改 await 真实落盘 |
 | D2.4 降级会话恢复 | M1 | 已通过 | 3/3 | 48a021b | 依赖 D2.2；读库失败不自动合并，JSON/DB 按时间戳取舍 |
-| D3 数据层测试 | M1 | 未开始 | - | - | 依赖 D2.1 |
+| D3 数据层测试 | M1 | 已通过 | 1/3 | 889f37c | 依赖 D2.1；抽取 RowDiff/DictRow 纯函数并补单测 |
 | D4 词典索引与防抖 | M2 | 未开始 | - | - | - |
 | D5 缺口词条查询 | M2 | 未开始 | - | - | 依赖 D4 |
 | D6 启动与内存 | M2 | 未开始 | - | - | 依赖 D4 |
@@ -197,3 +197,16 @@
 - 采纳建议：合并读取改用 `readLegacyState()`（主档损坏时可用 `.bak`）；补充不可信会话冻结时间戳的注释。
 - 与计划的差异：原计划“读库失败即写 pending-merge 标记”，评审确认该做法会让不可信状态反向覆盖数据库；改为仅“状态可信（来自成功读库/迁移）”时才写标记，读库失败会话保留既有标记、不再新增。
 - 结论：接受，进入 D3。
+
+#### D3 数据层测试（已通过）
+
+- 目标：把词典同步的差异算法与行编解码抽成纯函数，使持久化层可在无设备环境验证，并补数据层用例。
+- 改动：
+  - 新增 `data/RowDiff.ets`：`RowDiff{upsertKeys, deleteKeys}` + `diffRows(previous, next)`（key→签名的通用差异，纯函数）。
+  - 新增 `data/DictRow.ets`：`DictRow` 行结构、`dictRowOf`、`dictEntryOf`、`dictSignature`（从 AppDatabase 迁出）。
+  - `data/AppDatabase.ets`：`syncDictionary` 先构建签名表再走 `diffRows`，仅按结果执行 upsert/delete；`putDictionary` 用 `dictRowOf`，`loadDictionary` 用 `dictEntryOf`；删除原私有 `dictSignature`。
+  - 新增 `src/test/RowDiff.test.ets`（5 例：新增/修改/未变/删除/重命名/空集）与 `src/test/DictRow.test.ets`（4 例：完整往返、稀疏词条、空 origin+buildin=0、key 归一化），注册进 `List.test.ets`。
+- 验证：`assembleHap` BUILD SUCCESSFUL（6.7 s / 1.0 s 增量），无新增警告（AppDatabase 原有 "Function may throw exceptions" 不新增）；纯函数用例可在本地单测执行，设备相关场景无真机。
+- 评审：第 1 轮 **PASS**。确认抽取前后 upsert/delete 判定、key 归一化、写入顺序、快照更新等价；`dictEntryOf(dictRowOf(e))` 与原加载逻辑等价（origin/builtin/缺列）；`dict_edit` 分支未受影响；用例真实覆盖差异语义。
+- 未覆盖项（设备/文件系统限制）：事务失败回滚、旧 JSON 迁移幂等、降级标记覆盖，留待 D14 手工回归；评审建议后续可把 `applyPendingMerge` 的覆盖判定抽为纯函数补测。
+- 结论：M1 全部任务（D1、D2、D3）完成，进入 M2 的 D4。
