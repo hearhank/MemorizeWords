@@ -10,14 +10,17 @@ import {
   ReviewState,
   SessionCard,
   Unit,
+  DEFAULT_RECALL_SECONDS,
   createEmptyState,
   defaultSettings,
+  recallSecondsOf,
   todayKey
 } from '../main/ets/model/Models';
 import {
   allPhonemesMastered,
   applyGrade,
   buildQuiz,
+  buildFillPlan,
   buildSoundQuestion,
   buildStudyPlan,
   buildWordQuestion,
@@ -30,6 +33,7 @@ import {
   milestoneKey,
   needsBackupReminder,
   reachedMilestones,
+  rebuildQuestion,
   reminderDaysOfWeek,
   roundsFinishedToday,
   weakWordCards,
@@ -519,6 +523,130 @@ export default function schedulerTest() {
       expect(sunday.length).assertEqual(6);
       expect(sunday.includes(7)).assertFalse();
       expect(reminderDaysOfWeek(0, false).length).assertEqual(7);
+    });
+
+    it('fill_plan_masks_half_but_keeps_first_letter', 0, () => {
+      const plan = buildFillPlan('apple', () => 0.5);
+      if (plan === null) {
+        expect(false).assertTrue();
+        return;
+      }
+      expect(plan.maskedWord.length).assertEqual(5);
+      expect(plan.maskedWord.charAt(0)).assertEqual('a');
+      let blanks = 0;
+      for (let i = 0; i < plan.maskedWord.length; i++) {
+        if (plan.maskedWord.charAt(i) === '_') {
+          blanks += 1;
+        }
+      }
+      expect(blanks).assertEqual(3);
+      // 3 个空位 + 1 个干扰项
+      expect(plan.options.length).assertEqual(4);
+    });
+
+    it('fill_options_cover_every_blank', 0, () => {
+      const plan = buildFillPlan('banana', () => 0.5);
+      if (plan === null) {
+        expect(false).assertTrue();
+        return;
+      }
+      let blanks = 0;
+      for (let i = 0; i < plan.maskedWord.length; i++) {
+        if (plan.maskedWord.charAt(i) === '_') {
+          blanks += 1;
+        }
+      }
+      const available = plan.options.slice();
+      let missing = 0;
+      for (let i = 0; i < plan.maskedWord.length; i++) {
+        const ch = plan.maskedWord.charAt(i);
+        if (ch !== '_') {
+          continue;
+        }
+        const need = 'banana'.charAt(i);
+        const at = available.indexOf(need);
+        if (at < 0) {
+          missing += 1;
+        } else {
+          available.splice(at, 1);
+        }
+      }
+      expect(blanks > 0).assertTrue();
+      expect(missing).assertEqual(0);
+    });
+
+    it('fill_distractors_stay_within_range', 0, () => {
+      const plan = buildFillPlan('elephant', () => 0.5);
+      if (plan === null) {
+        expect(false).assertTrue();
+        return;
+      }
+      let blanks = 0;
+      for (let i = 0; i < plan.maskedWord.length; i++) {
+        if (plan.maskedWord.charAt(i) === '_') {
+          blanks += 1;
+        }
+      }
+      const distractors = plan.options.length - blanks;
+      expect(distractors >= 1).assertTrue();
+      expect(distractors <= Math.ceil(blanks * 0.5)).assertTrue();
+    });
+
+    it('fill_falls_back_for_short_words', 0, () => {
+      expect(buildFillPlan('I') === null).assertTrue();
+      expect(buildFillPlan('a') === null).assertTrue();
+    });
+
+    it('fill_keeps_spaces_and_punctuation', 0, () => {
+      const word = "teacher's desk";
+      const plan = buildFillPlan(word, () => 0.5);
+      if (plan === null) {
+        expect(false).assertTrue();
+        return;
+      }
+      expect(plan.maskedWord.length).assertEqual(word.length);
+      expect(plan.maskedWord.charAt(7)).assertEqual("'");
+      expect(plan.maskedWord.charAt(9)).assertEqual(' ');
+    });
+
+    it('spelling_question_uses_fill_tiles', 0, () => {
+      const state = baseState();
+      const question = buildWordQuestion(state, 'cat', 2);
+      if (question === null) {
+        expect(false).assertTrue();
+        return;
+      }
+      expect(question.type).assertEqual('spelling');
+      expect(question.maskedWord !== undefined).assertTrue();
+      if (question.maskedWord !== undefined) {
+        expect(question.maskedWord).assertEqual('c__');
+      }
+      expect(question.options.length >= 3).assertTrue();
+    });
+
+    it('fill_retry_keeps_mask_and_tile_count', 0, () => {
+      const state = baseState();
+      const question = buildWordQuestion(state, 'cat', 2);
+      if (question === null) {
+        expect(false).assertTrue();
+        return;
+      }
+      const again = rebuildQuestion(state, 'c1', question);
+      expect(again.maskedWord).assertEqual(question.maskedWord);
+      expect(again.options.length).assertEqual(question.options.length);
+    });
+
+    it('recall_seconds_default_to_thirty', 0, () => {
+      expect(recallSecondsOf(undefined)).assertEqual(DEFAULT_RECALL_SECONDS);
+      const child: ChildProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0 };
+      expect(recallSecondsOf(child)).assertEqual(30);
+    });
+
+    it('recall_seconds_follow_child_setting', 0, () => {
+      const child: ChildProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0, recallSeconds: 45 };
+      expect(recallSecondsOf(child)).assertEqual(45);
+      child.recallSeconds = 0;
+      expect(recallSecondsOf(child)).assertEqual(DEFAULT_RECALL_SECONDS);
     });
   });
 }

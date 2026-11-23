@@ -865,14 +865,76 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
 }
 
 function shuffle<T>(items: T[]): T[] {
+  return shuffleWith(items, Math.random);
+}
+
+function shuffleWith<T>(items: T[], random: () => number): T[] {
   const copy = items.slice();
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     const tmp = copy[i];
     copy[i] = copy[j];
     copy[j] = tmp;
   }
   return copy;
+}
+
+// 字母填空：保留首字母，挖掉约一半字母，选项池 = 全部空缺字母 + 30%~50% 干扰字母
+const FILL_MIN_LETTERS = 3;
+const FILL_MAX_BLANKS = 6;
+const FILL_MAX_DISTRACTORS = 6;
+const FILL_ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
+
+export interface FillPlan {
+  maskedWord: string;
+  options: string[];
+}
+
+function isFillLetter(ch: string): boolean {
+  return ch >= 'a' && ch <= 'z';
+}
+
+// 词太短（少于 3 个字母）时返回 null，练习回退为键盘拼写
+export function buildFillPlan(word: string, random: () => number = Math.random): FillPlan | null {
+  const lower = word.toLowerCase();
+  const letterIndexes: number[] = [];
+  for (let i = 0; i < lower.length; i++) {
+    if (isFillLetter(lower.charAt(i))) {
+      letterIndexes.push(i);
+    }
+  }
+  if (letterIndexes.length < FILL_MIN_LETTERS) {
+    return null;
+  }
+  // 首字母始终显示，只在其后的字母里挖空
+  const candidates: number[] = [];
+  for (let i = 1; i < letterIndexes.length; i++) {
+    candidates.push(letterIndexes[i]);
+  }
+  const wanted = Math.max(1, Math.round(letterIndexes.length * 0.5));
+  const blanks = Math.min(wanted, FILL_MAX_BLANKS, candidates.length);
+  const picked = shuffleWith(candidates, random).slice(0, blanks);
+  const chars: string[] = [];
+  const hidden: string[] = [];
+  for (let i = 0; i < lower.length; i++) {
+    const ch = lower.charAt(i);
+    if (picked.includes(i)) {
+      chars.push('_');
+      hidden.push(ch);
+    } else {
+      chars.push(ch);
+    }
+  }
+  const wantedDistractors = Math.round(hidden.length * (0.3 + random() * 0.2));
+  const distractors = Math.min(FILL_MAX_DISTRACTORS, Math.max(1, wantedDistractors));
+  const tiles: string[] = [];
+  for (const letter of hidden) {
+    tiles.push(letter);
+  }
+  for (let i = 0; i < distractors; i++) {
+    tiles.push(FILL_ALPHABET.charAt(Math.floor(random() * FILL_ALPHABET.length)));
+  }
+  return { maskedWord: chars.join(''), options: shuffleWith(tiles, random) };
 }
 
 function practiceWordKeys(state: AppState, childId: string, now: number): string[] {
@@ -999,6 +1061,19 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       correctIndex: -1
     };
   }
+  const fill = buildFillPlan(entry.word);
+  if (fill !== null) {
+    return {
+      kind: ItemKind.WORD,
+      type: 'spelling',
+      key: key,
+      prompt: meaningText(entry),
+      hint: ipaFor(entry, state.settings.ipaAccent),
+      options: fill.options,
+      correctIndex: -1,
+      maskedWord: fill.maskedWord
+    };
+  }
   return {
     kind: ItemKind.WORD,
     type: 'spelling',
@@ -1112,6 +1187,19 @@ export function rebuildQuestion(state: AppState, childId: string, question: Quiz
       return rebuilt;
     }
     return question;
+  }
+  // 填空题重试时沿用同一挖空位置，只重新洗牌选项
+  if (question.type === 'spelling' && question.maskedWord !== undefined && question.maskedWord.length > 0) {
+    return {
+      kind: question.kind,
+      type: question.type,
+      key: question.key,
+      prompt: question.prompt,
+      hint: question.hint,
+      options: shuffle(question.options),
+      correctIndex: question.correctIndex,
+      maskedWord: question.maskedWord
+    };
   }
   const entry = findEntry(state, question.key);
   if (!entry) {

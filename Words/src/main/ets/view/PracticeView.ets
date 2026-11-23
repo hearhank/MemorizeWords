@@ -23,6 +23,12 @@ export struct PracticeView {
   @State qOptions: string[] = [];
   @State qAnswered: boolean = false;
   @State qCorrectIndex: number = -1;
+  @State qMasked: string = '';
+  @State fillChars: string[] = [];
+  @State fillCharSlot: number[] = [];
+  @State fillSlots: string[] = [];
+  @State fillSlotTile: number[] = [];
+  @State fillUsed: boolean[] = [];
   @State qIndex: number = 1;
   @State qTotal: number = 0;
   @State qFirstTry: number = 0;
@@ -44,6 +50,7 @@ export struct PracticeView {
   onOpenPhoneme: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
   private lastReviewing: boolean = false;
+  private fillSig: string = '';
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -146,6 +153,130 @@ export struct PracticeView {
     this.qOptions = question.options;
     this.qAnswered = quiz.answered;
     this.qCorrectIndex = question.correctIndex;
+    this.qMasked = question.maskedWord !== undefined ? question.maskedWord : '';
+    this.syncFill();
+  }
+
+  // 题目变化（含错题重试时选项重洗）才重建填空状态，作答过程不重置
+  private syncFill(): void {
+    if (this.qType !== 'spelling' || this.qMasked.length === 0) {
+      if (this.fillSig.length > 0) {
+        this.fillSig = '';
+        this.fillChars = [];
+        this.fillCharSlot = [];
+        this.fillSlots = [];
+        this.fillSlotTile = [];
+        this.fillUsed = [];
+      }
+      return;
+    }
+    const sig = `${this.qIndex}|${this.qKey}|${this.qMasked}|${this.qOptions.join(',')}`;
+    if (sig === this.fillSig) {
+      return;
+    }
+    this.fillSig = sig;
+    const chars: string[] = [];
+    const charSlot: number[] = [];
+    const slots: string[] = [];
+    const slotTiles: number[] = [];
+    for (let i = 0; i < this.qMasked.length; i++) {
+      const ch = this.qMasked.charAt(i);
+      chars.push(ch);
+      if (ch === '_') {
+        charSlot.push(slots.length);
+        slots.push('');
+        slotTiles.push(-1);
+      } else {
+        charSlot.push(-1);
+      }
+    }
+    const used: boolean[] = [];
+    for (let i = 0; i < this.qOptions.length; i++) {
+      used.push(false);
+    }
+    this.fillChars = chars;
+    this.fillCharSlot = charSlot;
+    this.fillSlots = slots;
+    this.fillSlotTile = slotTiles;
+    this.fillUsed = used;
+  }
+
+  private slotLetter(index: number): string {
+    const slot = this.fillCharSlot[index];
+    if (slot < 0 || slot >= this.fillSlots.length) {
+      return '';
+    }
+    return this.fillSlots[slot];
+  }
+
+  private useTile(index: number): void {
+    if (this.qAnswered || this.reviewing || index < 0 || index >= this.fillUsed.length || this.fillUsed[index]) {
+      return;
+    }
+    let target = -1;
+    for (let i = 0; i < this.fillSlots.length; i++) {
+      if (this.fillSlotTile[i] < 0) {
+        target = i;
+        break;
+      }
+    }
+    if (target < 0) {
+      return;
+    }
+    const slots = this.fillSlots.slice();
+    const tiles = this.fillSlotTile.slice();
+    const used = this.fillUsed.slice();
+    slots[target] = this.qOptions[index];
+    tiles[target] = index;
+    used[index] = true;
+    this.fillSlots = slots;
+    this.fillSlotTile = tiles;
+    this.fillUsed = used;
+  }
+
+  private unsetSlot(slot: number): void {
+    if (this.qAnswered || this.reviewing || slot < 0 || slot >= this.fillSlotTile.length) {
+      return;
+    }
+    const tile = this.fillSlotTile[slot];
+    if (tile < 0) {
+      return;
+    }
+    const slots = this.fillSlots.slice();
+    const tiles = this.fillSlotTile.slice();
+    const used = this.fillUsed.slice();
+    slots[slot] = '';
+    tiles[slot] = -1;
+    used[tile] = false;
+    this.fillSlots = slots;
+    this.fillSlotTile = tiles;
+    this.fillUsed = used;
+  }
+
+  private assembledWord(): string {
+    let out = '';
+    for (let i = 0; i < this.fillChars.length; i++) {
+      const ch = this.fillChars[i];
+      if (ch === '_') {
+        out += this.slotLetter(i);
+      } else {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  private checkFill(): void {
+    if (this.qAnswered || this.reviewing) {
+      return;
+    }
+    this.store.answerSpelling(this.assembledWord());
+    this.sync();
+    this.onChange();
+    if (this.qAnswered && !this.reviewing) {
+      this.showResult = true;
+      this.resultCorrect = true;
+    }
   }
 
   // 单词题读单词，音标题播放音标录音
@@ -210,6 +341,7 @@ export struct PracticeView {
   private next(): void {
     this.store.nextQuestion();
     this.typed = '';
+    this.fillSig = '';
     this.sync();
     this.onChange();
     if (!this.qDone && !this.reviewing) {
@@ -228,6 +360,7 @@ export struct PracticeView {
     }
     const finished = this.store.continueQuizReview();
     this.typed = '';
+    this.fillSig = '';
     this.sync();
     this.onChange();
     if (finalWrong) {
@@ -402,7 +535,9 @@ export struct PracticeView {
           .backgroundColor(Palette.surface)
           .borderRadius(22)
 
-          if (this.qType === 'spelling' || this.qType === 'listen-spell') {
+          if (this.qType === 'spelling' && this.qMasked.length > 0) {
+            this.fillArea()
+          } else if (this.qType === 'spelling' || this.qType === 'listen-spell') {
             this.spellingArea()
           } else {
             this.choiceArea()
@@ -431,6 +566,68 @@ export struct PracticeView {
           .borderRadius(14)
           .onClick(() => this.answer(index))
       }, (option: string, index: number) => `${this.qIndex}_${index}_${option}`)
+    }
+    .width('100%')
+  }
+
+  // 字母填空：上方是带空位的单词，下方是字母池，点字母填入、点空位退回
+  @Builder
+  fillArea() {
+    Column({ space: 14 }) {
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
+        ForEach(this.fillChars, (ch: string, index: number) => {
+          if (ch === '_') {
+            Text(this.slotLetter(index))
+              .fontSize(24)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.ink)
+              .textAlign(TextAlign.Center)
+              .width(28)
+              .height(44)
+              .backgroundColor(this.slotLetter(index).length > 0 ? Palette.primarySoft : Palette.chipBg)
+              .borderRadius(8)
+              .onClick(() => this.unsetSlot(this.fillCharSlot[index]))
+          } else if (ch === ' ') {
+            Text(' ')
+              .fontSize(24)
+              .width(12)
+              .height(44)
+          } else {
+            Text(ch)
+              .fontSize(24)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.ink)
+              .textAlign(TextAlign.Center)
+              .width(26)
+              .height(44)
+          }
+        }, (ch: string, index: number) => `f${this.fillSig}_${index}`)
+      }
+      .width('100%')
+
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+        ForEach(this.qOptions, (letter: string, index: number) => {
+          Text(letter)
+            .fontSize(20)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.fillUsed[index] ? Palette.sub : Palette.ink)
+            .textAlign(TextAlign.Center)
+            .width(40)
+            .height(44)
+            .margin(4)
+            .backgroundColor(this.fillUsed[index] ? Palette.chipBg : Palette.surface)
+            .borderRadius(10)
+            .onClick(() => this.useTile(index))
+        }, (letter: string, index: number) => `t${this.fillSig}_${index}_${letter}`)
+      }
+      .width('100%')
+
+      // 答完后按钮隐藏但保留占位，防止填空区元素上移
+      AppButton({
+        label: 'Check',
+        onTap: () => this.checkFill()
+      })
+        .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
     }
     .width('100%')
   }
@@ -676,6 +873,9 @@ export struct PracticeView {
     }
     if (this.qType === 'listen-spell') {
       return 'Listen and spell the word';
+    }
+    if (this.qType === 'spelling' && this.qMasked.length > 0) {
+      return 'Complete the word';
     }
     return 'Spell the word';
   }

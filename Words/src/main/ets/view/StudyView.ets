@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { Grade, ItemKind } from '../model/Models';
+import { Grade, ItemKind, recallSecondsOf } from '../model/Models';
 import { IpaSegment, canPlayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
@@ -14,6 +14,10 @@ export struct StudyView {
   @State revealed: boolean = false;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   @State finished: boolean = false;
+  // 学完后先进入闭眼回想的倒计时，再提示进入练习
+  @State recalling: boolean = false;
+  @State recallLeft: number = 0;
+  @State recallDone: boolean = false;
   @State empty: boolean = true;
   @State isWordCard: boolean = true;
   @State cardKey: string = '';
@@ -29,11 +33,16 @@ export struct StudyView {
   onOpenWord: (word: string) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
+  private timerId: number = -1;
 
   aboutToAppear(): void {
     TtsService.get().ensure();
     this.syncFromStore();
     this.speakCard();
+  }
+
+  aboutToDisappear(): void {
+    this.stopTimer();
   }
 
   // 单词卡读单词，音标卡播放音标录音
@@ -88,17 +97,60 @@ export struct StudyView {
     this.onChange();
   }
 
-  private grade(grade: Grade): void {
-    const done = this.store.gradeStudy(grade);
-    this.syncFromStore();
+  // 不再自评：前进一张即默认按 Good 推进记忆曲线
+  private advance(): void {
+    if (this.empty || this.recalling) {
+      return;
+    }
+    const session = this.store.session;
+    const weak = session !== null && session.mode === 'weak';
+    const done = this.store.gradeStudy(Grade.GOOD);
     this.onChange();
-    if (done) {
-      this.store.clearSession();
+    if (!done) {
+      this.syncFromStore();
+      if (!this.empty) {
+        this.speakCard();
+      }
+      return;
+    }
+    this.store.clearSession();
+    if (weak) {
       this.onDone();
       return;
     }
-    if (!this.empty) {
-      this.speakCard();
+    this.beginRecall();
+  }
+
+  private beginRecall(): void {
+    const child = this.store.activeChild();
+    const seconds = recallSecondsOf(child);
+    this.recallLeft = seconds;
+    this.recallDone = false;
+    this.recalling = true;
+    if (seconds > 0) {
+      this.startTimer();
+    } else {
+      this.recallDone = true;
+    }
+  }
+
+  private startTimer(): void {
+    this.stopTimer();
+    this.timerId = setInterval(() => {
+      if (this.recallLeft <= 1) {
+        this.recallLeft = 0;
+        this.recallDone = true;
+        this.stopTimer();
+        return;
+      }
+      this.recallLeft -= 1;
+    }, 1000);
+  }
+
+  private stopTimer(): void {
+    if (this.timerId >= 0) {
+      clearInterval(this.timerId);
+      this.timerId = -1;
     }
   }
 
@@ -110,8 +162,10 @@ export struct StudyView {
 
   build() {
     Column() {
-      if (this.finished) {
-        this.resultView()
+      if (this.recalling) {
+        this.recallView()
+      } else if (this.finished) {
+        this.emptyView()
       } else {
         this.studyView()
       }
@@ -255,28 +309,23 @@ export struct StudyView {
             .padding(22)
             .backgroundColor(Palette.surface)
             .borderRadius(22)
+            .gesture(
+              SwipeGesture({ direction: SwipeDirection.Horizontal })
+                .onAction(() => this.advance())
+            )
 
-            if (this.revealed) {
-              Column({ space: 10 }) {
-                Text('How well did you remember?')
-                  .fontSize(13)
-                  .fontColor(Palette.sub)
-                Row({ space: 8 }) {
-                  this.rating('Again', Palette.dangerSoft, Palette.danger, Grade.AGAIN)
-                  this.rating('Hard', Palette.warningSoft, Palette.warning, Grade.HARD)
-                  this.rating('Good', Palette.successSoft, Palette.success, Grade.GOOD)
-                }
-                .width('100%')
-              }
-              .width('100%')
-            } else {
+            if (!this.revealed) {
               AppButton({
                 label: 'Show meaning',
                 onTap: () => this.reveal()
               })
             }
+            AppButton({
+              label: 'Next',
+              onTap: () => this.advance()
+            })
 
-            Text('Cards come back on a schedule that follows your memory curve.')
+            Text('Tap Next or swipe the card to continue.')
               .fontSize(12)
               .fontColor(Palette.sub)
               .textAlign(TextAlign.Center)
@@ -293,86 +342,81 @@ export struct StudyView {
     .height('100%')
   }
 
+  // 闭眼回想倒计时：结束后提示进入练习
   @Builder
-  rating(label: string, bg: string, fg: string, grade: Grade) {
-    Text(label)
-      .fontSize(15)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(fg)
-      .textAlign(TextAlign.Center)
-      .constraintSize({ minHeight: 46 })
-      .layoutWeight(1)
-      .backgroundColor(bg)
-      .borderRadius(12)
-      .onClick(() => this.grade(grade))
-  }
-
-  @Builder
-  resultView() {
+  recallView() {
     Column({ space: 18 }) {
+      Row() {
+        Blank()
+        Text('Close')
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .onClick(() => this.finish())
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12 })
+
       Blank()
-      Text('Round complete')
+      Text('Close your eyes')
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
-      Text(this.resultCountText())
+        .textAlign(TextAlign.Center)
+      Text('Recall what you just learned in this round.')
         .fontSize(14)
         .fontColor(Palette.sub)
-      Row({ space: 12 }) {
-        this.resultStat(`${this.countGrade(Grade.GOOD)}`, 'Good', Palette.success)
-        this.resultStat(`${this.countGrade(Grade.HARD)}`, 'Hard', Palette.warning)
-        this.resultStat(`${this.countGrade(Grade.AGAIN)}`, 'Again', Palette.danger)
+        .textAlign(TextAlign.Center)
+        .lineHeight(22)
+        .padding({ left: 32, right: 32 })
+
+      Text(`${this.recallLeft}`)
+        .fontSize(92)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(this.recallDone ? Palette.success : Palette.primary)
+
+      if (this.recallDone) {
+        Text('Time is up. Ready for practice?')
+          .fontSize(16)
+          .fontColor(Palette.ink)
+          .textAlign(TextAlign.Center)
+      } else {
+        Text('Stay calm and go over the cards in your mind.')
+          .fontSize(13)
+          .fontColor(Palette.sub)
+          .textAlign(TextAlign.Center)
+          .padding({ left: 32, right: 32 })
       }
-      .width('100%')
-      .padding({ top: 6, bottom: 6 })
       Blank()
-      AppButton({ label: 'Back to Today', onTap: () => this.finish() })
+
+      if (this.recallDone) {
+        AppButton({
+          label: 'Start practice',
+          onTap: () => this.onDone()
+        })
+      }
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 24, right: 24, top: 24, bottom: 24 })
+    .padding({ left: 24, right: 24, bottom: 24 })
   }
 
   @Builder
-  resultStat(value: string, label: string, color: string) {
-    Column({ space: 4 }) {
-      Text(value)
-        .fontSize(28)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(color)
-      Text(label)
-        .fontSize(12)
-        .fontColor(Palette.sub)
+  emptyView() {
+    Column({ space: 14 }) {
+      Blank()
+      Text('No cards for this round')
+        .fontSize(18)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.ink)
+      Blank()
+      AppButton({ label: 'Close', onTap: () => this.finish() })
     }
-    .layoutWeight(1)
-    .padding({ top: 14, bottom: 14 })
-    .backgroundColor(Palette.surface)
-    .borderRadius(14)
-  }
-
-  private countGrade(grade: Grade): number {
-    const session = this.store.session;
-    if (!session) {
-      return 0;
-    }
-    let count = 0;
-    for (const result of session.results) {
-      if (result === grade) {
-        count += 1;
-      }
-    }
-    return count;
+    .width('100%')
+    .height('100%')
+    .padding({ left: 24, right: 24, bottom: 24 })
   }
 
   private segments(): IpaSegment[] {
     return ipaSegments(this.cardIpa);
-  }
-
-  private resultCountText(): string {
-    const session = this.store.session;
-    if (!session) {
-      return '';
-    }
-    return `${session.results.length} words reviewed`;
   }
 }

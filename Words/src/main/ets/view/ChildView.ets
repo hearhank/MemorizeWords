@@ -1,8 +1,10 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Library, SessionCard } from '../model/Models';
+import { ChildProfile, Library, SessionCard, recallSecondsOf } from '../model/Models';
 import { masteredCount } from '../logic/Scheduler';
-import { AppButton, EmptyState, Palette, Tag } from '../common/Ui';
+import { AppButton, Chip, EmptyState, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
+
+const RECALL_OPTIONS: number[] = [10, 20, 30, 45, 60];
 
 @Component
 export struct ChildView {
@@ -63,6 +65,18 @@ export struct ChildView {
   private isCurrentChild(child: ChildProfile): boolean {
     const active = this.child();
     return active !== undefined && active.id === child.id;
+  }
+
+  private recallSeconds(): number {
+    return recallSecondsOf(this.child());
+  }
+
+  private setRecall(seconds: number): void {
+    const child = this.child();
+    if (!child) {
+      return;
+    }
+    this.store.updateRecallSeconds(child.id, seconds).then(() => this.onChange());
   }
 
   private isPinned(key: string): boolean {
@@ -131,6 +145,41 @@ export struct ChildView {
               .borderRadius(16)
               .onClick(() => this.onSwitch(child.id))
             }, (child: ChildProfile) => child.id)
+          }
+          .width('100%')
+
+          Column({ space: 10 }) {
+            Row() {
+              Text(this.t('Recall break', '闭眼回想'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+              Blank()
+              Text(`${this.recallSeconds()}s`)
+                .fontSize(11)
+                .fontColor(Palette.sub)
+            }
+            .width('100%')
+
+            Text(this.t('After learning, a countdown asks the child to close eyes and recall before practice.',
+              '学完后倒计时提示闭眼回想，结束后再进入练习。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
+              .width('100%')
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(RECALL_OPTIONS, (seconds: number) => {
+                Column() {
+                  Chip({
+                    label: `${seconds}s`,
+                    active: this.recallSeconds() === seconds,
+                    onTap: () => this.setRecall(seconds)
+                  })
+                }
+                .margin({ right: 8, bottom: 6 })
+              }, (seconds: number) => `recall_${seconds}`)
+            }
+            .width('100%')
           }
           .width('100%')
 

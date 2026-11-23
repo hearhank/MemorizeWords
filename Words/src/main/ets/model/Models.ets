@@ -17,8 +17,19 @@ export interface ChildProfile {
   wordsPerSession?: number;
   maxSessionsPerDay?: number;
   pauseNewRatio?: number;
+  // 学完后闭眼回想的倒计时秒数，默认 30
+  recallSeconds?: number;
   // 固定到首页的错词，按添加顺序保存
   pinnedWords?: string[];
+}
+
+export const DEFAULT_RECALL_SECONDS: number = 30;
+
+export function recallSecondsOf(child: ChildProfile | undefined): number {
+  if (child && child.recallSeconds !== undefined && child.recallSeconds > 0) {
+    return child.recallSeconds;
+  }
+  return DEFAULT_RECALL_SECONDS;
 }
 
 export interface DictEntry {
@@ -165,6 +176,8 @@ export interface QuizQuestion {
   hint: string;
   options: string[];
   correctIndex: number;
+  // 字母填空：'_' 表示待填位置，其余字符（含空格、连字符、撇号）原样显示
+  maskedWord?: string;
 }
 
 // 一道练习题；答错后按原题型重新入队，最多出现三次

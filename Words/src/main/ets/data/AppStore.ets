@@ -28,6 +28,7 @@ import {
   meaningText,
   newId,
   normWord,
+  recallSecondsOf,
   todayKey
 } from '../model/Models';
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
@@ -734,6 +735,20 @@ export class AppStore {
     child.wordsPerSession = wordsPerSession;
     child.maxSessionsPerDay = maxSessionsPerDay;
     child.pauseNewRatio = pauseNewRatio;
+    await this.save();
+  }
+
+  recallSecondsFor(childId: string): number {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    return recallSecondsOf(child);
+  }
+
+  async updateRecallSeconds(childId: string, seconds: number): Promise<void> {
+    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
+    if (!child) {
+      return;
+    }
+    child.recallSeconds = seconds;
     await this.save();
   }
 
