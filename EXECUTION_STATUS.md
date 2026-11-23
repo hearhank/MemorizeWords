@@ -17,7 +17,7 @@
 | D2.3 persist() 落盘 | M1 | 已通过 | 1/3 | 2f6d6bd | 依赖 D2.1；关键路径改 await 真实落盘 |
 | D2.4 降级会话恢复 | M1 | 已通过 | 3/3 | 48a021b | 依赖 D2.2；读库失败不自动合并，JSON/DB 按时间戳取舍 |
 | D3 数据层测试 | M1 | 已通过 | 1/3 | 889f37c | 依赖 D2.1；抽取 RowDiff/DictRow 纯函数并补单测 |
-| D4 词典索引与防抖 | M2 | 未开始 | - | - | - |
+| D4 词典索引与防抖 | M2 | 已通过 | 1/3 | 9d1cf5d | 共享索引 + 200ms 防抖；分类走首字母桶 |
 | D5 缺口词条查询 | M2 | 未开始 | - | - | 依赖 D4 |
 | D6 启动与内存 | M2 | 未开始 | - | - | 依赖 D4 |
 | D7 表结构与级联 | M2 | 未开始 | - | - | 依赖 D2/D3 |
@@ -210,3 +210,18 @@
 - 评审：第 1 轮 **PASS**。确认抽取前后 upsert/delete 判定、key 归一化、写入顺序、快照更新等价；`dictEntryOf(dictRowOf(e))` 与原加载逻辑等价（origin/builtin/缺列）；`dict_edit` 分支未受影响；用例真实覆盖差异语义。
 - 未覆盖项（设备/文件系统限制）：事务失败回滚、旧 JSON 迁移幂等、降级标记覆盖，留待 D14 手工回归；评审建议后续可把 `applyPendingMerge` 的覆盖判定抽为纯函数补测。
 - 结论：M1 全部任务（D1、D2、D3）完成，进入 M2 的 D4。
+
+#### D4 词典索引与搜索防抖（已通过）
+
+- 目标：`findEntry` 不再线性扫描 1 万条词典；搜索输入防抖，搜索提示每次查询只算一次；分类浏览走首字母桶。
+- 改动：
+  - 新增 `logic/DictionaryIndex.ets`：`DictionaryIndex`（`Map<normalizedWord, DictEntry>` + 首字母桶，重复拼写保留首条、桶保留全部条目）、`initialOf()`；模块级共享索引 `dictionaryIndexFor(entries)`（数组引用+长度自动失效）与 `markDictionaryIndexDirty()`。
+  - `logic/Scheduler.ets`：`findEntry` 改为 `dictionaryIndexFor(state.dictionary).find(spelling)`，O(1)。
+  - `data/AppStore.ets`：`mergeBundledDictionary()` 与 `updateWord()` 自建词条原地改写后标记索引失效；新增/导入/删除/整体替换由引用或长度变化自动失效。
+  - `view/DictionaryView.ets`：搜索输入 200ms 防抖（`scheduleSearch/cancelSearch`，`aboutToDisappear` 清理）；`matchHint/suggestWord/hintQuery` 状态化，每次防抖后只算一次，`hintQuery` 与当前查询不一致时不展示建议；`suggestedBase()` 改用 `findEntry` 常数次命中；无搜索词且非词条规范模式时，分类浏览直接取首字母桶（保持自建在前、内置在后的顺序）。
+  - 新增 `src/test/DictionaryIndex.test.ets`（5 例：归一化查找、重复保留首条、首字母桶与顺序、跨数组切换、原地改名需显式失效）并注册 `List.test.ets`。
+- 验证：`assembleHap` BUILD SUCCESSFUL（7.8 s，采纳建议后 7.5 s），新增/修改文件无 ArkTS 警告；无真机，1 万词条输入帧率与单测执行留待 D14 复核。
+- 评审：第 1 轮 **PASS**。确认所有改变 `state.dictionary` 的路径都会让索引更新（无「引用/长度不变且内容变化」的漏失效路径）、`findEntry` 与原实现语义等价、防抖无丢失输入或定时器泄漏、桶路径顺序与内容与原分类结果一致、无越界改动。
+- 采纳建议：①首字母桶保留全部条目（含重复拼写），避免分类页与「全部」行数不一致；②新增 `hintQuery`，防抖窗口内不展示上一条查询的建议，避免点击打开旧词；③补充跨数组切换与桶内顺序用例；删除未使用的 `findByKey`。
+- 遗留建议（转 D5/D6）：批量导入/备份合并时每次 `push` 都会触发一次索引重建（O(n×m)），可在批量流程内改用局部 key 集合、末尾只标脏一次。
+- 结论：接受，进入 D5 缺口词条查询优化。
