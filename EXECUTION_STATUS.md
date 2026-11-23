@@ -19,7 +19,7 @@
 | D3 数据层测试 | M1 | 已通过 | 1/3 | 889f37c | 依赖 D2.1；抽取 RowDiff/DictRow 纯函数并补单测 |
 | D4 词典索引与防抖 | M2 | 已通过 | 1/3 | 9d1cf5d | 共享索引 + 200ms 防抖；分类走首字母桶 |
 | D5 缺口词条查询 | M2 | 已通过 | 1/3 | 3ec8667 | 依赖 D4；Set 去重 + 索引命中 |
-| D6 启动与内存 | M2 | 未开始 | - | - | 依赖 D4 |
+| D6 启动与内存 | M2 | 已通过 | 1/3 | 13e59bd | 依赖 D4；指纹跳过解析、批量写库、卡片按需推送 |
 | D7 表结构与级联 | M2 | 未开始 | - | - | 依赖 D2/D3 |
 | D8 提醒配置 | M2 | 未开始 | - | - | - |
 | D9 i18n 清理 | M3 | 未开始 | - | - | - |
@@ -234,3 +234,23 @@
 - 评审：第 1 轮 **PASS**。确认两处均以 `normWord` 为键、返回集合/顺序/原始拼写与原实现等价；先查后去重改为先去重后查不影响结果（同一规范化键的 `findEntry` 结果必然相同）；范围内无遗留线性扫描或 `some()`，无越界改动。
 - 遗留建议（非阻塞）：两个方法主体重复，后续 D13 拆分 AppStore 时可抽 `collectMissing(libraries)` 复用。
 - 结论：接受，进入 D6 启动与内存。
+
+#### D6 启动与内存（已通过）
+
+- 目标：随包词典不在启动时常驻、二次启动不解析 3 MB JSON；整词典更新时批量写库；退后台不再无条件重建卡片快照。
+- 改动：
+  - `model/Models.ets`：`AppState` 新增 `dictionaryFingerprint`（随包词典指纹），`createEmptyState` 默认 ''。
+  - `data/AppDatabase.ets`：`app_meta.dict_fingerprint` 读写；`syncDictionary` 先收集差异行、按 500 条一批 `batchInsert`（SDK 默认 ON_CONFLICT_REPLACE），随后逐 key 删除；新增 `dictBucket()` 与插入路径共用，删除已无引用的 `putDictionary`。
+  - `data/AppStore.ets`：
+    - 新增 `bundledFingerprint()`（读原始字节求 `${长度}:${哈希}`，不解析 JSON）与 `bundledEntries()`（懒加载）：指纹一致时启动完全跳过随包词典解析与合并；合并后立即释放 `bundledDictionary`，只有编辑内置词条/恢复备份时才按需加载。
+    - `mergeBundledDictionary()`、`deleteWord()` 副本恢复、`applyBackup()` 改用 `bundledEntries()`；恢复备份后重算指纹。
+    - 新增 `cardDirty` 与 `markCardDirty()`：孩子/设置/词库/单元/焦点单元/复习/词典修改点置位，`publishCard()` 成功后清零；`flushNow()` 仅在 `cardDirty` 或日期变化（跨零点到期数变化）时推送。
+    - `normalizeState` 为旧状态补指纹默认值。
+- 验证：`assembleHap` BUILD SUCCESSFUL（9.5 s，采纳建议后 9.1 s）；AppDatabase 仍为既有 "Function may throw exceptions" 提示，无其他新增；无真机，冷启动耗时/内存峰值与二次启动实测留待 D14。
+- 评审：第 1 轮 **PASS**。确认首次启动、读库失败、旧 JSON 迁移、`pendingImportAll`、降级、备份整体替换、随包更新、文件缺失等分支均能正确合并或跳过，不存在“写了指纹没写词条”的中间态；懒加载语义与编辑/删副本恢复一致；批量 upsert 字段与旧实现等价、先 upsert 后删除、失败回滚清快照；卡片置位覆盖主要修改点。
+- 采纳建议：删除已无引用的 `putDictionary`；`flushNow` 增加“日期变化”条件，避免跨零点后到期数长期不刷新。
+- 遗留说明/建议：
+  - `bundledEntries()` 的懒加载结果在本次会话内缓存，未在每次使用后释放——以少量常驻内存换取编辑/恢复备份时不重复解析 3 MB，属于对“合并后释放”的折中，已记录。
+  - 启动在指纹命中时仍会执行一次全量行 diff（只省 JSON 解析）；可后续按指纹跳过置脏。
+  - `applyBackup` 非替换分支不重新合并随包词典，为改动前既有行为，未在本次扩大范围。
+- 结论：接受，进入 D7 表结构与级联删除。
