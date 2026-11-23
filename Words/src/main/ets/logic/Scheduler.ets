@@ -22,7 +22,7 @@ import {
   SessionCard,
   Unit,
   ipaFor,
-  meaningText,
+  meaningFor,
   normWord,
   todayKey
 } from '../model/Models';
@@ -350,6 +350,39 @@ export function dueWordKeys(state: AppState, childId: string, now: number): stri
 
 export function dueWordCount(state: AppState, childId: string, now: number): number {
   return dueWordKeys(state, childId, now).length;
+}
+
+// 待巩固的弱项词，按弱项程度从高到低
+export function weakWordKeys(state: AppState, childId: string): string[] {
+  const weak = state.reviews
+    .filter((r: ReviewState) => r.childId === childId && r.kind === ItemKind.WORD &&
+      (r.weakScore === undefined ? 0 : r.weakScore) > 0 && findEntry(state, r.key) !== undefined)
+    .sort((a: ReviewState, b: ReviewState) => {
+      const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
+      const scoreB = b.weakScore === undefined ? 0 : b.weakScore;
+      if (scoreB !== scoreA) {
+        return scoreB - scoreA;
+      }
+      return b.lapses - a.lapses;
+    });
+  const keys: string[] = [];
+  for (const review of weak) {
+    if (!keys.includes(review.key)) {
+      keys.push(review.key);
+    }
+  }
+  return keys;
+}
+
+// 复习统计：到期单词 + 待巩固的弱项词，去重
+export function reviewWordTotal(state: AppState, childId: string, now: number): number {
+  const keys = dueWordKeys(state, childId, now);
+  for (const key of weakWordKeys(state, childId)) {
+    if (!keys.includes(key)) {
+      keys.push(key);
+    }
+  }
+  return keys.length;
 }
 
 export function duePhonemeSymbols(state: AppState, childId: string, now: number): string[] {
@@ -702,7 +735,7 @@ function toCard(entry: DictEntry, state: AppState): SessionCard {
     word: entry.word,
     ipa: ipaFor(entry, state.settings.ipaAccent),
     pos: entry.pos,
-    meaning: meaningText(entry)
+    meaning: meaningFor(entry, state.settings.showMeaningCn)
   };
 }
 
@@ -730,6 +763,7 @@ export function effectiveSettings(state: AppState, childId: string): Settings {
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,
+    showMeaningCn: base.showMeaningCn,
     reminderEnabled: base.reminderEnabled,
     reminderHour: base.reminderHour,
     reminderMinute: base.reminderMinute,
@@ -853,9 +887,6 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     }
   }
 
-  if (picked.length === 0 && day.rounds === 0) {
-    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
-  }
   const cards: SessionCard[] = [];
   for (const key of picked) {
     const entry = findEntry(state, key);
@@ -863,10 +894,10 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
       cards.push(toCard(entry, state));
     }
   }
-  // 额外轮次：新词/到期词不足时，用已学但不该复习的旧词补足数量
-  if (day.rounds > 0 && soundCards.length + cards.length < base) {
-    const need = base - soundCards.length - cards.length;
-    const oldCards = oldLearnedWordCards(state, childId, cursor.libraryId, picked, need, now);
+  // 新词与到期词不足时，用最久未复习的旧词补足单词名额；
+  // 每天第 0 轮同样适用，避免「全部学过且都未到期」时没有内容可学
+  if (cards.length < wordLimit) {
+    const oldCards = oldLearnedWordCards(state, childId, cursor.libraryId, picked, wordLimit - cards.length, now);
     for (const card of oldCards) {
       cards.push(card);
     }
@@ -881,6 +912,62 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
   }
   const all = soundCards.concat(cards);
   return { cards: all, reason: all.length > 0 ? REASON_NONE : REASON_NO_CARDS };
+}
+
+// 只复习到期内容：按遗忘曲线的到期时间从早到晚取，数量不超过每轮学习个数，不引入新词/新音标
+export function buildReviewPlan(state: AppState, childId: string, now: number): PlanResult {
+  if (!childId) {
+    return { cards: [], reason: REASON_NO_CHILD };
+  }
+  const base = Math.max(1, effectiveSettings(state, childId).wordsPerSession);
+  const dueWords = dueWordKeys(state, childId, now);
+  const dueSounds = duePhonemeSymbols(state, childId, now);
+  const due = state.reviews
+    .filter((r: ReviewState) => r.childId === childId && r.dueAt > 0 && r.dueAt <= now)
+    .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt);
+  const cards: SessionCard[] = [];
+  for (const review of due) {
+    if (cards.length >= base) {
+      break;
+    }
+    if (review.kind === ItemKind.WORD) {
+      if (!dueWords.includes(review.key)) {
+        continue;
+      }
+      const entry = findEntry(state, review.key);
+      if (entry) {
+        cards.push(toCard(entry, state));
+      }
+    } else if (review.kind === ItemKind.PHONEME) {
+      if (!dueSounds.includes(review.key)) {
+        continue;
+      }
+      cards.push(phonemeCard(review.key));
+    }
+  }
+  // 到期内容不足一轮时，用待巩固的弱项词补足，仍不引入新词
+  if (cards.length < base) {
+    const added: string[] = [];
+    for (const card of cards) {
+      if (card.kind === ItemKind.WORD) {
+        added.push(card.key);
+      }
+    }
+    for (const key of weakWordKeys(state, childId)) {
+      if (cards.length >= base) {
+        break;
+      }
+      if (added.includes(key)) {
+        continue;
+      }
+      const entry = findEntry(state, key);
+      if (entry) {
+        cards.push(toCard(entry, state));
+        added.push(key);
+      }
+    }
+  }
+  return { cards: cards, reason: cards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -1130,49 +1217,116 @@ export function buildQuiz(state: AppState, childId: string, now: number): QuizPl
 
 export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell'];
 
+const QUIZ_SAMPLE_TRIES = 240;
+
+// 从整本词典随机抽样干扰项，避免每道题都复制并全量遍历上万条词条
+function sampleWordDistractors(dictionary: DictEntry[], correctKey: string, count: number,
+  excludePhoneme: string): string[] {
+  const picked: string[] = [];
+  if (dictionary.length === 0) {
+    return picked;
+  }
+  const seen = new Set<string>();
+  for (let tries = 0; tries < QUIZ_SAMPLE_TRIES && picked.length < count; tries++) {
+    const item = dictionary[Math.floor(Math.random() * dictionary.length)];
+    const wordKey = normWord(item.word);
+    if (wordKey === correctKey || seen.has(wordKey)) {
+      continue;
+    }
+    if (excludePhoneme.length > 0 && containsPhoneme(item.ipa, excludePhoneme)) {
+      continue;
+    }
+    seen.add(wordKey);
+    picked.push(item.word);
+  }
+  if (picked.length < count) {
+    for (const item of dictionary) {
+      if (picked.length >= count) {
+        break;
+      }
+      const wordKey = normWord(item.word);
+      if (wordKey === correctKey || seen.has(wordKey)) {
+        continue;
+      }
+      if (excludePhoneme.length > 0 && containsPhoneme(item.ipa, excludePhoneme)) {
+        continue;
+      }
+      seen.add(wordKey);
+      picked.push(item.word);
+    }
+  }
+  return picked;
+}
+
+// 英文释义干扰项同样随机抽样，并用 Set 去重，避免 O(n²) 比较
+function sampleMeaningDistractors(dictionary: DictEntry[], correctText: string, count: number): string[] {
+  const picked: string[] = [];
+  if (dictionary.length === 0 || correctText.length === 0) {
+    return picked;
+  }
+  const seen = new Set<string>();
+  seen.add(correctText);
+  for (let tries = 0; tries < QUIZ_SAMPLE_TRIES && picked.length < count; tries++) {
+    const item = dictionary[Math.floor(Math.random() * dictionary.length)];
+    if (item.meaning.length === 0 || seen.has(item.meaning)) {
+      continue;
+    }
+    seen.add(item.meaning);
+    picked.push(item.meaning);
+  }
+  if (picked.length < count) {
+    for (const item of dictionary) {
+      if (picked.length >= count) {
+        break;
+      }
+      if (item.meaning.length === 0 || seen.has(item.meaning)) {
+        continue;
+      }
+      seen.add(item.meaning);
+      picked.push(item.meaning);
+    }
+  }
+  return picked;
+}
+
 // 按指定题型生成单词练习，选项每次重新洗牌，重试时保持一致题型
 function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): QuizQuestion {
-  const pool = state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
   const key = normWord(entry.word);
   if (type === 'audio') {
     // 选项只用英文释义，避免出现中文；英文释义不足时改用选单词题型
     const correctText = entry.meaning;
-    const unique: string[] = [];
-    for (const item of pool) {
-      if (item.meaning.length === 0 || item.meaning === correctText || unique.includes(item.meaning)) {
-        continue;
-      }
-      unique.push(item.meaning);
-    }
-    if (correctText.length > 0 && unique.length >= 1) {
-      const texts: string[] = [correctText];
-      for (const text of shuffle(unique).slice(0, 3)) {
-        texts.push(text);
-      }
-      const options = shuffle(texts);
-      let correct = 0;
-      for (let j = 0; j < options.length; j++) {
-        if (options[j] === correctText) {
-          correct = j;
+    if (correctText.length > 0) {
+      const extras = sampleMeaningDistractors(state.dictionary, correctText, 3);
+      if (extras.length >= 1) {
+        const texts: string[] = [correctText];
+        for (const text of extras) {
+          texts.push(text);
         }
+        const options = shuffle(texts);
+        let correct = 0;
+        for (let j = 0; j < options.length; j++) {
+          if (options[j] === correctText) {
+            correct = j;
+          }
+        }
+        return {
+          kind: ItemKind.WORD,
+          type: 'audio',
+          key: key,
+          prompt: entry.word,
+          hint: ipaFor(entry, state.settings.ipaAccent),
+          options: options,
+          correctIndex: correct
+        };
       }
-      return {
-        kind: ItemKind.WORD,
-        type: 'audio',
-        key: key,
-        prompt: entry.word,
-        hint: ipaFor(entry, state.settings.ipaAccent),
-        options: options,
-        correctIndex: correct
-      };
     }
     return wordQuestionOfType(state, entry, 'meaning');
   }
   if (type === 'meaning') {
-    const distractors = shuffle(pool).slice(0, 3);
+    const others = sampleWordDistractors(state.dictionary, key, 3, '');
     const words: string[] = [entry.word];
-    for (const item of distractors) {
-      words.push(item.word);
+    for (const word of others) {
+      words.push(word);
     }
     const options = shuffle(words);
     let correct = 0;
@@ -1185,7 +1339,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       kind: ItemKind.WORD,
       type: 'meaning',
       key: key,
-      prompt: meaningText(entry),
+      prompt: meaningFor(entry, state.settings.showMeaningCn),
       hint: entry.pos,
       options: options,
       correctIndex: correct
@@ -1193,26 +1347,26 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
   }
   if (type === 'sound') {
     const symbols = ipaPhonemes(ipaFor(entry, state.settings.ipaAccent));
-    const others = symbols.length > 0
-      ? shuffle(pool.filter((e: DictEntry) => !containsPhoneme(e.ipa, symbols[0])))
-      : [];
-    if (symbols.length > 0 && others.length >= 3) {
-      const options = shuffle([entry.word, others[0].word, others[1].word, others[2].word]);
-      let correct = 0;
-      for (let j = 0; j < options.length; j++) {
-        if (normWord(options[j]) === key) {
-          correct = j;
+    if (symbols.length > 0) {
+      const others = sampleWordDistractors(state.dictionary, key, 3, symbols[0]);
+      if (others.length >= 3) {
+        const options = shuffle([entry.word, others[0], others[1], others[2]]);
+        let correct = 0;
+        for (let j = 0; j < options.length; j++) {
+          if (normWord(options[j]) === key) {
+            correct = j;
+          }
         }
+        return {
+          kind: ItemKind.WORD,
+          type: 'sound',
+          key: key,
+          prompt: displayPhoneme(symbols[0]),
+          hint: '',
+          options: options,
+          correctIndex: correct
+        };
       }
-      return {
-        kind: ItemKind.WORD,
-        type: 'sound',
-        key: key,
-        prompt: displayPhoneme(symbols[0]),
-        hint: '',
-        options: options,
-        correctIndex: correct
-      };
     }
     return wordQuestionOfType(state, entry, 'spelling');
   }
@@ -1248,7 +1402,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       kind: ItemKind.WORD,
       type: 'spelling',
       key: key,
-      prompt: meaningText(entry),
+      prompt: meaningFor(entry, state.settings.showMeaningCn),
       hint: ipaFor(entry, state.settings.ipaAccent),
       options: fill.options,
       correctIndex: -1,
@@ -1259,7 +1413,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     kind: ItemKind.WORD,
     type: 'spelling',
     key: key,
-    prompt: meaningText(entry),
+    prompt: meaningFor(entry, state.settings.showMeaningCn),
     hint: ipaFor(entry, state.settings.ipaAccent),
     options: [],
     correctIndex: -1

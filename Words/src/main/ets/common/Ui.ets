@@ -61,7 +61,7 @@ export struct AppButton {
   label: string = '';
   bg: string = Palette.primary;
   fg: string = Palette.onPrimary;
-  isEnabled: boolean = true;
+  @Prop isEnabled: boolean = true;
   buttonHeight: number = 48;
   onTap: () => void = () => {};
 

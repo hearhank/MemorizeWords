@@ -342,6 +342,10 @@ export struct PracticeView {
   }
 
   private next(speak: boolean = true): void {
+    // 朗读中不切换题目
+    if (this.audioBusy) {
+      return;
+    }
     this.store.nextQuestion();
     this.typed = '';
     this.fillSig = '';
@@ -353,6 +357,10 @@ export struct PracticeView {
   }
 
   private continueReview(): void {
+    // 朗读中不切回复习队列
+    if (this.audioBusy) {
+      return;
+    }
     const quiz = this.store.quiz;
     let finalWrong = false;
     if (quiz) {
@@ -379,6 +387,10 @@ export struct PracticeView {
 
   // 结果弹层按钮：答对后进入下一题；错满时已由 AppStore 推进，直接刷新
   private resultNext(speak: boolean = true): void {
+    // 朗读中不关闭结果层、不进入下一题
+    if (this.audioBusy) {
+      return;
+    }
     const wasCorrect = this.resultCorrect;
     this.showResult = false;
     if (wasCorrect) {
@@ -740,7 +752,7 @@ export struct PracticeView {
           .backgroundColor(Palette.surface)
           .borderRadius(22)
 
-          AppButton({ label: 'Continue', onTap: () => this.continueReview() })
+          AppButton({ label: 'Continue', isEnabled: !this.audioBusy, onTap: () => this.continueReview() })
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
@@ -790,7 +802,7 @@ export struct PracticeView {
             .lineHeight(20)
             .width('100%')
         }
-        AppButton({ label: 'Next', onTap: () => this.resultNext() })
+        AppButton({ label: 'Next', isEnabled: !this.audioBusy, onTap: () => this.resultNext() })
       }
       .width('86%')
       .padding(24)

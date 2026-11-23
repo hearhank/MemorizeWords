@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
   phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
-import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningText,
+import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningFor,
   normWord } from '../model/Models';
 import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
@@ -498,7 +498,7 @@ export struct CardView {
 
   private entryMeaning(): string {
     const entry = this.entry();
-    return entry ? meaningText(entry) : '';
+    return entry ? meaningFor(entry, this.store.settings().showMeaningCn) : '';
   }
 
   private entryExample(): string {

@@ -88,6 +88,14 @@ export function meaningText(entry: DictEntry): string {
   return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
 }
 
+// 卡片释义：开启中文时优先用中文释义，否则一律英文
+export function meaningFor(entry: DictEntry, showCn: boolean): string {
+  if (showCn && entry.meaningCn.length > 0) {
+    return entry.meaningCn;
+  }
+  return meaningText(entry);
+}
+
 export interface Unit {
   id: string;
   title: string;
@@ -144,6 +152,8 @@ export interface Settings {
   uiLanguage: string;
   studyMode: string;
   ipaAccent: string;
+  // 卡片释义是否显示中文；关闭时全部显示英文
+  showMeaningCn: boolean;
   // 每日学习提醒
   reminderEnabled: boolean;
   reminderHour: number;
@@ -156,6 +166,17 @@ export interface Settings {
   pinReset: boolean;
   // 在线查词地址模板，用 {word} 作为单词占位符
   lookupUrl: string;
+}
+
+// 应用内消息：只在 24 小时内保留，用于 Today 页消息条和消息中心
+export interface AppMessage {
+  id: string;
+  // review / backup / progress / result / error
+  kind: string;
+  title: string;
+  body: string;
+  createdAt: number;
+  read: boolean;
 }
 
 export interface AppState {
@@ -179,6 +200,8 @@ export interface AppState {
   dirtySinceBackup: boolean;
   // 已经提示过的里程碑，格式 childId|type|value
   milestones: string[];
+  // 24 小时内的应用内消息，过期自动清理
+  messages: AppMessage[];
 }
 
 export interface SessionCard {
@@ -269,6 +292,7 @@ export function defaultSettings(): Settings {
     uiLanguage: 'en',
     studyMode: 'mixed',
     ipaAccent: 'uk',
+    showMeaningCn: false,
     reminderEnabled: false,
     reminderHour: 19,
     reminderMinute: 0,
@@ -296,7 +320,8 @@ export function createEmptyState(): AppState {
     parentPin: '1234',
     lastBackupAt: 0,
     dirtySinceBackup: false,
-    milestones: []
+    milestones: [],
+    messages: []
   };
 }
 

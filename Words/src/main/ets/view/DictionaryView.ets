@@ -9,6 +9,8 @@ import { baseCandidates } from '../logic/WordForms';
 import { WordLookupDialog } from './WordLookupDialog';
 import { ipaNeedsNotationReview } from '../data/PhonemeData';
 import {
+  CLEANUP_CHINESE_MEANING,
+  CLEANUP_NO_MEANING,
   CLEANUP_NONE,
   cleanupReason,
   explanationNeedsWork
@@ -20,7 +22,7 @@ const CATEGORY_ALL: string = 'ALL';
 @Component
 export struct DictionaryView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @Prop @Watch('onRevision') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
@@ -33,8 +35,8 @@ export struct DictionaryView {
 
   @State query: string = '';
   @State mode: string = 'list';
-  @State cleanupMode: boolean = false;
-  @State ipaMode: boolean = false;
+  // 词条规范：待整理、音标待规范、缺失词条合并成一个列表
+  @State specMode: boolean = false;
   @State category: string = CATEGORY_ALL;
   @State page: number = 0;
   @State formWord: string = '';
@@ -43,13 +45,29 @@ export struct DictionaryView {
   @State formMeaning: string = '';
   @State formExample: string = '';
   @State editingOriginal: string = '';
+  @State missingAddWord: string = '';
+  // 当前页渲染数据：避免 build 里重复扫描整本词典
+  @State rows: DictEntry[] = [];
+  @State rowTotal: number = 0;
+  @State pageTotal: number = 1;
+  @State pageIndex: number = 0;
+  @State specTotal: number = 0;
+  @State missingItems: string[] = [];
+  @State missingTotal: number = 0;
+  @State accent: string = 'uk';
+  private missingAll: string[] = [];
+  private specCache: DictEntry[] = [];
   private lookupDialog: CustomDialogController | null = null;
 
-  private entries(): DictEntry[] {
+  aboutToAppear(): void {
+    const child = this.store.activeChild();
+    this.accent = child ? this.store.settingsFor(child.id).ipaAccent : this.store.settings().ipaAccent;
+    this.reloadAll();
+  }
+
+  private filteredRows(): DictEntry[] {
     const q = normWord(this.query);
-    let list = this.cleanupMode
-      ? this.cleanupEntries()
-      : (this.ipaMode ? this.ipaEntries() : this.allEntries());
+    const list = this.specMode ? this.specCache : this.allEntries();
     if (q.length === 0) {
       return list;
     }
@@ -114,14 +132,88 @@ export struct DictionaryView {
     return list;
   }
 
-  private reasonLabel(entry: DictEntry): string {
-    if (entry.meaning.trim().length === 0) {
-      return this.t('No explanation', '缺少释义');
+  // 词条规范：待整理与音标待规范按词合并，缺释义的排在最前
+  private specEntries(): DictEntry[] {
+    const seen = new Set<string>();
+    const list: DictEntry[] = [];
+    const append = (items: DictEntry[]): void => {
+      for (const entry of items) {
+        const key = normWord(entry.word);
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        list.push(entry);
+      }
+    };
+    append(this.cleanupEntries());
+    append(this.ipaEntries());
+    list.sort((a: DictEntry, b: DictEntry) => {
+      const aRank = this.specRank(a);
+      const bRank = this.specRank(b);
+      if (aRank !== bRank) {
+        return aRank - bRank;
+      }
+      return a.word.localeCompare(b.word);
+    });
+    return list;
+  }
+
+  private specRank(entry: DictEntry): number {
+    const reason = cleanupReason(entry);
+    if (reason === CLEANUP_NO_MEANING) {
+      return 0;
     }
-    if (explanationNeedsWork(entry)) {
-      return this.t('Chinese explanation', '释义为中文');
+    if (reason === CLEANUP_CHINESE_MEANING) {
+      return 1;
     }
-    return this.t('Needs review', '待检查');
+    return 2;
+  }
+
+  private specLabels(entry: DictEntry): string[] {
+    const labels: string[] = [];
+    const reason = cleanupReason(entry);
+    if (reason === CLEANUP_NO_MEANING) {
+      labels.push(this.t('No explanation', '缺少释义'));
+    } else if (reason === CLEANUP_CHINESE_MEANING) {
+      labels.push(this.t('Chinese explanation', '释义为中文'));
+    }
+    if (ipaNeedsNotationReview(entry.ipa)) {
+      labels.push(this.t('IPA to review', '音标待规范'));
+    }
+    return labels;
+  }
+
+  // 缺失词条沿用在线查词弹窗，查询成功直接写入词典
+  private openMissingLookup(word: string, showForm: boolean = true): void {
+    const dialog = new CustomDialogController({
+      builder: WordLookupDialog({
+        initialWord: word,
+        showForm: showForm,
+        onSaved: () => {
+          this.onChange();
+        },
+        onClosed: (): void => {
+          this.lookupDialog?.close();
+        },
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.lookupDialog = dialog;
+    dialog.open();
+  }
+
+  private openMissingAdd(): void {
+    const word = this.missingAddWord.trim();
+    if (word.length === 0) {
+      this.onToast(this.t('Enter a word first', '请先输入单词'));
+      return;
+    }
+    this.missingAddWord = '';
+    this.openMissingLookup(word, false);
   }
 
   private canDeleteEditing(): boolean {
@@ -170,41 +262,65 @@ export struct DictionaryView {
     return list;
   }
 
-  private categorizedEntries(): DictEntry[] {
-    const all = this.entries();
+  private categorizedRows(): DictEntry[] {
+    const all = this.filteredRows();
     if (this.category === CATEGORY_ALL) {
       return all;
     }
     return all.filter((e: DictEntry) => this.categoryOf(e.word) === this.category);
   }
 
-  private pageCount(): number {
-    const total = this.categorizedEntries().length;
-    return total === 0 ? 1 : Math.ceil(total / PAGE_SIZE);
+  // 只在查询、分类、翻页或数据变化时重算当前页，避免每次渲染全量扫描词典
+  private reloadRows(): void {
+    const all = this.categorizedRows();
+    this.rowTotal = all.length;
+    this.pageTotal = all.length === 0 ? 1 : Math.ceil(all.length / PAGE_SIZE);
+    const last = this.pageTotal - 1;
+    if (this.page > last) {
+      this.page = last;
+    }
+    if (this.page < 0) {
+      this.page = 0;
+    }
+    this.pageIndex = this.page;
+    const start = this.page * PAGE_SIZE;
+    this.rows = all.slice(start, start + PAGE_SIZE);
+    const q = normWord(this.query);
+    this.missingItems = q.length === 0
+      ? this.missingAll
+      : this.missingAll.filter((word: string) => normWord(word).includes(q));
   }
 
-  private currentPage(): number {
-    const last = this.pageCount() - 1;
-    return this.page > last ? last : this.page;
+  // 「词条规范」数量与缺失词缓存只在数据变化时重算，打字和翻页不触发
+  private reloadSpec(): void {
+    this.missingAll = this.store.missingWordsForAllLibraries();
+    this.missingTotal = this.missingAll.length;
+    this.specCache = this.specEntries();
+    this.specTotal = this.specCache.length + this.missingTotal;
   }
 
-  private pageEntries(): DictEntry[] {
-    const all = this.categorizedEntries();
-    const start = this.currentPage() * PAGE_SIZE;
-    return all.slice(start, start + PAGE_SIZE);
+  private reloadAll(): void {
+    this.reloadSpec();
+    this.reloadRows();
+  }
+
+  onRevision(): void {
+    this.reloadAll();
   }
 
   private setCategory(next: string): void {
     this.category = next;
     this.page = 0;
+    this.reloadRows();
   }
 
   private goPage(delta: number): void {
-    const next = this.currentPage() + delta;
-    if (next < 0 || next >= this.pageCount()) {
+    const next = this.pageIndex + delta;
+    if (next < 0 || next >= this.pageTotal) {
       return;
     }
     this.page = next;
+    this.reloadRows();
   }
 
   // 搜索词是否命中任何词条的拼写（只命中释义时不提示补词）
@@ -333,6 +449,9 @@ export struct DictionaryView {
       }
       this.onToast(this.t('Word added', '词条已添加'));
     } else {
+      const before = this.store.state.dictionary.find((e: DictEntry) =>
+        normWord(e.word) === normWord(this.editingOriginal));
+      const hadCleanup = before !== undefined && cleanupReason(before) !== CLEANUP_NONE;
       const systemEdit = this.editingIsSystem();
       const ok = await this.store.updateWord(this.editingOriginal, this.formWord, this.formIpa, this.formPos,
         this.formMeaning, this.formExample);
@@ -340,7 +459,7 @@ export struct DictionaryView {
         this.onToast(this.t('Could not update this word', '无法更新该词条'));
         return;
       }
-      if (this.cleanupMode) {
+      if (this.specMode && hadCleanup) {
         await this.store.markCleanupDone(this.formWord);
         this.onToast(this.t('Saved and removed from the list', '已保存并移出列表'));
       } else if (systemEdit) {
@@ -375,7 +494,7 @@ export struct DictionaryView {
           .fontColor(Palette.primary)
           .onClick(() => this.onBack())
         Blank()
-        Text(this.t('Dictionary', '词典'))
+        Text(this.t('Entry management', '词条管理'))
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -400,14 +519,11 @@ export struct DictionaryView {
   @Builder
   listView() {
     Column({ space: 12 }) {
-      Text(this.cleanupMode
-        ? this.t('Words whose English explanation is empty or Chinese, or that are not in any of this user’s libraries. Saving an edit removes it from this list.',
-          '列出英文释义为空或为中文的词，以及未加入当前用户任何词库的词。编辑保存后自动移出列表。')
-        : (this.ipaMode
-          ? this.t('Words whose UK IPA uses a non-standard symbol, such as a bare ɔ (Boston /ˈbɔstən/). These are left as-is because auto-normalizing could pick the wrong vowel; edit them by hand.',
-            '这些词条的英式音标使用了不规范写法，例如裸 ɔ（Boston /ˈbɔstən/）。自动归一可能选错元音，因此保持原样，请人工修订。')
-          : this.t('All entries can be edited. Editing a built-in word saves an editable copy; the original stays in the system and returns if the copy is deleted.',
-            '所有词条都可以修改。修改内置词条会保存一份可编辑副本，系统原词条仍然保留；删除副本即可恢复。')))
+      Text(this.specMode
+        ? this.t('Entries whose English explanation is empty or Chinese, whose UK IPA uses a non-standard symbol, plus words from your libraries that the dictionary does not contain.',
+          '集中列出英文释义为空或为中文的词条、音标写法不规范的词条，以及词库里出现但词典未收录的词。')
+        : this.t('All entries can be edited. Editing a built-in word saves an editable copy that overrides the system entry; delete the copy to restore the original.',
+          '所有词条都可以修改。修改内置词条会新增一条可编辑副本覆盖系统词条；删除副本即可恢复原词条。'))
         .fontSize(12)
         .fontColor(Palette.sub)
         .lineHeight(18)
@@ -427,9 +543,10 @@ export struct DictionaryView {
             this.category = CATEGORY_ALL;
           }
           this.page = 0;
+          this.reloadRows();
         })
 
-      if (!this.cleanupMode && !this.ipaMode) {
+      if (!this.specMode) {
         Row({ space: 8 }) {
           Text(this.t('Export CSV', '导出 CSV'))
             .fontSize(12)
@@ -458,48 +575,31 @@ export struct DictionaryView {
       }
 
       Row({ space: 8 }) {
-        Text(this.cleanupMode
+        Text(this.specMode
           ? this.t('Back to all words', '返回全部词条')
-          : this.t(`Needs cleanup (${this.cleanupEntries().length})`, `待整理 (${this.cleanupEntries().length})`))
+          : this.t(`Normalize entries (${this.specTotal})`, `词条规范 (${this.specTotal})`))
           .fontSize(12)
-          .fontColor(this.cleanupMode ? Palette.onPrimary : Palette.primary)
+          .fontColor(this.specMode ? Palette.onPrimary : Palette.primary)
           .textAlign(TextAlign.Center)
           .layoutWeight(1)
           .padding({ top: 9, bottom: 9 })
-          .backgroundColor(this.cleanupMode ? Palette.primary : Palette.primarySoft)
+          .backgroundColor(this.specMode ? Palette.primary : Palette.primarySoft)
           .borderRadius(10)
           .onClick(() => {
-            this.cleanupMode = !this.cleanupMode;
-            if (this.cleanupMode) {
-              this.ipaMode = false;
-            }
+            this.specMode = !this.specMode;
             this.query = '';
             this.category = CATEGORY_ALL;
             this.page = 0;
-          })
-        Text(this.ipaMode
-          ? this.t('Back to all words', '返回全部词条')
-          : this.t(`IPA to review (${this.ipaEntries().length})`, `音标待规范 (${this.ipaEntries().length})`))
-          .fontSize(12)
-          .fontColor(this.ipaMode ? Palette.onPrimary : Palette.primary)
-          .textAlign(TextAlign.Center)
-          .layoutWeight(1)
-          .padding({ top: 9, bottom: 9 })
-          .backgroundColor(this.ipaMode ? Palette.primary : Palette.primarySoft)
-          .borderRadius(10)
-          .onClick(() => {
-            this.ipaMode = !this.ipaMode;
-            if (this.ipaMode) {
-              this.cleanupMode = false;
-            }
-            this.query = '';
-            this.category = CATEGORY_ALL;
-            this.page = 0;
+            this.reloadRows();
           })
       }
       .margin({ left: 20, right: 20 })
 
-      if (!this.cleanupMode && !this.ipaMode) {
+      if (this.specMode) {
+        this.missingSection()
+      }
+
+      if (!this.specMode) {
         Scroll() {
           Row({ space: 8 }) {
             ForEach(this.categories(), (item: string) => {
@@ -520,7 +620,8 @@ export struct DictionaryView {
         .margin({ top: 8, bottom: 4 })
       }
 
-      if (!this.spellingMatched() && this.suggestionWord().length > 0) {
+      if (this.query.trim().length > 0 && !this.specMode &&
+        !this.spellingMatched() && this.suggestionWord().length > 0) {
         Column({ space: 8 }) {
           Text(this.t(`“${this.query.trim()}” is not in the dictionary.`,
             `词库中没有 “${this.query.trim()}”。`))
@@ -550,7 +651,7 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
       }
 
-      if (this.categorizedEntries().length === 0) {
+      if (this.rowTotal === 0 && (!this.specMode || this.missingItems.length === 0)) {
         Column({ space: 8 }) {
           Text(this.t('No matching entries', '没有匹配的词条'))
             .fontSize(14)
@@ -572,8 +673,8 @@ export struct DictionaryView {
         .padding({ top: 24 })
       } else {
       Text(this.t(
-        `${this.entries().length} entries · page ${this.currentPage() + 1}/${this.pageCount()}`,
-        `共 ${this.entries().length} 个词条 · 第 ${this.currentPage() + 1}/${this.pageCount()} 页`))
+        `${this.rowTotal} entries · page ${this.pageIndex + 1}/${this.pageTotal}`,
+        `共 ${this.rowTotal} 个词条 · 第 ${this.pageIndex + 1}/${this.pageTotal} 页`))
         .fontSize(11)
         .fontColor(Palette.sub)
         .width('100%')
@@ -581,33 +682,44 @@ export struct DictionaryView {
 
       Scroll() {
         Column({ space: 8 }) {
-          ForEach(this.pageEntries(), (entry: DictEntry) => {
+          ForEach(this.rows, (entry: DictEntry) => {
             Column({ space: 4 }) {
               Row({ space: 8 }) {
                 Text(entry.word)
                   .fontSize(17)
                   .fontColor(Palette.primary)
                   .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
                   .onClick(() => this.onOpenWord(entry.word))
-                if (ipaFor(entry, this.store.settings().ipaAccent).length > 0) {
-                  Text(ipaFor(entry, this.store.settings().ipaAccent))
+                SpeakerButton({
+                  canPlay: !this.audioBusy,
+                  diameter: 28,
+                  onTap: () => TtsService.get().speak(entry.word)
+                })
+              }
+              .width('100%')
+              Row({ space: 8 }) {
+                if (ipaFor(entry, this.accent).length > 0) {
+                  Text(ipaFor(entry, this.accent))
                     .fontSize(12)
                     .fontColor(Palette.sub)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .layoutWeight(1)
+                } else {
+                  Blank()
                 }
                 if (entry.pos.length > 0) {
                   Text(entry.pos)
                     .fontSize(11)
                     .fontColor(Palette.primary)
                 }
-                Blank()
-                if (this.cleanupMode) {
-                  Tag({ label: this.reasonLabel(entry) })
-                  Text(this.t('Edit', '编辑'))
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .onClick(() => this.startEdit(entry))
-                } else if (this.ipaMode) {
-                  Tag({ label: this.t('IPA to review', '音标待规范') })
+                if (this.specMode) {
+                  ForEach(this.specLabels(entry), (label: string) => {
+                    Tag({ label: label })
+                  }, (label: string) => label)
                   Text(this.t('Edit', '编辑'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
@@ -631,11 +743,6 @@ export struct DictionaryView {
                     .fontColor(Palette.primary)
                     .onClick(() => this.startEdit(entry))
                 }
-                SpeakerButton({
-                  canPlay: !this.audioBusy,
-                  diameter: 28,
-                  onTap: () => TtsService.get().speak(entry.word)
-                })
               }
               .width('100%')
               Text(meaningText(entry))
@@ -671,27 +778,113 @@ export struct DictionaryView {
         Text(this.t('‹ Previous', '‹ 上一页'))
           .fontSize(12)
           .fontColor(Palette.primary)
-          .opacity(this.currentPage() > 0 ? 1 : 0.35)
+          .opacity(this.pageIndex > 0 ? 1 : 0.35)
           .padding({ top: 8, bottom: 8 })
           .onClick(() => this.goPage(-1))
-        Text(`${this.currentPage() + 1} / ${this.pageCount()}`)
+        Text(`${this.pageIndex + 1} / ${this.pageTotal}`)
           .fontSize(12)
           .fontColor(Palette.sub)
         Text(this.t('Next ›', '下一页 ›'))
           .fontSize(12)
           .fontColor(Palette.primary)
-          .opacity(this.currentPage() < this.pageCount() - 1 ? 1 : 0.35)
+          .opacity(this.pageIndex < this.pageTotal - 1 ? 1 : 0.35)
           .padding({ top: 8, bottom: 8 })
           .onClick(() => this.goPage(1))
       }
       .width('100%')
       .justifyContent(FlexAlign.Center)
       // 页码导航单独上移，留出约 1.5 倍字号的高度，避开系统交互区
-      .padding({ top: 6, bottom: 18 })
+      .padding({ left: 20, right: 20, top: 6, bottom: 18 })
+      .backgroundColor(Palette.bg)
       }
     }
     .width('100%')
     .height('100%')
+  }
+
+  // 缺失词条并入词条规范：手动输入或从列表直接在线查询后入库
+  @Builder
+  missingSection() {
+    Column({ space: 8 }) {
+      Text(this.t(`Missing words (${this.missingTotal})`,
+        `缺失词条 (${this.missingTotal})`))
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.ink)
+        .width('100%')
+      Text(this.t('Words in your libraries that the dictionary does not contain. Look them up online and add them here.',
+        '词库里出现但词典尚未收录的词。可以按已配置的在线词典查询后直接添加。'))
+        .fontSize(11)
+        .fontColor(Palette.sub)
+        .lineHeight(16)
+        .width('100%')
+      Row({ space: 8 }) {
+        TextInput({
+          placeholder: this.t('Word or phrase to add', '输入要添加的单词或短语'),
+          text: this.missingAddWord
+        })
+          .layoutWeight(1)
+          .constraintSize({ minHeight: 40 })
+          .borderRadius(10)
+          .backgroundColor(Palette.surface)
+          .padding({ left: 12, right: 12 })
+          .onChange((value: string) => {
+            this.missingAddWord = value;
+          })
+        Text(this.t('Add', '添加'))
+          .fontSize(12)
+          .fontColor(Palette.onPrimary)
+          .padding({ left: 14, right: 14, top: 11, bottom: 11 })
+          .backgroundColor(Palette.primary)
+          .borderRadius(10)
+          .onClick(() => this.openMissingAdd())
+      }
+      .width('100%')
+
+      if (this.missingTotal === 0) {
+        Text(this.t('Every word in your libraries is already in the dictionary.',
+          '词库里的单词都已收录。'))
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .width('100%')
+      } else if (this.missingItems.length === 0) {
+        Text(this.t('No matching words', '没有匹配的词条'))
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .width('100%')
+      } else {
+        Scroll() {
+          Column({ space: 8 }) {
+            ForEach(this.missingItems, (word: string) => {
+              Row() {
+                Text(word)
+                  .fontSize(14)
+                  .fontColor(Palette.warning)
+                  .layoutWeight(1)
+                Text(this.t('Look up & add', '查询并添加'))
+                  .fontSize(12)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(8)
+                  .onClick(() => this.openMissingLookup(word))
+              }
+              .width('100%')
+              .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+              .backgroundColor(Palette.surface)
+              .borderRadius(10)
+            }, (word: string) => `missing_${word}`)
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .constraintSize({ maxHeight: 216 })
+        .scrollBar(BarState.Off)
+        .align(Alignment.TopStart)
+      }
+    }
+    .width('100%')
+    .padding({ left: 20, right: 20 })
   }
 
   @Builder

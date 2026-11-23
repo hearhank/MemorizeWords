@@ -21,6 +21,7 @@ import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
 import { SettingsView } from './../view/SettingsView';
 import { CardConfigView } from './../view/CardConfigView';
+import { MessagesView } from './../view/MessagesView';
 import { tr } from './../common/I18n';
 import { serializeBackup } from './../logic/Scheduler';
 
@@ -47,6 +48,10 @@ struct Index {
   @State cardReturnRoute: string = 'main';
   @State cardFormId: string = '';
   @State practiceReturnTab: number = 1;
+  @State studyBackRoute: string = 'main';
+  @State practiceBackRoute: string = 'main';
+  @State settingsSection: string = '';
+  @State settingsBackTick: number = 0;
   @State mainKey: number = 0;
   @State themeKey: number = 0;
   @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
@@ -57,8 +62,14 @@ struct Index {
     this.boot();
   }
 
-  // 支持系统返回手势：音标练习回到进来前的卡片，卡片页关闭卡片
+  // 按进入顺序支持系统返回：设置/词库/词条等回到各自进入它的页面
   onBackPress(): boolean {
+    if (this.route === 'messages') {
+      this.route = 'main';
+      this.tab = 1;
+      this.bump();
+      return true;
+    }
     if (this.route === 'sound-practice') {
       this.route = this.cardStack.length > 0 ? 'card' : 'main';
       this.bump();
@@ -66,6 +77,60 @@ struct Index {
     }
     if (this.route === 'card') {
       this.closeCard();
+      return true;
+    }
+    if (this.route === 'study') {
+      this.leaveStudy();
+      return true;
+    }
+    if (this.route === 'weak-study') {
+      this.route = 'child';
+      this.bump();
+      return true;
+    }
+    if (this.route === 'practice') {
+      this.leavePractice();
+      return true;
+    }
+    if (this.route === 'child') {
+      this.goMain(1);
+      return true;
+    }
+    if (this.route === 'library') {
+      this.closeLibrary();
+      return true;
+    }
+    if (this.route === 'library-manage') {
+      this.route = 'settings';
+      this.bump();
+      return true;
+    }
+    if (this.route === 'unit') {
+      this.route = 'library';
+      this.bump();
+      return true;
+    }
+    if (this.route === 'dictionary') {
+      this.route = this.dictBackRoute;
+      this.bump();
+      return true;
+    }
+    if (this.route === 'report') {
+      this.route = this.reportBackRoute;
+      this.bump();
+      return true;
+    }
+    if (this.route === 'settings') {
+      // 设置二级页先回到设置列表，再退出设置
+      if (this.settingsSection.length > 0) {
+        this.settingsBackTick += 1;
+        return true;
+      }
+      this.goMain(1);
+      return true;
+    }
+    if (this.route === 'pin' || this.route === 'card-config') {
+      this.goMain(1);
       return true;
     }
     return false;
@@ -162,7 +227,12 @@ struct Index {
     TtsService.get().configure(ttsRateOf(child), ttsPersonOf(child));
   }
 
-  private toast(message: string): void {
+  // record 为空表示只弹提示；result/error 会同时写入 24 小时消息中心
+  private toast(message: string, record: string = ''): void {
+    if (record.length > 0) {
+      const title = record === 'error' ? this.t('Error', '错误') : this.t('Result', '结果');
+      this.store.logMessage(record, title, message);
+    }
     try {
       this.getUIContext().getPromptAction().showToast({ message: message, duration: 2200 });
     } catch (error) {
@@ -269,7 +339,8 @@ struct Index {
     return this.t('Nothing to do right now', '现在没有需要学习的内容');
   }
 
-  private startStudy(): void {
+  // backRoute 记录学习从哪个页面进入，退出时原路返回
+  private startStudy(backRoute: string = 'main'): void {
     const child = this.store.activeChild();
     if (!child) {
       this.toast('Add a user first');
@@ -281,11 +352,39 @@ struct Index {
       this.bump();
       return;
     }
+    this.studyBackRoute = backRoute;
     this.route = 'study';
     this.bump();
   }
 
-  private startPractice(): void {
+  private leaveStudy(): void {
+    if (this.studyBackRoute === 'unit') {
+      this.route = 'unit';
+      this.bump();
+      return;
+    }
+    this.goMain(1);
+  }
+
+  // Today 页的复习提醒：只复习到期内容，数量取用户设置的每轮学习个数
+  private startReview(): void {
+    const child = this.store.activeChild();
+    if (!child) {
+      this.toast('Add a user first');
+      return;
+    }
+    const plan: PlanResult = this.store.startReview(child.id);
+    if (plan.cards.length === 0) {
+      this.toast(this.reasonText(plan.reason));
+      this.bump();
+      return;
+    }
+    this.studyBackRoute = 'main';
+    this.route = 'study';
+    this.bump();
+  }
+
+  private startPractice(backRoute: string = 'main'): void {
     const child = this.store.activeChild();
     if (!child) {
       this.toast('Add a user first');
@@ -298,9 +397,19 @@ struct Index {
       this.bump();
       return;
     }
+    this.practiceBackRoute = backRoute;
     this.practiceReturnTab = 1;
     this.route = 'practice';
     this.bump();
+  }
+
+  private leavePractice(): void {
+    if (this.practiceBackRoute === 'unit') {
+      this.route = 'unit';
+      this.bump();
+      return;
+    }
+    this.goMain(this.practiceReturnTab);
   }
 
   // 图表页选中某一天后直接复习该天到期的词，不计入每日轮次
@@ -316,6 +425,7 @@ struct Index {
       this.bump();
       return;
     }
+    this.practiceBackRoute = 'main';
     this.practiceReturnTab = 2;
     this.route = 'practice';
     this.bump();
@@ -340,6 +450,7 @@ struct Index {
       this.bump();
       return;
     }
+    this.practiceBackRoute = 'main';
     this.practiceReturnTab = 1;
     this.route = 'practice';
     this.bump();
@@ -376,12 +487,12 @@ struct Index {
       }
       if (picked.tooLarge) {
         this.toast(this.t('This file is too large. Split it into smaller files and try again.',
-          '文件太大，请拆分成多个小文件后再导入。'));
+          '文件太大，请拆分成多个小文件后再导入。'), 'error');
         return;
       }
       const report: ImportReport = this.store.parseImport(picked.text, picked.name, child.id, targetLibraryId);
       if (report.empty) {
-        this.toast(this.t('No new words found in this file', '这个文件里没有新词'));
+        this.toast(this.t('No new words found in this file', '这个文件里没有新词'), 'result');
         return;
       }
       await this.store.applyImport(report);
@@ -395,10 +506,10 @@ struct Index {
           ` · 词典缺 ${report.missing.length} 个词`);
       }
       message += this.t(' · Export a backup to keep it safe', ' · 建议导出一次备份');
-      this.toast(message);
+      this.toast(message, 'result');
       this.bump();
     } catch (error) {
-      this.toast(this.t('Could not read the text file', '无法读取这个文本文件'));
+      this.toast(this.t('Could not read the text file', '无法读取这个文本文件'), 'error');
     }
   }
 
@@ -410,13 +521,14 @@ struct Index {
       const result = await FileService.saveText(context, 'memorize-backup.json', content);
       if (result === SaveResult.SAVED) {
         await this.store.markBackupExported();
+        this.toast('Backup saved', 'result');
         this.bump();
-        this.toast('Backup saved');
         return;
       }
-      this.toast(result === SaveResult.CANCELLED ? 'Export cancelled' : 'Could not export the backup');
+      this.toast(result === SaveResult.CANCELLED ? 'Export cancelled' : 'Could not export the backup',
+        result === SaveResult.CANCELLED ? 'result' : 'error');
     } catch (error) {
-      this.toast('Could not export the backup');
+      this.toast('Could not export the backup', 'error');
     }
   }
 
@@ -428,12 +540,12 @@ struct Index {
         return;
       }
       if (picked.tooLarge) {
-        this.toast(this.t('This backup file is too large', '备份文件太大'));
+        this.toast(this.t('This backup file is too large', '备份文件太大'), 'error');
         return;
       }
       const preview = this.store.previewBackup(picked.text);
       if (!preview) {
-        this.toast(this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件'));
+        this.toast(this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件'), 'error');
         return;
       }
       const message = this.t(
@@ -454,11 +566,11 @@ struct Index {
         const ok = await this.store.applyBackup(picked.text, result.index === 2);
         this.toast(ok
           ? this.t('Backup imported', '备份已导入')
-          : this.t('Could not import this backup', '无法导入这个备份'));
+          : this.t('Could not import this backup', '无法导入这个备份'), ok ? 'result' : 'error');
         this.bump();
       }
     } catch (error) {
-      this.toast(this.t('Could not import the backup', '导入备份失败'));
+      this.toast(this.t('Could not import the backup', '导入备份失败'), 'error');
     }
   }
 
@@ -498,8 +610,8 @@ struct Index {
         StudyView({
           revision: this.revision,
           onChange: () => this.bump(),
-          onExit: () => this.goMain(1),
-          onDone: () => this.startPractice(),
+          onExit: () => this.leaveStudy(),
+          onDone: () => this.startPractice(this.studyBackRoute),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'study'),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'study'),
           onToast: (message: string) => this.toast(message)
@@ -542,7 +654,7 @@ struct Index {
         PracticeView({
           revision: this.revision,
           onChange: () => this.bump(),
-          onExit: () => this.goMain(this.practiceReturnTab),
+          onExit: () => this.leavePractice(),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'practice'),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'practice'),
           onToast: (message: string) => this.toast(message)
@@ -639,7 +751,7 @@ struct Index {
             this.route = 'library';
             this.bump();
           },
-          onStudy: () => this.startStudy(),
+          onStudy: () => this.startStudy('unit'),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'unit'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
@@ -665,6 +777,10 @@ struct Index {
       } else if (this.route === 'settings') {
         SettingsView({
           revision: this.revision,
+          backTick: this.settingsBackTick,
+          onSectionChange: (section: string) => {
+            this.settingsSection = section;
+          },
           onBack: () => this.goMain(1),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message),
@@ -686,6 +802,15 @@ struct Index {
           onOpenReport: () => {
             this.reportBackRoute = 'settings';
             this.route = 'report';
+            this.bump();
+          }
+        })
+      } else if (this.route === 'messages') {
+        MessagesView({
+          revision: this.revision,
+          onBack: () => {
+            this.route = 'main';
+            this.tab = 1;
             this.bump();
           }
         })
@@ -817,6 +942,11 @@ struct Index {
               this.exportBackup();
             },
             onReviewPinned: () => this.startPinnedReview(),
+            onReviewDue: () => this.startReview(),
+            onOpenMessages: () => {
+              this.route = 'messages';
+              this.bump();
+            },
             onChange: () => this.bump()
           })
         }

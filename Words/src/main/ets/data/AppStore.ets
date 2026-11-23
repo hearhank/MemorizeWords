@@ -3,6 +3,7 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../logic/DictionaryCsv';
 import {
+  AppMessage,
   AppState,
   ChildProfile,
   Cursor,
@@ -26,6 +27,7 @@ import {
   defaultSettings,
   clampTtsRate,
   ipaFor,
+  meaningFor,
   meaningText,
   newId,
   normWord,
@@ -35,6 +37,7 @@ import {
   ttsRateOf
 } from '../model/Models';
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
+import { AppDatabase, DirtyFlags, emptyDirty } from './AppDatabase';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
 import { CardService } from '../service/CardService';
@@ -45,6 +48,7 @@ import {
   applyGrade,
   buildQuiz,
   buildQuizForKeys,
+  buildReviewPlan,
   buildSoundQuestion,
   buildStudyPlan,
   buildWordQuestion,
@@ -54,6 +58,7 @@ import {
   currentUnit,
   dueWordCount,
   duePhonemeSymbols,
+  reviewWordTotal,
   effectiveSettings,
   ensureCursor,
   ensureReview,
@@ -76,6 +81,7 @@ import {
 } from '../logic/Scheduler';
 
 const STATE_FILE = 'memorize-state.json';
+const LEGACY_STATE_FILE = 'memorize-state.migrated.json';
 const STATE_VERSION = 2;
 // 状态变化先合并，避免答题时每个操作都同步全量写盘
 const SAVE_DEBOUNCE_MS: number = 400;
@@ -190,6 +196,9 @@ function normalizeState(raw: AppState): AppState {
     if (state.settings.reminderEnabled === undefined) {
       state.settings.reminderEnabled = false;
     }
+    if (state.settings.showMeaningCn === undefined) {
+      state.settings.showMeaningCn = false;
+    }
     if (state.settings.reminderHour === undefined) {
       state.settings.reminderHour = 19;
     }
@@ -223,6 +232,9 @@ function normalizeState(raw: AppState): AppState {
   }
   if (!state.milestones) {
     state.milestones = [];
+  }
+  if (!state.messages) {
+    state.messages = [];
   }
   if (!state.activeChildId && state.children.length > 0) {
     state.activeChildId = state.children[0].id;
@@ -310,6 +322,11 @@ export class AppStore {
   private publishedAccent: string = '';
   private context: common.Context | null = null;
   private bundledDictionary: DictEntry[] = [];
+  // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
+  private db: AppDatabase = new AppDatabase();
+  private writeChain: Promise<void> = Promise.resolve();
+  private dirty: DirtyFlags = emptyDirty();
+  private pendingImportAll: boolean = false;
 
   async init(context: common.Context): Promise<void> {
     if (this.initialized) {
@@ -317,14 +334,37 @@ export class AppStore {
     }
     this.context = context;
     this.statePath = `${context.filesDir}/${STATE_FILE}`;
-    const primary = this.readStateFile(this.statePath);
-    if (primary) {
-      this.state = primary;
+    const opened = await this.db.open(context);
+    if (opened) {
+      const loaded = await this.db.loadState();
+      if (loaded !== null) {
+        this.state = loaded;
+      } else if (this.db.hadLoadError()) {
+        // 读取失败时不要用空状态覆盖数据库，退回旧存档并停用本次会话写库
+        this.db.close();
+        const fallback = this.readLegacyState();
+        if (fallback !== null) {
+          this.state = fallback;
+        }
+      } else {
+        const legacy = this.readLegacyState();
+        if (legacy !== null) {
+          this.state = legacy;
+        }
+        // 迁移旧存档或首次建库，都在合并内置词典后一次性写入
+        this.pendingImportAll = true;
+      }
     } else {
-      const backup = this.readStateFile(`${this.statePath}.bak`);
-      if (backup) {
-        this.state = backup;
-        await this.save();
+      // 数据库不可用时退回旧的单文件存档
+      const primary = this.readStateFile(this.statePath);
+      if (primary) {
+        this.state = primary;
+      } else {
+        const backup = this.readStateFile(`${this.statePath}.bak`);
+        if (backup) {
+          this.state = backup;
+          await this.save();
+        }
       }
     }
     this.bundledDictionary = this.loadBundledDictionary(context);
@@ -333,8 +373,57 @@ export class AppStore {
     } else if (this.state.dictionary.length === 0) {
       this.state.dictionary = seedDictionary();
     }
+    if (this.db.ready()) {
+      if (this.pendingImportAll) {
+        try {
+          await this.db.importAll(this.state);
+          this.pendingImportAll = false;
+          this.archiveLegacyState();
+        } catch (error) {
+          // 建库失败时保留待导入标记，下次 flush 仍走旧存档兜底
+        }
+      } else {
+        // 内置词典可能随版本更新，启动后同步一次差异
+        this.markDictionaryDirty();
+        this.markDictionaryEditsDirty();
+        this.flushState();
+        await this.writeChain;
+      }
+    }
     this.initialized = true;
+    this.syncNotices();
     this.publishCard();
+  }
+
+  private readLegacyState(): AppState | null {
+    const primary = this.readStateFile(this.statePath);
+    if (primary !== null) {
+      return primary;
+    }
+    return this.readStateFile(`${this.statePath}.bak`);
+  }
+
+  // 迁移完成后把旧 JSON 存档改名保留，避免下次启动重复迁移
+  private archiveLegacyState(): void {
+    const context = this.context;
+    if (context === null) {
+      return;
+    }
+    try {
+      if (!fs.accessSync(this.statePath)) {
+        return;
+      }
+      const target = `${context.filesDir}/${LEGACY_STATE_FILE}`;
+      if (fs.accessSync(target)) {
+        fs.unlinkSync(target);
+      }
+      fs.renameSync(this.statePath, target);
+      const backupPath = `${this.statePath}.bak`;
+      if (fs.accessSync(backupPath)) {
+        fs.unlinkSync(backupPath);
+      }
+    } catch (error) {
+    }
   }
 
   // 把当前进度同步给桌面卡片；每张卡按绑定孩子取快照，未绑定时跟随当前孩子
@@ -496,6 +585,8 @@ export class AppStore {
       next.push(edit);
     }
     this.state.dictionary = next;
+    this.dirty.dictionary = true;
+    this.dirty.dictionaryEdits = true;
   }
 
   private readStateFile(path: string): AppState | null {
@@ -541,18 +632,65 @@ export class AppStore {
   }
 
   // 退到后台或退出时：有未落盘修改才写入并同步卡片，避免 onBackground 与 onDestroy 重复写
-  flushNow(): void {
+  async flushNow(): Promise<void> {
     if (!this.initialized) {
       return;
     }
-    if (this.saveTimer < 0 && !this.pendingFlush) {
-      return;
+    if (this.saveTimer >= 0 || this.pendingFlush) {
+      this.saveNow();
     }
-    this.saveNow();
+    // 即使本轮没有新修改，也要等待已排队的写库任务完成
+    await this.writeChain;
     this.publishCard();
   }
 
+  private markDictionaryDirty(): void {
+    this.dirty.dictionary = true;
+  }
+
+  private markDictionaryEditsDirty(): void {
+    this.dirty.dictionaryEdits = true;
+  }
+
+  private markReviewsDirty(): void {
+    this.dirty.reviews = true;
+  }
+
+  private markAllDirty(): void {
+    this.dirty.dictionary = true;
+    this.dirty.dictionaryEdits = true;
+    this.dirty.reviews = true;
+  }
+
   private flushState(): void {
+    if (this.db.ready() && !this.pendingImportAll) {
+      const dirty: DirtyFlags = this.dirty;
+      this.dirty = emptyDirty();
+      // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
+      dirty.children = true;
+      dirty.libraries = true;
+      dirty.days = true;
+      dirty.cursors = true;
+      dirty.messages = true;
+      dirty.cleanup = true;
+      dirty.milestones = true;
+      dirty.meta = true;
+      const snapshot: AppState = this.state;
+      this.pendingFlush = false;
+      this.writeChain = this.writeChain
+        .then((): Promise<void> => this.db.sync(snapshot, dirty))
+        .catch((): void => {
+          // 写库失败时把大表重新标脏，下次保存会再次比对并重试
+          this.markAllDirty();
+          this.save();
+        });
+      return;
+    }
+    this.flushStateFile();
+  }
+
+  // 数据库不可用时的兜底：沿用原来的单文件全量存档
+  private flushStateFile(): void {
     try {
       if (fs.accessSync(this.statePath)) {
         try {
@@ -931,6 +1069,7 @@ export class AppStore {
     this.state.reviews = this.state.reviews.filter((r: ReviewState) => r.childId !== childId);
     this.state.days = this.state.days.filter((d: DayState) => d.childId !== childId);
     this.state.cursors = this.state.cursors.filter((c: Cursor) => c.childId !== childId);
+    this.markReviewsDirty();
     if (this.session && this.session.childId === childId) {
       this.session = null;
     }
@@ -947,6 +1086,7 @@ export class AppStore {
     this.state.days = [];
     this.state.cursors = [];
     this.state.activeChildId = '';
+    this.markReviewsDirty();
     this.session = null;
     this.quiz = null;
     await this.save();
@@ -968,6 +1108,177 @@ export class AppStore {
 
   duePhonemeCount(childId: string): number {
     return duePhonemeSymbols(this.state, childId, Date.now()).length;
+  }
+
+  // 复习统计：到期单词 + 待巩固的弱项词
+  reviewWordCount(childId: string): number {
+    return reviewWordTotal(this.state, childId, Date.now());
+  }
+
+  // 复习紧迫度 0..1：到期数量越多、逾期越久越接近 1，用于 Today 页数字渐变着色
+  reviewUrgency(childId: string): number {
+    const now = Date.now();
+    let overdueMs = 0;
+    for (const review of this.state.reviews) {
+      if (review.childId !== childId || review.dueAt <= 0 || review.dueAt > now) {
+        continue;
+      }
+      const late = now - review.dueAt;
+      if (late > overdueMs) {
+        overdueMs = late;
+      }
+    }
+    // 弱项词也计入复习总量
+    const count = reviewWordTotal(this.state, childId, now) +
+      duePhonemeSymbols(this.state, childId, now).length;
+    if (count === 0) {
+      return 0;
+    }
+    const perRound = Math.max(1, this.settingsFor(childId).wordsPerSession);
+    const countScore = Math.min(1, count / (perRound * 3));
+    const day = 24 * 60 * 60 * 1000;
+    const overdueScore = Math.min(1, overdueMs / (day * 3));
+    return Math.min(1, countScore * 0.6 + overdueScore * 0.4);
+  }
+
+  // ---- 应用内消息：只在 24 小时内保留 ----
+  private pruneMessages(now: number): boolean {
+    const cutoff = now - 24 * 60 * 60 * 1000;
+    const kept: AppMessage[] = [];
+    for (const message of this.state.messages) {
+      if (message.createdAt >= cutoff) {
+        kept.push(message);
+      }
+    }
+    if (kept.length === this.state.messages.length) {
+      return false;
+    }
+    this.state.messages = kept;
+    return true;
+  }
+
+  messagesIn24h(): AppMessage[] {
+    this.pruneMessages(Date.now());
+    const list = this.state.messages.slice();
+    list.sort((a: AppMessage, b: AppMessage) => b.createdAt - a.createdAt);
+    return list;
+  }
+
+  unreadMessageCount(): number {
+    let count = 0;
+    for (const message of this.messagesIn24h()) {
+      if (!message.read) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  markMessagesRead(): void {
+    let changed = this.pruneMessages(Date.now());
+    for (const message of this.state.messages) {
+      if (!message.read) {
+        message.read = true;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.save();
+    }
+  }
+
+  // 记录一条消息；同样内容在 24 小时内不重复添加
+  logMessage(kind: string, title: string, body: string): void {
+    const now = Date.now();
+    this.pruneMessages(now);
+    for (const message of this.state.messages) {
+      if (message.kind === kind && message.title === title && message.body === body) {
+        return;
+      }
+    }
+    this.state.messages.push({
+      id: newId('msg'),
+      kind: kind,
+      title: title,
+      body: body,
+      createdAt: now,
+      read: false
+    });
+    this.save();
+  }
+
+  private upsertNotice(kind: string, active: boolean, title: string, body: string,
+    doneTitle: string, doneBody: string): boolean {
+    const existing = this.state.messages.find((m: AppMessage) => m.kind === kind);
+    const nextTitle = active ? title : doneTitle;
+    const nextBody = active ? body : doneBody;
+    if (existing) {
+      if (existing.title !== nextTitle || existing.body !== nextBody || (!active && !existing.read)) {
+        existing.title = nextTitle;
+        existing.body = nextBody;
+        // 已解决的提醒不再算未读，避免消息条重复提示
+        existing.read = !active ? true : existing.read;
+        return true;
+      }
+      return false;
+    }
+    // 没有到期/备份需求时不主动创建消息，只保留已有记录的更新
+    if (!active) {
+      return false;
+    }
+    this.state.messages.push({
+      id: newId('msg'),
+      kind: kind,
+      title: nextTitle,
+      body: nextBody,
+      createdAt: Date.now(),
+      read: false
+    });
+    return true;
+  }
+
+  // 到期复习和备份提醒是持续状态：有就保留一条，没有就移除
+  syncNotices(): void {
+    const now = Date.now();
+    const zh = this.state.settings.uiLanguage === 'zh';
+    let changed = this.pruneMessages(now);
+    const child = this.activeChild();
+    if (!child) {
+      return;
+    }
+    const words = reviewWordTotal(this.state, child.id, now);
+    const sounds = duePhonemeSymbols(this.state, child.id, now).length;
+    if (this.upsertNotice('review', words + sounds > 0,
+      zh ? '该复习了' : 'Time to review',
+      zh ? `${words} 个单词、${sounds} 个音标已到期，点击开始复习。`
+        : `${words} words and ${sounds} sounds are due. Tap to review.`,
+      zh ? '复习已完成' : 'Review done',
+      zh ? '当前没有到期的单词或音标。' : 'Nothing is due right now.')) {
+      changed = true;
+    }
+    if (this.upsertNotice('backup', needsBackupReminder(this.state, now),
+      zh ? '该备份了' : 'Backup reminder',
+      zh ? '很久没有导出备份了，建议现在备份一次。'
+        : 'No recent backup. Export one to keep your data safe.',
+      zh ? '备份已完成' : 'Backup done',
+      zh ? '最近已经导出过备份。' : 'A recent backup exists.')) {
+      changed = true;
+    }
+    if (changed) {
+      this.save();
+    }
+  }
+
+  // 完成一轮练习后记录学习进度
+  private logProgress(childId: string): void {
+    const day = getDayState(this.state, childId, todayKey());
+    const zh = this.state.settings.uiLanguage === 'zh';
+    const target = this.settingsFor(childId).maxSessionsPerDay;
+    this.logMessage('progress',
+      zh ? `完成第 ${day.rounds} 轮` : `Round ${day.rounds} complete`,
+      day.rounds >= target
+        ? (zh ? '今天的学习目标已完成，继续保持。' : 'Today\'s goal is done. Keep it up.')
+        : (zh ? `今天已完成 ${day.rounds} / ${target} 轮。` : `${day.rounds} / ${target} rounds done today.`));
   }
 
   soundsComplete(childId: string): boolean {
@@ -1056,6 +1367,7 @@ export class AppStore {
   async markBackupExported(): Promise<void> {
     // 备份完成是低频关键操作，立即落盘，避免合并保存尚未写入就重启导致提醒复现
     markBackupDone(this.state, Date.now());
+    this.syncNotices();
     this.saveNow();
     this.publishCard();
   }
@@ -1104,6 +1416,34 @@ export class AppStore {
     return plan;
   }
 
+  // 只复习到期内容：数量取用户设置的每轮学习个数，不引入新词
+  startReview(childId: string): PlanResult {
+    const now = Date.now();
+    const plan = buildReviewPlan(this.state, childId, now);
+    if (plan.cards.length === 0) {
+      return plan;
+    }
+    this.session = {
+      childId: childId,
+      mode: 'review',
+      cards: plan.cards,
+      index: 0,
+      revealed: false,
+      results: [],
+      startedAt: now
+    };
+    this.lastStudyWords = [];
+    this.lastStudySounds = [];
+    for (const card of plan.cards) {
+      if (card.kind === ItemKind.WORD) {
+        this.lastStudyWords.push(card.key);
+      } else if (card.kind === ItemKind.PHONEME) {
+        this.lastStudySounds.push(card.key);
+      }
+    }
+    return plan;
+  }
+
   revealCard(): void {
     if (this.session) {
       this.session.revealed = true;
@@ -1118,13 +1458,14 @@ export class AppStore {
     const card = session.cards[session.index];
     const review = ensureReview(this.state, session.childId, card.kind, card.key, Date.now());
     applyGrade(review, grade, Date.now());
+    this.markReviewsDirty();
     session.results.push(grade);
     session.index += 1;
     session.revealed = false;
     const done = session.index >= session.cards.length;
     if (done) {
-      // 弱项学习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
-      if (session.mode === 'weak') {
+      // 弱项学习和到期复习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
+      if (session.mode === 'weak' || session.mode === 'review') {
         this.save();
       } else {
         this.finalizeStudy();
@@ -1149,6 +1490,8 @@ export class AppStore {
     }
     day.lastUnmasteredRatio = session.results.length > 0 ? bad / session.results.length : 0;
     advanceIfComplete(this.state, session.childId, Date.now());
+    this.markReviewsDirty();
+    this.syncNotices();
     this.saveNow();
     this.publishCard();
   }
@@ -1301,6 +1644,7 @@ export class AppStore {
       item.firstTry = correct ? 1 : 0;
       const review = ensureReview(this.state, quiz.childId, item.question.kind, item.question.key, Date.now());
       applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
+      this.markReviewsDirty();
     }
     if (correct) {
       item.resolved = true;
@@ -1374,6 +1718,7 @@ export class AppStore {
       // 快捷复习是临时队列，不写入今日轮次；结算一次后刷新卡片到期数
       if (!quiz.roundDone) {
         quiz.roundDone = true;
+        this.syncNotices();
         this.save();
         this.publishCard();
       }
@@ -1382,8 +1727,10 @@ export class AppStore {
     if (!quiz.roundDone) {
       completeRound(this.state, quiz.childId, todayKey());
       quiz.roundDone = true;
+      this.logProgress(quiz.childId);
     }
     advanceIfComplete(this.state, quiz.childId, Date.now());
+    this.syncNotices();
     this.saveNow();
     this.publishCard();
   }
@@ -1453,6 +1800,7 @@ export class AppStore {
   gradePhoneme(childId: string, symbol: string, correct: boolean): void {
     const review = ensureReview(this.state, childId, ItemKind.PHONEME, symbol, Date.now());
     applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
+    this.markReviewsDirty();
     this.save();
   }
 
@@ -1524,7 +1872,7 @@ export class AppStore {
       word: entry.word,
       ipa: ipaFor(entry, this.state.settings.ipaAccent),
       pos: entry.pos,
-      meaning: meaningText(entry)
+      meaning: meaningFor(entry, this.state.settings.showMeaningCn)
     };
   }
 
@@ -1544,6 +1892,7 @@ export class AppStore {
       example: example.trim(),
       builtin: false
     });
+    this.markDictionaryDirty();
     await this.save();
     return true;
   }
@@ -1564,6 +1913,7 @@ export class AppStore {
       example: '',
       builtin: false
     });
+    this.markDictionaryDirty();
     await this.save();
     return true;
   }
@@ -1609,6 +1959,7 @@ export class AppStore {
       added += 1;
     }
     if (added > 0) {
+      this.markDictionaryDirty();
       await this.save();
     }
     return { added: added, skipped: skipped, invalid: invalid };
@@ -1670,6 +2021,7 @@ export class AppStore {
       entry.meaningCn = meaningCn.trim();
     }
     entry.example = example.trim();
+    this.markDictionaryDirty();
     await this.save();
     return true;
   }
@@ -1688,6 +2040,7 @@ export class AppStore {
   // 拼写变化时同步词库单元和复习记录，避免指向不存在的词条
   private renameWordEverywhere(oldKey: string, displayWord: string): void {
     const newKey = normWord(displayWord);
+    this.markReviewsDirty();
     for (const review of this.state.reviews) {
       if (review.kind === ItemKind.WORD && review.key === oldKey) {
         review.key = newKey;
@@ -1741,6 +2094,7 @@ export class AppStore {
       return false;
     }
     this.state.dictionary = this.state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
+    this.markDictionaryDirty();
     await this.save();
     return true;
   }
@@ -1898,7 +2252,7 @@ export class AppStore {
       }
       this.session = null;
       this.quiz = null;
-      this.saveNow();
+      await this.rebuildDatabase();
       this.publishCard();
       return true;
     }
@@ -1973,9 +2327,20 @@ export class AppStore {
       this.state.activeChildId = this.state.children[0].id;
     }
     this.state.dirtySinceBackup = true;
-    this.saveNow();
+    await this.rebuildDatabase();
     this.publishCard();
     return true;
+  }
+
+  // 整库重建：恢复备份或整体替换状态后，重置快照并一次写回
+  private async rebuildDatabase(): Promise<void> {
+    if (!this.db.ready() || this.pendingImportAll) {
+      return;
+    }
+    await this.writeChain;
+    this.dirty = emptyDirty();
+    await this.db.importAll(this.state);
+    this.pendingFlush = false;
   }
 
   exportJson(): string {

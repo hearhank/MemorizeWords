@@ -55,7 +55,7 @@ export default class WordsAbility extends UIAbility {
   }
 
   onDestroy(): void {
-    AppStore.get().flushNow();
+    AppStore.get().flushNow().catch((): void => {});
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
   }
 
@@ -97,7 +97,7 @@ export default class WordsAbility extends UIAbility {
 
   onBackground(): void {
     // 退到后台立即落盘，避免未提交的答题进度丢失
-    AppStore.get().flushNow();
+    AppStore.get().flushNow().catch((): void => {});
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
   }
 }

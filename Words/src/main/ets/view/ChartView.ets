@@ -1,11 +1,17 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, ipaFor, meaningText, normWord } from '../model/Models';
+import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, ipaFor, normWord } from '../model/Models';
 import { dueWordBuckets } from '../logic/Scheduler';
 import { Chip, EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 const ALL_LIBRARIES = '__all__';
 const CURRENT_LIBRARY = '__current__';
+
+// 语义分组：逾期、今天、明天、后天、本周剩余、下周、之后
+interface ReviewGroup {
+  label: string;
+  keys: string[];
+}
 
 @Component
 export struct ChartView {
@@ -78,9 +84,9 @@ export struct ChartView {
 
   private maxCount(): number {
     let max = 1;
-    for (const bucket of this.buckets()) {
-      if (bucket.length > max) {
-        max = bucket.length;
+    for (const group of this.groups()) {
+      if (group.keys.length > max) {
+        max = group.keys.length;
       }
     }
     return max;
@@ -93,22 +99,67 @@ export struct ChartView {
     return `${Math.max(3, Math.round(count / this.maxCount() * 100))}%`;
   }
 
-  private bucketLabel(index: number): string {
-    if (index === 0) {
-      return this.t('Overdue', '逾期');
+  // 把逐日的到期数量合并成语义分组，避免 30/90 天出现几十行
+  private groups(): ReviewGroup[] {
+    const raw = this.buckets();
+    const period = this.periodDays;
+    const daysToSunday = (7 - new Date().getDay()) % 7;
+    const result: ReviewGroup[] = [];
+    const push = (label: string, from: number, to: number, always: boolean): void => {
+      if (from > period) {
+        return;
+      }
+      const end = Math.min(to, period);
+      if (end < from) {
+        return;
+      }
+      const keys = this.collect(raw, from, end);
+      if (!always && keys.length === 0) {
+        return;
+      }
+      result.push({ label: label, keys: keys });
+    };
+    result.push({ label: this.t('Overdue', '逾期'), keys: raw.length > 0 ? raw[0] : [] });
+    push(this.t('Today', '今天'), 0, 0, true);
+    push(this.t('Tomorrow', '明天'), 1, 1, true);
+    push(this.t('In 2 days', '后天'), 2, 2, true);
+    push(this.t('Rest of week', '本周剩余'), 3, daysToSunday, false);
+    const nextStart = Math.max(daysToSunday + 1, 3);
+    push(this.t('Next week', '下周'), nextStart, daysToSunday + 7, false);
+    push(this.t('Later', '之后'), Math.max(daysToSunday + 8, 3), period, false);
+    return result;
+  }
+
+  private collect(raw: string[][], from: number, to: number): string[] {
+    const keys: string[] = [];
+    for (let offset = from; offset <= to; offset++) {
+      const index = offset + 1;
+      if (index < 0 || index >= raw.length) {
+        continue;
+      }
+      for (const key of raw[index]) {
+        if (!keys.includes(key)) {
+          keys.push(key);
+        }
+      }
     }
-    if (index === 1) {
-      return this.t('Today', '今天');
+    return keys;
+  }
+
+  private groupLabel(index: number): string {
+    const groups = this.groups();
+    if (index < 0 || index >= groups.length) {
+      return '';
     }
-    return `+${index - 1}`;
+    return groups[index].label;
   }
 
   private selectedKeys(): string[] {
-    const buckets = this.buckets();
-    if (this.selectedBucket < 0 || this.selectedBucket >= buckets.length) {
+    const groups = this.groups();
+    if (this.selectedBucket < 0 || this.selectedBucket >= groups.length) {
       return [];
     }
-    return buckets[this.selectedBucket];
+    return groups[this.selectedBucket].keys;
   }
 
   // 弱项词表：按弱项程度取前 20 个，供不限次数的巩固练习
@@ -137,7 +188,8 @@ export struct ChartView {
     if (!entry) {
       return '';
     }
-    return entry.meaningCn.length > 0 ? entry.meaningCn : meaningText(entry);
+    // 复习图表只显示英文释义，不出现中文
+    return entry.meaning;
   }
 
   private wordText(key: string): string {
@@ -153,7 +205,8 @@ export struct ChartView {
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text(this.t('Words due over the next two weeks.', '未来两周每天需要复习的单词数量。'))
+          Text(this.t(`Review plan for the next ${this.periodDays} days.`,
+            `未来 ${this.periodDays} 天的复习分布。`))
             .fontSize(13)
             .fontColor(Palette.sub)
         }
@@ -189,11 +242,14 @@ export struct ChartView {
 
         Column().height(24)
       }
+      .alignItems(HorizontalAlign.Start)
+      .justifyContent(FlexAlign.Start)
       .padding({ left: 20, right: 20 })
       .width('100%')
     }
     .width('100%')
     .height('100%')
+    .align(Alignment.TopStart)
     .scrollBar(BarState.Off)
   }
 
@@ -252,30 +308,30 @@ export struct ChartView {
     .width('100%')
   }
 
-  // 每一天一行，逾期在最上，依次向下排到所选周期最后一天
+  // 语义分组后每类一行，逾期在最上，之后按时间推移排列
   @Builder
   barChart() {
     Column({ space: 2 }) {
-      ForEach(this.buckets(), (bucket: string[], index: number) => {
+      ForEach(this.groups(), (group: ReviewGroup, index: number) => {
         Row({ space: 10 }) {
-          Text(this.bucketLabel(index))
+          Text(group.label)
             .fontSize(12)
             .fontColor(index === this.selectedBucket ? Palette.primary : Palette.sub)
-            .width(66)
+            .width(92)
             .maxLines(1)
           Row() {
             Row()
-              .width(this.barPercent(bucket.length))
+              .width(this.barPercent(group.keys.length))
               .height(10)
               .backgroundColor(index === this.selectedBucket ? Palette.primary :
-                (bucket.length > 0 ? Palette.primarySoft : Palette.chipBg))
+                (group.keys.length > 0 ? Palette.primarySoft : Palette.chipBg))
               .borderRadius(5)
           }
           .layoutWeight(1)
           .height(10)
           .backgroundColor(Palette.chipBg)
           .borderRadius(5)
-          Text(`${bucket.length}`)
+          Text(`${group.keys.length}`)
             .fontSize(11)
             .fontColor(index === this.selectedBucket ? Palette.primary : Palette.sub)
             .width(26)
@@ -286,8 +342,8 @@ export struct ChartView {
         .onClick(() => {
           this.selectedBucket = this.selectedBucket === index ? -1 : index;
         })
-      }, (bucket: string[], index: number) =>
-        `bucket_${index}_${bucket.length}_${this.selectedBucket === index ? 1 : 0}`)
+      }, (group: ReviewGroup, index: number) =>
+        `group_${index}_${group.keys.length}_${this.selectedBucket === index ? 1 : 0}`)
     }
     .width('100%')
     .padding(14)
@@ -299,8 +355,8 @@ export struct ChartView {
   bucketList() {
     Column({ space: 8 }) {
       Row({ space: 10 }) {
-        Text(this.t(`${this.selectedKeys().length} words · ${this.bucketLabel(this.selectedBucket)}`,
-          `${this.selectedKeys().length} 个词 · ${this.bucketLabel(this.selectedBucket)}`))
+        Text(this.t(`${this.selectedKeys().length} words · ${this.groupLabel(this.selectedBucket)}`,
+          `${this.selectedKeys().length} 个词 · ${this.groupLabel(this.selectedBucket)}`))
           .fontSize(13)
           .fontColor(Palette.sub)
           .layoutWeight(1)
@@ -368,6 +424,8 @@ export struct ChartView {
             Text(this.wordText(key))
               .fontSize(16)
               .fontColor(Palette.ink)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
             if (this.wordIpa(key).length > 0) {
               Text(this.wordIpa(key))
                 .fontSize(12)
@@ -375,12 +433,13 @@ export struct ChartView {
             }
           }
           .alignItems(HorizontalAlign.Start)
-          Blank()
+          .layoutWeight(1)
           Text(this.wordMeaning(key))
             .fontSize(13)
             .fontColor(Palette.ink)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: '55%' })
         }
         .width('100%')
         .padding(12)

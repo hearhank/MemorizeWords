@@ -4,12 +4,13 @@ import { TtsService } from '../service/TtsService';
 import { ReminderService } from '../service/ReminderService';
 import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
-import { WordLookupDialog } from './WordLookupDialog';
 
 @Component
 export struct SettingsView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
+  @Prop @Watch('onBackTick') backTick: number = 0;
+  onSectionChange: (section: string) => void = () => {};
   onBack: () => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
@@ -36,6 +37,7 @@ export struct SettingsView {
   @State pauseRatio: number = 0.5;
   @State studyMode: string = 'mixed';
   @State ipaAccent: string = 'uk';
+  @State showMeaningCn: boolean = false;
   @State resetChildConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
   @State resetAllText: string = '';
@@ -53,15 +55,12 @@ export struct SettingsView {
   @State pinGateError: string = '';
   @State lookupUrl: string = '';
   @State lookupSaved: boolean = false;
-  @State missingWords: string[] = [];
-  @State missingQuery: string = '';
-  @State missingAddWord: string = '';
-  private lookupDialog: CustomDialogController | null = null;
   // 空串显示分类列表，其余值进入对应二级设置页
   @State section: string = '';
 
   aboutToAppear(): void {
     this.section = '';
+    this.onSectionChange('');
     const settings = this.store.settings();
     this.lang = settings.uiLanguage;
     this.reminderEnabled = settings.reminderEnabled;
@@ -74,13 +73,21 @@ export struct SettingsView {
     this.refreshLists();
   }
 
+  // 系统返回键在二级页时只回到设置列表，不直接退出设置
+  onBackTick(): void {
+    if (this.section.length > 0) {
+      this.section = '';
+      this.onSectionChange('');
+    }
+  }
+
   private refreshLists(): void {
     this.learnerList = this.store.state.children.slice();
     this.activeChildId = this.store.state.activeChildId;
     this.libraryList = this.libraries();
-    this.missingWords = this.store.missingWordsForAllLibraries();
     this.studyMode = this.store.settings().studyMode;
     this.ipaAccent = this.store.settings().ipaAccent;
+    this.showMeaningCn = this.store.settings().showMeaningCn;
     this.syncRoundSettings();
   }
 
@@ -95,6 +102,14 @@ export struct SettingsView {
     this.ipaAccent = accent;
     const next = this.store.settings();
     next.ipaAccent = accent;
+    this.saveSettings(next);
+  }
+
+  // 开启后卡片释义优先显示中文；关闭时全部保持英文
+  private setShowMeaningCn(enabled: boolean): void {
+    this.showMeaningCn = enabled;
+    const next = this.store.settings();
+    next.showMeaningCn = enabled;
     this.saveSettings(next);
   }
 
@@ -141,9 +156,6 @@ export struct SettingsView {
     if (this.section === 'data') {
       return this.t('Data & backup', '数据与备份');
     }
-    if (this.section === 'missing') {
-      return this.t('Missing words', '缺失词条');
-    }
     if (this.section === 'pin') {
       return this.t('Parent PIN', '家长密码');
     }
@@ -162,48 +174,6 @@ export struct SettingsView {
     this.lookupUrl = next.lookupUrl;
     this.lookupSaved = true;
     this.saveSettings(next);
-  }
-
-  private missingList(): string[] {
-    const q = this.missingQuery.trim().toLowerCase();
-    if (q.length === 0) {
-      return this.missingWords;
-    }
-    return this.missingWords.filter((word: string) => word.toLowerCase().includes(q));
-  }
-
-  // 打开时预填缺失词，查询成功后回填，确认后写入共享词典
-  private openMissingLookup(word: string, showForm: boolean = true): void {
-    const dialog = new CustomDialogController({
-      builder: WordLookupDialog({
-        initialWord: word,
-        showForm: showForm,
-        onSaved: () => {
-          this.refreshLists();
-          this.onChange();
-        },
-        onClosed: (): void => {
-          this.lookupDialog?.close();
-        },
-        onToast: (message: string) => this.onToast(message)
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      customStyle: true
-    });
-    this.lookupDialog = dialog;
-    dialog.open();
-  }
-
-  // 手动输入任意单词或短语，打开查词弹窗后查询并确认入库
-  private openMissingAdd(): void {
-    const word = this.missingAddWord.trim();
-    if (word.length === 0) {
-      this.onToast(this.t('Enter a word first', '请先输入单词'));
-      return;
-    }
-    this.missingAddWord = '';
-    this.openMissingLookup(word, false);
   }
 
   private reminderTimeText(): string {
@@ -506,6 +476,7 @@ export struct SettingsView {
           .onClick(() => {
             if (this.section.length > 0) {
               this.section = '';
+              this.onSectionChange('');
             } else {
               this.onBack();
             }
@@ -539,12 +510,9 @@ export struct SettingsView {
                   `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 在线查词`),
                 'voice')
               this.menuRow(this.t('Data & backup', '数据与备份'),
-                this.t('Backup, dictionary and reset', '备份、词条与重置'),
+                this.t('Backup and reset', '备份与重置'),
                 'data')
-              this.menuRow(this.t('Missing words', '缺失词条'),
-                this.t(`${this.missingWords.length} words not in the dictionary`,
-                  `${this.missingWords.length} 个词未被词典收录`),
-                'missing')
+              this.entryManageRow()
               this.menuRow(this.t('Parent PIN', '家长密码'),
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
@@ -860,6 +828,24 @@ export struct SettingsView {
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Chinese meanings on cards', '卡片显示中文意思'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off: all card meanings stay in English.', '关闭时卡片释义全部显示英文。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.showMeaningCn })
+                .onChange((isOn: boolean) => {
+                  this.setShowMeaningCn(isOn);
+                })
+            }
+            .width('100%')
+            .padding({ top: 4, bottom: 4 })
           }
           .width('100%')
           .visibility(this.shown('study'))
@@ -1007,12 +993,6 @@ export struct SettingsView {
               fg: Palette.primary,
               onTap: () => this.onExportBackup()
             })
-            AppButton({
-              label: this.t('Manage dictionary', '管理词条'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => this.onOpenDictionary()
-            })
 
             Column({ space: 8 }) {
               if (!this.resetChildConfirm) {
@@ -1107,98 +1087,6 @@ export struct SettingsView {
           .width('100%')
           .visibility(this.shown('data'))
 
-          if (this.section === 'missing') {
-            Column({ space: 10 }) {
-              SectionTitle({ title: this.t('Missing words', '缺失词条') })
-              Text(this.t(
-                'Words and phrases used in any user\'s libraries that the dictionary does not contain. Look one up online and add it here.',
-                '所有用户词库中出现、但词典尚未收录的单词和短语。可以按已配置的在线词典查询后直接添加。'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-                .lineHeight(18)
-                .width('100%')
-
-              Row({ space: 8 }) {
-                TextInput({
-                  placeholder: this.t('Word or phrase to add', '输入要添加的单词或短语'),
-                  text: this.missingAddWord
-                })
-                  .layoutWeight(1)
-                  .constraintSize({ minHeight: 44 })
-                  .borderRadius(12)
-                  .backgroundColor(Palette.surface)
-                  .padding({ left: 14, right: 14 })
-                  .onChange((value: string) => {
-                    this.missingAddWord = value;
-                  })
-                Text(this.t('Add', '添加'))
-                  .fontSize(12)
-                  .fontColor(Palette.onPrimary)
-                  .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-                  .backgroundColor(Palette.primary)
-                  .borderRadius(10)
-                  .onClick(() => this.openMissingAdd())
-              }
-              .width('100%')
-
-              if (this.missingWords.length === 0) {
-                Text(this.t('Every word in your libraries is already in the dictionary.',
-                  '词库里的单词都已收录。'))
-                  .fontSize(12)
-                  .fontColor(Palette.sub)
-                  .width('100%')
-                  .padding(14)
-                  .backgroundColor(Palette.surface)
-                  .borderRadius(14)
-              } else {
-                TextInput({
-                  placeholder: this.t('Search missing words', '搜索缺失词条'),
-                  text: this.missingQuery
-                })
-                  .constraintSize({ minHeight: 44 })
-                  .borderRadius(12)
-                  .backgroundColor(Palette.surface)
-                  .padding({ left: 14, right: 14 })
-                  .onChange((value: string) => {
-                    this.missingQuery = value;
-                  })
-                Text(this.t(`${this.missingList().length} of ${this.missingWords.length}`,
-                  `${this.missingList().length} / ${this.missingWords.length}`))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-                  .width('100%')
-                if (this.missingList().length === 0) {
-                  Text(this.t('No matching words', '没有匹配的词条'))
-                    .fontSize(12)
-                    .fontColor(Palette.sub)
-                    .width('100%')
-                } else {
-                  ForEach(this.missingList(), (word: string) => {
-                    Row() {
-                      Text(word)
-                        .fontSize(14)
-                        .fontColor(Palette.warning)
-                        .layoutWeight(1)
-                      Text(this.t('Look up & add', '查询并添加'))
-                        .fontSize(12)
-                        .fontColor(Palette.primary)
-                        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                        .backgroundColor(Palette.primarySoft)
-                        .borderRadius(8)
-                        .onClick(() => this.openMissingLookup(word))
-                    }
-                    .width('100%')
-                    .padding({ left: 12, right: 12, top: 9, bottom: 9 })
-                    .backgroundColor(Palette.surface)
-                    .borderRadius(10)
-                  }, (word: string, index: number) => `${index}_${word}`)
-                }
-              }
-            }
-            .width('100%')
-            .padding({ bottom: 24 })
-          }
-
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Voice', '发音') })
             AppButton({
@@ -1292,6 +1180,35 @@ export struct SettingsView {
   }
 
   @Builder
+  entryManageRow() {
+    Row() {
+      Column({ space: 3 }) {
+        Text(this.t('Entry management', '词条管理'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Text(this.t('Search, edit and normalize entries', '查询、编辑与规范词条'))
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('›')
+        .fontSize(20)
+        .fontColor(Palette.sub)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => {
+      this.onOpenDictionary();
+    })
+  }
+
+  @Builder
   menuRow(title: string, subtitle: string, key: string) {
     Row() {
       Column({ space: 3 }) {
@@ -1317,6 +1234,7 @@ export struct SettingsView {
     .borderRadius(12)
     .onClick(() => {
       this.section = key;
+      this.onSectionChange(key);
     })
   }
 

@@ -1,18 +1,98 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, Library, SessionCard, Unit } from '../model/Models';import { masteredCount } from '../logic/Scheduler';
+import { AppMessage, ItemKind, Library, SessionCard, Unit } from '../model/Models';import { masteredCount } from '../logic/Scheduler';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 @Component
 export struct TodayView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @Prop @Watch('onRevisionChanged') revision: number = 0;
   onStudy: () => void = () => {};
   onOpenReport: () => void = () => {};
   onOpenChart: () => void = () => {};
   onExportBackup: () => void = () => {};
   onReviewPinned: () => void = () => {};
+  onReviewDue: () => void = () => {};
+  onOpenMessages: () => void = () => {};
   onChange: () => void = () => {};
+  @State tickerVisible: boolean = false;
+  @State tickerIndex: number = 0;
+  private tickerTimer: number = -1;
+  private tickerStartedAt: number = 0;
+  private lastMessageCount: number = 0;
+  private tickerInterval: number = 3000;
+  private tickerDuration: number = 60000;
+
+  aboutToAppear(): void {
+    this.store.syncNotices();
+    this.lastMessageCount = this.tickerList().length;
+    if (this.lastMessageCount > 0) {
+      this.startTicker();
+    }
+  }
+
+  aboutToDisappear(): void {
+    this.stopTicker();
+  }
+
+  // 有新消息时重新开始滚动，已有消息不打断当前显示
+  private onRevisionChanged(): void {
+    const count = this.tickerList().length;
+    if (count > this.lastMessageCount) {
+      this.startTicker();
+    }
+    this.lastMessageCount = count;
+  }
+
+  private startTicker(): void {
+    this.stopTicker();
+    if (this.tickerList().length === 0) {
+      this.tickerVisible = false;
+      return;
+    }
+    this.tickerIndex = 0;
+    this.tickerVisible = true;
+    this.tickerStartedAt = Date.now();
+    this.tickerTimer = setInterval(() => {
+      if (Date.now() - this.tickerStartedAt >= this.tickerDuration) {
+        this.stopTicker();
+        this.tickerVisible = false;
+        return;
+      }
+      const total = this.tickerList().length;
+      if (total === 0) {
+        this.stopTicker();
+        this.tickerVisible = false;
+        return;
+      }
+      this.tickerIndex = (this.tickerIndex + 1) % total;
+    }, this.tickerInterval);
+  }
+
+  private stopTicker(): void {
+    if (this.tickerTimer !== -1) {
+      clearInterval(this.tickerTimer);
+      this.tickerTimer = -1;
+    }
+  }
+
+  // 消息条只滚动未读消息，读过的提醒不再重复出现
+  private tickerList(): AppMessage[] {
+    return this.store.messagesIn24h().filter((m: AppMessage) => !m.read);
+  }
+
+  private tickerMessage(): AppMessage | undefined {
+    const list = this.tickerList();
+    if (list.length === 0) {
+      return undefined;
+    }
+    return list[this.tickerIndex % list.length];
+  }
+
+  private tickerText(): string {
+    const message = this.tickerMessage();
+    return message ? `${message.title} · ${message.body}` : '';
+  }
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -110,9 +190,53 @@ export struct TodayView {
     return count;
   }
 
-  private dueTotal(): number {
+  // 复习词数：到期单词 + 待巩固的弱项词
+  private reviewWords(): number {
     const child = this.store.activeChild();
-    return child ? this.store.dueCount(child.id) : 0;
+    return child ? this.store.reviewWordCount(child.id) : 0;
+  }
+
+  private dueSounds(): number {
+    const child = this.store.activeChild();
+    return child ? this.store.duePhonemeCount(child.id) : 0;
+  }
+
+  // 复习数字颜色：绿 → 黄 → 红，随到期数量和逾期时间渐变
+  private reviewColor(): string {
+    const child = this.store.activeChild();
+    if (!child) {
+      return Palette.ink;
+    }
+    const urgency = this.store.reviewUrgency(child.id);
+    if (urgency <= 0) {
+      return Palette.ink;
+    }
+    if (urgency <= 0.5) {
+      return this.mixColor('#2FB380', '#F2B705', urgency * 2);
+    }
+    return this.mixColor('#F2B705', '#E5484D', (urgency - 0.5) * 2);
+  }
+
+  private mixColor(from: string, to: string, ratio: number): string {
+    const a = this.hexRgb(from);
+    const b = this.hexRgb(to);
+    const r = Math.round(a[0] + (b[0] - a[0]) * ratio);
+    const g = Math.round(a[1] + (b[1] - a[1]) * ratio);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * ratio);
+    return `#${this.hex2(r)}${this.hex2(g)}${this.hex2(bl)}`;
+  }
+
+  private hexRgb(value: string): number[] {
+    return [
+      parseInt(value.substring(1, 3), 16),
+      parseInt(value.substring(3, 5), 16),
+      parseInt(value.substring(5, 7), 16)
+    ];
+  }
+
+  private hex2(value: number): string {
+    const text = value.toString(16);
+    return text.length === 1 ? `0${text}` : text;
   }
 
   private daysDone(): number {
@@ -175,11 +299,59 @@ export struct TodayView {
 
   build() {
     Column({ space: 16 }) {
+      // 顶部消息条：有新消息时滚动显示，最多 1 分钟后自动隐藏
+      if (this.tickerVisible && this.tickerMessage() !== undefined) {
+        Row({ space: 8 }) {
+          Image($r('app.media.ic_message'))
+            .width(16)
+            .height(16)
+            .fillColor(Palette.primary)
+          Text(this.tickerText())
+            .fontSize(12)
+            .fontColor(Palette.primary)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          Text(`${this.tickerIndex + 1}/${this.tickerList().length}`)
+            .fontSize(10)
+            .fontColor(Palette.sub)
+        }
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(10)
+        .onClick(() => this.onOpenMessages())
+      }
+
       Column({ space: 6 }) {
-        Text(this.t(`Hi, ${this.childName()}`, `你好，${this.childName()}`))
-          .fontSize(26)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.ink)
+        Row({ space: 8 }) {
+          Text(this.t(`Hi, ${this.childName()}`, `你好，${this.childName()}`))
+            .fontSize(26)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.ink)
+            .layoutWeight(1)
+          // 24 小时内有消息时才显示气泡入口
+          if (this.store.messagesIn24h().length > 0) {
+            Stack({ alignContent: Alignment.TopEnd }) {
+              Image($r('app.media.ic_message'))
+                .width(20)
+                .height(20)
+                .fillColor(Palette.primary)
+              if (this.store.unreadMessageCount() > 0) {
+                Row()
+                  .width(7)
+                  .height(7)
+                  .backgroundColor(Palette.danger)
+                  .borderRadius(4)
+              }
+            }
+            .padding(8)
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(16)
+            .onClick(() => this.onOpenMessages())
+          }
+        }
+        .width('100%')
         Text(this.t('Learn a little every day, and the words will stay.',
           '每天学一点，单词就会留下来。'))
           .fontSize(13)
@@ -217,8 +389,14 @@ export struct TodayView {
             this.metric(`${this.masteredTotal()}`, this.t('Mastered', '已掌握'), Palette.ink,
               () => this.onOpenReport())
             Divider().vertical(true).height(30).color(Palette.line)
-            this.metric(`${this.dueTotal()}`, this.t('To review', '待复学'),
-              this.dueTotal() > 0 ? Palette.warning : Palette.ink, () => this.onOpenChart())
+            this.metric(`${this.reviewWords() + this.dueSounds()}`, this.t('To review', '待复学'),
+              this.reviewColor(), () => {
+                if (this.reviewWords() + this.dueSounds() > 0) {
+                  this.onReviewDue();
+                } else {
+                  this.onOpenChart();
+                }
+              })
             Divider().vertical(true).height(30).color(Palette.line)
             this.metric(`${this.daysDone()}`, this.t('Days done', '完成天数'), Palette.ink, () => {})
           }

@@ -193,6 +193,11 @@ export class TtsService {
     if (value.length === 0) {
       return;
     }
+    // 引擎确认不可用时直接放弃，避免界面一直停留在“播放中”
+    if (this.unavailable) {
+      markAudioBusy(false);
+      return;
+    }
     markAudioBusy(true);
     if (this.engine === null) {
       this.ensure();

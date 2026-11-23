@@ -144,11 +144,13 @@ export struct StudyView {
 
   // 不再自评：前进一张即默认按 Good 推进记忆曲线
   private advance(): void {
-    if (this.empty || this.recalling) {
+    // 正在朗读时不响应下一步和滑动切卡
+    if (this.empty || this.recalling || this.audioBusy) {
       return;
     }
     const session = this.store.session;
-    const weak = session !== null && session.mode === 'weak';
+    // 弱项学习和到期复习不做闭眼回想，直接进入练习
+    const skipRecall = session !== null && (session.mode === 'weak' || session.mode === 'review');
     const done = this.store.gradeStudy(Grade.GOOD);
     this.onChange();
     if (!done) {
@@ -159,7 +161,7 @@ export struct StudyView {
       return;
     }
     this.store.clearSession();
-    if (weak) {
+    if (skipRecall) {
       this.onDone();
       return;
     }
@@ -385,6 +387,7 @@ export struct StudyView {
 
             AppButton({
               label: 'Next',
+              isEnabled: !this.audioBusy,
               onTap: () => this.advance()
             })
 
