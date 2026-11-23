@@ -1,0 +1,106 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { ItemKind, SessionCard } from '../main/ets/model/Models';
+import {
+  PracticeSeed,
+  QuizContent,
+  SESSION_RESUME_MS,
+  StudyContent,
+  canResumeSnapshot,
+  parsePracticeSnapshot,
+  parseQuizSnapshot,
+  parseStudySnapshot,
+  practiceSnapshotText,
+  quizSnapshotText,
+  studySnapshotText
+} from '../main/ets/logic/SessionResume';
+
+function cards(): SessionCard[] {
+  return [
+    { kind: ItemKind.WORD, key: 'cat', word: 'cat', ipa: '/kæt/', pos: 'n.', meaning: 'a small animal' },
+    { kind: ItemKind.PHONEME, key: 'æ', word: 'æ', ipa: 'æ', pos: '', meaning: 'cat' }
+  ];
+}
+
+function studyContent(): StudyContent {
+  return {
+    childId: 'c1',
+    mode: 'study',
+    cards: cards(),
+    words: ['cat'],
+    sounds: ['æ']
+  };
+}
+
+export default function sessionResumeTest() {
+  describe('SessionResume', () => {
+    it('study_snapshot_keeps_content_only', 0, () => {
+      const text = studySnapshotText(studyContent(), 5000);
+      const parsed = parseStudySnapshot(text);
+      expect(parsed === null).assertFalse();
+      if (parsed) {
+        expect(parsed.savedAt).assertEqual(5000);
+        expect(parsed.content.childId).assertEqual('c1');
+        expect(parsed.content.mode).assertEqual('study');
+        expect(parsed.content.cards.length).assertEqual(2);
+        expect(parsed.content.cards[0].key).assertEqual('cat');
+        expect(parsed.content.cards[1].key).assertEqual('æ');
+        expect(parsed.content.words[0]).assertEqual('cat');
+        expect(parsed.content.sounds[0]).assertEqual('æ');
+      }
+    });
+
+    it('resume_window_is_thirty_minutes', 0, () => {
+      const savedAt = 1000;
+      expect(canResumeSnapshot(savedAt, savedAt + SESSION_RESUME_MS)).assertTrue();
+      expect(canResumeSnapshot(savedAt, savedAt + SESSION_RESUME_MS + 1)).assertFalse();
+      expect(canResumeSnapshot(savedAt, savedAt - 1)).assertFalse();
+      expect(canResumeSnapshot(0, savedAt)).assertFalse();
+    });
+
+    it('broken_study_snapshot_is_rejected', 0, () => {
+      expect(parseStudySnapshot('') === null).assertTrue();
+      expect(parseStudySnapshot('not json') === null).assertTrue();
+      expect(parseStudySnapshot('{}') === null).assertTrue();
+      const empty = studyContent();
+      empty.cards = [];
+      expect(parseStudySnapshot(studySnapshotText(empty, 1)) === null).assertTrue();
+    });
+
+    it('quiz_snapshot_keeps_item_seeds', 0, () => {
+      const content: QuizContent = {
+        childId: 'c1',
+        noRound: false,
+        items: [{ kind: ItemKind.WORD, key: 'cat' }, { kind: ItemKind.PHONEME, key: 'æ' }]
+      };
+      const parsed = parseQuizSnapshot(quizSnapshotText(content, 7000));
+      expect(parsed === null).assertFalse();
+      if (parsed) {
+        expect(parsed.savedAt).assertEqual(7000);
+        expect(parsed.content.noRound).assertFalse();
+        expect(parsed.content.items.length).assertEqual(2);
+        expect(parsed.content.items[0].key).assertEqual('cat');
+        expect(parsed.content.items[1].kind).assertEqual(ItemKind.PHONEME);
+      }
+      const empty: QuizContent = { childId: 'c1', noRound: false, items: [] };
+      expect(parseQuizSnapshot(quizSnapshotText(empty, 1)) === null).assertTrue();
+      expect(parseQuizSnapshot('{"savedAt":1}') === null).assertTrue();
+    });
+
+    it('practice_seed_round_trips', 0, () => {
+      const seed: PracticeSeed = { childId: 'c1', words: ['cat', 'dog'], sounds: ['æ'] };
+      const parsed = parsePracticeSnapshot(practiceSnapshotText(seed, 9000));
+      expect(parsed === null).assertFalse();
+      if (parsed) {
+        expect(parsed.savedAt).assertEqual(9000);
+        expect(parsed.seed.words.length).assertEqual(2);
+        expect(parsed.seed.sounds[0]).assertEqual('æ');
+      }
+      expect(parsePracticeSnapshot('{"savedAt":1}') === null).assertTrue();
+      // 元素类型损坏的快照直接丢弃，避免后续出题抛错
+      expect(parsePracticeSnapshot('{"savedAt":1,"seed":{"childId":"c1","words":[1],"sounds":[]}}') === null)
+        .assertTrue();
+      expect(parsePracticeSnapshot('{"savedAt":1,"seed":{"childId":"","words":[],"sounds":[]}}') === null)
+        .assertTrue();
+    });
+  });
+}

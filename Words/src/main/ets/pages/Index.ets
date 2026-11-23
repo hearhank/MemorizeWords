@@ -945,6 +945,7 @@ struct Index {
             },
             onReviewPinned: () => this.startPinnedReview(),
             onReviewDue: () => this.startReview(),
+            onPractice: () => this.startPractice(),
             onOpenMessages: () => {
               this.route = 'messages';
               this.bump();

@@ -208,6 +208,11 @@ export interface AppState {
   milestones: string[];
   // 24 小时内的应用内消息，过期自动清理
   messages: AppMessage[];
+  // 未完成学习/练习的内容快照（JSON），30 分钟内重新进入沿用同一批内容、进度从头
+  sessionSnapshot: string;
+  quizSnapshot: string;
+  // 学完但尚未开始练习的待练内容，避免进程退出后练习换成另一批词
+  practiceSnapshot: string;
 }
 
 export interface SessionCard {
@@ -264,6 +269,8 @@ export interface QuizSession {
   // 快捷复习：临时队列，不计入每日轮次
   noRound: boolean;
   startedAt: number;
+  // 主练习才写内容快照；弱项/快捷复习每次重新出题
+  resumable?: boolean;
 }
 
 export interface PlanResult {
@@ -330,7 +337,10 @@ export function createEmptyState(): AppState {
     lastSavedAt: 0,
     dictionaryFingerprint: '',
     milestones: [],
-    messages: []
+    messages: [],
+    sessionSnapshot: '',
+    quizSnapshot: '',
+    practiceSnapshot: ''
   };
 }
 

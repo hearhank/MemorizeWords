@@ -13,6 +13,7 @@ export struct TodayView {
   onExportBackup: () => void = () => {};
   onReviewPinned: () => void = () => {};
   onReviewDue: () => void = () => {};
+  onPractice: () => void = () => {};
   onOpenMessages: () => void = () => {};
   onChange: () => void = () => {};
   @State tickerVisible: boolean = false;
@@ -171,6 +172,12 @@ export struct TodayView {
 
   private canStart(): boolean {
     return this.rounds() < this.maxRounds();
+  }
+
+  // 刚学完但还没练：30 分钟内提供继续练习入口，避免退出后练到另一批词
+  private pendingPractice(): boolean {
+    const child = this.store.activeChild();
+    return child ? this.store.hasPracticeSeed(child.id) : false;
   }
 
   private masteredTotal(): number {
@@ -498,6 +505,27 @@ export struct TodayView {
           isEnabled: this.canStart(),
           onTap: () => this.onStudy()
         })
+
+        if (this.pendingPractice()) {
+          Row({ space: 10 }) {
+            Text(this.t('Just finished learning. Practice the same words within 30 minutes.',
+              '刚学完，30 分钟内可以练同一批单词。'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .layoutWeight(1)
+            Text(this.t('Practice', '去练习'))
+              .fontSize(13)
+              .fontColor(Palette.primary)
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(10)
+              .onClick(() => this.onPractice())
+          }
+          .width('100%')
+          .padding(14)
+          .backgroundColor(Palette.surface)
+          .borderRadius(14)
+        }
 
         if (this.backupDue()) {
           Row({ space: 10 }) {

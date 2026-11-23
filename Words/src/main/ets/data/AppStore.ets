@@ -47,6 +47,19 @@ import {
   upsertNotice as upsertNoticeEntry
 } from './MessageCenter';
 import { editOriginOf, mergeDictionaryEntries } from '../logic/DictionaryMerge';
+import {
+  PracticeSeed,
+  QuizContent,
+  QuizItemSeed,
+  StudyContent,
+  canResumeSnapshot,
+  parsePracticeSnapshot,
+  parseQuizSnapshot,
+  parseStudySnapshot,
+  practiceSnapshotText,
+  quizSnapshotText,
+  studySnapshotText
+} from '../logic/SessionResume';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { setErrorSink } from '../common/ErrorReporter';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
@@ -257,6 +270,15 @@ function normalizeState(raw: AppState): AppState {
   }
   if (!state.messages) {
     state.messages = [];
+  }
+  if (!state.sessionSnapshot) {
+    state.sessionSnapshot = '';
+  }
+  if (!state.quizSnapshot) {
+    state.quizSnapshot = '';
+  }
+  if (!state.practiceSnapshot) {
+    state.practiceSnapshot = '';
   }
   if (!state.activeChildId && state.children.length > 0) {
     state.activeChildId = state.children[0].id;
@@ -832,6 +854,185 @@ export class AppStore {
     this.markCardDirty();
   }
 
+  // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新 30 分钟窗口起点
+  private saveStudySnapshot(): void {
+    const session = this.session;
+    if (!session) {
+      this.state.sessionSnapshot = '';
+      return;
+    }
+    const content: StudyContent = {
+      childId: session.childId,
+      mode: session.mode,
+      cards: session.cards,
+      words: this.lastStudyWords.slice(),
+      sounds: this.lastStudySounds.slice()
+    };
+    this.state.sessionSnapshot = studySnapshotText(content, Date.now());
+  }
+
+  // 只有整轮学完才产生待练内容；学习途中退出不应出现“去练习”入口
+  private savePracticeSeed(session: Session): void {
+    // 只有学习/复习轮次会进入练习；弱项学习不覆盖已有的待练内容
+    if (session.mode !== 'study' && session.mode !== 'review') {
+      return;
+    }
+    const seed: PracticeSeed = {
+      childId: session.childId,
+      words: this.lastStudyWords.slice(),
+      sounds: this.lastStudySounds.slice()
+    };
+    this.state.practiceSnapshot = practiceSnapshotText(seed, Date.now());
+  }
+
+  private saveQuizSnapshot(): void {
+    const quiz = this.quiz;
+    if (!quiz || quiz.resumable !== true) {
+      return;
+    }
+    const items: QuizItemSeed[] = [];
+    for (const item of quiz.items) {
+      items.push({ kind: item.question.kind, key: item.question.key });
+    }
+    const content: QuizContent = { childId: quiz.childId, noRound: quiz.noRound, items: items };
+    this.state.quizSnapshot = quizSnapshotText(content, Date.now());
+  }
+
+  private dropSnapshotsOf(childId: string): void {
+    const study = parseStudySnapshot(this.state.sessionSnapshot);
+    if (study !== null && study.content.childId === childId) {
+      this.state.sessionSnapshot = '';
+    }
+    const quiz = parseQuizSnapshot(this.state.quizSnapshot);
+    if (quiz !== null && quiz.content.childId === childId) {
+      this.state.quizSnapshot = '';
+    }
+    const practice = parsePracticeSnapshot(this.state.practiceSnapshot);
+    if (practice !== null && practice.seed.childId === childId) {
+      this.state.practiceSnapshot = '';
+    }
+  }
+
+  // 恢复内容时进度一律从头：卡片顺序沿用快照，index/results/revealed 重新初始化
+  private resumeStudy(childId: string, mode: string): boolean {
+    const snapshot = parseStudySnapshot(this.state.sessionSnapshot);
+    if (snapshot === null) {
+      this.state.sessionSnapshot = '';
+      return false;
+    }
+    if (!canResumeSnapshot(snapshot.savedAt, Date.now())) {
+      this.state.sessionSnapshot = '';
+      return false;
+    }
+    const content = snapshot.content;
+    if (content.childId !== childId || content.mode !== mode) {
+      return false;
+    }
+    this.session = {
+      childId: childId,
+      mode: mode,
+      cards: content.cards,
+      index: 0,
+      revealed: false,
+      results: [],
+      startedAt: Date.now()
+    };
+    this.lastStudyWords = content.words.slice();
+    this.lastStudySounds = content.sounds.slice();
+    return true;
+  }
+
+  // 只恢复题目内容（单词/音标），题型与选项按当前词典重新生成，作答进度清零
+  private resumeQuiz(childId: string): boolean {
+    const snapshot = parseQuizSnapshot(this.state.quizSnapshot);
+    if (snapshot === null) {
+      this.state.quizSnapshot = '';
+      return false;
+    }
+    if (!canResumeSnapshot(snapshot.savedAt, Date.now())) {
+      this.state.quizSnapshot = '';
+      return false;
+    }
+    const content = snapshot.content;
+    if (content.childId !== childId) {
+      return false;
+    }
+    const questions: QuizQuestion[] = [];
+    for (const seed of content.items) {
+      const question = seed.kind === ItemKind.PHONEME
+        ? buildSoundQuestion(this.state, childId, seed.key)
+        : buildWordQuestion(this.state, seed.key, Math.floor(Math.random() * WORD_QUIZ_TYPES.length));
+      if (question) {
+        questions.push(question);
+      }
+    }
+    // 词条缺失导致内容无法完整重建时，放弃恢复，交给入口重新出题
+    if (questions.length !== content.items.length) {
+      this.state.quizSnapshot = '';
+      return false;
+    }
+    this.quiz = this.newQuizSession(childId, questions, content.noRound);
+    this.quiz.resumable = true;
+    return true;
+  }
+
+  // 只读判断：是否有 30 分钟内可用的待练内容（供入口决定是否显示“继续练习”）
+  hasPracticeSeed(childId: string): boolean {
+    const snapshot = parsePracticeSnapshot(this.state.practiceSnapshot);
+    if (snapshot === null || !canResumeSnapshot(snapshot.savedAt, Date.now())) {
+      return false;
+    }
+    const seed = snapshot.seed;
+    return seed.childId === childId && (seed.words.length > 0 || seed.sounds.length > 0);
+  }
+
+  // 学完那一轮后 30 分钟内再练习：沿用同一批单词与音标，不额外混入弱项词
+  private validPracticeSeed(childId: string): PracticeSeed | null {
+    const snapshot = parsePracticeSnapshot(this.state.practiceSnapshot);
+    if (snapshot === null) {
+      this.state.practiceSnapshot = '';
+      return null;
+    }
+    if (!canResumeSnapshot(snapshot.savedAt, Date.now())) {
+      this.state.practiceSnapshot = '';
+      return null;
+    }
+    const seed = snapshot.seed;
+    if (seed.childId !== childId) {
+      return null;
+    }
+    if (seed.words.length === 0 && seed.sounds.length === 0) {
+      return null;
+    }
+    return seed;
+  }
+
+  private startPracticeFromSeed(childId: string, seed: PracticeSeed): string {
+    this.lastStudyWords = seed.words.slice();
+    this.lastStudySounds = seed.sounds.slice();
+    const questions: QuizQuestion[] = [];
+    for (let i = 0; i < seed.words.length; i++) {
+      const question = buildWordQuestion(this.state, seed.words[i], i % WORD_QUIZ_TYPES.length);
+      if (question) {
+        questions.push(question);
+      }
+    }
+    for (const symbol of seed.sounds) {
+      const question = buildSoundQuestion(this.state, childId, symbol);
+      if (question) {
+        questions.push(question);
+      }
+    }
+    if (questions.length === 0) {
+      return REASON_NO_LEARNED;
+    }
+    this.quiz = this.newQuizSession(childId, shuffleQuiz(questions));
+    this.quiz.resumable = true;
+    this.saveQuizSnapshot();
+    this.save();
+    return REASON_NONE;
+  }
+
   private flushState(): void {
     if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
       this.lastFlushFailed = !this.flushStateFile();
@@ -994,6 +1195,7 @@ export class AppStore {
     if (this.state.activeChildId === childId) {
       this.state.activeChildId = this.state.children.length > 0 ? this.state.children[0].id : '';
     }
+    this.dropSnapshotsOf(childId);
     this.markCardDirty();
     await this.persist();
     this.publishCard();
@@ -1327,6 +1529,7 @@ export class AppStore {
     if (this.quiz && this.quiz.childId === childId) {
       this.quiz = null;
     }
+    this.dropSnapshotsOf(childId);
     await this.persist();
   }
 
@@ -1340,6 +1543,9 @@ export class AppStore {
     this.markReviewsDirty();
     this.session = null;
     this.quiz = null;
+    this.state.sessionSnapshot = '';
+    this.state.quizSnapshot = '';
+    this.state.practiceSnapshot = '';
     await this.persist();
   }
 
@@ -1516,6 +1722,9 @@ export class AppStore {
 
   // 弱项学习：按弱项分排序取前 10 个，不限制学习次数，也不消耗每日轮次
   startWeakStudy(childId: string): number {
+    if (this.resumeStudy(childId, 'weak') && this.session !== null) {
+      return this.session.cards.length;
+    }
     const cards = weakWordCards(this.state, childId, 10);
     if (cards.length === 0) {
       return 0;
@@ -1529,6 +1738,10 @@ export class AppStore {
       results: [],
       startedAt: Date.now()
     };
+    // 新开一轮学习内容，之前未完成的练习快照不再适用
+    this.state.quizSnapshot = '';
+    this.saveStudySnapshot();
+    this.save();
     return cards.length;
   }
 
@@ -1588,6 +1801,9 @@ export class AppStore {
   }
 
   startStudy(childId: string): PlanResult {
+    if (this.resumeStudy(childId, 'study') && this.session !== null) {
+      return { cards: this.session.cards, reason: REASON_NONE };
+    }
     const now = Date.now();
     const plan = buildStudyPlan(this.state, childId, now);
     if (plan.cards.length === 0) {
@@ -1612,11 +1828,18 @@ export class AppStore {
         this.lastStudySounds.push(card.key);
       }
     }
+    // 新开一轮学习内容，之前未完成的练习快照不再适用
+    this.state.quizSnapshot = '';
+    this.saveStudySnapshot();
+    this.save();
     return plan;
   }
 
   // 只复习到期内容：数量取用户设置的每轮学习个数，不引入新词
   startReview(childId: string): PlanResult {
+    if (this.resumeStudy(childId, 'review') && this.session !== null) {
+      return { cards: this.session.cards, reason: REASON_NONE };
+    }
     const now = Date.now();
     const plan = buildReviewPlan(this.state, childId, now);
     if (plan.cards.length === 0) {
@@ -1640,6 +1863,10 @@ export class AppStore {
         this.lastStudySounds.push(card.key);
       }
     }
+    // 新开一轮学习内容，之前未完成的练习快照不再适用
+    this.state.quizSnapshot = '';
+    this.saveStudySnapshot();
+    this.save();
     return plan;
   }
 
@@ -1663,6 +1890,10 @@ export class AppStore {
     session.revealed = false;
     const done = session.index >= session.cards.length;
     if (done) {
+      // 整轮已学完，学习内容快照不再需要；但保留待练内容供练习使用
+      this.state.sessionSnapshot = '';
+      this.savePracticeSeed(session);
+      this.state.quizSnapshot = '';
       // 弱项学习和到期复习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
       if (session.mode === 'weak' || session.mode === 'review') {
         await this.persist();
@@ -1670,6 +1901,7 @@ export class AppStore {
         await this.finalizeStudy();
       }
     } else {
+      this.saveStudySnapshot();
       await this.persist();
     }
     return done;
@@ -1680,6 +1912,7 @@ export class AppStore {
     if (!session) {
       return;
     }
+    this.state.sessionSnapshot = '';
     const day = getDayState(this.state, session.childId, todayKey());
     let bad = 0;
     for (const result of session.results) {
@@ -1701,6 +1934,18 @@ export class AppStore {
 
   // 刚学完那一轮的练习：单词与音标混成一个队列；再并进最多 5 个弱项词
   startPractice(childId: string): string {
+    if (this.resumeQuiz(childId)) {
+      return REASON_NONE;
+    }
+    const seed = this.validPracticeSeed(childId);
+    if (seed !== null) {
+      const reason = this.startPracticeFromSeed(childId, seed);
+      if (reason === REASON_NONE) {
+        return reason;
+      }
+      // 待练词条已不可用：丢弃快照，退回正常出题
+      this.state.practiceSnapshot = '';
+    }
     const weak = weakWordCards(this.state, childId, 5);
     const words = withWeakWords(this.lastStudyWords.slice(), weak);
     const sounds = this.lastStudySounds.slice();
@@ -1724,10 +1969,16 @@ export class AppStore {
       return REASON_NO_LEARNED;
     }
     this.quiz = this.newQuizSession(childId, shuffleQuiz(questions));
+    this.quiz.resumable = true;
+    this.saveQuizSnapshot();
+    this.save();
     return REASON_NONE;
   }
 
   startQuiz(childId: string): string {
+    if (this.resumeQuiz(childId)) {
+      return REASON_NONE;
+    }
     const now = Date.now();
     // 优先考察刚才学过的那一轮单词
     const recent = this.lastStudyWords.slice(0, 10);
@@ -1738,6 +1989,9 @@ export class AppStore {
       return built.reason;
     }
     this.quiz = this.newQuizSession(childId, built.questions);
+    this.quiz.resumable = true;
+    this.saveQuizSnapshot();
+    this.save();
     return REASON_NONE;
   }
 
@@ -1751,6 +2005,7 @@ export class AppStore {
     if (built.questions.length === 0) {
       return built.reason;
     }
+    // 弱项练习每次重新出题，不写内容快照
     this.quiz = this.newQuizSession(childId, built.questions);
     return REASON_NONE;
   }
@@ -1761,6 +2016,7 @@ export class AppStore {
     if (built.questions.length === 0) {
       return built.reason;
     }
+    // 快捷复习每次重新出题，不写内容快照
     this.quiz = this.newQuizSession(childId, shuffleQuiz(built.questions), true);
     return REASON_NONE;
   }
@@ -1848,6 +2104,7 @@ export class AppStore {
     if (correct) {
       item.resolved = true;
       quiz.answered = true;
+      this.saveQuizSnapshot();
       await this.persist();
       return;
     }
@@ -1863,6 +2120,7 @@ export class AppStore {
       const offset = Math.floor(Math.random() * (span + 1));
       quiz.items.splice(quiz.index + offset, 0, item);
     }
+    this.saveQuizSnapshot();
     await this.persist();
   }
 
@@ -1881,6 +2139,7 @@ export class AppStore {
       return true;
     }
     this.prepareQuizItem(quiz);
+    this.saveQuizSnapshot();
     return false;
   }
 
@@ -1898,6 +2157,7 @@ export class AppStore {
       return true;
     }
     this.prepareQuizItem(quiz);
+    this.saveQuizSnapshot();
     return false;
   }
 
@@ -1913,6 +2173,11 @@ export class AppStore {
   }
 
   private async finalizeQuiz(quiz: QuizSession): Promise<void> {
+    this.state.quizSnapshot = '';
+    // 只有主练习消费待练内容；弱项/快捷复习不应删掉刚学完那一批的种子
+    if (quiz.resumable === true) {
+      this.state.practiceSnapshot = '';
+    }
     if (quiz.noRound) {
       // 快捷复习是临时队列，不写入今日轮次；结算一次后刷新卡片到期数
       if (!quiz.roundDone) {
@@ -2455,6 +2720,10 @@ export class AppStore {
       }
       this.session = null;
       this.quiz = null;
+      // 备份里可能带着导出时的未完成会话，导入后不再恢复
+      this.state.sessionSnapshot = '';
+      this.state.quizSnapshot = '';
+      this.state.practiceSnapshot = '';
       await this.rebuildDatabase();
       this.publishCard();
       return true;
@@ -2530,6 +2799,9 @@ export class AppStore {
       this.state.activeChildId = this.state.children[0].id;
     }
     this.state.dirtySinceBackup = true;
+    this.state.sessionSnapshot = '';
+    this.state.quizSnapshot = '';
+    this.state.practiceSnapshot = '';
     await this.rebuildDatabase();
     this.publishCard();
     return true;

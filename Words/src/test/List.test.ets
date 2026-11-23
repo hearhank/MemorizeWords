@@ -15,6 +15,7 @@ import dictRowTest from './DictRow.test';
 import dictionaryIndexTest from './DictionaryIndex.test';
 import messageCenterTest from './MessageCenter.test';
 import dictionaryMergeTest from './DictionaryMerge.test';
+import sessionResumeTest from './SessionResume.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -34,4 +35,5 @@ export default function testsuite() {
   dictionaryIndexTest();
   messageCenterTest();
   dictionaryMergeTest();
+  sessionResumeTest();
 }

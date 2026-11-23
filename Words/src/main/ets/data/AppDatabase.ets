@@ -190,7 +190,10 @@ export class AppDatabase {
       lastSavedAt: parseIntSafe(meta.get('last_saved_at'), 0),
       dictionaryFingerprint: text(meta.get('dict_fingerprint')),
       milestones: await this.loadMilestones(),
-      messages: await this.loadMessages()
+      messages: await this.loadMessages(),
+      sessionSnapshot: text(meta.get('session_snapshot')),
+      quizSnapshot: text(meta.get('quiz_snapshot')),
+      practiceSnapshot: text(meta.get('practice_snapshot'))
     };
     this.rebuildSnapshots(state);
     return state;
@@ -395,6 +398,10 @@ export class AppDatabase {
     meta.set('last_saved_at', `${state.lastSavedAt}`);
     meta.set('dict_fingerprint', state.dictionaryFingerprint);
     meta.set('settings', JSON.stringify(state.settings));
+    // 未完成会话快照较小，直接放 meta；每次 flush 都会随 meta 比对写入
+    meta.set('session_snapshot', state.sessionSnapshot);
+    meta.set('quiz_snapshot', state.quizSnapshot);
+    meta.set('practice_snapshot', state.practiceSnapshot);
     return meta;
   }
 
