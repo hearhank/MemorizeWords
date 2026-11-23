@@ -198,6 +198,8 @@ export interface AppState {
   lastBackupAt: number;
   // 导入或恢复后有新数据，提示用户导出一次备份
   dirtySinceBackup: boolean;
+  // 最近一次成功写盘的时间戳，用于启动时比较 JSON 存档与数据库哪份更新
+  lastSavedAt: number;
   // 已经提示过的里程碑，格式 childId|type|value
   milestones: string[];
   // 24 小时内的应用内消息，过期自动清理
@@ -320,6 +322,7 @@ export function createEmptyState(): AppState {
     parentPin: '1234',
     lastBackupAt: 0,
     dirtySinceBackup: false,
+    lastSavedAt: 0,
     milestones: [],
     messages: []
   };

@@ -175,6 +175,7 @@ export class AppDatabase {
       parentPin: text(meta.get('parent_pin')).length > 0 ? text(meta.get('parent_pin')) : '1234',
       lastBackupAt: parseIntSafe(meta.get('last_backup_at'), 0),
       dirtySinceBackup: meta.get('dirty_since_backup') === '1',
+      lastSavedAt: parseIntSafe(meta.get('last_saved_at'), 0),
       milestones: await this.loadMilestones(),
       messages: await this.loadMessages()
     };
@@ -376,6 +377,7 @@ export class AppDatabase {
     meta.set('parent_pin', state.parentPin);
     meta.set('last_backup_at', `${state.lastBackupAt}`);
     meta.set('dirty_since_backup', state.dirtySinceBackup ? '1' : '0');
+    meta.set('last_saved_at', `${state.lastSavedAt}`);
     meta.set('settings', JSON.stringify(state.settings));
     return meta;
   }

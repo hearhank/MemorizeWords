@@ -87,6 +87,7 @@ const LEGACY_STATE_FILE = 'memorize-state.migrated.json';
 const STATE_VERSION = 2;
 // 状态变化先合并，避免答题时每个操作都同步全量写盘
 const SAVE_DEBOUNCE_MS: number = 400;
+const PENDING_MERGE_SUFFIX = '.pending-merge';
 const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
 
 export interface ImportReport {
@@ -232,6 +233,9 @@ function normalizeState(raw: AppState): AppState {
   if (!state.dirtySinceBackup) {
     state.dirtySinceBackup = false;
   }
+  if (!state.lastSavedAt) {
+    state.lastSavedAt = 0;
+  }
   if (!state.milestones) {
     state.milestones = [];
   }
@@ -336,6 +340,8 @@ export class AppStore {
   private degradedToFile: boolean = false;
   // 最近一次实际写盘是否失败，供 persist() 反馈给关键节点
   private lastFlushFailed: boolean = false;
+  // 当前内存状态是否完整可合并：读库失败且无存档时为空状态，不能反过来覆盖数据库
+  private stateMergeable: boolean = false;
 
   async init(context: common.Context): Promise<void> {
     if (this.initialized) {
@@ -346,25 +352,37 @@ export class AppStore {
     const opened = await this.db.open(context);
     if (opened) {
       const loaded = await this.db.loadState();
-      if (loaded !== null) {
-        this.state = loaded;
+      const merged = await this.applyPendingMerge(loaded);
+      if (merged !== null) {
+        this.state = merged;
+        // 数据库已是最新时清掉残留 JSON；合并失败时 JSON 仍是最新数据，必须保留
+        if (!this.degradedToFile) {
+          this.discardStateFile();
+        }
+        this.stateMergeable = true;
       } else if (this.db.hadLoadError()) {
         // 读取失败时不要用空状态覆盖数据库，退回旧存档并停用本次会话写库
         this.db.close();
         const fallback = this.readLegacyState();
         if (fallback !== null) {
           this.state = fallback;
+          // 保留已有标记：该文件可能正是上次降级会话写下的最新副本；
+          // 本次状态不可信，不推进 lastSavedAt，下次启动仍按原时间戳比较
+        } else {
+          // 没有可用存档：清掉指向丢失文件的标记，避免空状态覆盖数据库
+          this.clearPendingMerge();
         }
       } else {
         const legacy = this.readLegacyState();
         if (legacy !== null) {
           this.state = legacy;
+          this.stateMergeable = true;
         }
         // 迁移旧存档或首次建库，都在合并内置词典后一次性写入
         this.pendingImportAll = true;
       }
     } else {
-      // 数据库不可用时退回旧的单文件存档
+      // 数据库不可用时退回旧的单文件存档；状态不可信，本次不再新增标记
       const primary = this.readStateFile(this.statePath);
       if (primary) {
         this.state = primary;
@@ -373,6 +391,9 @@ export class AppStore {
         if (backup) {
           this.state = backup;
           await this.persist();
+        } else {
+          // 既无数据库也无存档：清掉指向丢失文件的标记
+          this.clearPendingMerge();
         }
       }
     }
@@ -387,6 +408,8 @@ export class AppStore {
         try {
           await this.db.importAll(this.state);
           this.pendingImportAll = false;
+          this.stateMergeable = true;
+          this.clearPendingMerge();
           this.archiveLegacyState();
         } catch (error) {
           // 建库失败时保留待导入标记，下次 flush 仍走旧存档兜底
@@ -410,6 +433,84 @@ export class AppStore {
       return primary;
     }
     return this.readStateFile(`${this.statePath}.bak`);
+  }
+
+  private pendingMergePath(): string {
+    return `${this.statePath}${PENDING_MERGE_SUFFIX}`;
+  }
+
+  private hasPendingMerge(): boolean {
+    if (this.statePath.length === 0) {
+      return false;
+    }
+    try {
+      return fs.accessSync(this.pendingMergePath());
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // JSON 存档可能比数据库新：留标记，下次启动按时间戳决定用哪份
+  private markPendingMerge(): void {
+    try {
+      const file = fs.openSync(this.pendingMergePath(), fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY |
+        fs.OpenMode.TRUNC);
+      try {
+        fs.writeSync(file.fd, `${Date.now()}`);
+      } finally {
+        fs.closeSync(file);
+      }
+    } catch (error) {
+    }
+  }
+
+  private clearPendingMerge(): void {
+    if (this.statePath.length === 0) {
+      return;
+    }
+    try {
+      if (fs.accessSync(this.pendingMergePath())) {
+        fs.unlinkSync(this.pendingMergePath());
+      }
+    } catch (error) {
+    }
+  }
+
+  // 数据库已是最新时删掉 JSON 存档，避免以后读库失败又从过期文件恢复
+  private discardStateFile(): void {
+    for (const path of [this.statePath, `${this.statePath}.bak`]) {
+      try {
+        if (path.length > 0 && fs.accessSync(path)) {
+          fs.unlinkSync(path);
+        }
+      } catch (error) {
+      }
+    }
+  }
+
+  // 启动时合并降级会话：JSON 比数据库新则整库覆盖，否则丢弃过期 JSON
+  private async applyPendingMerge(loaded: AppState | null): Promise<AppState | null> {
+    if (!this.hasPendingMerge()) {
+      return loaded;
+    }
+    if (loaded === null) {
+      // 读库失败（保留标记等下次）或空库（随后走 pendingImportAll 建库并清标记）
+      return null;
+    }
+    const fallback = this.readLegacyState();
+    if (fallback !== null && fallback.lastSavedAt > loaded.lastSavedAt) {
+      try {
+        await this.db.importAll(fallback);
+        this.clearPendingMerge();
+        return fallback;
+      } catch (error) {
+        // 覆盖失败：保留标记与 JSON，本次改用文件存档，下次启动再合并
+        this.degradedToFile = true;
+        return fallback;
+      }
+    }
+    this.clearPendingMerge();
+    return loaded;
   }
 
   // 迁移完成后把旧 JSON 存档改名保留，避免下次启动重复迁移
@@ -714,6 +815,8 @@ export class AppStore {
     dirty.cleanup = true;
     dirty.milestones = true;
     dirty.meta = true;
+    // 写盘时间戳：失败时只影响下次重试，成功后才随 meta 落库
+    this.state.lastSavedAt = Date.now();
     const snapshot: AppState = this.state;
     this.pendingFlush = false;
     this.flushing = true;
@@ -723,6 +826,9 @@ export class AppStore {
         this.flushing = false;
         this.flushFailures = 0;
         this.lastFlushFailed = false;
+        // 数据库已是最新，之前可能残留的 JSON 降级标记可以作废
+        this.stateMergeable = true;
+        this.clearPendingMerge();
         if (this.pendingFlush) {
           // 事务期间又有修改：立即补写，不等下一次节流
           if (this.saveTimer >= 0) {
@@ -770,10 +876,21 @@ export class AppStore {
     } catch (error) {
     }
     try {
+      // 不可信会话沿用文件原有时间戳，避免旧存档被标成最新
+      if (this.stateMergeable) {
+        this.state.lastSavedAt = Date.now();
+      }
       const file = fs.openSync(this.statePath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
-      fs.writeSync(file.fd, JSON.stringify(this.state));
-      fs.closeSync(file);
+      try {
+        fs.writeSync(file.fd, JSON.stringify(this.state));
+      } finally {
+        fs.closeSync(file);
+      }
       this.pendingFlush = false;
+      // 只有完整可信的状态才留下合并标记，避免空状态在下次启动覆盖完好数据库
+      if (this.stateMergeable) {
+        this.markPendingMerge();
+      }
       return true;
     } catch (error) {
       // Keep the app usable even if a write fails; the next save retries.
@@ -2413,6 +2530,7 @@ export class AppStore {
       await this.writeChain;
     }
     this.dirty = emptyDirty();
+    this.state.lastSavedAt = Date.now();
     const snapshot: AppState = this.state;
     // 整库导入也进写链：避免导入期间定时器触发 db.sync 并发写同一批表
     this.flushing = true;
@@ -2422,6 +2540,8 @@ export class AppStore {
       // 整库导入成功说明数据库已恢复：清零失败计数并退出文件降级
       this.flushFailures = 0;
       this.degradedToFile = false;
+      this.stateMergeable = true;
+      this.clearPendingMerge();
       if (this.pendingFlush) {
         // 导入期间的新修改：立即补写，避免只留在内存
         if (this.saveTimer >= 0) {
