@@ -21,7 +21,7 @@
 | D5 缺口词条查询 | M2 | 已通过 | 1/3 | 3ec8667 | 依赖 D4；Set 去重 + 索引命中 |
 | D6 启动与内存 | M2 | 已通过 | 1/3 | 13e59bd | 依赖 D4；指纹跳过解析、批量写库、卡片按需推送 |
 | D7 表结构与级联 | M2 | 已通过 | 1/3 | f1561ec | 依赖 D2/D3；索引独立建表后补建，删除孩子显式级联 |
-| D8 提醒配置 | M2 | 未开始 | - | - | - |
+| D8 提醒配置 | M2 | 已通过 | 1/3 | c0c0540 | 包名取应用信息；发布失败写入消息中心 |
 | D9 i18n 清理 | M3 | 未开始 | - | - | - |
 | D10 查词安全 | M3 | 未开始 | - | - | - |
 | D11 代码清理 | M3 | 未开始 | - | - | - |
@@ -268,3 +268,15 @@
   - `review` 主键 `(child_id, kind, item_key)` 的自动索引已覆盖 `child_id` 前缀，`idx_review_child` 可能冗余、带来少量写放大；按计划保留，待 Profiler 证伪后再删。
   - 升级后行数不变、删除孩子后 8 表残留为 0 尚无自动化/真机断言，列入 D14 回归。
 - 结论：接受，进入 D8 提醒配置。
+
+#### D8 提醒配置与失败可见（已通过）
+
+- 目标：提醒不再硬编码包名；发布失败不再静默，用户可在消息中心看到原因。
+- 改动：
+  - `data/AppStore.ets`：新增 `bundleName()`（取自 `context.applicationInfo.name`，context 为空返回 ''）。
+  - `service/ReminderService.ets`：删除 `BUNDLE_NAME` 硬编码，`wantAgent.pkgName` 改取 `store.bundleName()`；`publishReminder` 失败时 `setReminderId(0)` 后按界面语言写入 `logMessage('error', '提醒发布失败', '请检查通知权限…')`。
+- 验证：`assembleHap` BUILD SUCCESSFUL（8.0 s，修正注释后 6.7 s）；无真机，改包名/关权限场景留待 D14。
+- 评审：第 1 轮 **PASS**。确认 `applicationInfo.name` 即 bundleName；`module.json5` 中 ability 名与 `ABILITY_NAME` 常量一致、提醒可拉起应用；失败提示与 `save()` 无递归（reschedule 只由页面显式调用）、24 小时去重不会刷屏；`zh` 作用域覆盖 catch；无硬编码残留与越界改动。
+- 采纳建议：修正被新方法隔断的 `logMessage` 注释位置。
+- 遗留建议：包名为空时提示语应区分“应用信息异常”与“通知权限”；失败消息仍走 400ms 防抖落盘；发布前后顺序为先取消旧提醒，失败时当天无提醒（超出 D8 范围）。
+- 结论：M2（D4–D8）全部完成，进入 M3 的 D9 i18n 清理。
