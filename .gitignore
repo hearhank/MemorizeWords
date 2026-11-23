@@ -12,3 +12,4 @@
 **/.test
 /.appanalyzer
 /.trae-html-share-packages
+.cache/

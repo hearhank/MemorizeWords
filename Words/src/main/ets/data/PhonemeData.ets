@@ -323,12 +323,124 @@ export function phonemeTypeBgFor(symbol: string): string {
   return info ? phonemeTypeBg(info.type) : '#EEF1F8';
 }
 
+// 词典用括号表示可省略的音，也会夹带 (for v.)、(be) 这类说明；
+// 纯音标的括注只去掉括号，说明性括注整段删除
+function unwrapOptionalSounds(ipa: string): string {
+  let result = '';
+  let i = 0;
+  while (i < ipa.length) {
+    const ch = ipa.charAt(i);
+    if (ch !== '(') {
+      result += ch;
+      i += 1;
+      continue;
+    }
+    const end = ipa.indexOf(')', i + 1);
+    if (end < 0) {
+      result += ipa.substring(i);
+      break;
+    }
+    const text = ipa.substring(i + 1, end).trim();
+    // (r) 是英式非卷舌的可选连读 r，沿用原有约定直接去掉
+    if (text.length > 0 && text !== 'r' && isPhonemeSequence(text)) {
+      result += text;
+    }
+    i = end + 1;
+  }
+  return result;
+}
+
+function isPhonemeSequence(text: string): boolean {
+  let i = 0;
+  while (i < text.length) {
+    let matched = '';
+    for (const symbol of SORTED_SYMBOLS) {
+      const chunk = text.substring(i, i + symbol.length);
+      if (chunk.length === symbol.length && fluentChunk(chunk) === symbol) {
+        matched = symbol;
+        break;
+      }
+    }
+    if (matched.length === 0) {
+      return false;
+    }
+    i += matched.length;
+  }
+  return true;
+}
+
+// 词典里混用了美式和简写音标，统一成应用的 48 音标写法，避免双字符音标被拆开
+function normalizeNotation(ipa: string): string {
+  return unwrapOptionalSounds(ipa)
+    // 双元音的简写 / 美式写法
+    .replace(/oʊ/g, 'əʊ')
+    .replace(/əu/g, 'əʊ')
+    .replace(/ei/g, 'eɪ')
+    .replace(/ai/g, 'aɪ')
+    .replace(/au/g, 'aʊ')
+    .replace(/oi/g, 'ɔɪ')
+    .replace(/ɔi/g, 'ɔɪ')
+    .replace(/iə/g, 'ɪə')
+    // 其他元音 / 卷舌写法
+    .replace(/əː/g, 'ɜː')
+    .replace(/aː/g, 'ɑː')
+    .replace(/ɛː/g, 'eə')
+    .replace(/ɔr/g, 'ɔːr')
+    .replace(/ɑr/g, 'ɑːr')
+    .replace(/ou/g, 'aʊ')
+    .replace(/o(?![uʊː])/g, 'əʊ')
+    .replace(/ɛ/g, 'e')
+    .replace(/ɚ/g, 'ə')
+    .replace(/ɝ/g, 'ɜː')
+    .replace(/ɜ(?!ː)/g, 'ɜː')
+    .replace(/y/g, 'j')
+    // 双字符辅音的连写形式
+    .replace(/ʧ/g, 'tʃ')
+    .replace(/ʤ/g, 'dʒ')
+    .replace(/ʦ/g, 'ts')
+    .replace(/ʣ/g, 'dz')
+    .replace(/ʳ/g, '')
+    .replace(/[\u0300-\u036F]/g, '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '');
+}
+
+// 美式音标写法备注；与英式写法相同的音标返回空串
+export function phonemeUsNote(symbol: string): string {
+  if (symbol === 'e') {
+    return 'US: /ɛ/';
+  }
+  if (symbol === 'ɒ') {
+    return 'US: /ɑː/';
+  }
+  if (symbol === 'ɔː') {
+    return 'US: /ɔː/ (often /ɑː/)';
+  }
+  if (symbol === 'ɜː') {
+    return 'US: /ɝ/ (or /ɜr/)';
+  }
+  if (symbol === 'ə') {
+    return 'US: /ə/; stressed /ɚ/';
+  }
+  if (symbol === 'əʊ') {
+    return 'US: /oʊ/';
+  }
+  if (symbol === 'ɪə') {
+    return 'US: /ɪr/';
+  }
+  if (symbol === 'eə') {
+    return 'US: /er/';
+  }
+  if (symbol === 'ʊə') {
+    return 'US: /ʊr/';
+  }
+  return '';
+}
+
 function normalizeIpa(ipa: string): string {
-  return ipa
+  return normalizeNotation(ipa)
     .replace(/\//g, '')
     .replace(/ˈ/g, '')
     .replace(/ˌ/g, '')
-    .replace(/\(r\)/g, '')
     .replace(/\s/g, '')
     .replace(/:/g, 'ː')
     .replace(/g/g, 'ɡ');
@@ -370,22 +482,24 @@ function fluentChunk(chunk: string): string {
 }
 
 export function ipaSegments(ipa: string): IpaSegment[] {
+  // 先统一音标写法，保证界面显示的也是应用使用的音标符号
+  const text = normalizeNotation(ipa);
   const segments: IpaSegment[] = [];
   let i = 0;
-  while (i < ipa.length) {
+  while (i < text.length) {
     let matched = '';
     for (const symbol of SORTED_SYMBOLS) {
-      const chunk = ipa.substring(i, i + symbol.length);
+      const chunk = text.substring(i, i + symbol.length);
       if (chunk.length === symbol.length && fluentChunk(chunk) === symbol) {
         matched = symbol;
         break;
       }
     }
     if (matched.length > 0) {
-      segments.push({ text: ipa.substring(i, i + matched.length), symbol: matched });
+      segments.push({ text: text.substring(i, i + matched.length), symbol: matched });
       i += matched.length;
     } else {
-      const ch = ipa.charAt(i);
+      const ch = text.charAt(i);
       const last = segments.length > 0 ? segments[segments.length - 1] : undefined;
       if (last && last.symbol.length === 0) {
         last.text += ch;

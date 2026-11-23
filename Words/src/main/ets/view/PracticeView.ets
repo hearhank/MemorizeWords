@@ -64,7 +64,7 @@ export struct PracticeView {
     const rounds = this.store.todayRounds(child.id);
     const max = this.store.settingsFor(child.id).maxSessionsPerDay;
     return this.t(`Today is done · Round ${rounds}/${max}`,
-      `今日任务已完成 · 第 ${rounds}/${max} 轮`);
+      `任务已完成 · 第 ${rounds}/${max} 轮`);
   }
 
   // 正常轮次结束后提示新达到的里程碑；快捷复习不计入轮次，也不提示

@@ -24,6 +24,8 @@ import { CardConfigView } from './../view/CardConfigView';
 import { tr } from './../common/I18n';
 import { serializeBackup } from './../logic/Scheduler';
 
+const CARD_STACK_LIMIT = 50;
+
 @Entry
 @Component
 struct Index {
@@ -200,19 +202,14 @@ struct Index {
   private pushCard(kind: ItemKind, key: string): void {
     const kept = this.cardStack.slice(0, this.cardIndex + 1);
     kept.push({ kind: kind, key: key });
+    // 卡片历史最多保留 50 张，超出时丢弃最早的
+    while (kept.length > CARD_STACK_LIMIT) {
+      kept.shift();
+    }
     this.cardStack = kept;
     this.cardIndex = kept.length - 1;
     this.route = 'card';
     this.bump();
-  }
-
-  private cardBack(): void {
-    if (this.cardIndex > 0) {
-      this.cardIndex -= 1;
-      this.bump();
-    } else {
-      this.closeCard();
-    }
   }
 
   private closeCard(): void {
@@ -542,7 +539,6 @@ struct Index {
           cardKey: this.currentCardKey(),
           cardIndex: this.cardIndex,
           cardTotal: this.cardStack.length,
-          onBack: () => this.cardBack(),
           onRoot: () => {
             this.cardIndex = 0;
             this.bump();

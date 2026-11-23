@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
-  phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
 import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningText,
   normWord } from '../model/Models';
 import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
@@ -19,7 +19,6 @@ export struct CardView {
   @Prop cardIndex: number = 0;
   @Prop cardTotal: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
-  onBack: () => void = () => {};
   onRoot: () => void = () => {};
   onClose: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
@@ -112,6 +111,10 @@ export struct CardView {
     return info ? info.spellings : [];
   }
 
+  private usNote(): string {
+    return this.isWord() ? '' : phonemeUsNote(this.cardKey);
+  }
+
   private wordReview(): ReviewState | undefined {
     const child = this.child();
     if (!child) {
@@ -201,10 +204,6 @@ export struct CardView {
           .fontSize(13)
           .fontColor(this.cardIndex > 0 ? Palette.primary : Palette.sub)
           .onClick(() => this.onRoot())
-        Text('Back')
-          .fontSize(13)
-          .fontColor(Palette.primary)
-          .onClick(() => this.onBack())
         Blank()
         Text(`${this.cardIndex + 1} / ${this.cardTotal}`)
           .fontSize(12)
@@ -387,6 +386,16 @@ export struct CardView {
         .fontColor(Palette.sub)
         .textAlign(TextAlign.Center)
         .width('100%')
+
+      if (this.usNote().length > 0) {
+        Text(this.usNote())
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .textAlign(TextAlign.Center)
+          .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+          .backgroundColor(Palette.bg)
+          .borderRadius(8)
+      }
 
       if (this.spellings().length > 0) {
         Column({ space: 6 }) {

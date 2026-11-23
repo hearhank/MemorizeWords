@@ -11,7 +11,8 @@ import {
   phonemeGroupBg,
   phonemeGroupColor,
   phonemeBgFor,
-  phonemeSampleWord
+  phonemeSampleWord,
+  phonemeUsNote
 } from '../main/ets/data/PhonemeData';
 
 export default function phonemeTest() {
@@ -27,6 +28,75 @@ export default function phonemeTest() {
     it('detects_a_sound', 0, () => {
       expect(containsPhoneme('/kæt/', 'æ')).assertTrue();
       expect(containsPhoneme('/kæt/', 'iː')).assertFalse();
+    });
+
+    it('maps_american_goat_notation_to_diphthong', 0, () => {
+      expect(containsPhoneme('/ˈoʊˈkeɪ/', 'əʊ')).assertTrue();
+      expect(containsPhoneme('/ˈoʊˈkeɪ/', 'ʊ')).assertFalse();
+      let hasGoat = false;
+      let hasShortU = false;
+      for (const segment of ipaSegments('/ˈoʊˈkeɪ/')) {
+        if (segment.symbol === 'əʊ') {
+          hasGoat = true;
+        }
+        if (segment.symbol === 'ʊ') {
+          hasShortU = true;
+        }
+      }
+      expect(hasGoat).assertTrue();
+      expect(hasShortU).assertFalse();
+    });
+
+    it('normalizes_dress_and_nurse_notation', 0, () => {
+      expect(containsPhoneme('/ˈwɛkənd/', 'e')).assertTrue();
+      expect(containsPhoneme('/wɜrs/', 'ɜː')).assertTrue();
+      expect(containsPhoneme('/fəːst/', 'ɜː')).assertTrue();
+      expect(containsPhoneme('/yir/', 'j')).assertTrue();
+      expect(containsPhoneme('/inˈtʃaːdʒ/', 'ɑː')).assertTrue();
+    });
+
+    it('strips_grammar_notes_and_keeps_optional_sounds', 0, () => {
+      expect(containsPhoneme('/(for v.) dɪˈzɜːt/', 'v')).assertFalse();
+      expect(containsPhoneme('/(for v.) dɪˈzɜːt/', 'f')).assertFalse();
+      expect(containsPhoneme('/(bi) meɪd əv/', 'b')).assertFalse();
+      expect(containsPhoneme('/ˈpens(ə)l/', 'ə')).assertTrue();
+      let text = '';
+      for (const segment of ipaSegments('/(for v.) dɪˈzɜːt/')) {
+        text += segment.text;
+      }
+      expect(text.includes('for')).assertFalse();
+      expect(text.includes('(')).assertFalse();
+    });
+
+    it('normalizes_remaining_vowel_and_r_notation', 0, () => {
+      expect(containsPhoneme('/ˈʃɔrtər/', 'ɔː')).assertTrue();
+      expect(containsPhoneme('/kɑrd/', 'ɑː')).assertTrue();
+      expect(containsPhoneme('/dɪˈvotɪd/', 'əʊ')).assertTrue();
+      expect(containsPhoneme('/wou/', 'aʊ')).assertTrue();
+      expect(containsPhoneme('/ˈtɛː/', 'eə')).assertTrue();
+    });
+
+    it('normalizes_diphthong_notation_variants', 0, () => {
+      expect(containsPhoneme('/ˈaisskeit/', 'eɪ')).assertTrue();
+      expect(containsPhoneme('/rɪˈplai/', 'aɪ')).assertTrue();
+      expect(containsPhoneme('/ˌsauθˈwestən/', 'aʊ')).assertTrue();
+      expect(containsPhoneme('/ˈbəutiŋ/', 'əʊ')).assertTrue();
+      expect(containsPhoneme('/ˈriəli/', 'ɪə')).assertTrue();
+      expect(containsPhoneme('/nɔiz/', 'ɔɪ')).assertTrue();
+    });
+
+    it('normalizes_two_character_consonant_ligatures', 0, () => {
+      expect(containsPhoneme('/ˈʧainə/', 'tʃ')).assertTrue();
+      expect(containsPhoneme('/ˈʤuːs/', 'dʒ')).assertTrue();
+      expect(containsPhoneme('/kæʦ/', 'ts')).assertTrue();
+      expect(containsPhoneme('/beʣ/', 'dz')).assertTrue();
+    });
+
+    it('notes_us_notation_only_when_it_differs', 0, () => {
+      expect(phonemeUsNote('əʊ')).assertEqual('US: /oʊ/');
+      expect(phonemeUsNote('e')).assertEqual('US: /ɛ/');
+      expect(phonemeUsNote('ɪə')).assertEqual('US: /ɪr/');
+      expect(phonemeUsNote('iː')).assertEqual('');
     });
 
     it('keeps_ipa_punctuation_in_segments', 0, () => {

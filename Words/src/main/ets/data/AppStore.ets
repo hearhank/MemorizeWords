@@ -1618,7 +1618,8 @@ export class AppStore {
     return findEntry(this.state, word) !== undefined;
   }
 
-  async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string): Promise<boolean> {
+  async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string,
+    meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
     const entry = findEntry(this.state, original);
     if (!entry) {
       return false;
@@ -1642,10 +1643,10 @@ export class AppStore {
       const copy: DictEntry = {
         word: clean,
         ipa: ipa.trim(),
-        ipaUs: entry.ipaUs,
+        ipaUs: ipaUs.trim().length > 0 ? ipaUs.trim() : entry.ipaUs,
         pos: pos.trim(),
         meaning: meaning.trim(),
-        meaningCn: entry.meaningCn,
+        meaningCn: meaningCn.trim().length > 0 ? meaningCn.trim() : entry.meaningCn,
         example: example.trim(),
         builtin: false,
         origin: origin
@@ -1660,8 +1661,14 @@ export class AppStore {
     }
     entry.word = clean;
     entry.ipa = ipa.trim();
+    if (ipaUs.trim().length > 0) {
+      entry.ipaUs = ipaUs.trim();
+    }
     entry.pos = pos.trim();
     entry.meaning = meaning.trim();
+    if (meaningCn.trim().length > 0) {
+      entry.meaningCn = meaningCn.trim();
+    }
     entry.example = example.trim();
     await this.save();
     return true;

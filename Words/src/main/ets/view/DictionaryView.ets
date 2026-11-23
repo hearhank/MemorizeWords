@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { baseCandidates } from '../logic/WordForms';
+import { WordLookupDialog } from './WordLookupDialog';
 import {
   CLEANUP_NONE,
   cleanupReason,
@@ -40,6 +41,7 @@ export struct DictionaryView {
   @State formMeaning: string = '';
   @State formExample: string = '';
   @State editingOriginal: string = '';
+  private lookupDialog: CustomDialogController | null = null;
 
   private entries(): DictEntry[] {
     const q = normWord(this.query);
@@ -268,6 +270,29 @@ export struct DictionaryView {
     this.formPos = entry.pos;
     this.formMeaning = entry.meaning;
     this.formExample = entry.example;
+  }
+
+  // 编辑内置词条时打开与缺失词条相同的查词弹窗，查询结果可直接覆盖该词条
+  private openLookupForEdit(): void {
+    const dialog = new CustomDialogController({
+      builder: WordLookupDialog({
+        initialWord: this.editingOriginal,
+        editOriginal: this.editingOriginal,
+        onSaved: () => {
+          this.mode = 'list';
+          this.onChange();
+        },
+        onClosed: (): void => {
+          this.lookupDialog?.close();
+        },
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.lookupDialog = dialog;
+    dialog.open();
   }
 
   private async save(): Promise<void> {
@@ -543,6 +568,7 @@ export struct DictionaryView {
                     .fontColor(Palette.primary)
                     .onClick(() => this.startEdit(entry))
                 } else {
+                  Tag({ label: this.t('User added', '用户添加'), bg: Palette.successSoft, fg: Palette.success })
                   Text(this.t('Edit', '编辑'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
@@ -634,6 +660,17 @@ export struct DictionaryView {
             .fontColor(Palette.sub)
             .lineHeight(18)
             .width('100%')
+        }
+
+        if (this.mode === 'edit' && this.editingIsSystem()) {
+          AppButton({
+            label: this.t('Look up online & overwrite', '在线查询并覆盖'),
+            bg: Palette.primarySoft,
+            fg: Palette.primary,
+            onTap: () => {
+              this.openLookupForEdit();
+            }
+          })
         }
 
         Text(this.t('Word', '单词'))

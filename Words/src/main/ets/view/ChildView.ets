@@ -18,8 +18,15 @@ export struct ChildView {
   onStartWeakStudy: () => void = () => {};
   onChange: () => void = () => {};
   @State ttsVoices: TtsVoice[] = [];
+  // 本地镜像，点击后立即刷新选中样式，不依赖重新进入页面
+  @State recallValue: number = 30;
+  @State ttsRateValue: number = 0.9;
+  @State ttsPersonValue: number = 0;
 
   aboutToAppear(): void {
+    this.recallValue = recallSecondsOf(this.child());
+    this.ttsRateValue = ttsRateOf(this.child());
+    this.ttsPersonValue = ttsPersonOf(this.child());
     TtsService.englishVoices().then((voices: TtsVoice[]) => {
       this.ttsVoices = voices;
     });
@@ -77,7 +84,7 @@ export struct ChildView {
   }
 
   private recallSeconds(): number {
-    return recallSecondsOf(this.child());
+    return this.recallValue;
   }
 
   private setRecall(seconds: number): void {
@@ -85,15 +92,16 @@ export struct ChildView {
     if (!child) {
       return;
     }
+    this.recallValue = seconds;
     this.store.updateRecallSeconds(child.id, seconds).then(() => this.onChange());
   }
 
   private ttsRate(): number {
-    return ttsRateOf(this.child());
+    return this.ttsRateValue;
   }
 
   private ttsPerson(): number {
-    return ttsPersonOf(this.child());
+    return this.ttsPersonValue;
   }
 
   private setTtsRate(rate: number): void {
@@ -101,7 +109,8 @@ export struct ChildView {
     if (!child) {
       return;
     }
-    const person = ttsPersonOf(child);
+    this.ttsRateValue = rate;
+    const person = this.ttsPersonValue;
     this.store.updateTtsSettings(child.id, rate, person).then(() => {
       TtsService.get().configure(rate, person);
       this.onChange();
@@ -113,7 +122,8 @@ export struct ChildView {
     if (!child) {
       return;
     }
-    const rate = ttsRateOf(child);
+    this.ttsPersonValue = person;
+    const rate = this.ttsRateValue;
     this.store.updateTtsSettings(child.id, rate, person).then(() => {
       TtsService.get().configure(rate, person);
       this.onChange();

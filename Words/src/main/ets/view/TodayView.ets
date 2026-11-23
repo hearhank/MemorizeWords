@@ -68,9 +68,9 @@ export struct TodayView {
 
   private statusTitle(): string {
     if (this.rounds() === 0) {
-      return this.t('Today is not finished yet', '今日任务未完成');
+      return this.t('Today is not finished yet', '任务未完成');
     }
-    return this.t('Today is done', '今日任务已完成');
+    return this.t('Today is done', '任务完成');
   }
 
   private roundText(): string {
@@ -84,9 +84,9 @@ export struct TodayView {
       return this.t('Rounds finished for today', '今日轮次已用完');
     }
     if (rounds === 0) {
-      return this.t('Start today\'s learning', '开始今日学习');
+      return this.t('Round one', '开始学习');
     }
-    return this.t('Learn another round', '再学一轮');
+    return this.t('Round more', '再学一轮');
   }
 
   private canStart(): boolean {

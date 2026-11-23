@@ -1,7 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme, phonemeTypeBgFor,
-  phonemeTypeColorFor } from '../data/PhonemeData';
-import { SessionCard, normWord } from '../model/Models';
+  phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
+import { SessionCard, ipaFor, normWord } from '../model/Models';
+import { findEntry } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
@@ -62,6 +63,10 @@ export struct SoundPracticeView {
   private detailDescription(): string {
     const info = this.detailInfo();
     return info ? info.description : '';
+  }
+
+  private detailUsNote(): string {
+    return phonemeUsNote(this.currentSymbol());
   }
 
   private detailSpellings(): string[] {
@@ -225,6 +230,12 @@ export struct SoundPracticeView {
     return Palette.sub;
   }
 
+  // 选项单词的音标，按设置里的口音取英式或美式
+  private optionIpa(word: string): string {
+    const entry = findEntry(this.store.state, word);
+    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
   build() {
     Stack() {
       Column() {
@@ -306,6 +317,16 @@ export struct SoundPracticeView {
             .fontColor(Palette.sub)
             .textAlign(TextAlign.Center)
             .width('100%')
+
+          if (this.detailUsNote().length > 0) {
+            Text(this.detailUsNote())
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .textAlign(TextAlign.Center)
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+              .backgroundColor(Palette.surface)
+              .borderRadius(8)
+          }
 
           if (this.detailSpellings().length > 0) {
             Column({ space: 6 }) {
@@ -389,19 +410,15 @@ export struct SoundPracticeView {
             Text(displayPhoneme(this.currentSymbol()))
               .fontSize(48)
               .fontWeight(FontWeight.Bold)
-              .fontColor(Palette.ink)
-              .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
-              .onClick(() => {
-                this.showDetail = true;
+              .fontColor(this.detailColor())
+              .decoration({
+                type: this.answered ? TextDecorationType.Underline : TextDecorationType.None,
+                color: this.detailColor()
               })
-            Text('Details')
-              .fontSize(13)
-              .fontColor(Palette.primary)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(Palette.primarySoft)
-              .borderRadius(10)
               .onClick(() => {
-                this.showDetail = true;
+                if (this.answered) {
+                  this.showDetail = true;
+                }
               })
             Text('Listen')
               .fontSize(13)
@@ -432,15 +449,26 @@ export struct SoundPracticeView {
         } else {
           Column({ space: 10 }) {
             ForEach(this.options, (option: string, index: number) => {
-              Text(option)
-                .fontSize(18)
-                .fontColor(this.optionColor(index))
-                .textAlign(TextAlign.Center)
-                .width('100%')
-                .padding({ top: 15, bottom: 15 })
-                .backgroundColor(this.optionBg(index))
-                .borderRadius(14)
-                .onClick(() => this.answer(index))
+              Column({ space: 3 }) {
+                Text(option)
+                  .fontSize(18)
+                  .fontColor(this.optionColor(index))
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                // 答题后展示每个选项的音标
+                if (this.answered && this.optionIpa(option).length > 0) {
+                  Text(this.optionIpa(option))
+                    .fontSize(12)
+                    .fontColor(this.optionColor(index))
+                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                }
+              }
+              .width('100%')
+              .padding({ top: 12, bottom: 12 })
+              .backgroundColor(this.optionBg(index))
+              .borderRadius(14)
+              .onClick(() => this.answer(index))
             }, (option: string, index: number) => `${this.seed}_${index}_${option}`)
           }
           .width('100%')

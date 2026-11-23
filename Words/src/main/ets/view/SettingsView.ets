@@ -55,6 +55,7 @@ export struct SettingsView {
   @State lookupSaved: boolean = false;
   @State missingWords: string[] = [];
   @State missingQuery: string = '';
+  @State missingAddWord: string = '';
   private lookupDialog: CustomDialogController | null = null;
   // 空串显示分类列表，其余值进入对应二级设置页
   @State section: string = '';
@@ -172,14 +173,17 @@ export struct SettingsView {
   }
 
   // 打开时预填缺失词，查询成功后回填，确认后写入共享词典
-  private openMissingLookup(word: string): void {
+  private openMissingLookup(word: string, showForm: boolean = true): void {
     const dialog = new CustomDialogController({
       builder: WordLookupDialog({
         initialWord: word,
-        showForm: true,
+        showForm: showForm,
         onSaved: () => {
           this.refreshLists();
           this.onChange();
+        },
+        onClosed: (): void => {
+          this.lookupDialog?.close();
         },
         onToast: (message: string) => this.onToast(message)
       }),
@@ -189,6 +193,17 @@ export struct SettingsView {
     });
     this.lookupDialog = dialog;
     dialog.open();
+  }
+
+  // 手动输入任意单词或短语，打开查词弹窗后查询并确认入库
+  private openMissingAdd(): void {
+    const word = this.missingAddWord.trim();
+    if (word.length === 0) {
+      this.onToast(this.t('Enter a word first', '请先输入单词'));
+      return;
+    }
+    this.missingAddWord = '';
+    this.openMissingLookup(word, false);
   }
 
   private reminderTimeText(): string {
@@ -1102,6 +1117,29 @@ export struct SettingsView {
                 .fontColor(Palette.sub)
                 .lineHeight(18)
                 .width('100%')
+
+              Row({ space: 8 }) {
+                TextInput({
+                  placeholder: this.t('Word or phrase to add', '输入要添加的单词或短语'),
+                  text: this.missingAddWord
+                })
+                  .layoutWeight(1)
+                  .constraintSize({ minHeight: 44 })
+                  .borderRadius(12)
+                  .backgroundColor(Palette.surface)
+                  .padding({ left: 14, right: 14 })
+                  .onChange((value: string) => {
+                    this.missingAddWord = value;
+                  })
+                Text(this.t('Add', '添加'))
+                  .fontSize(12)
+                  .fontColor(Palette.onPrimary)
+                  .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+                  .backgroundColor(Palette.primary)
+                  .borderRadius(10)
+                  .onClick(() => this.openMissingAdd())
+              }
+              .width('100%')
 
               if (this.missingWords.length === 0) {
                 Text(this.t('Every word in your libraries is already in the dictionary.',

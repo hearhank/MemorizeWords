@@ -33,6 +33,9 @@ export struct LibraryManageView {
         this.refresh();
         this.onChange();
       },
+      onClosed: (): void => {
+        this.lookupDialog.close();
+      },
       onToast: (message: string) => this.onToast(message)
     }),
     autoCancel: true,

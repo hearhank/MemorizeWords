@@ -1,6 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
 import { LookupService } from '../service/LookupService';
+import { findEntry } from '../logic/Scheduler';
+import { DictEntry } from '../model/Models';
 import { AppButton, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -12,12 +14,17 @@ export struct WordLookupDialog {
   // 从缺失词列表打开时预填单词，并直接展示可编辑的录入表单
   initialWord: string = '';
   showForm: boolean = false;
+  // 非空表示覆盖现有词条：查询结果确认后写回该词条
+  editOriginal: string = '';
   onSaved: () => void = () => {};
+  // 由父组件持有的 controller 关闭弹窗，避免注入的 controller 不可用
+  onClosed: () => void = () => {};
   onToast: (message: string) => void = () => {};
 
   @State query: string = '';
   @State busy: boolean = false;
   @State found: boolean = false;
+  @State targetExists: boolean = false;
   @State status: string = '';
   @State formWord: string = '';
   @State formIpa: string = '';
@@ -30,15 +37,41 @@ export struct WordLookupDialog {
   aboutToAppear(): void {
     if (this.initialWord.length > 0) {
       this.query = this.initialWord;
+    } else if (this.editOriginal.length > 0) {
+      this.query = this.editOriginal;
     }
     if (this.showForm && this.initialWord.length > 0) {
       this.formWord = this.initialWord;
       this.found = true;
     }
+    this.refreshExisting(this.formWord.length > 0 ? this.formWord : this.query);
   }
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
+  }
+
+  // 当前准备保存的词：优先用表单里的词，还没查询时用输入框内容
+  private targetWord(): string {
+    const form = this.formWord.trim();
+    return form.length > 0 ? form : this.query.trim();
+  }
+
+  private existingEntry(): DictEntry | undefined {
+    const word = this.targetWord();
+    if (word.length === 0) {
+      return undefined;
+    }
+    return findEntry(this.store.state, word);
+  }
+
+  // 覆盖编辑或目标词已存在时，弹窗进入在线编辑模式
+  private editing(): boolean {
+    return this.editOriginal.length > 0 || this.targetExists;
+  }
+
+  private refreshExisting(word: string): void {
+    this.targetExists = word.trim().length > 0 && findEntry(this.store.state, word) !== undefined;
   }
 
   private async lookup(): Promise<void> {
@@ -64,6 +97,7 @@ export struct WordLookupDialog {
     this.formMeaningCn = result.meaningCn;
     this.formExample = result.example;
     this.found = true;
+    this.refreshExisting(this.formWord);
   }
 
   private async confirm(): Promise<void> {
@@ -72,21 +106,46 @@ export struct WordLookupDialog {
       this.onToast(this.t('Enter a word first', '请先填写单词'));
       return;
     }
-    const ok = await this.store.addWord(word, this.formIpa, this.formPos, this.formMeaning,
-      this.formExample, this.formMeaningCn, this.formIpaUs);
-    if (!ok) {
-      this.onToast(this.t('This word already exists', '该词条已存在'));
+    if (this.editOriginal.length > 0) {
+      const updated = await this.store.updateWord(this.editOriginal, word, this.formIpa, this.formPos,
+        this.formMeaning, this.formExample, this.formMeaningCn, this.formIpaUs);
+      if (!updated) {
+        this.onToast(this.t('Could not update this word', '无法更新该词条'));
+        return;
+      }
+      this.onToast(this.t('Word overwritten', '词条已覆盖'));
+      this.onSaved();
+      this.onClosed();
       return;
     }
-    this.onToast(this.t('Word added', '词条已添加'));
+    const existing = this.existingEntry();
+    if (existing) {
+      const updated = await this.store.updateWord(existing.word, word, this.formIpa, this.formPos,
+        this.formMeaning, this.formExample, this.formMeaningCn, this.formIpaUs);
+      if (!updated) {
+        this.onToast(this.t('Could not update this word', '无法更新该词条'));
+        return;
+      }
+      this.onToast(this.t('This word already existed and was updated', '该词条已存在，已更新'));
+    } else {
+      const ok = await this.store.addWord(word, this.formIpa, this.formPos, this.formMeaning,
+        this.formExample, this.formMeaningCn, this.formIpaUs);
+      if (!ok) {
+        this.onToast(this.t('This word already exists', '该词条已存在'));
+        return;
+      }
+      this.onToast(this.t('Word added', '词条已添加'));
+    }
     this.onSaved();
-    this.controller?.close();
+    this.onClosed();
   }
 
   build() {
     Column({ space: 12 }) {
       Row() {
-        Text(this.t('Online add word', '在线添加词条'))
+        Text(this.editing()
+          ? this.t('Online edit', '在线编辑')
+          : this.t('Online add word', '在线添加词条'))
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -95,7 +154,7 @@ export struct WordLookupDialog {
           .fontSize(16)
           .fontColor(Palette.sub)
           .padding(6)
-          .onClick(() => this.controller?.close())
+          .onClick(() => this.onClosed())
       }
       .width('100%')
 
@@ -115,6 +174,7 @@ export struct WordLookupDialog {
           .padding({ left: 12, right: 12 })
           .onChange((value: string) => {
             this.query = value;
+            this.refreshExisting(value);
           })
         Text(this.busy ? this.t('Looking up…', '查询中…') : this.t('Look up', '查询'))
           .fontSize(12)
@@ -145,6 +205,7 @@ export struct WordLookupDialog {
               .padding({ left: 12, right: 12 })
               .onChange((value: string) => {
                 this.formWord = value;
+                this.refreshExisting(value);
               })
             Row({ space: 8 }) {
               TextInput({ placeholder: this.t('IPA (UK)', '英式音标'), text: this.formIpa })
@@ -205,7 +266,9 @@ export struct WordLookupDialog {
                 this.formExample = value;
               })
             AppButton({
-              label: this.t('Confirm and add', '确认添加'),
+              label: this.editing()
+                ? this.t('Confirm & save', '确认保存')
+                : this.t('Confirm and add', '确认添加'),
               onTap: () => {
                 this.confirm();
               }
