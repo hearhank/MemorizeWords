@@ -9,6 +9,7 @@ import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
+import { tr } from '../common/I18n';
 
 @Component
 export struct CardView {
@@ -28,6 +29,10 @@ export struct CardView {
 
   private isWord(): boolean {
     return this.cardKind === 'word';
+  }
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
   }
 
   private soundPlayable(): boolean {
@@ -122,32 +127,47 @@ export struct CardView {
     return this.store.phonemeReview(child.id, this.cardKey);
   }
 
-  private statusText(): string {
+  private statusKind(): string {
     if (this.isWord()) {
       if (!this.entry()) {
-        return 'Not in dictionary';
+        return 'missing';
       }
       const review = this.wordReview();
       if (review && review.mastered) {
-        return 'Mastered';
+        return 'mastered';
       }
-      return review ? 'Learning' : 'New';
+      return review ? 'learning' : 'new';
     }
     const review = this.phonemeReview();
     if (review && review.mastered) {
-      return 'Mastered';
+      return 'mastered';
     }
-    return review ? 'Learning' : 'New';
+    return review ? 'learning' : 'new';
+  }
+
+  private statusText(): string {
+    const kind = this.statusKind();
+    if (kind === 'missing') {
+      return this.t('Not in dictionary', '词典未收录');
+    }
+    if (kind === 'mastered') {
+      return this.t('Mastered', '已掌握');
+    }
+    if (kind === 'learning') {
+      return this.t('Learning', '学习中');
+    }
+    return this.t('New', '新词');
   }
 
   private statusColor(): string {
-    if (this.isWord() && !this.entry()) {
+    const kind = this.statusKind();
+    if (kind === 'missing') {
       return Palette.warning;
     }
-    if (this.statusText() === 'Mastered') {
+    if (kind === 'mastered') {
       return Palette.success;
     }
-    if (this.statusText() === 'Learning') {
+    if (kind === 'learning') {
       return Palette.primary;
     }
     return Palette.sub;
@@ -191,7 +211,7 @@ export struct CardView {
   build() {
     Column() {
       Row({ space: 12 }) {
-        Text('Root')
+        Text(this.t('Root', '首张'))
           .fontSize(13)
           .fontColor(this.cardIndex > 0 ? Palette.primary : Palette.sub)
           .onClick(() => this.onRoot())
@@ -199,7 +219,7 @@ export struct CardView {
         Text(`${this.cardIndex + 1} / ${this.cardTotal}`)
           .fontSize(12)
           .fontColor(Palette.sub)
-        Text('Done')
+        Text(this.t('Done', '完成'))
           .fontSize(13)
           .fontColor(Palette.primary)
           .onClick(() => this.onClose())
@@ -240,7 +260,7 @@ export struct CardView {
         }
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
         if (this.inLibrary()) {
-          Tag({ label: 'In your library' })
+          Tag({ label: this.t('In your library', '已在词库中') })
         }
         Blank()
         SpeakerButton({
@@ -280,7 +300,7 @@ export struct CardView {
 
       if (this.entry()) {
         Column({ space: 8 }) {
-          Text('Meaning')
+          Text(this.t('Meaning', '释义'))
             .fontSize(11)
             .fontColor(Palette.sub)
             .width('100%')
@@ -289,7 +309,7 @@ export struct CardView {
             fontSize: 20,
             onWord: (word: string) => this.onOpenWord(word)
           })
-          Text('Underlined words open their own card.')
+          Text(this.t('Underlined words open their own card.', '带下划线的单词可以打开独立卡片。'))
             .fontSize(11)
             .fontColor(Palette.sub)
             .width('100%')
@@ -297,7 +317,7 @@ export struct CardView {
         .width('100%')
 
         Column({ space: 6 }) {
-          Text('Example')
+          Text(this.t('Example', '例句'))
             .fontSize(11)
             .fontColor(Palette.sub)
             .width('100%')
@@ -311,12 +331,13 @@ export struct CardView {
         .width('100%')
       } else {
         Column({ space: 6 }) {
-          Text('This word is not in the shared dictionary yet.')
+          Text(this.t('This word is not in the shared dictionary yet.', '共享词典尚未收录这个单词。'))
             .fontSize(15)
             .fontColor(Palette.warning)
             .textAlign(TextAlign.Center)
             .width('100%')
-          Text('Add it from Words > Dictionary, then it can be studied and linked here.')
+          Text(this.t('Add it from Words > Dictionary, then it can be studied and linked here.',
+            '可在「单词 > 词典」里添加，之后就能学习和关联。'))
             .fontSize(12)
             .fontColor(Palette.sub)
             .textAlign(TextAlign.Center)
@@ -386,7 +407,7 @@ export struct CardView {
 
       if (this.spellings().length > 0) {
         Column({ space: 6 }) {
-          Text('Common spellings')
+          Text(this.t('Common spellings', '常见拼写'))
             .fontSize(11)
             .fontColor(Palette.sub)
             .width('100%')
@@ -408,7 +429,7 @@ export struct CardView {
 
       Divider().color(Palette.line)
 
-      Text('Example words')
+      Text(this.t('Example words', '示例单词'))
         .fontSize(15)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.ink)
@@ -422,7 +443,7 @@ export struct CardView {
       .width('100%')
 
       AppButton({
-        label: 'Practice this sound',
+        label: this.t('Practice this sound', '练习这个音标'),
         bg: Palette.primarySoft,
         fg: Palette.primary,
         onTap: () => this.onPracticeSound(this.cardKey)
@@ -508,7 +529,7 @@ export struct CardView {
 
   private exampleText(): string {
     const example = this.entryExample();
-    return example.length > 0 ? example : '[This is an example sentence.]';
+    return example.length > 0 ? example : this.t('[This is an example sentence.]', '[示例句子]');
   }
 
   private reviewLine(): string {
@@ -517,8 +538,10 @@ export struct CardView {
       return '';
     }
     if (review.mastered) {
-      return 'This word is mastered. It still comes back for review.';
+      return this.t('This word is mastered. It still comes back for review.',
+        '这个单词已掌握，仍会定期复习。');
     }
-    return `Reviews: ${review.reps} · Next review in ${review.intervalDays} day(s)`;
+    return this.t(`Reviews: ${review.reps} · Next review in ${review.intervalDays} day(s)`,
+      `复习 ${review.reps} 次 · ${review.intervalDays} 天后复习`);
   }
 }

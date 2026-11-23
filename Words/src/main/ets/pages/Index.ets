@@ -194,7 +194,7 @@ struct Index {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       await this.store.init(context);
     } catch (error) {
-      this.toast('Failed to load local data');
+      this.toast(this.t('Failed to load local data', '本地数据加载失败'));
     }
     this.ready = true;
     this.route = this.store.state.children.length > 0 ? 'main' : 'onboarding';
@@ -343,7 +343,7 @@ struct Index {
   private startStudy(backRoute: string = 'main'): void {
     const child = this.store.activeChild();
     if (!child) {
-      this.toast('Add a user first');
+      this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     const plan: PlanResult = this.store.startStudy(child.id);
@@ -370,7 +370,7 @@ struct Index {
   private startReview(): void {
     const child = this.store.activeChild();
     if (!child) {
-      this.toast('Add a user first');
+      this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     const plan: PlanResult = this.store.startReview(child.id);
@@ -387,7 +387,7 @@ struct Index {
   private startPractice(backRoute: string = 'main'): void {
     const child = this.store.activeChild();
     if (!child) {
-      this.toast('Add a user first');
+      this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     // 练习刚学完的那一轮内容，单词与音标在同一个队列里
@@ -416,7 +416,7 @@ struct Index {
   private reviewDay(keys: string[]): void {
     const child = this.store.activeChild();
     if (!child) {
-      this.toast('Add a user first');
+      this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     const reason = this.store.startQuickReview(child.id, keys);
@@ -435,7 +435,7 @@ struct Index {
   private startPinnedReview(): void {
     const child = this.store.activeChild();
     if (!child) {
-      this.toast('Add a user first');
+      this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     const keys = this.store.pinnedWords(child.id);
@@ -460,7 +460,7 @@ struct Index {
   private startWeakStudy(): void {
     const child = this.store.activeChild();
     if (!child) {
-      this.toast('Add a user first');
+      this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     const count = this.store.startWeakStudy(child.id);
@@ -476,7 +476,7 @@ struct Index {
   private async importWords(targetLibraryId: string): Promise<void> {
     const child = this.store.activeChild();
     if (!child) {
-      this.toast('Add a user first');
+      this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     try {
@@ -521,14 +521,16 @@ struct Index {
       const result = await FileService.saveText(context, 'memorize-backup.json', content);
       if (result === SaveResult.SAVED) {
         await this.store.markBackupExported();
-        this.toast('Backup saved', 'result');
+        this.toast(this.t('Backup saved', '备份已保存'), 'result');
         this.bump();
         return;
       }
-      this.toast(result === SaveResult.CANCELLED ? 'Export cancelled' : 'Could not export the backup',
+      this.toast(result === SaveResult.CANCELLED
+        ? this.t('Export cancelled', '已取消导出')
+        : this.t('Could not export the backup', '无法导出备份'),
         result === SaveResult.CANCELLED ? 'result' : 'error');
     } catch (error) {
-      this.toast('Could not export the backup', 'error');
+      this.toast(this.t('Could not export the backup', '无法导出备份'), 'error');
     }
   }
 

@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ChildProfile } from '../model/Models';
 import { Palette } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 @Component
 export struct CardConfigView {
@@ -14,6 +15,10 @@ export struct CardConfigView {
 
   aboutToAppear(): void {
     this.bound = this.store.cardChildFor(this.formId);
+  }
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
   }
 
   private children(): ChildProfile[] {
@@ -43,7 +48,7 @@ export struct CardConfigView {
       .layoutWeight(1)
 
       if (selected) {
-        Text('Selected')
+        Text(this.t('Selected', '已选择'))
           .fontSize(11)
           .fontColor(Palette.primary)
           .padding({ left: 10, right: 10, top: 4, bottom: 4 })
@@ -64,12 +69,12 @@ export struct CardConfigView {
   build() {
     Column({ space: 16 }) {
       Row() {
-        Text('Back')
+        Text(this.t('Back', '返回'))
           .fontSize(14)
           .fontColor(Palette.primary)
           .onClick(() => this.onBack())
         Blank()
-        Text('Done')
+        Text(this.t('Done', '完成'))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.primary)
@@ -78,11 +83,11 @@ export struct CardConfigView {
       .width('100%')
 
       Column({ space: 4 }) {
-        Text('Card settings')
+        Text(this.t('Card settings', '卡片设置'))
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.ink)
-        Text('Choose which child this card shows.')
+        Text(this.t('Choose which child this card shows.', '选择这张卡片显示哪个孩子的数据。'))
           .fontSize(13)
           .fontColor(Palette.sub)
       }
@@ -91,7 +96,8 @@ export struct CardConfigView {
 
       Column({ space: 10 }) {
         Column() {
-          this.option('Follow current child', 'Matches whoever is active in the app.', this.bound.length === 0)
+          this.option(this.t('Follow current child', '跟随当前孩子'),
+            this.t('Matches whoever is active in the app.', '与 App 内当前选中的孩子一致。'), this.bound.length === 0)
         }
         .onClick(() => this.choose(''))
       }
@@ -100,12 +106,12 @@ export struct CardConfigView {
 
       if (this.children().length > 0) {
         Column({ space: 10 }) {
-          Text('Children')
+          Text(this.t('Children', '孩子'))
             .fontSize(12)
             .fontColor(Palette.sub)
           ForEach(this.children(), (child: ChildProfile) => {
             Column() {
-              this.option(child.name, 'Show this child on the card.', this.bound === child.id)
+              this.option(child.name, this.t('Show this child on the card.', '卡片显示这个孩子的数据。'), this.bound === child.id)
             }
             .onClick(() => this.choose(child.id))
           }, (child: ChildProfile) => child.id)
@@ -114,10 +120,10 @@ export struct CardConfigView {
         .width('100%')
       } else {
         Column({ space: 4 }) {
-          Text('No child yet')
+          Text(this.t('No child yet', '还没有孩子档案'))
             .fontSize(15)
             .fontColor(Palette.ink)
-          Text('Add a child first, then bind it to this card.')
+          Text(this.t('Add a child first, then bind it to this card.', '请先添加孩子档案，再把卡片绑定到孩子。'))
             .fontSize(12)
             .fontColor(Palette.sub)
         }

@@ -7,6 +7,7 @@ import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
+import { tr } from '../common/I18n';
 
 @Component
 export struct StudyView {
@@ -38,6 +39,10 @@ export struct StudyView {
   onOpenPhoneme: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
   private timerId: number = -1;
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
 
   aboutToAppear(): void {
     TtsService.get().ensure();
@@ -226,7 +231,7 @@ export struct StudyView {
   studyView() {
     Column({ space: 14 }) {
       Row() {
-        Text('Study')
+        Text(this.t('Study', '学习'))
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -234,7 +239,7 @@ export struct StudyView {
         Text(this.cardCounter)
           .fontSize(13)
           .fontColor(Palette.sub)
-        Text('  Close')
+        Text(this.t('  Close', '  关闭'))
           .fontSize(13)
           .fontColor(Palette.primary)
           .onClick(() => {
@@ -323,7 +328,7 @@ export struct StudyView {
               // 未揭示提示和揭示后的释义共用固定高度；只有点 more... 才允许卡片变高
               Column({ space: 6 }) {
                 if (this.revealed) {
-                  Text('Meaning')
+                  Text(this.t('Meaning', '释义'))
                     .fontSize(11)
                     .fontColor(Palette.sub)
                     .width('100%')
@@ -333,7 +338,7 @@ export struct StudyView {
                       fontSize: 20,
                       onWord: (word: string) => this.onOpenWord(word)
                     })
-                    Text('Underlined words open their own card.')
+                    Text(this.t('Underlined words open their own card.', '带下划线的单词可以打开独立卡片。'))
                       .fontSize(11)
                       .fontColor(Palette.sub)
                       .width('100%')
@@ -344,7 +349,7 @@ export struct StudyView {
                       .maxLines(3)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .width('100%')
-                    Text('more...')
+                    Text(this.t('more...', '更多...'))
                       .fontSize(12)
                       .fontColor(Palette.primary)
                       .width('100%')
@@ -355,10 +360,10 @@ export struct StudyView {
                       })
                   }
                 } else {
-                  Text('Tap to reveal the meaning')
+                  Text(this.t('Tap to reveal the meaning', '点击显示释义'))
                     .fontSize(14)
                     .fontColor(Palette.sub)
-                  Text('Try to remember before you look.')
+                  Text(this.t('Try to remember before you look.', '看答案前先回忆一下。'))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                 }
@@ -386,12 +391,12 @@ export struct StudyView {
             )
 
             AppButton({
-              label: 'Next',
+              label: this.t('Next', '下一步'),
               isEnabled: !this.audioBusy,
               onTap: () => this.advance()
             })
 
-            Text('Tap Next or swipe the card to continue.')
+            Text(this.t('Tap Next or swipe the card to continue.', '点“下一步”或滑动卡片继续。'))
               .fontSize(12)
               .fontColor(Palette.sub)
               .textAlign(TextAlign.Center)
@@ -414,7 +419,7 @@ export struct StudyView {
     Column({ space: 18 }) {
       Row() {
         Blank()
-        Text('Close')
+        Text(this.t('Close', '关闭'))
           .fontSize(13)
           .fontColor(Palette.primary)
           .onClick(() => this.finish())
@@ -423,12 +428,12 @@ export struct StudyView {
       .padding({ left: 20, right: 20, top: 12 })
 
       Blank()
-      Text('Close your eyes')
+      Text(this.t('Close your eyes', '闭上眼睛'))
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
         .textAlign(TextAlign.Center)
-      Text('Recall what you just learned in this round.')
+      Text(this.t('Recall what you just learned in this round.', '回忆这一轮刚学过的内容。'))
         .fontSize(14)
         .fontColor(Palette.sub)
         .textAlign(TextAlign.Center)
@@ -441,12 +446,12 @@ export struct StudyView {
         .fontColor(this.recallDone ? Palette.success : Palette.primary)
 
       if (this.recallDone) {
-        Text('Time is up. Ready for practice?')
+        Text(this.t('Time is up. Ready for practice?', '时间到，准备练习了吗？'))
           .fontSize(16)
           .fontColor(Palette.ink)
           .textAlign(TextAlign.Center)
       } else {
-        Text('Stay calm and go over the cards in your mind.')
+        Text(this.t('Stay calm and go over the cards in your mind.', '放轻松，在脑海里过一遍卡片。'))
           .fontSize(13)
           .fontColor(Palette.sub)
           .textAlign(TextAlign.Center)
@@ -456,7 +461,7 @@ export struct StudyView {
 
       if (this.recallDone) {
         AppButton({
-          label: 'Start practice',
+          label: this.t('Start practice', '开始练习'),
           onTap: () => this.onDone()
         })
       }
@@ -470,12 +475,12 @@ export struct StudyView {
   emptyView() {
     Column({ space: 14 }) {
       Blank()
-      Text('No cards for this round')
+      Text(this.t('No cards for this round', '本轮没有卡片'))
         .fontSize(18)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.ink)
       Blank()
-      AppButton({ label: 'Close', onTap: () => this.finish() })
+      AppButton({ label: this.t('Close', '关闭'), onTap: () => this.finish() })
     }
     .width('100%')
     .height('100%')

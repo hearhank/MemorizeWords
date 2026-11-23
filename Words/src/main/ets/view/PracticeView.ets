@@ -417,7 +417,7 @@ export struct PracticeView {
       Column() {
         if (this.qEmpty || this.qTotal === 0) {
           Blank()
-          Text('No practice available')
+          Text(this.t('No practice available', '暂无可练习的内容'))
             .fontSize(15)
             .fontColor(Palette.sub)
           Blank()
@@ -445,7 +445,7 @@ export struct PracticeView {
   quizView() {
     Column({ space: 14 }) {
       Row() {
-        Text('Practice')
+        Text(this.t('Practice', '练习'))
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -453,7 +453,7 @@ export struct PracticeView {
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
           .fontColor(Palette.sub)
-        Text('  Close')
+        Text(this.t('  Close', '  关闭'))
           .fontSize(13)
           .fontColor(Palette.primary)
           .onClick(() => this.finish())
@@ -488,7 +488,7 @@ export struct PracticeView {
                   .width(26)
                   .height(26)
                   .fillColor(this.audioBusy ? Palette.sub : Palette.primary)
-                Text('Play word')
+                Text(this.t('Play word', '播放单词'))
                   .fontSize(28)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
@@ -512,7 +512,7 @@ export struct PracticeView {
                 .textAlign(TextAlign.Center)
                 .width('100%')
                 .height(34)
-              Text('Tap to listen again')
+              Text(this.t('Tap to listen again', '点击再听一次'))
                 .fontSize(12)
                 .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
                 .textAlign(TextAlign.Center)
@@ -633,7 +633,7 @@ export struct PracticeView {
 
       // 答完后按钮隐藏但保留占位，防止填空区元素上移
       AppButton({
-        label: 'Check',
+        label: this.t('Check', '检查'),
         onTap: () => this.checkFill()
       })
         .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
@@ -644,7 +644,7 @@ export struct PracticeView {
   @Builder
   spellingArea() {
     Column({ space: 10 }) {
-      TextInput({ placeholder: 'Type the word', text: this.typed })
+      TextInput({ placeholder: this.t('Type the word', '输入单词'), text: this.typed })
         .fontSize(18)
         .constraintSize({ minHeight: 50 })
         .borderRadius(12)
@@ -655,7 +655,7 @@ export struct PracticeView {
         })
       // 答完后按钮隐藏但保留占位，防止拼写区元素上移
       AppButton({
-        label: 'Check',
+        label: this.t('Check', '检查'),
         onTap: () => this.checkSpelling()
       })
         .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
@@ -668,7 +668,7 @@ export struct PracticeView {
   reviewView() {
     Column({ space: 14 }) {
       Row() {
-        Text('Review')
+        Text(this.t('Review', '复习'))
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -676,7 +676,7 @@ export struct PracticeView {
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
           .fontColor(Palette.sub)
-        Text('  Close')
+        Text(this.t('  Close', '  关闭'))
           .fontSize(13)
           .fontColor(Palette.primary)
           .onClick(() => this.finish())
@@ -729,7 +729,7 @@ export struct PracticeView {
                 .width('100%')
             } else {
               Column({ space: 8 }) {
-                Text('Meaning')
+                Text(this.t('Meaning', '释义'))
                   .fontSize(11)
                   .fontColor(Palette.sub)
                   .width('100%')
@@ -741,7 +741,7 @@ export struct PracticeView {
               .width('100%')
             }
 
-            Text('This card will come back in the practice.')
+            Text(this.t('This card will come back in the practice.', '这张卡稍后会在练习中再次出现。'))
               .fontSize(12)
               .fontColor(Palette.sub)
               .textAlign(TextAlign.Center)
@@ -752,7 +752,7 @@ export struct PracticeView {
           .backgroundColor(Palette.surface)
           .borderRadius(22)
 
-          AppButton({ label: 'Continue', isEnabled: !this.audioBusy, onTap: () => this.continueReview() })
+          AppButton({ label: this.t('Continue', '继续'), isEnabled: !this.audioBusy, onTap: () => this.continueReview() })
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
@@ -787,7 +787,9 @@ export struct PracticeView {
         }
         if (this.resultCorrect) {
           // 答对后给出学习页链接
-          Text(this.qKind === 'phoneme' ? 'Open phoneme card' : 'Open word card')
+          Text(this.qKind === 'phoneme'
+            ? this.t('Open phoneme card', '打开音标卡片')
+            : this.t('Open word card', '打开单词卡片'))
             .fontSize(13)
             .fontColor(Palette.primary)
             .padding({ left: 12, right: 12, top: 6, bottom: 6 })
@@ -795,14 +797,15 @@ export struct PracticeView {
             .borderRadius(10)
             .onClick(() => this.openResultCard())
         } else {
-          Text('You have used all three tries for this card. It will come back in review.')
+          Text(this.t('You have used all three tries for this card. It will come back in review.',
+            '这张卡的三次机会已用完，稍后会在复习中再次出现。'))
             .fontSize(13)
             .fontColor(Palette.sub)
             .textAlign(TextAlign.Center)
             .lineHeight(20)
             .width('100%')
         }
-        AppButton({ label: 'Next', isEnabled: !this.audioBusy, onTap: () => this.resultNext() })
+        AppButton({ label: this.t('Next', '下一步'), isEnabled: !this.audioBusy, onTap: () => this.resultNext() })
       }
       .width('86%')
       .padding(24)
@@ -829,15 +832,16 @@ export struct PracticeView {
         : this.roundText())
         .fontSize(13)
         .fontColor(this.quick ? Palette.sub : Palette.success)
-      Text(`${this.qFirstTry} / ${this.qTotal} correct on first try`)
+      Text(this.t(`${this.qFirstTry} / ${this.qTotal} correct on first try`,
+        `${this.qFirstTry} / ${this.qTotal} 首次答对`))
         .fontSize(15)
         .fontColor(Palette.sub)
       if (this.qReviewed > 0) {
-        Text(`${this.qReviewed} cards reviewed`)
+        Text(this.t(`${this.qReviewed} cards reviewed`, `${this.qReviewed} 张卡片需要复习`))
           .fontSize(14)
           .fontColor(Palette.warning)
         Column({ space: 8 }) {
-          Text('Needs review')
+          Text(this.t('Needs review', '需要复习'))
             .fontSize(12)
             .fontColor(Palette.sub)
             .width('100%')
@@ -853,7 +857,7 @@ export struct PracticeView {
         }
         .width('100%')
       } else if (this.qTotal > 0) {
-        Text('All correct on the first try')
+        Text(this.t('All correct on the first try', '首次全部答对'))
           .fontSize(14)
           .fontColor(Palette.success)
       }
@@ -870,27 +874,27 @@ export struct PracticeView {
 
   private promptTitle(): string {
     if (this.qKind === 'phoneme') {
-      return 'Which word has this sound?';
+      return this.t('Which word has this sound?', '哪个单词包含这个音？');
     }
     if (this.qType === 'audio') {
-      return 'Listen and choose the meaning';
+      return this.t('Listen and choose the meaning', '听音选择释义');
     }
     if (this.qType === 'meaning') {
-      return 'Choose the word that matches';
+      return this.t('Choose the word that matches', '选择对应的单词');
     }
     if (this.qType === 'sound') {
-      return 'Choose the word with this sound';
+      return this.t('Choose the word with this sound', '选择包含这个音的单词');
     }
     if (this.qType === 'listen-spell') {
       if (this.qMasked.length > 0) {
-        return 'Listen and build the word';
+        return this.t('Listen and build the word', '听音拼出单词');
       }
-      return 'Listen and spell the word';
+      return this.t('Listen and spell the word', '听音拼写单词');
     }
     if (this.qType === 'spelling' && this.qMasked.length > 0) {
-      return 'Complete the word';
+      return this.t('Complete the word', '补全单词');
     }
-    return 'Spell the word';
+    return this.t('Spell the word', '拼写单词');
   }
 
   private optionBg(index: number): string {

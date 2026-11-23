@@ -7,6 +7,7 @@ import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
+import { tr } from '../common/I18n';
 
 function shufflePractice(items: string[]): string[] {
   const copy = items.slice();
@@ -30,6 +31,10 @@ export struct SoundPracticeView {
   onToast: (message: string) => void = () => {};
 
   private total: number = 5;
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
   // 已经出现过的选项单词，尽量让 5 道题不重复
   private usedWords: string[] = [];
   @State questionIndex: number = 0;
@@ -301,12 +306,12 @@ export struct SoundPracticeView {
     Stack() {
       Column() {
         Row() {
-          Text('Back')
+          Text(this.t('Back', '返回'))
             .fontSize(14)
             .fontColor(Palette.primary)
             .onClick(() => this.onBack())
           Blank()
-          Text('Sound practice')
+          Text(this.t('Sound practice', '音标练习'))
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.ink)
@@ -342,12 +347,12 @@ export struct SoundPracticeView {
   detailSheet() {
     Column() {
       Row() {
-        Text('Sound Details')
+        Text(this.t('Sound Details', '音标详情'))
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
         Blank()
-        Text('Close')
+        Text(this.t('Close', '关闭'))
           .fontSize(14)
           .fontColor(Palette.primary)
           .onClick(() => {
@@ -391,7 +396,7 @@ export struct SoundPracticeView {
 
           if (this.detailSpellings().length > 0) {
             Column({ space: 6 }) {
-              Text('Common spellings')
+              Text(this.t('Common spellings', '常见拼写'))
                 .fontSize(11)
                 .fontColor(Palette.sub)
                 .width('100%')
@@ -413,14 +418,14 @@ export struct SoundPracticeView {
 
           Divider().color(Palette.line)
 
-          Text('Example words')
+          Text(this.t('Example words', '示例单词'))
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.ink)
             .width('100%')
 
           if (this.examples().length === 0) {
-            Text('No example words yet')
+            Text(this.t('No example words yet', '还没有示例单词'))
               .fontSize(13)
               .fontColor(Palette.sub)
               .width('100%')
@@ -488,7 +493,7 @@ export struct SoundPracticeView {
               onTap: () => this.speakQuestion()
             })
           }
-          Text('Which word has this sound?')
+          Text(this.t('Which word has this sound?', '哪个单词包含这个音？'))
             .fontSize(15)
             .fontColor(Palette.sub)
         }
@@ -498,7 +503,7 @@ export struct SoundPracticeView {
         .borderRadius(22)
 
         if (this.options.length === 0) {
-          Text('No example words are available for this sound yet.')
+          Text(this.t('No example words are available for this sound yet.', '这个音标暂时还没有示例单词。'))
             .fontSize(14)
             .fontColor(Palette.sub)
             .width('100%')
@@ -532,7 +537,7 @@ export struct SoundPracticeView {
           .width('100%')
 
           // 按钮始终占位，答题前后只切换可见性，避免内容高度变化
-          AppButton({ label: 'Next', onTap: () => this.next() })
+          AppButton({ label: this.t('Next', '下一步'), onTap: () => this.next() })
             .visibility(this.answered ? Visibility.Visible : Visibility.Hidden)
         }
       }
@@ -547,13 +552,14 @@ export struct SoundPracticeView {
   summaryView() {
     Column() {
       Column({ space: 14 }) {
-        Text('Sound practice complete')
+        Text(this.t('Sound practice complete', '音标练习完成'))
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.ink)
           .textAlign(TextAlign.Center)
           .width('100%')
-        Text(`${this.score()} correct out of ${this.results.length}`)
+        Text(this.t(`${this.score()} correct out of ${this.results.length}`,
+          `${this.results.length} 题中答对 ${this.score()} 题`))
           .fontSize(15)
           .fontColor(Palette.sub)
           .textAlign(TextAlign.Center)
@@ -562,9 +568,9 @@ export struct SoundPracticeView {
       .width('100%')
 
       Column({ space: 12 }) {
-        AppButton({ label: 'Practice again', onTap: () => this.restart() })
+        AppButton({ label: this.t('Practice again', '再练一次'), onTap: () => this.restart() })
         AppButton({
-          label: 'Back to sound card',
+          label: this.t('Back to sound card', '返回音标卡片'),
           bg: Palette.primarySoft,
           fg: Palette.primary,
           onTap: () => this.onBack()

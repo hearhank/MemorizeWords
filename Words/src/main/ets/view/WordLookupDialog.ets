@@ -198,7 +198,7 @@ export struct WordLookupDialog {
       if (this.found) {
         Scroll() {
           Column({ space: 8 }) {
-            TextInput({ placeholder: 'Word', text: this.formWord })
+            TextInput({ placeholder: this.t('Word', '单词'), text: this.formWord })
               .constraintSize({ minHeight: 42 })
               .borderRadius(10)
               .backgroundColor(Palette.surface)
