@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { phonemeAudioFile } from '../data/PhonemeData';
-import { markAudioBusy } from '../common/AudioState';
+import { AUDIO_OWNER_PHONEME, markAudioBusy } from '../common/AudioState';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizePhonemeAudio';
@@ -28,7 +28,7 @@ export class PhonemeAudio {
     }
     this.playFile(context, file).catch((error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'phoneme audio failed %{public}s', `${error.code}`);
-      markAudioBusy(false);
+      markAudioBusy(AUDIO_OWNER_PHONEME, false);
     });
   }
 
@@ -49,7 +49,7 @@ export class PhonemeAudio {
 
   private async playFile(context: common.Context, file: string): Promise<void> {
     await this.stopCurrent();
-    markAudioBusy(true);
+    markAudioBusy(AUDIO_OWNER_PHONEME, true);
     const player = await media.createAVPlayer();
     this.player = player;
     const raw = await context.resourceManager.getRawFd(file);
@@ -76,7 +76,7 @@ export class PhonemeAudio {
   private releasePlayer(player: media.AVPlayer): void {
     if (this.player === player) {
       this.player = null;
-      markAudioBusy(false);
+      markAudioBusy(AUDIO_OWNER_PHONEME, false);
     }
     try {
       if (player.state !== 'released') {

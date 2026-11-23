@@ -6,6 +6,7 @@ import dictionaryCsvTest from './DictionaryCsv.test';
 import dictionaryCleanupTest from './DictionaryCleanup.test';
 import dictionaryLookupTest from './DictionaryLookup.test';
 import cardDataTest from './CardData.test';
+import audioLockTest from './AudioLock.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -16,4 +17,5 @@ export default function testsuite() {
   dictionaryCleanupTest();
   dictionaryLookupTest();
   cardDataTest();
+  audioLockTest();
 }

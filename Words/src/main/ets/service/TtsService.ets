@@ -1,7 +1,7 @@
 import { textToSpeech } from '@kit.CoreSpeechKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { markAudioBusy } from '../common/AudioState';
+import { AUDIO_OWNER_TTS, markAudioBusy } from '../common/AudioState';
 import { clampTtsRate } from '../model/Models';
 
 const DOMAIN = 0x0100;
@@ -132,17 +132,17 @@ export class TtsService {
     };
     const listener: textToSpeech.SpeakListener = {
       onStart: (requestId: string, response: textToSpeech.StartResponse): void => {
-        markAudioBusy(true);
+        markAudioBusy(AUDIO_OWNER_TTS, true);
       },
       onComplete: (requestId: string, response: textToSpeech.CompleteResponse): void => {
-        markAudioBusy(false);
+        markAudioBusy(AUDIO_OWNER_TTS, false);
       },
       onStop: (requestId: string, response: textToSpeech.StopResponse): void => {
-        markAudioBusy(false);
+        markAudioBusy(AUDIO_OWNER_TTS, false);
       },
       onError: (requestId: string, errorCode: number, errorMessage: string): void => {
         hilog.warn(DOMAIN, TAG, 'tts error %{public}d %{public}s', errorCode, errorMessage);
-        markAudioBusy(false);
+        markAudioBusy(AUDIO_OWNER_TTS, false);
       }
     };
     textToSpeech.createEngine(params)
@@ -178,12 +178,12 @@ export class TtsService {
           this.installEnglishVoice().then((ok: boolean) => {
             if (!ok) {
               this.unavailable = true;
-              markAudioBusy(false);
+              markAudioBusy(AUDIO_OWNER_TTS, false);
             }
           });
         } else {
           this.unavailable = true;
-          markAudioBusy(false);
+          markAudioBusy(AUDIO_OWNER_TTS, false);
         }
       });
   }
@@ -195,10 +195,10 @@ export class TtsService {
     }
     // 引擎确认不可用时直接放弃，避免界面一直停留在“播放中”
     if (this.unavailable) {
-      markAudioBusy(false);
+      markAudioBusy(AUDIO_OWNER_TTS, false);
       return;
     }
-    markAudioBusy(true);
+    markAudioBusy(AUDIO_OWNER_TTS, true);
     if (this.engine === null) {
       this.ensure();
       if (this.pending.length < 4) {
@@ -233,7 +233,7 @@ export class TtsService {
           this.pending.push(value);
         }
       } else {
-        markAudioBusy(false);
+        markAudioBusy(AUDIO_OWNER_TTS, false);
       }
     }
   }
