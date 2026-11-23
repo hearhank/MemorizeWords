@@ -1,0 +1,79 @@
+// 需要增量同步的数据域；只有被标记的域才会在 flush 时比对并写库
+// 纯数据结构（不依赖 ArkData），便于在无设备的本地单测中验证脏标记语义
+export interface DirtyFlags {
+  dictionary: boolean;
+  dictionaryEdits: boolean;
+  libraries: boolean;
+  children: boolean;
+  reviews: boolean;
+  days: boolean;
+  cursors: boolean;
+  messages: boolean;
+  meta: boolean;
+  cleanup: boolean;
+  milestones: boolean;
+}
+
+export function emptyDirty(): DirtyFlags {
+  return {
+    dictionary: false,
+    dictionaryEdits: false,
+    libraries: false,
+    children: false,
+    reviews: false,
+    days: false,
+    cursors: false,
+    messages: false,
+    meta: false,
+    cleanup: false,
+    milestones: false
+  };
+}
+
+export function allDirty(): DirtyFlags {
+  return {
+    dictionary: true,
+    dictionaryEdits: true,
+    libraries: true,
+    children: true,
+    reviews: true,
+    days: true,
+    cursors: true,
+    messages: true,
+    meta: true,
+    cleanup: true,
+    milestones: true
+  };
+}
+
+// 逐域复制：flush 开始时取副本，写库期间的新修改留在原对象里，互不覆盖
+export function copyDirty(source: DirtyFlags): DirtyFlags {
+  return {
+    dictionary: source.dictionary,
+    dictionaryEdits: source.dictionaryEdits,
+    libraries: source.libraries,
+    children: source.children,
+    reviews: source.reviews,
+    days: source.days,
+    cursors: source.cursors,
+    messages: source.messages,
+    meta: source.meta,
+    cleanup: source.cleanup,
+    milestones: source.milestones
+  };
+}
+
+// 把 source 中为 true 的域并入 target，用于写库失败后回填脏标记
+export function mergeDirty(target: DirtyFlags, source: DirtyFlags): void {
+  target.dictionary = target.dictionary || source.dictionary;
+  target.dictionaryEdits = target.dictionaryEdits || source.dictionaryEdits;
+  target.libraries = target.libraries || source.libraries;
+  target.children = target.children || source.children;
+  target.reviews = target.reviews || source.reviews;
+  target.days = target.days || source.days;
+  target.cursors = target.cursors || source.cursors;
+  target.messages = target.messages || source.messages;
+  target.meta = target.meta || source.meta;
+  target.cleanup = target.cleanup || source.cleanup;
+  target.milestones = target.milestones || source.milestones;
+}

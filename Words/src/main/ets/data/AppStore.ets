@@ -37,7 +37,8 @@ import {
   ttsRateOf
 } from '../model/Models';
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
-import { AppDatabase, DirtyFlags, emptyDirty } from './AppDatabase';
+import { AppDatabase } from './AppDatabase';
+import { DirtyFlags, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
 import { CardService } from '../service/CardService';
@@ -326,6 +327,8 @@ export class AppStore {
   private db: AppDatabase = new AppDatabase();
   private writeChain: Promise<void> = Promise.resolve();
   private dirty: DirtyFlags = emptyDirty();
+  // 是否有写库事务在进行：避免两次 flush 的脏域快照互相覆盖
+  private flushing: boolean = false;
   private pendingImportAll: boolean = false;
 
   async init(context: common.Context): Promise<void> {
@@ -641,6 +644,10 @@ export class AppStore {
     }
     // 即使本轮没有新修改，也要等待已排队的写库任务完成
     await this.writeChain;
+    // 写库期间产生的修改会在事务成功后自动补排，退到后台前也要等它写完
+    while (this.flushing) {
+      await this.writeChain;
+    }
     this.publishCard();
   }
 
@@ -656,37 +663,50 @@ export class AppStore {
     this.dirty.reviews = true;
   }
 
-  private markAllDirty(): void {
-    this.dirty.dictionary = true;
-    this.dirty.dictionaryEdits = true;
-    this.dirty.reviews = true;
-  }
-
   private flushState(): void {
-    if (this.db.ready() && !this.pendingImportAll) {
-      const dirty: DirtyFlags = this.dirty;
-      this.dirty = emptyDirty();
-      // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
-      dirty.children = true;
-      dirty.libraries = true;
-      dirty.days = true;
-      dirty.cursors = true;
-      dirty.messages = true;
-      dirty.cleanup = true;
-      dirty.milestones = true;
-      dirty.meta = true;
-      const snapshot: AppState = this.state;
-      this.pendingFlush = false;
-      this.writeChain = this.writeChain
-        .then((): Promise<void> => this.db.sync(snapshot, dirty))
-        .catch((): void => {
-          // 写库失败时把大表重新标脏，下次保存会再次比对并重试
-          this.markAllDirty();
-          this.save();
-        });
+    if (!this.db.ready() || this.pendingImportAll) {
+      this.flushStateFile();
       return;
     }
-    this.flushStateFile();
+    if (this.flushing) {
+      // 已有事务在写：只登记待写，事务成功后立即补一次，避免两次 flush 互相覆盖
+      this.pendingFlush = true;
+      return;
+    }
+    // 取脏域副本并清空实时标记：写库期间的新修改留在 this.dirty，不会被本次清除
+    const dirty: DirtyFlags = copyDirty(this.dirty);
+    this.dirty = emptyDirty();
+    // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
+    dirty.children = true;
+    dirty.libraries = true;
+    dirty.days = true;
+    dirty.cursors = true;
+    dirty.messages = true;
+    dirty.cleanup = true;
+    dirty.milestones = true;
+    dirty.meta = true;
+    const snapshot: AppState = this.state;
+    this.pendingFlush = false;
+    this.flushing = true;
+    this.writeChain = this.writeChain
+      .then((): Promise<void> => this.db.sync(snapshot, dirty))
+      .then((): void => {
+        this.flushing = false;
+        if (this.pendingFlush) {
+          // 事务期间又有修改：立即补写，不等下一次节流
+          if (this.saveTimer >= 0) {
+            clearTimeout(this.saveTimer);
+            this.saveTimer = -1;
+          }
+          this.flushState();
+        }
+      })
+      .catch((): void => {
+        this.flushing = false;
+        // 写库失败：把本次脏域回填，下次 flush 会再次比对并重试
+        mergeDirty(this.dirty, dirty);
+        this.save();
+      });
   }
 
   // 数据库不可用时的兜底：沿用原来的单文件全量存档
@@ -2338,6 +2358,9 @@ export class AppStore {
       return;
     }
     await this.writeChain;
+    while (this.flushing) {
+      await this.writeChain;
+    }
     this.dirty = emptyDirty();
     await this.db.importAll(this.state);
     this.pendingFlush = false;

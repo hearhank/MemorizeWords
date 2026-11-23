@@ -4,39 +4,9 @@ import {
   AppMessage, AppState, ChildProfile, Cursor, DayState, DictEntry, ItemKind, Library, ReviewState, Settings, Unit
 } from '../model/Models';
 import { defaultSettings, normWord } from '../model/Models';
+import { DirtyFlags } from './DirtyFlags';
 
 const DB_NAME: string = 'memorize.db';
-
-// 需要增量同步的数据域；只有被标记的域才会在 flush 时比对并写库
-export interface DirtyFlags {
-  dictionary: boolean;
-  dictionaryEdits: boolean;
-  libraries: boolean;
-  children: boolean;
-  reviews: boolean;
-  days: boolean;
-  cursors: boolean;
-  messages: boolean;
-  meta: boolean;
-  cleanup: boolean;
-  milestones: boolean;
-}
-
-export function emptyDirty(): DirtyFlags {
-  return {
-    dictionary: false,
-    dictionaryEdits: false,
-    libraries: false,
-    children: false,
-    reviews: false,
-    days: false,
-    cursors: false,
-    messages: false,
-    meta: false,
-    cleanup: false,
-    milestones: false
-  };
-}
 
 const TABLES: string[] = [
   'app_meta', 'child', 'pinned', 'dict_entry', 'dict_edit', 'library', 'unit', 'unit_word',

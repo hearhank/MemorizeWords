@@ -12,7 +12,7 @@
 | D1.2a TTS 按请求 token 持锁 | M1 | 已通过 | 1/3 | 4886e1f | 依赖 D1.1；评审 PASS |
 | D1.2b TTS 队列感知 watchdog | M1 | 已通过 | 2/3 | 3c3d8d5 | 依赖 D1.2a；含创建超时与代次保护 |
 | D1.3 音标兜底与 fd 修复 | M1 | 已通过 | 1/3 | 464d663 | 依赖 D1.1；评审 PASS |
-| D2.1 脏标记时机 | M1 | 未开始 | - | - | - |
+| D2.1 脏标记时机 | M1 | 已通过 | 1/3 | 待提交 | 评审 PASS |
 | D2.2 重试与降级 | M1 | 未开始 | - | - | 依赖 D2.1 |
 | D2.3 persist() 落盘 | M1 | 未开始 | - | - | 依赖 D2.1 |
 | D2.4 降级会话恢复 | M1 | 未开始 | - | - | 依赖 D2.2 |
@@ -118,3 +118,23 @@
   2. `abandon()` 未自增 `createAttempt`，超时后迟到的创建结果仍可能"复活"引擎（无锁泄漏）。
   3. `installEnglishVoice` 的 `listVoices/downloadVoice` 无独立超时，但此时锁由看门狗兜底释放。
 - 结论：D1 全部子任务（D1.1/D1.2a/D1.2b/D1.3）完成，B1、M2 关闭；进入 M1 的数据层任务 D2.1。
+
+#### D2.1 脏标记时机（已通过）
+
+- 目标：写库期间的修改不被提前清脏；失败后按域回填重试；避免并发 flush 互相覆盖。
+- 改动：
+  - 新增 `data/DirtyFlags.ets`：`DirtyFlags`/`emptyDirty`/`allDirty`/`copyDirty`/`mergeDirty` 纯函数（从 `AppDatabase` 抽出，字段与默认值完全不变）。
+  - `data/AppStore.ets`：
+    - `flushState()` 改为取脏域**副本**并清空实时标记，写库期间的新修改保留在 `this.dirty`；成功后若有待写修改立即补排（并清除多余 saveTimer）；失败时 `mergeDirty(this.dirty, dirty)` 回填后重试。
+    - 新增 `flushing` 标志：写库事务进行中再次 flush 只登记 `pendingFlush`，不再叠加事务快照。
+    - `flushNow()` 与 `rebuildDatabase()` 在等待写链后再等待补排的事务，避免退后台时漏写。
+    - 删除只覆盖 3 张大表的 `markAllDirty()`。
+  - `data/AppDatabase.ets`：改为引用 `DirtyFlags` 模块，其余逻辑不变。
+  - `src/test/DirtyFlags.test.ets`（3 个用例）+ `List.test.ets` 注册。
+- 验证：`assembleHap` BUILD SUCCESSFUL（6.8 s）；AppDatabase 的"可能抛异常"警告在改动前已存在，无新增警告；无真机，单测无法执行。
+- 评审：第 1 轮 **PASS**。确认副本隔离、失败回填、flushing 复位成对、`while (this.flushing)` 不会死循环、标脏点均有 save 兜底、模块抽取等价、单测与实现一致、无越界改动。
+- 采纳建议：修正 `merge` 用例中恒真断言，并补充"回填不改写来源副本"断言（非逻辑改动）。
+- 遗留建议（转后续任务）：
+  1. `rebuildDatabase()` 的 `db.importAll()` 未纳入写链，导入期间若 save 定时器触发会与 `db.sync` 并发写同一 store（改动前已存在）→ 并入 D2.3；
+  2. 事务永久挂死时 `flushing` 会一直为真，后续 flush 只登记不写 → 由 D2.2 的重试上限/降级兜底。
+- 结论：接受，进入 D2.2。

@@ -8,6 +8,7 @@ import dictionaryLookupTest from './DictionaryLookup.test';
 import cardDataTest from './CardData.test';
 import audioLockTest from './AudioLock.test';
 import deadlineQueueTest from './DeadlineQueue.test';
+import dirtyFlagsTest from './DirtyFlags.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -20,4 +21,5 @@ export default function testsuite() {
   cardDataTest();
   audioLockTest();
   deadlineQueueTest();
+  dirtyFlagsTest();
 }
