@@ -82,7 +82,8 @@ export struct WordLookupDialog {
     this.busy = true;
     this.found = false;
     this.status = '';
-    const result = await LookupService.fetchWord(word, this.store.settings().lookupUrl);
+    const settings = this.store.settings();
+    const result = await LookupService.fetchWord(word, settings.lookupUrl, settings.lookupHosts);
     this.busy = false;
     if (result === null) {
       this.status = this.t('No result. Check the lookup URL in Settings.',

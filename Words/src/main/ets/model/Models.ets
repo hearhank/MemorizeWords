@@ -166,6 +166,8 @@ export interface Settings {
   pinReset: boolean;
   // 在线查词地址模板，用 {word} 作为单词占位符
   lookupUrl: string;
+  // 用户显式登记的自建查词域名，逗号分隔；内置有道域名始终允许
+  lookupHosts: string;
 }
 
 // 应用内消息：只在 24 小时内保留，用于 Today 页消息条和消息中心
@@ -304,7 +306,8 @@ export function defaultSettings(): Settings {
     pinSettings: true,
     pinDelete: true,
     pinReset: true,
-    lookupUrl: 'https://dict.youdao.com/jsonapi?q={word}'
+    lookupUrl: 'https://dict.youdao.com/jsonapi?q={word}',
+    lookupHosts: ''
   };
 }
 

@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { ChildProfile, Library, Settings } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { ReminderService } from '../service/ReminderService';
-import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
+import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 
 @Component
@@ -54,6 +54,9 @@ export struct SettingsView {
   @State pinGateText: string = '';
   @State pinGateError: string = '';
   @State lookupUrl: string = '';
+  @State lookupHosts: string = '';
+  // '' / 'scheme' / 'host'，用于设置页即时校验
+  @State lookupError: string = '';
   @State lookupSaved: boolean = false;
   // 空串显示分类列表，其余值进入对应二级设置页
   @State section: string = '';
@@ -70,6 +73,8 @@ export struct SettingsView {
     this.pinDelete = settings.pinDelete;
     this.pinReset = settings.pinReset;
     this.lookupUrl = settings.lookupUrl;
+    this.lookupHosts = settings.lookupHosts;
+    this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
     this.refreshLists();
   }
 
@@ -170,7 +175,14 @@ export struct SettingsView {
   private saveLookupUrl(): void {
     const next = this.store.settings();
     const trimmed = this.lookupUrl.trim();
+    const extra = this.lookupHosts.trim();
+    const error = lookupUrlError(trimmed.length > 0 ? trimmed : DEFAULT_LOOKUP_URL, extra);
+    this.lookupError = error;
+    if (error.length > 0) {
+      return;
+    }
     next.lookupUrl = trimmed.length > 0 ? trimmed : DEFAULT_LOOKUP_URL;
+    next.lookupHosts = extra;
     this.lookupUrl = next.lookupUrl;
     this.lookupSaved = true;
     this.saveSettings(next);
@@ -954,7 +966,26 @@ export struct SettingsView {
               .onChange((value: string) => {
                 this.lookupUrl = value;
                 this.lookupSaved = false;
+                this.lookupError = lookupUrlError(value, this.lookupHosts);
               })
+            TextInput({ placeholder: this.t('Own domains, comma separated', '自建域名，逗号分隔'),
+              text: this.lookupHosts })
+              .constraintSize({ minHeight: 44 })
+              .borderRadius(12)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 14, right: 14 })
+              .onChange((value: string) => {
+                this.lookupHosts = value;
+                this.lookupSaved = false;
+                this.lookupError = lookupUrlError(this.lookupUrl, value);
+              })
+            if (this.lookupError.length > 0) {
+              Text(this.t('Only https URLs on the allowlist are allowed. Register your own domain below first.',
+                '只允许白名单内的 https 地址，自建域名请先在下方的输入框登记。'))
+                .fontSize(11)
+                .fontColor(Palette.danger)
+                .width('100%')
+            }
             if (this.lookupSaved) {
               Text(this.t('Lookup URL saved', '查词地址已保存'))
                 .fontSize(11)

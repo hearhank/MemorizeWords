@@ -772,7 +772,8 @@ export function effectiveSettings(state: AppState, childId: string): Settings {
     pinSettings: base.pinSettings,
     pinDelete: base.pinDelete,
     pinReset: base.pinReset,
-    lookupUrl: base.lookupUrl
+    lookupUrl: base.lookupUrl,
+    lookupHosts: base.lookupHosts
   };
   const child = state.children.find((c: ChildProfile) => c.id === childId);
   if (child) {

@@ -224,6 +224,9 @@ function normalizeState(raw: AppState): AppState {
     if (!state.settings.lookupUrl) {
       state.settings.lookupUrl = 'https://dict.youdao.com/jsonapi?q={word}';
     }
+    if (state.settings.lookupHosts === undefined) {
+      state.settings.lookupHosts = '';
+    }
   }
   if (!state.parentPin) {
     state.parentPin = '1234';
@@ -363,7 +366,8 @@ export class AppStore {
       const loaded = await this.db.loadState();
       const merged = await this.applyPendingMerge(loaded);
       if (merged !== null) {
-        this.state = merged;
+        // 数据库里的 state 可能由旧版本写入，缺新字段（如 settings.lookupHosts），统一补默认值
+        this.state = normalizeState(merged);
         // 数据库已是最新时清掉残留 JSON；合并失败时 JSON 仍是最新数据，必须保留
         if (!this.degradedToFile) {
           this.discardStateFile();
