@@ -1,6 +1,7 @@
 import { textToSpeech } from '@kit.CoreSpeechKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { reportError } from '../common/ErrorReporter';
 import { AUDIO_OWNER_TTS, markAudioBusy } from '../common/AudioState';
 import { DeadlineQueue } from '../common/DeadlineQueue';
 import { clampTtsRate } from '../model/Models';
@@ -180,6 +181,7 @@ export class TtsService {
       },
       onError: (requestId: string, errorCode: number, errorMessage: string): void => {
         hilog.warn(DOMAIN, TAG, 'tts error %{public}d %{public}s', errorCode, errorMessage);
+        reportError('media', 'tts-play', `${errorCode} ${errorMessage}`);
         this.release(requestId);
       }
     };
@@ -219,6 +221,7 @@ export class TtsService {
         this.cancelCreateTimer();
         this.creating = false;
         hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
+        reportError('media', 'tts-engine', `${error.code} ${error.message}`);
         if (this.requestedPerson > 0) {
           // 指定的音色不可用时退回自动选择，避免从此没有声音
           hilog.warn(DOMAIN, TAG, 'selected voice unavailable, falling back to auto');

@@ -5,6 +5,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { phonemeAudioFile } from '../data/PhonemeData';
 import { AUDIO_OWNER_PHONEME, markAudioBusy } from '../common/AudioState';
+import { reportError } from '../common/ErrorReporter';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizePhonemeAudio';
@@ -82,6 +83,7 @@ export class PhonemeAudio {
       player.fdSrc = { fd: raw.fd, offset: raw.offset, length: raw.length };
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'phoneme audio init failed');
+      reportError('media', 'phoneme-init', `${error}`);
       if (session !== null) {
         if (this.session === session) {
           this.session = null;
@@ -114,6 +116,7 @@ export class PhonemeAudio {
     });
     player.on('error', (error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'player error %{public}d', error.code);
+      reportError('media', 'phoneme-play', `${error.code} ${error.message}`);
       this.finish(session);
     });
   }

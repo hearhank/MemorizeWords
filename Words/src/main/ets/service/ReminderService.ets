@@ -2,6 +2,7 @@ import { reminderAgentManager } from '@kit.BackgroundTasksKit';
 import { AppStore } from '../data/AppStore';
 import { reminderDaysOfWeek, roundsFinishedToday } from '../logic/Scheduler';
 import { todayKey } from '../model/Models';
+import { reportError } from '../common/ErrorReporter';
 
 const NOTIFICATION_ID = 4201;
 const ABILITY_NAME = 'WordsAbility';
@@ -49,11 +50,8 @@ export class ReminderService {
       await store.setReminderId(id);
     } catch (error) {
       await store.setReminderId(0);
-      // 发布失败（常见原因是通知权限被关闭）不再静默，写入应用内消息中心
-      store.logMessage('error',
-        zh ? '提醒发布失败' : 'Reminder failed',
-        zh ? '无法创建系统提醒，请在系统设置中检查通知权限。'
-          : 'Could not schedule the reminder. Check notification permission in system settings.');
+      // 发布失败（常见原因是通知权限被关闭）不再静默，统一走异常上报
+      reportError('reminder', 'publish', `${error}`);
     }
   }
 

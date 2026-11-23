@@ -7,6 +7,7 @@ import { defaultSettings, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
 import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
 import { diffRows, RowDiff } from './RowDiff';
+import { reportError } from '../common/ErrorReporter';
 
 const DB_NAME: string = 'memorize.db';
 
@@ -136,6 +137,7 @@ export class AppDatabase {
       return true;
     } catch (error) {
       this.store = null;
+      reportError('db', 'open', `${error}`);
       return false;
     }
   }
@@ -156,6 +158,7 @@ export class AppDatabase {
       return await this.loadStateInner();
     } catch (error) {
       this.loadError = true;
+      reportError('db', 'load', `${error}`);
       return null;
     }
   }
@@ -224,6 +227,7 @@ export class AppDatabase {
       store.rollBack();
       // 事务已回滚，清空快照让下次同步按全量重写，避免漏写
       this.invalidateSnapshots();
+      reportError('db', 'import', `${error}`);
       throw new Error('database transaction failed');
     }
     this.rebuildSnapshots(state);
@@ -275,6 +279,7 @@ export class AppDatabase {
       store.rollBack();
       // 事务已回滚，清空快照让下次同步按全量重写，避免漏写
       this.invalidateSnapshots();
+      reportError('db', 'sync', `${error}`);
       throw new Error('database transaction failed');
     }
   }

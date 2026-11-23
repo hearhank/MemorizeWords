@@ -40,6 +40,7 @@ import { SEED_UNITS, seedDictionary } from '../data/SeedData';
 import { AppDatabase } from './AppDatabase';
 import { DirtyFlags, allDirty, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
+import { setErrorSink } from '../common/ErrorReporter';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
 import { markDictionaryIndexDirty } from '../logic/DictionaryIndex';
@@ -447,6 +448,33 @@ export class AppStore {
     this.initialized = true;
     this.syncNotices();
     this.publishCard();
+    // 状态就绪后再接异常上报，避免初始化期间的失败触发空状态写盘
+    setErrorSink((scope: string, code: string, detail: string) => this.reportError(scope, code, detail));
+  }
+
+  // 统一异常入口：按模块给出可读文案，写入 24 小时去重的消息中心
+  reportError(scope: string, code: string, detail: string): void {
+    const zh = this.state.settings.uiLanguage === 'zh';
+    if (scope === 'db') {
+      this.logMessage('error', zh ? '数据保存失败' : 'Save failed',
+        zh ? '数据库操作失败，已自动重试；持续失败时会临时保存到本地文件。'
+          : 'Database operation failed. Retried automatically; falls back to a local file if it keeps failing.');
+      return;
+    }
+    if (scope === 'media') {
+      this.logMessage('error', zh ? '音频播放失败' : 'Audio failed',
+        zh ? '音频服务异常，播放可能没有声音，请稍后重试。'
+          : 'Media service error; audio may be silent. Please try again.');
+      return;
+    }
+    if (scope === 'reminder') {
+      this.logMessage('error', zh ? '提醒发布失败' : 'Reminder failed',
+        zh ? '无法创建系统提醒，请在系统设置中检查通知权限。'
+          : 'Could not schedule the reminder. Check notification permission in system settings.');
+      return;
+    }
+    this.logMessage('error', `${scope} · ${code}`,
+      zh ? `发生未知错误（${code}）：${detail}` : `Unexpected error (${code}): ${detail}`);
   }
 
   private readLegacyState(): AppState | null {
@@ -920,7 +948,7 @@ export class AppStore {
     } else {
       this.pendingFlush = true;
     }
-    this.logMessage('error', '保存失败', '数据库写入连续失败，已临时保存到本地文件；重启应用后会恢复数据库保存。');
+    this.reportError('db', 'sync', 'save retry limit reached');
   }
 
   // 数据库不可用时的兜底：沿用原来的单文件全量存档；返回是否写入成功
