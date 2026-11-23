@@ -39,6 +39,7 @@ import {
 import { SEED_UNITS, seedDictionary } from '../data/SeedData';
 import { AppDatabase } from './AppDatabase';
 import { DirtyFlags, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
+import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
 import { CardService } from '../service/CardService';
@@ -330,6 +331,9 @@ export class AppStore {
   // 是否有写库事务在进行：避免两次 flush 的脏域快照互相覆盖
   private flushing: boolean = false;
   private pendingImportAll: boolean = false;
+  // 连续写库失败次数；达到上限后本次会话改用单文件存档，不再反复全表重扫
+  private flushFailures: number = 0;
+  private degradedToFile: boolean = false;
 
   async init(context: common.Context): Promise<void> {
     if (this.initialized) {
@@ -609,6 +613,11 @@ export class AppStore {
 
   // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
   async save(): Promise<void> {
+    this.scheduleFlush(SAVE_DEBOUNCE_MS);
+  }
+
+  // 已有定时器时不重置，避免写库失败后的退避等待被用户操作打断
+  private scheduleFlush(delayMs: number): void {
     if (this.statePath.length === 0) {
       return;
     }
@@ -619,7 +628,7 @@ export class AppStore {
     this.saveTimer = setTimeout(() => {
       this.saveTimer = -1;
       this.flushState();
-    }, SAVE_DEBOUNCE_MS);
+    }, delayMs);
   }
 
   // 立即落盘：回合结束、切换孩子、设置变更等关键节点
@@ -664,7 +673,7 @@ export class AppStore {
   }
 
   private flushState(): void {
-    if (!this.db.ready() || this.pendingImportAll) {
+    if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
       this.flushStateFile();
       return;
     }
@@ -692,6 +701,7 @@ export class AppStore {
       .then((): Promise<void> => this.db.sync(snapshot, dirty))
       .then((): void => {
         this.flushing = false;
+        this.flushFailures = 0;
         if (this.pendingFlush) {
           // 事务期间又有修改：立即补写，不等下一次节流
           if (this.saveTimer >= 0) {
@@ -703,14 +713,31 @@ export class AppStore {
       })
       .catch((): void => {
         this.flushing = false;
-        // 写库失败：把本次脏域回填，下次 flush 会再次比对并重试
+        // 写库失败：把本次脏域回填，按指数退避重试；超过上限切文件存档并提示
         mergeDirty(this.dirty, dirty);
-        this.save();
+        this.flushFailures++;
+        if (this.flushFailures >= SAVE_RETRY_LIMIT) {
+          this.degradeToFileArchive();
+          return;
+        }
+        this.scheduleFlush(retryDelayMs(this.flushFailures));
       });
   }
 
-  // 数据库不可用时的兜底：沿用原来的单文件全量存档
-  private flushStateFile(): void {
+  // 连续写库失败达到上限：本次会话改用单文件存档，避免每 400ms 全表重扫与静默丢数据
+  private degradeToFileArchive(): void {
+    this.degradedToFile = true;
+    // 全量状态写入 JSON 成功后才清脏域；失败则保留脏标记，退后台时仍会重试
+    if (this.flushStateFile()) {
+      this.dirty = emptyDirty();
+    } else {
+      this.pendingFlush = true;
+    }
+    this.logMessage('error', '保存失败', '数据库写入连续失败，已临时保存到本地文件；重启应用后会恢复数据库保存。');
+  }
+
+  // 数据库不可用时的兜底：沿用原来的单文件全量存档；返回是否写入成功
+  private flushStateFile(): boolean {
     try {
       if (fs.accessSync(this.statePath)) {
         try {
@@ -725,8 +752,10 @@ export class AppStore {
       fs.writeSync(file.fd, JSON.stringify(this.state));
       fs.closeSync(file);
       this.pendingFlush = false;
+      return true;
     } catch (error) {
       // Keep the app usable even if a write fails; the next save retries.
+      return false;
     }
   }
 
@@ -2363,6 +2392,13 @@ export class AppStore {
     }
     this.dirty = emptyDirty();
     await this.db.importAll(this.state);
+    // 整库导入成功说明数据库已恢复：清零失败计数并退出文件降级
+    this.flushFailures = 0;
+    this.degradedToFile = false;
+    if (this.saveTimer >= 0) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = -1;
+    }
     this.pendingFlush = false;
   }
 

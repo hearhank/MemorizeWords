@@ -9,6 +9,7 @@ import cardDataTest from './CardData.test';
 import audioLockTest from './AudioLock.test';
 import deadlineQueueTest from './DeadlineQueue.test';
 import dirtyFlagsTest from './DirtyFlags.test';
+import saveRetryTest from './SaveRetry.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -22,4 +23,5 @@ export default function testsuite() {
   audioLockTest();
   deadlineQueueTest();
   dirtyFlagsTest();
+  saveRetryTest();
 }
