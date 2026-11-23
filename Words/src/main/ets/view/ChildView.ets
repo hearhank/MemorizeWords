@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { ChildProfile, Library, SessionCard, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { TtsService, TtsVoice } from '../service/TtsService';
 import { masteredCount } from '../logic/Scheduler';
-import { AppButton, Chip, EmptyState, Palette, Tag } from '../common/Ui';
+import { AppButton, Chip, EmptyState, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 const RECALL_OPTIONS: number[] = [10, 20, 30, 45, 60];
@@ -12,6 +12,7 @@ const TTS_RATE_OPTIONS: number[] = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2];
 export struct ChildView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
+  @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
   onSwitch: (childId: string) => void = () => {};
   onOpenLibrary: (libraryId: string) => void = () => {};
@@ -296,13 +297,11 @@ export struct ChildView {
             .width('100%')
 
             Row() {
-              Text(this.t('Listen', '试听'))
-                .fontSize(13)
-                .fontColor(Palette.primary)
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .backgroundColor(Palette.primarySoft)
-                .borderRadius(10)
-                .onClick(() => this.previewVoice())
+              SpeakerButton({
+                canPlay: !this.audioBusy,
+                diameter: 38,
+                onTap: () => this.previewVoice()
+              })
             }
             .width('100%')
           }

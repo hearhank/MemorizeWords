@@ -4,7 +4,8 @@ import { IpaSegment, canPlayPhoneme, ipaSegments, phonemeColorFor } from '../dat
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
-import { AppButton, Palette } from '../common/Ui';
+import { display } from '@kit.ArkUI';
+import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 
 @Component
@@ -12,6 +13,9 @@ export struct StudyView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   @State revealed: boolean = false;
+  // 释义默认最多三行；只有点 more... 才展开并允许卡片变高
+  @State meaningExpanded: boolean = false;
+  @State meaningOverflow: boolean = false;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   @State finished: boolean = false;
   // 学完后先进入闭眼回想的倒计时，再提示进入练习
@@ -65,7 +69,47 @@ export struct StudyView {
     return (this.isWordCard || canPlayPhoneme(this.cardKey)) && !this.audioBusy;
   }
 
+  // 判断释义是否超过三行，超过才显示 more...
+  private refreshMeaningOverflow(): void {
+    if (this.cardMeaning.length === 0) {
+      this.meaningOverflow = false;
+      return;
+    }
+    let screenVp = 360;
+    try {
+      screenVp = this.getUIContext().px2vp(display.getDefaultDisplaySync().width);
+    } catch (err) {
+      screenVp = 360;
+    }
+    // 页面左右各 20vp，卡片左右各 22vp
+    const widthVp = Math.max(120, screenVp - 84);
+    const full = this.getUIContext().getMeasureUtils().measureTextSize({
+      textContent: this.cardMeaning,
+      fontSize: 20,
+      lineHeight: 28,
+      constraintWidth: widthVp
+    });
+    const clipped = this.getUIContext().getMeasureUtils().measureTextSize({
+      textContent: this.cardMeaning,
+      fontSize: 20,
+      lineHeight: 28,
+      constraintWidth: widthVp,
+      maxLines: 3
+    });
+    const fullHeight = full.height === undefined ? 0 : parseFloat(String(full.height));
+    const clippedHeight = clipped.height === undefined ? 0 : parseFloat(String(clipped.height));
+    if (!Number.isFinite(fullHeight) || !Number.isFinite(clippedHeight) ||
+      fullHeight <= 0 || clippedHeight <= 0) {
+      // 测量不可用时退化为字符数判断
+      this.meaningOverflow = this.cardMeaning.length > 70;
+      return;
+    }
+    this.meaningOverflow = fullHeight > clippedHeight + 0.5;
+  }
+
   private syncFromStore(): void {
+    this.meaningExpanded = false;
+    this.meaningOverflow = false;
     const session = this.store.session;
     if (!session) {
       this.finished = true;
@@ -89,6 +133,7 @@ export struct StudyView {
     this.cardIpa = card.ipa;
     this.cardPos = card.pos;
     this.cardMeaning = card.meaning;
+    this.refreshMeaningOverflow();
   }
 
   private reveal(): void {
@@ -203,7 +248,8 @@ export struct StudyView {
         Scroll() {
           Column({ space: 16 }) {
             Column({ space: 12 }) {
-              Row({ space: 10 }) {
+              // 顶部一行：左侧词性标签，右侧喇叭，和单词卡片保持一致
+              Row() {
                 if (this.cardPos.length > 0) {
                   // 非交互标签：用中性灰底小字，和右侧可点击的蓝色按钮区分
                   Text(this.cardPos)
@@ -215,84 +261,98 @@ export struct StudyView {
                     .borderRadius(6)
                 }
                 Blank()
-                if (!this.isWordCard) {
-                  Text('Details')
-                    .fontSize(13)
-                    .fontColor(Palette.primary)
-                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                    .backgroundColor(Palette.primarySoft)
-                    .borderRadius(10)
-                    .onClick(() => this.onOpenPhoneme(this.cardKey))
-                }
-                Text('Listen')
-                  .fontSize(13)
-                  .fontColor(this.canListen() ? Palette.primary : Palette.sub)
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .backgroundColor(this.canListen() ? Palette.primarySoft : Palette.chipBg)
-                  .borderRadius(10)
+                SpeakerButton({
+                  canPlay: this.canListen(),
+                  onTap: () => this.speakCard()
+                })
+              }
+              .width('100%')
+
+              // 单词和音标的字形高度不同，标题行按最高字形固定高度
+              Row() {
+                Text(this.cardWord)
+                  .fontSize(42)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Palette.ink)
+                  .height(60)
+                  .lineHeight(60)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .constraintSize({ maxWidth: '100%' })
+                  .decoration(this.isWordCard ? { type: TextDecorationType.None } :
+                    { type: TextDecorationType.Underline, color: Palette.primary })
                   .onClick(() => {
-                    if (this.canListen()) {
-                      this.speakCard();
+                    if (!this.isWordCard) {
+                      this.onOpenPhoneme(this.cardKey);
                     }
                   })
               }
               .width('100%')
+              .justifyContent(FlexAlign.Center)
 
-              Text(this.cardWord)
-                .fontSize(42)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(Palette.ink)
-                .textAlign(TextAlign.Center)
-                .width('100%')
-                .decoration(this.isWordCard ? { type: TextDecorationType.None } :
-                  { type: TextDecorationType.Underline, color: Palette.primary })
-                .onClick(() => {
-                  if (!this.isWordCard) {
-                    this.onOpenPhoneme(this.cardKey);
+              // 音标卡没有音标行，固定占位，保证和单词卡的高度、位置一致
+              Stack() {
+                if (this.cardIpa.length > 0) {
+                  Text() {
+                    ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+                      if (segment.symbol.length > 0) {
+                        Span(segment.text)
+                          .fontColor(phonemeColorFor(segment.symbol))
+                          .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
+                          .onClick(() => this.onOpenPhoneme(segment.symbol))
+                      } else {
+                        Span(segment.text)
+                          .fontColor(Palette.sub)
+                      }
+                    }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
                   }
-                })
-
-              if (this.cardIpa.length > 0) {
-                Text() {
-                  ForEach(this.segments(), (segment: IpaSegment, index: number) => {
-                    if (segment.symbol.length > 0) {
-                      Span(segment.text)
-                        .fontColor(phonemeColorFor(segment.symbol))
-                        .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
-                        .onClick(() => this.onOpenPhoneme(segment.symbol))
-                    } else {
-                      Span(segment.text)
-                        .fontColor(Palette.sub)
-                    }
-                  }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+                  .fontSize(20)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
-                .fontSize(20)
-                .textAlign(TextAlign.Center)
-                .width('100%')
               }
+              .width('100%')
+              .height(28)
 
               Divider().color(Palette.line)
 
-              if (this.revealed) {
-                Column({ space: 10 }) {
+              // 未揭示提示和揭示后的释义共用固定高度；只有点 more... 才允许卡片变高
+              Column({ space: 6 }) {
+                if (this.revealed) {
                   Text('Meaning')
                     .fontSize(11)
                     .fontColor(Palette.sub)
                     .width('100%')
-                  TappableText({
-                    text: this.cardMeaning,
-                    fontSize: 20,
-                    onWord: (word: string) => this.onOpenWord(word)
-                  })
-                  Text('Underlined words open their own card.')
-                    .fontSize(11)
-                    .fontColor(Palette.sub)
-                    .width('100%')
-                }
-                .width('100%')
-                .padding({ top: 6, bottom: 6 })
-              } else {
-                Column({ space: 6 }) {
+                  if (this.meaningExpanded) {
+                    TappableText({
+                      text: this.cardMeaning,
+                      fontSize: 20,
+                      onWord: (word: string) => this.onOpenWord(word)
+                    })
+                    Text('Underlined words open their own card.')
+                      .fontSize(11)
+                      .fontColor(Palette.sub)
+                      .width('100%')
+                  } else {
+                    Text(this.cardMeaning)
+                      .fontSize(20)
+                      .lineHeight(28)
+                      .maxLines(3)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .width('100%')
+                    Text('more...')
+                      .fontSize(12)
+                      .fontColor(Palette.primary)
+                      .width('100%')
+                      .textAlign(TextAlign.End)
+                      .visibility(this.meaningOverflow ? Visibility.Visible : Visibility.Hidden)
+                      .onClick(() => {
+                        this.meaningExpanded = true;
+                      })
+                  }
+                } else {
                   Text('Tap to reveal the meaning')
                     .fontSize(14)
                     .fontColor(Palette.sub)
@@ -300,10 +360,19 @@ export struct StudyView {
                     .fontSize(12)
                     .fontColor(Palette.sub)
                 }
-                .width('100%')
-                .padding({ top: 18, bottom: 18 })
-                .onClick(() => this.reveal())
               }
+              .width('100%')
+              .justifyContent(this.revealed ? FlexAlign.Start : FlexAlign.Center)
+              .constraintSize({
+                minHeight: 140,
+                maxHeight: this.revealed && this.meaningExpanded ? 10000 : 140
+              })
+              .padding({ top: 4, bottom: 4 })
+              .onClick(() => {
+                if (!this.revealed) {
+                  this.reveal();
+                }
+              })
             }
             .width('100%')
             .padding(22)

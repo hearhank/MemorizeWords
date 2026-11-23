@@ -377,10 +377,15 @@ function normalizeNotation(ipa: string): string {
     .replace(/əu/g, 'əʊ')
     .replace(/ei/g, 'eɪ')
     .replace(/ai/g, 'aɪ')
+    // widespread 等个别词把 /aɪ/ 写成 ʌɪ，不归一会拆成 ʌ + ɪ
+    .replace(/ʌɪ/g, 'aɪ')
     .replace(/au/g, 'aʊ')
     .replace(/oi/g, 'ɔɪ')
     .replace(/ɔi/g, 'ɔɪ')
+    // 词典里的 boy /bɒɪ/ 系列写法，不归一会拆成 ɒ + ɪ，导致 /ɔɪ/ 漏词、loyal 误算进 /ɪə/
+    .replace(/ɒɪ/g, 'ɔɪ')
     .replace(/iə/g, 'ɪə')
+    .replace(/uə/g, 'ʊə')
     // 其他元音 / 卷舌写法
     .replace(/əː/g, 'ɜː')
     .replace(/aː/g, 'ɑː')
@@ -402,6 +407,14 @@ function normalizeNotation(ipa: string): string {
     .replace(/ʳ/g, '')
     .replace(/[\u0300-\u036F]/g, '')
     .replace(/[\u200B-\u200D\uFEFF]/g, '');
+}
+
+// 词典里还有少量未纳入自动归一化的写法：裸 ɔ（不带 ː、不是 ɔɪ，也不是 ɔr），
+// 如 Boston /ˈbɔstən/、Hong Kong /hɔŋ/、washed /wɔʃt/。
+// 它既可能是英式短音 /ɒ/，也可能是美式长音 /ɔː/，自动映射容易改错，因此保持原样；
+// 词典页的「音标待规范」过滤会列出这些词条，供人工修订。
+export function ipaNeedsNotationReview(ipa: string): boolean {
+  return /ɔ(?!ː|ɪ|r)/.test(ipa);
 }
 
 // 美式音标写法备注；与英式写法相同的音标返回空串
@@ -437,11 +450,10 @@ export function phonemeUsNote(symbol: string): string {
 }
 
 function normalizeIpa(ipa: string): string {
+  // 保留 ˈ ˌ 和空格：它们是音节 / 词与词之间的边界，不能让双字符音标跨过去匹配。
+  // 例如 outside /ˌaʊtˈsaɪd/ 去掉重音后会变成 aʊtsaɪd，t + s 会被误判成 /ts/。
   return normalizeNotation(ipa)
     .replace(/\//g, '')
-    .replace(/ˈ/g, '')
-    .replace(/ˌ/g, '')
-    .replace(/\s/g, '')
     .replace(/:/g, 'ː')
     .replace(/g/g, 'ɡ');
 }

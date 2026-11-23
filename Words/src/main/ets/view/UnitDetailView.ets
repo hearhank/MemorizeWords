@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { ChildProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
-import { AppButton, Palette, Tag } from '../common/Ui';
+import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 @Component
@@ -155,17 +155,11 @@ export struct UnitDetailView {
                     .maxLines(2)
                     .textAlign(TextAlign.End)
                     .layoutWeight(1)
-                  Text(this.t('Listen', '听发音'))
-                    .fontSize(11)
-                    .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-                    .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                    .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
-                    .borderRadius(8)
-                    .onClick(() => {
-                      if (!this.audioBusy) {
-                        TtsService.get().speak(spelling);
-                      }
-                    })
+                  SpeakerButton({
+                    canPlay: !this.audioBusy,
+                    diameter: 28,
+                    onTap: () => TtsService.get().speak(spelling)
+                  })
                 }
               }
               .width('100%')

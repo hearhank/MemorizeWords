@@ -3,10 +3,11 @@ import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
-import { AppButton, Palette, Tag } from '../common/Ui';
+import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { baseCandidates } from '../logic/WordForms';
 import { WordLookupDialog } from './WordLookupDialog';
+import { ipaNeedsNotationReview } from '../data/PhonemeData';
 import {
   CLEANUP_NONE,
   cleanupReason,
@@ -33,6 +34,7 @@ export struct DictionaryView {
   @State query: string = '';
   @State mode: string = 'list';
   @State cleanupMode: boolean = false;
+  @State ipaMode: boolean = false;
   @State category: string = CATEGORY_ALL;
   @State page: number = 0;
   @State formWord: string = '';
@@ -45,7 +47,9 @@ export struct DictionaryView {
 
   private entries(): DictEntry[] {
     const q = normWord(this.query);
-    let list = this.cleanupMode ? this.cleanupEntries() : this.allEntries();
+    let list = this.cleanupMode
+      ? this.cleanupEntries()
+      : (this.ipaMode ? this.ipaEntries() : this.allEntries());
     if (q.length === 0) {
       return list;
     }
@@ -86,6 +90,27 @@ export struct DictionaryView {
       }
       return a.word.localeCompare(b.word);
     });
+    return list;
+  }
+
+  // 音标写法不规范（如裸 ɔ）的词条，供人工修订；已有可编辑副本的原词条不再列出
+  private ipaEntries(): DictEntry[] {
+    const replaced = new Set<string>();
+    for (const entry of this.store.state.dictionary) {
+      if (!entry.builtin && entry.origin !== undefined && entry.origin.length > 0) {
+        replaced.add(normWord(entry.origin));
+      }
+    }
+    const list: DictEntry[] = [];
+    for (const entry of this.store.state.dictionary) {
+      if (entry.builtin && replaced.has(normWord(entry.word))) {
+        continue;
+      }
+      if (ipaNeedsNotationReview(entry.ipa)) {
+        list.push(entry);
+      }
+    }
+    list.sort((a: DictEntry, b: DictEntry) => a.word.localeCompare(b.word));
     return list;
   }
 
@@ -378,8 +403,11 @@ export struct DictionaryView {
       Text(this.cleanupMode
         ? this.t('Words whose English explanation is empty or Chinese, or that are not in any of this user’s libraries. Saving an edit removes it from this list.',
           '列出英文释义为空或为中文的词，以及未加入当前用户任何词库的词。编辑保存后自动移出列表。')
-        : this.t('All entries can be edited. Editing a built-in word saves an editable copy; the original stays in the system and returns if the copy is deleted.',
-          '所有词条都可以修改。修改内置词条会保存一份可编辑副本，系统原词条仍然保留；删除副本即可恢复。'))
+        : (this.ipaMode
+          ? this.t('Words whose UK IPA uses a non-standard symbol, such as a bare ɔ (Boston /ˈbɔstən/). These are left as-is because auto-normalizing could pick the wrong vowel; edit them by hand.',
+            '这些词条的英式音标使用了不规范写法，例如裸 ɔ（Boston /ˈbɔstən/）。自动归一可能选错元音，因此保持原样，请人工修订。')
+          : this.t('All entries can be edited. Editing a built-in word saves an editable copy; the original stays in the system and returns if the copy is deleted.',
+            '所有词条都可以修改。修改内置词条会保存一份可编辑副本，系统原词条仍然保留；删除副本即可恢复。')))
         .fontSize(12)
         .fontColor(Palette.sub)
         .lineHeight(18)
@@ -401,7 +429,7 @@ export struct DictionaryView {
           this.page = 0;
         })
 
-      if (!this.cleanupMode) {
+      if (!this.cleanupMode && !this.ipaMode) {
         Row({ space: 8 }) {
           Text(this.t('Export CSV', '导出 CSV'))
             .fontSize(12)
@@ -429,26 +457,49 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
       }
 
-      Column() {
+      Row({ space: 8 }) {
         Text(this.cleanupMode
           ? this.t('Back to all words', '返回全部词条')
           : this.t(`Needs cleanup (${this.cleanupEntries().length})`, `待整理 (${this.cleanupEntries().length})`))
           .fontSize(12)
           .fontColor(this.cleanupMode ? Palette.onPrimary : Palette.primary)
           .textAlign(TextAlign.Center)
-          .width('100%')
+          .layoutWeight(1)
           .padding({ top: 9, bottom: 9 })
           .backgroundColor(this.cleanupMode ? Palette.primary : Palette.primarySoft)
           .borderRadius(10)
           .onClick(() => {
             this.cleanupMode = !this.cleanupMode;
+            if (this.cleanupMode) {
+              this.ipaMode = false;
+            }
             this.query = '';
+            this.category = CATEGORY_ALL;
+            this.page = 0;
+          })
+        Text(this.ipaMode
+          ? this.t('Back to all words', '返回全部词条')
+          : this.t(`IPA to review (${this.ipaEntries().length})`, `音标待规范 (${this.ipaEntries().length})`))
+          .fontSize(12)
+          .fontColor(this.ipaMode ? Palette.onPrimary : Palette.primary)
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .padding({ top: 9, bottom: 9 })
+          .backgroundColor(this.ipaMode ? Palette.primary : Palette.primarySoft)
+          .borderRadius(10)
+          .onClick(() => {
+            this.ipaMode = !this.ipaMode;
+            if (this.ipaMode) {
+              this.cleanupMode = false;
+            }
+            this.query = '';
+            this.category = CATEGORY_ALL;
             this.page = 0;
           })
       }
       .margin({ left: 20, right: 20 })
 
-      if (!this.cleanupMode) {
+      if (!this.cleanupMode && !this.ipaMode) {
         Scroll() {
           Row({ space: 8 }) {
             ForEach(this.categories(), (item: string) => {
@@ -555,6 +606,12 @@ export struct DictionaryView {
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => this.startEdit(entry))
+                } else if (this.ipaMode) {
+                  Tag({ label: this.t('IPA to review', '音标待规范') })
+                  Text(this.t('Edit', '编辑'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => this.startEdit(entry))
                 } else if (entry.origin !== undefined && entry.origin.length > 0) {
                   Tag({ label: this.t('Edited', '已修改') })
                   Text(this.t('Edit', '编辑'))
@@ -574,17 +631,11 @@ export struct DictionaryView {
                     .fontColor(Palette.primary)
                     .onClick(() => this.startEdit(entry))
                 }
-                Text(this.t('Listen', '听发音'))
-                  .fontSize(11)
-                  .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-                  .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                  .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
-                  .borderRadius(8)
-                  .onClick(() => {
-                    if (!this.audioBusy) {
-                      TtsService.get().speak(entry.word);
-                    }
-                  })
+                SpeakerButton({
+                  canPlay: !this.audioBusy,
+                  diameter: 28,
+                  onTap: () => TtsService.get().speak(entry.word)
+                })
               }
               .width('100%')
               Text(meaningText(entry))

@@ -81,6 +81,33 @@ export struct AppButton {
 }
 
 @Component
+export struct SpeakerButton {
+  @Prop canPlay: boolean = true;
+  @Prop diameter: number = 46;
+  onTap: () => void = () => {};
+
+  build() {
+    Row() {
+      Image($r('app.media.ic_speaker'))
+        .width(this.diameter * 0.48)
+        .height(this.diameter * 0.48)
+        .fillColor(this.canPlay ? Palette.primary : Palette.sub)
+    }
+    .width(this.diameter)
+    .height(this.diameter)
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(this.canPlay ? Palette.primarySoft : Palette.chipBg)
+    .borderRadius(this.diameter / 2)
+    .opacity(this.canPlay ? 1 : 0.6)
+    .onClick(() => {
+      if (this.canPlay) {
+        this.onTap();
+      }
+    })
+  }
+}
+
+@Component
 export struct Chip {
   @Prop label: string = '';
   @Prop active: boolean = false;

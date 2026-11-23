@@ -6,7 +6,7 @@ import { findEntry } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
-import { AppButton, Palette } from '../common/Ui';
+import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 
 function shufflePractice(items: string[]): string[] {
   const copy = items.slice();
@@ -30,6 +30,8 @@ export struct SoundPracticeView {
   onToast: (message: string) => void = () => {};
 
   private total: number = 5;
+  // 已经出现过的选项单词，尽量让 5 道题不重复
+  private usedWords: string[] = [];
   @State questionIndex: number = 0;
   @State results: number[] = [];
   @State options: string[] = [];
@@ -76,9 +78,38 @@ export struct SoundPracticeView {
 
   aboutToAppear(): void {
     this.total = this.symbols.length > 0 ? Math.max(5, this.symbols.length) : 5;
+    this.usedWords = [];
     TtsService.get().ensure();
     this.buildQuestion();
     this.speakQuestion();
+  }
+
+  private canListen(): boolean {
+    return canPlayPhoneme(this.currentSymbol()) && !this.audioBusy;
+  }
+
+  private isUsed(word: string): boolean {
+    const key = normWord(word);
+    for (const used of this.usedWords) {
+      if (used === key) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private sessionSymbols(): string[] {
+    return this.symbols.length > 0 ? this.symbols : [this.symbol];
+  }
+
+  // 干扰项不再使用本轮练习的任何音标例词，避免消耗后续题目的正确词
+  private hasSessionPhoneme(ipa: string): boolean {
+    for (const symbol of this.sessionSymbols()) {
+      if (containsPhoneme(ipa, symbol)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // 多音标模式下按题号轮换，单音标模式固定一个
@@ -111,13 +142,27 @@ export struct SoundPracticeView {
       this.options = [];
       return;
     }
-    const correct = examples[Math.floor(Math.random() * examples.length)].word;
-    const distractors: string[] = [];
-    for (const entry of this.store.state.dictionary) {
-      if (distractors.length >= 3) {
-        break;
+    // 优先使用没出现过的例词；例词不足时再允许重复
+    const fresh: SessionCard[] = [];
+    for (const card of examples) {
+      if (!this.isUsed(card.word)) {
+        fresh.push(card);
       }
-      if (!containsPhoneme(entry.ipa, this.currentSymbol()) && normWord(entry.word) !== normWord(correct)) {
+    }
+    const pool = fresh.length > 0 ? fresh : examples;
+    const correct = pool[Math.floor(Math.random() * pool.length)].word;
+    const distractors: string[] = [];
+    const collect = (allowUsed: boolean): void => {
+      for (const entry of this.store.state.dictionary) {
+        if (distractors.length >= 3) {
+          break;
+        }
+        if (this.hasSessionPhoneme(entry.ipa) || normWord(entry.word) === normWord(correct)) {
+          continue;
+        }
+        if (!allowUsed && this.isUsed(entry.word)) {
+          continue;
+        }
         let exists = false;
         for (const added of distractors) {
           if (normWord(added) === normWord(entry.word)) {
@@ -128,10 +173,18 @@ export struct SoundPracticeView {
           distractors.push(entry.word);
         }
       }
+    };
+    collect(false);
+    if (distractors.length < 3) {
+      collect(true);
     }
     const all: string[] = [correct];
     for (const word of distractors) {
       all.push(word);
+    }
+    // 记录本题展示过的单词，后续题目优先避开
+    for (const word of all) {
+      this.usedWords.push(normWord(word));
     }
     this.options = shufflePractice(all);
     this.correctWord = correct;
@@ -171,6 +224,7 @@ export struct SoundPracticeView {
   private restart(): void {
     this.questionIndex = 0;
     this.results = [];
+    this.usedWords = [];
     this.finished = false;
     this.buildQuestion();
     this.speakQuestion();
@@ -234,6 +288,13 @@ export struct SoundPracticeView {
   private optionIpa(word: string): string {
     const entry = findEntry(this.store.state, word);
     return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
+  @Builder
+  answerBadge(correct: boolean) {
+    Image(correct ? $r('app.media.ic_answer_correct') : $r('app.media.ic_answer_wrong'))
+      .width(46)
+      .height(46)
   }
 
   build() {
@@ -376,15 +437,9 @@ export struct SoundPracticeView {
           }
 
           Column() {
-            AppButton({
-              label: 'Listen',
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => {
-                if (!this.audioBusy) {
-                  this.speakQuestion();
-                }
-              }
+            SpeakerButton({
+              canPlay: this.canListen(),
+              onTap: () => this.speakQuestion()
             })
           }
           .width('100%')
@@ -407,6 +462,14 @@ export struct SoundPracticeView {
       Column({ space: 16 }) {
         Column({ space: 8 }) {
           Row({ space: 10 }) {
+            // 答题后显示绘制对错图标，固定 46vp 占位，避免音标位置跳动
+            Stack() {
+              if (this.answered) {
+                this.answerBadge(this.pickedIsCorrect())
+              }
+            }
+            .width(46)
+            .height(46)
             Text(displayPhoneme(this.currentSymbol()))
               .fontSize(48)
               .fontWeight(FontWeight.Bold)
@@ -420,17 +483,10 @@ export struct SoundPracticeView {
                   this.showDetail = true;
                 }
               })
-            Text('Listen')
-              .fontSize(13)
-              .fontColor(canPlayPhoneme(this.symbol) && !this.audioBusy ? Palette.primary : Palette.sub)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(canPlayPhoneme(this.symbol) && !this.audioBusy ? Palette.primarySoft : Palette.chipBg)
-              .borderRadius(10)
-              .onClick(() => {
-                if (!this.audioBusy) {
-                  this.speakQuestion();
-                }
-              })
+            SpeakerButton({
+              canPlay: this.canListen(),
+              onTap: () => this.speakQuestion()
+            })
           }
           Text('Which word has this sound?')
             .fontSize(15)
@@ -455,14 +511,16 @@ export struct SoundPracticeView {
                   .fontColor(this.optionColor(index))
                   .textAlign(TextAlign.Center)
                   .width('100%')
-                // 答题后展示每个选项的音标
-                if (this.answered && this.optionIpa(option).length > 0) {
-                  Text(this.optionIpa(option))
-                    .fontSize(12)
-                    .fontColor(this.optionColor(index))
-                    .textAlign(TextAlign.Center)
-                    .width('100%')
-                }
+                // 音标始终占位，答题前后只切换可见性，行高和位置保持不变
+                Text(this.optionIpa(option))
+                  .fontSize(12)
+                  .fontColor(this.optionColor(index))
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .height(16)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .visibility(this.answered ? Visibility.Visible : Visibility.Hidden)
               }
               .width('100%')
               .padding({ top: 12, bottom: 12 })
@@ -473,25 +531,9 @@ export struct SoundPracticeView {
           }
           .width('100%')
 
-          // 反馈区固定占位，答完后原位显示文字并改变背景色
-          Column({ space: 8 }) {
-            Text(this.answered ?
-              (this.pickedIsCorrect() ? 'Correct' : `Answer: ${this.correctWord}`) : '')
-              .fontSize(15)
-              .fontColor(this.pickedIsCorrect() ? Palette.success : Palette.danger)
-              .width('100%')
-              .textAlign(TextAlign.Center)
-          }
-          .width('100%')
-          .height(56)
-          .justifyContent(FlexAlign.Center)
-          .backgroundColor(this.answered ?
-            (this.pickedIsCorrect() ? Palette.successSoft : Palette.dangerSoft) : Palette.bg)
-          .borderRadius(14)
-
-          if (this.answered) {
-            AppButton({ label: 'Next', onTap: () => this.next() })
-          }
+          // 按钮始终占位，答题前后只切换可见性，避免内容高度变化
+          AppButton({ label: 'Next', onTap: () => this.next() })
+            .visibility(this.answered ? Visibility.Visible : Visibility.Hidden)
         }
       }
       .padding({ left: 20, right: 20, top: 8, bottom: 24 })
@@ -503,26 +545,37 @@ export struct SoundPracticeView {
 
   @Builder
   summaryView() {
-    Column({ space: 18 }) {
-      Blank()
-      Text('Sound practice complete')
-        .fontSize(24)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Palette.ink)
-      Text(`${this.score()} correct out of ${this.results.length}`)
-        .fontSize(15)
-        .fontColor(Palette.sub)
-      Blank()
-      AppButton({ label: 'Practice again', onTap: () => this.restart() })
-      AppButton({
-        label: 'Back to sound card',
-        bg: Palette.primarySoft,
-        fg: Palette.primary,
-        onTap: () => this.onBack()
-      })
+    Column() {
+      Column({ space: 14 }) {
+        Text('Sound practice complete')
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.ink)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+        Text(`${this.score()} correct out of ${this.results.length}`)
+          .fontSize(15)
+          .fontColor(Palette.sub)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+      }
+      .width('100%')
+
+      Column({ space: 12 }) {
+        AppButton({ label: 'Practice again', onTap: () => this.restart() })
+        AppButton({
+          label: 'Back to sound card',
+          bg: Palette.primarySoft,
+          fg: Palette.primary,
+          onTap: () => this.onBack()
+        })
+      }
+      .width('100%')
+      .margin({ top: 32 })
     }
     .width('100%')
-    .height('100%')
-    .padding({ left: 24, right: 24, top: 24, bottom: 24 })
+    .layoutWeight(1)
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: 24, right: 24 })
   }
 }

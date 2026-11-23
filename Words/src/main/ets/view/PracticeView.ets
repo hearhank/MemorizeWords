@@ -3,9 +3,10 @@ import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { ReminderService } from '../service/ReminderService';
 import { canPlayPhoneme, displayPhoneme } from '../data/PhonemeData';
-import { ItemKind } from '../model/Models';
+import { ItemKind, ipaFor, normWord } from '../model/Models';
+import { findEntry } from '../logic/Scheduler';
 import { common } from '@kit.AbilityKit';
-import { AppButton, Palette } from '../common/Ui';
+import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 @Component
@@ -48,6 +49,7 @@ export struct PracticeView {
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
   onToast: (message: string) => void = () => {};
   private lastReviewing: boolean = false;
   private fillSig: string = '';
@@ -339,13 +341,13 @@ export struct PracticeView {
     }
   }
 
-  private next(): void {
+  private next(speak: boolean = true): void {
     this.store.nextQuestion();
     this.typed = '';
     this.fillSig = '';
     this.sync();
     this.onChange();
-    if (!this.qDone && !this.reviewing) {
+    if (speak && !this.qDone && !this.reviewing) {
       this.speakPrompt();
     }
   }
@@ -376,16 +378,16 @@ export struct PracticeView {
   }
 
   // 结果弹层按钮：答对后进入下一题；错满时已由 AppStore 推进，直接刷新
-  private resultNext(): void {
+  private resultNext(speak: boolean = true): void {
     const wasCorrect = this.resultCorrect;
     this.showResult = false;
     if (wasCorrect) {
-      this.next();
+      this.next(speak);
       return;
     }
     this.sync();
     this.onChange();
-    if (!this.qDone && !this.reviewing) {
+    if (speak && !this.qDone && !this.reviewing) {
       this.speakPrompt();
     }
   }
@@ -461,41 +463,35 @@ export struct PracticeView {
                   .fontSize(48)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Palette.ink)
-                  .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
-                  .onClick(() => this.onOpenPhoneme(this.qKey))
-                Text('Details')
-                  .fontSize(13)
-                  .fontColor(Palette.primary)
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .backgroundColor(Palette.primarySoft)
-                  .borderRadius(10)
-                  .onClick(() => this.onOpenPhoneme(this.qKey))
-                Text('Listen')
-                  .fontSize(13)
-                  .fontColor(canPlayPhoneme(this.qKey) && !this.audioBusy ? Palette.primary : Palette.sub)
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .backgroundColor(canPlayPhoneme(this.qKey) && !this.audioBusy ? Palette.primarySoft :
-                    Palette.chipBg)
-                  .borderRadius(10)
-                  .onClick(() => {
-                    if (!this.audioBusy) {
-                      this.speakPrompt();
-                    }
-                  })
+                SpeakerButton({
+                  canPlay: canPlayPhoneme(this.qKey) && !this.audioBusy,
+                  onTap: () => this.speakPrompt()
+                })
               }
               .width('100%')
               .justifyContent(FlexAlign.Center)
             } else if (this.qType === 'audio' || this.qType === 'listen-spell') {
-              Text('Play word')
-                .fontSize(28)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(Palette.primary)
-                .textAlign(TextAlign.Center)
-                .width('100%')
-                .padding({ top: 16, bottom: 16 })
-                .backgroundColor(Palette.primarySoft)
-                .borderRadius(16)
-                .onClick(() => TtsService.get().speak(this.qPrompt))
+              Row({ space: 10 }) {
+                Image($r('app.media.ic_speaker'))
+                  .width(26)
+                  .height(26)
+                  .fillColor(this.audioBusy ? Palette.sub : Palette.primary)
+                Text('Play word')
+                  .fontSize(28)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+              .padding({ top: 16, bottom: 16 })
+              .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
+              .borderRadius(16)
+              .opacity(this.audioBusy ? 0.6 : 1)
+              .onClick(() => {
+                if (!this.audioBusy) {
+                  TtsService.get().speak(this.qPrompt);
+                }
+              })
               // 固定高度占位，答完后才显示单词，避免元素位置跳动
               Text(this.qAnswered ? this.qPrompt : '')
                 .fontSize(24)
@@ -689,17 +685,10 @@ export struct PracticeView {
                   .borderRadius(8)
               }
               Blank()
-              Text('Listen')
-                .fontSize(13)
-                .fontColor(this.canListenReview() ? Palette.primary : Palette.sub)
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .backgroundColor(this.canListenReview() ? Palette.primarySoft : Palette.chipBg)
-                .borderRadius(10)
-                .onClick(() => {
-                  if (this.canListenReview()) {
-                    this.speakReview();
-                  }
-                })
+              SpeakerButton({
+                canPlay: this.canListenReview(),
+                onTap: () => this.speakReview()
+              })
             }
             .width('100%')
 
@@ -709,13 +698,6 @@ export struct PracticeView {
               .fontColor(Palette.ink)
               .textAlign(TextAlign.Center)
               .width('100%')
-              .decoration(this.reviewIsSound ? { type: TextDecorationType.Underline, color: Palette.primary } :
-                { type: TextDecorationType.None })
-              .onClick(() => {
-                if (this.reviewIsSound) {
-                  this.onOpenPhoneme(this.reviewKey);
-                }
-              })
 
             if (this.reviewIpa.length > 0) {
               Text(this.reviewIpa)
@@ -774,18 +756,33 @@ export struct PracticeView {
   resultOverlay() {
     Column() {
       Column({ space: 16 }) {
-        Text(this.resultCorrect ? 'Correct!' : 'Not quite')
-          .fontSize(26)
+        // 对错用 ic_answer 图标表示
+        Image(this.resultCorrect ? $r('app.media.ic_answer_correct') : $r('app.media.ic_answer_wrong'))
+          .width(46)
+          .height(46)
+        Text(this.resultInfo())
+          .fontSize(this.qKind === 'phoneme' ? 28 : 26)
           .fontWeight(FontWeight.Bold)
-          .fontColor(this.resultCorrect ? Palette.success : Palette.danger)
-          .textAlign(TextAlign.Center)
-          .width('100%')
-        Text(`Answer: ${this.correctAnswer()}`)
-          .fontSize(16)
           .fontColor(Palette.ink)
           .textAlign(TextAlign.Center)
           .width('100%')
-        if (!this.resultCorrect) {
+        if (this.resultIpa().length > 0) {
+          Text(this.resultIpa())
+            .fontSize(15)
+            .fontColor(Palette.sub)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+        }
+        if (this.resultCorrect) {
+          // 答对后给出学习页链接
+          Text(this.qKind === 'phoneme' ? 'Open phoneme card' : 'Open word card')
+            .fontSize(13)
+            .fontColor(Palette.primary)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => this.openResultCard())
+        } else {
           Text('You have used all three tries for this card. It will come back in review.')
             .fontSize(13)
             .fontColor(Palette.sub)
@@ -904,13 +901,27 @@ export struct PracticeView {
     return Palette.sub;
   }
 
-  private correctAnswer(): string {
-    if (this.qType === 'spelling' || this.qType === 'listen-spell') {
-      return this.qKey;
+  private resultInfo(): string {
+    return this.qKind === 'phoneme' ? displayPhoneme(this.qKey) : this.qKey;
+  }
+
+  private resultIpa(): string {
+    if (this.qKind === 'phoneme') {
+      return '';
     }
-    if (this.qCorrectIndex >= 0 && this.qCorrectIndex < this.qOptions.length) {
-      return this.qOptions[this.qCorrectIndex];
+    const entry = findEntry(this.store.state, this.qKey);
+    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
+  private openResultCard(): void {
+    const kind = this.qKind;
+    const key = this.qKey;
+    // 先推进练习，避免从学习卡返回后停留在已答但无 Next 的状态
+    this.resultNext(false);
+    if (kind === 'phoneme') {
+      this.onOpenPhoneme(key);
+    } else {
+      this.onOpenWord(normWord(key));
     }
-    return this.qKey;
   }
 }

@@ -4,6 +4,7 @@ import {
   canPlayPhoneme,
   containsPhoneme,
   displayPhoneme,
+  ipaNeedsNotationReview,
   ipaSegments,
   ipaPhonemes,
   phonemeAudioFile,
@@ -83,6 +84,40 @@ export default function phonemeTest() {
       expect(containsPhoneme('/ˈbəutiŋ/', 'əʊ')).assertTrue();
       expect(containsPhoneme('/ˈriəli/', 'ɪə')).assertTrue();
       expect(containsPhoneme('/nɔiz/', 'ɔɪ')).assertTrue();
+    });
+
+    it('normalizes_nonstandard_diphthong_spellings', 0, () => {
+      // 词典里的 boy /bɒɪ/ 写法
+      expect(containsPhoneme('/bɒɪ/', 'ɔɪ')).assertTrue();
+      expect(containsPhoneme('/bɒɪ/', 'ɒ')).assertFalse();
+      expect(containsPhoneme('/ˈlɒɪəl/', 'ɪə')).assertFalse();
+      // widespread /ˈwʌɪdsprɛd/
+      expect(containsPhoneme('/ˈwʌɪdsprɛd/', 'aɪ')).assertTrue();
+      expect(containsPhoneme('/ˈwʌɪdsprɛd/', 'ʌ')).assertFalse();
+      // actually /ˈæktʃuəli/ 的 uə 写法
+      expect(containsPhoneme('/ˈæktʃuəli/', 'ʊə')).assertTrue();
+    });
+
+    it('flags_unhandled_bare_ɔ_notation', 0, () => {
+      // 裸 ɔ 无法安全归一，交给词典页的「音标待规范」过滤人工处理
+      expect(ipaNeedsNotationReview('/ˈbɔstən/')).assertTrue();
+      expect(ipaNeedsNotationReview('/hɔŋ/')).assertTrue();
+      expect(ipaNeedsNotationReview('/hɔːs/')).assertFalse();
+      expect(ipaNeedsNotationReview('/bɔɪ/')).assertFalse();
+      expect(ipaNeedsNotationReview('/ˈʃɔrtər/')).assertFalse();
+    });
+
+    it('does_not_join_sounds_across_syllable_boundaries', 0, () => {
+      // 重音符号和空格是边界，多字符音标不能跨过去拼出来
+      expect(containsPhoneme('/ˌaʊtˈsaɪd/', 'ts')).assertFalse();
+      expect(containsPhoneme('/ɪtˈself/', 'ts')).assertFalse();
+      expect(containsPhoneme('/ɑːt ruːm/', 'tr')).assertFalse();
+      expect(containsPhoneme('/wʊd ˈrɑːðə/', 'dr')).assertFalse();
+      expect(containsPhoneme('/ˌkærɪˈəʊkɪ/', 'ɪə')).assertFalse();
+      // 真正相邻的仍能识别
+      expect(containsPhoneme('/kæts/', 'ts')).assertTrue();
+      expect(containsPhoneme('/tsuːˈnɑːmɪ/', 'ts')).assertTrue();
+      expect(containsPhoneme('/triː/', 'tr')).assertTrue();
     });
 
     it('normalizes_two_character_consonant_ligatures', 0, () => {

@@ -57,6 +57,20 @@ struct Index {
     this.boot();
   }
 
+  // 支持系统返回手势：音标练习回到进来前的卡片，卡片页关闭卡片
+  onBackPress(): boolean {
+    if (this.route === 'sound-practice') {
+      this.route = this.cardStack.length > 0 ? 'card' : 'main';
+      this.bump();
+      return true;
+    }
+    if (this.route === 'card') {
+      this.closeCard();
+      return true;
+    }
+    return false;
+  }
+
   onCardRoute(): void {
     this.consumeCardRoute();
   }
@@ -530,6 +544,7 @@ struct Index {
           onChange: () => this.bump(),
           onExit: () => this.goMain(this.practiceReturnTab),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'practice'),
+          onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'practice'),
           onToast: (message: string) => this.toast(message)
         })
       } else if (this.route === 'card') {

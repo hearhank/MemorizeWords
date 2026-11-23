@@ -7,7 +7,7 @@ import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
-import { AppButton, Palette, Tag } from '../common/Ui';
+import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 
 @Component
@@ -28,15 +28,6 @@ export struct CardView {
 
   private isWord(): boolean {
     return this.cardKind === 'word';
-  }
-
-  // 播放中或没有录音时 Listen 置灰
-  private listenColor(canPlay: boolean): string {
-    return canPlay && !this.audioBusy ? Palette.primary : Palette.sub;
-  }
-
-  private listenBackground(canPlay: boolean): string {
-    return canPlay && !this.audioBusy ? Palette.primarySoft : Palette.chipBg;
   }
 
   private soundPlayable(): boolean {
@@ -252,14 +243,10 @@ export struct CardView {
           Tag({ label: 'In your library' })
         }
         Blank()
-        Text('Listen')
-          .fontSize(13)
-          .fontColor(this.listenColor(true))
-          .onClick(() => {
-            if (!this.audioBusy) {
-              this.listenWord();
-            }
-          })
+        SpeakerButton({
+          canPlay: !this.audioBusy,
+          onTap: () => this.listenWord()
+        })
       }
       .width('100%')
 
@@ -366,10 +353,10 @@ export struct CardView {
           .borderRadius(8)
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
         Blank()
-        Text('Listen')
-          .fontSize(13)
-          .fontColor(this.listenColor(this.soundPlayable()))
-          .onClick(() => this.listenSound())
+        SpeakerButton({
+          canPlay: this.soundPlayable() && !this.audioBusy,
+          onTap: () => this.listenSound()
+        })
       }
       .width('100%')
 
@@ -478,17 +465,11 @@ export struct CardView {
           .textAlign(TextAlign.End)
           .layoutWeight(1)
       }
-      Text('Listen')
-        .fontSize(11)
-        .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-        .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
-        .borderRadius(8)
-        .onClick(() => {
-          if (!this.audioBusy) {
-            TtsService.get().speak(example.word);
-          }
-        })
+      SpeakerButton({
+        canPlay: !this.audioBusy,
+        diameter: 32,
+        onTap: () => TtsService.get().speak(example.word)
+      })
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 9, bottom: 9 })
