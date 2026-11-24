@@ -4,11 +4,12 @@ export const DEFAULT_LOOKUP_HOST = 'dict.youdao.com';
 // 响应体上限 512 KB，超过即视为失败
 export const LOOKUP_MAX_BYTES: number = 512 * 1024;
 
-// 取出模板里的主机名（去掉 userinfo 与端口），失败返回空串
-function hostOf(url: string): string {
-  const lower = url.trim().toLowerCase();
+// 返回 '' 表示可用；scheme 表示非 https；chars 表示含反斜杠/空白/控制字符；host 表示域名不在白名单
+export function lookupUrlError(template: string, extraHosts: string): string {
+  const base = template.trim().length > 0 ? template.trim() : DEFAULT_LOOKUP_URL;
+  const lower = base.toLowerCase();
   if (!lower.startsWith('https://')) {
-    return '';
+    return 'scheme';
   }
   const rest = lower.substring('https://'.length);
   let end = rest.length;
@@ -20,11 +21,11 @@ function hostOf(url: string): string {
     }
   }
   let host = rest.substring(0, end);
-  // 反斜杠、空白与控制字符在不同实现里可能被当作分隔符，直接拒绝以防绕过白名单
+  // 反斜杠、空白与控制字符在不同实现里可能被当作分隔符，单独提示，避免用户误以为是 https 问题
   for (let i = 0; i < host.length; i++) {
     const code = host.charCodeAt(i);
     if (host.charAt(i) === '\\' || code <= 32 || code === 127) {
-      return '';
+      return 'chars';
     }
   }
   const at = host.indexOf('@');
@@ -35,15 +36,8 @@ function hostOf(url: string): string {
   if (colon >= 0) {
     host = host.substring(0, colon);
   }
-  return host;
-}
-
-// 返回 '' 表示可用；scheme 表示非 https；host 表示域名不在白名单
-export function lookupUrlError(template: string, extraHosts: string): string {
-  const base = template.trim().length > 0 ? template.trim() : DEFAULT_LOOKUP_URL;
-  const host = hostOf(base);
   if (host.length === 0) {
-    return 'scheme';
+    return 'host';
   }
   if (host === DEFAULT_LOOKUP_HOST) {
     return '';

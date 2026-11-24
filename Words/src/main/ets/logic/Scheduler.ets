@@ -259,6 +259,7 @@ function nextUnit(state: AppState, childId: string, libraryId: string, unitId: s
   return null;
 }
 
+// 判定标准是“所有单元都已掌握”，不是“全部学过且当前未到期”
 export function allDone(state: AppState, childId: string): boolean {
   const libs = childLibraries(state, childId);
   if (libs.length === 0) {
@@ -897,7 +898,7 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     }
   }
   // 新词与到期词不足时，用最久未复习的旧词补足单词名额；
-  // 每天第 0 轮同样适用，避免「全部学过且都未到期」时没有内容可学
+  // 每天第 0 轮同样适用，避免当前单元没有新词、也没有到期词时没有内容可学
   if (cards.length < wordLimit) {
     const oldCards = oldLearnedWordCards(state, childId, cursor.libraryId, picked, wordLimit - cards.length, now);
     for (const card of oldCards) {

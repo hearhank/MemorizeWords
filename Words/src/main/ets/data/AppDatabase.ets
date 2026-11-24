@@ -48,8 +48,8 @@ const SCHEMA: string[] = [
 ];
 
 // 查询与级联删除依赖的索引；IF NOT EXISTS 让旧库升级时直接补建，无需重建表
+// review 的主键是 (child_id, kind, item_key)，按 child_id 查询已能走主键前缀，无需再建索引
 const INDEXES: string[] = [
-  'CREATE INDEX IF NOT EXISTS idx_review_child ON review(child_id)',
   'CREATE INDEX IF NOT EXISTS idx_unit_library ON unit(library_id)'
 ];
 

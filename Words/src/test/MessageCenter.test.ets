@@ -51,6 +51,26 @@ export default function messageCenterTest() {
       expect(state.messages[0].read).assertTrue();
     });
 
+    it('keeps_one_notice_per_kind', 0, () => {
+      const now = 1000000000;
+      const state = stateWith([
+        message('review', now - 3000),
+        message('review', now - 2000),
+        message('backup', now - 1000)
+      ]);
+      // 清理重复的同 kind 提醒也算一次变化
+      expect(upsertNotice(state, 'review', true, 'Due', 'body', 'Done', 'done', now)).assertTrue();
+      expect(state.messages.length).assertEqual(2);
+      let reviews = 0;
+      for (const item of state.messages) {
+        if (item.kind === 'review') {
+          reviews += 1;
+          expect(item.title).assertEqual('Due');
+        }
+      }
+      expect(reviews).assertEqual(1);
+    });
+
     it('sorts_and_counts_unread', 0, () => {
       const now = 1000000000;
       const state = stateWith([message('a', now - 2000), message('b', now - 1000, true), message('c', now - 3000)]);

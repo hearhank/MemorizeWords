@@ -45,8 +45,8 @@ export default function dictionaryLookupTest() {
       // 通配只匹配子域，不匹配根域
       expect(lookupUrlError('https://example.com/x', '*.example.com')).assertEqual('host');
       // 反斜杠/空白可能被解析成分隔符，直接拒绝
-      expect(lookupUrlError('https://evil.com\\@dict.youdao.com/x', '')).assertEqual('scheme');
-      expect(lookupUrlError('https://dict.youdao.com \\x', '')).assertEqual('scheme');
+      expect(lookupUrlError('https://evil.com\\@dict.youdao.com/x', '')).assertEqual('chars');
+      expect(lookupUrlError('https://dict.youdao.com \\x', '')).assertEqual('chars');
       // userinfo 不应绕过白名单：真实主机是 evil.com
       expect(lookupUrlError('https://dict.youdao.com@evil.com/x', '')).assertEqual('host');
     });

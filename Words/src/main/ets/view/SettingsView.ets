@@ -55,7 +55,7 @@ export struct SettingsView {
   @State pinGateError: string = '';
   @State lookupUrl: string = '';
   @State lookupHosts: string = '';
-  // '' / 'scheme' / 'host'，用于设置页即时校验
+  // '' / 'scheme' / 'chars' / 'host'，用于设置页即时校验
   @State lookupError: string = '';
   @State lookupSaved: boolean = false;
   // 空串显示分类列表，其余值进入对应二级设置页
@@ -980,8 +980,13 @@ export struct SettingsView {
                 this.lookupError = lookupUrlError(this.lookupUrl, value);
               })
             if (this.lookupError.length > 0) {
-              Text(this.t('Only https URLs on the allowlist are allowed. Register your own domain below first.',
-                '只允许白名单内的 https 地址，自建域名请先在下方的输入框登记。'))
+              Text(this.lookupError === 'chars'
+                ? this.t('The address contains unsupported characters (backslash or spaces).',
+                  '地址包含不支持的字符（反斜杠或空格）。')
+                : (this.lookupError === 'scheme'
+                  ? this.t('Only https URLs are allowed.', '只允许 https 地址。')
+                  : this.t('Only https URLs on the allowlist are allowed. Register your own domain below first.',
+                    '只允许白名单内的 https 地址，自建域名请先在下方的输入框登记。')))
                 .fontSize(11)
                 .fontColor(Palette.danger)
                 .width('100%')

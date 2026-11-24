@@ -490,6 +490,12 @@ export class AppStore {
   reportError(scope: string, code: string, detail: string): void {
     const zh = this.state.settings.uiLanguage === 'zh';
     if (scope === 'db') {
+      if (code === 'open' || code === 'load') {
+        this.logMessage('error', zh ? '数据读取失败' : 'Load failed',
+          zh ? '本地数据库读取失败，已尝试从本地文件恢复。'
+            : 'Could not read the local database; trying the local file backup.');
+        return;
+      }
       this.logMessage('error', zh ? '数据保存失败' : 'Save failed',
         zh ? '数据库操作失败，已自动重试；持续失败时会临时保存到本地文件。'
           : 'Database operation failed. Retried automatically; falls back to a local file if it keeps failing.');

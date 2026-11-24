@@ -41,7 +41,23 @@ export function appendMessage(state: AppState, kind: string, title: string, body
 // 到期复习/备份提醒这类持续状态：有就更新为一条，解除时标记已读；返回是否有变化
 export function upsertNotice(state: AppState, kind: string, active: boolean, title: string, body: string,
   doneTitle: string, doneBody: string, now: number): boolean {
-  const existing = state.messages.find((m: AppMessage) => m.kind === kind);
+  // 同 kind 只保留一条：旧版本或重复写入可能留下多条，这里顺手清掉
+  let existing: AppMessage | undefined = undefined;
+  let changed = false;
+  const kept: AppMessage[] = [];
+  for (const message of state.messages) {
+    if (message.kind !== kind) {
+      kept.push(message);
+    } else if (existing === undefined) {
+      existing = message;
+      kept.push(message);
+    } else {
+      changed = true;
+    }
+  }
+  if (changed) {
+    state.messages = kept;
+  }
   const nextTitle = active ? title : doneTitle;
   const nextBody = active ? body : doneBody;
   if (existing) {
@@ -52,11 +68,11 @@ export function upsertNotice(state: AppState, kind: string, active: boolean, tit
       existing.read = !active ? true : existing.read;
       return true;
     }
-    return false;
+    return changed;
   }
   // 没有到期/备份需求时不主动创建消息，只保留已有记录的更新
   if (!active) {
-    return false;
+    return changed;
   }
   state.messages.push({
     id: newId('msg'),
