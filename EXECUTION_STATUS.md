@@ -28,7 +28,8 @@
 | D12 异常可观测 | M3 | 已通过 | 2/3 | 68651a8 | 依赖 D2.2；db/media/reminder 统一上报消息中心 |
 | D13.1 消息中心抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D12；MessageCenter 纯函数 + 单测 |
 | D13.2 词典合并抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D4/D5；DictionaryMerge 纯函数 + 单测 |
-| D13.3 LearningSession 抽取 | M3 | 未开始 | - | - | 遗留：AppStore 仍 2584 行，需连带拆分其他域 |
+| D13.3 AppStore 拆分 | M3 | 进行中 | - | 13395ac | 目标 <800 行；按域分步抽取，见 D13.3a… |
+| D13.3a 状态规整与文件工具 | M3 | 已通过 | 1/3 | 13395ac | normalizeState、StateFiles；AppStore 2637 行 |
 | D14 回归与构建 | M4 | 已完成（自动化） | 1/3 | 30814b1 | 构建/单测/i18n 通过；无设备，手工回归清单待用户执行 |
 | D14.1 会话内容恢复 | M4 | 已通过 | 3/3 | 8c4458a | 退出后 30 分钟内只恢复内容、进度从头；新增 Today 待练入口 |
 | D14.2 单测结果脚本 | M4 | 已通过 | 1/3 | - | `scripts/run-tests.ps1`：以 Tests run 汇总与失败用例为准，失败返回非零 |
@@ -476,9 +477,20 @@
 - 评审：第 1 轮 PASS（三态提示与取值一致、去重不影响其他 kind、删索引不影响查询、db code 覆盖完整、无越界）；已按建议补 `lookupError` 注释中的 `chars`。
 - 遗留（非阻塞）：去重保留最早一条的 `createdAt`；旧库不会主动 `DROP` 已移除的冗余索引。
 
+#### D13.3a 状态规整与存档文件工具抽取（已通过）
+
+- 目标：AppStore 减重第一步，只搬代码不改行为。
+- 改动：
+  - 新增 `logic/StateNormalize.ets`：`normalizeState` 与 `STATE_VERSION` 原样迁出。
+  - 新增 `data/StateFiles.ets`：`readStateFile`、`readLegacyState`、`hasPendingMerge`、`markPendingMerge`、`clearPendingMerge`、`discardStateFile`、`archiveLegacyState`，路径由调用方传入。
+  - `data/AppStore.ets` 删除对应私有方法，调用点改为模块函数；`archiveLegacyState` 传入 `statePath` 与 `context.filesDir`。
+- 验证：`run-tests.ps1` BUILD SUCCESSFUL；`Tests run: 149, Failure: 0, Error: 0`；AppStore 2895→2637 行。
+- 评审：第 1 轮 PASS（函数体逐行等价、调用点齐全、无越界）；采纳“收窄内部符号可见性”建议。
+- 后续：D13.3b 词典域、D13.3c 词库域、D13.3d 学习/练习域、D13.3e 其余域。
+
 ## 遗留待办
 
-1. **D13.3 AppStore 后续拆分**：当前 2584 行，计划目标 < 800 行。剩余域（学习/练习会话状态、词典编辑/CSV/删除、词库与单元管理、备份与设置）与 `persist/publishCard/syncNotices` 副作用耦合，建议按域单独立项、每项独立评审与回归。
+1. **D13.3 AppStore 后续拆分**：目标 < 800 行；已完成 D13.3a（2637 行），继续按域抽取，每项独立评审与回归。
 2. **D14 手工回归与性能实测**：见上节 7 条清单，需真机；本轮再次确认 `hdc list targets` 为空，冷启动、词典搜索、答题写盘等性能项均无法实测，待有设备后补测。
 3. **单测执行方式**：`hvigorw ... test` 即使有用例失败也返回 BUILD SUCCESSFUL，后续以 `test_result.txt` 的 `Tests run` 行为准。
 4. **测试补充建议**：可补“新词满额不混入旧词”反例（当前只有“名额不足用旧词补足”的用例）。
