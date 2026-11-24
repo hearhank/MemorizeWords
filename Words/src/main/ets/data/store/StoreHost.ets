@@ -1,12 +1,19 @@
 import { common } from '@kit.AbilityKit';
-import { AppState } from '../../model/Models';
+import { AppState, QuizSession, Session } from '../../model/Models';
 
 // AppStore 各领域子模块共享的宿主接口：只暴露子模块需要的状态与副作用
 export interface StoreHost {
   state: AppState;
   context: common.Context | null;
+  session: Session | null;
+  quiz: QuizSession | null;
+  lastStudyWords: string[];
+  lastStudySounds: string[];
+  save(): Promise<void>;
   persist(): Promise<boolean>;
   publishCard(): void;
+  syncNotices(): void;
+  logMessage(kind: string, title: string, body: string): void;
   markCardDirty(): void;
   markDictionaryDirty(): void;
   markDictionaryEditsDirty(): void;

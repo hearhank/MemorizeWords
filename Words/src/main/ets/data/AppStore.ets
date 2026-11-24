@@ -12,11 +12,7 @@ import {
   ItemKind,
   Library,
   PlanResult,
-  QuizItem,
-  QuizQuestion,
   QuizSession,
-  REASON_NONE,
-  REASON_NO_LEARNED,
   ReviewState,
   Session,
   SessionCard,
@@ -24,9 +20,6 @@ import {
   Unit,
   createEmptyState,
   clampTtsRate,
-  ipaFor,
-  meaningFor,
-  meaningText,
   newId,
   normWord,
   recallSecondsOf,
@@ -44,24 +37,8 @@ import {
   unreadCount,
   upsertNotice as upsertNoticeEntry
 } from './MessageCenter';
-import {
-  PracticeSeed,
-  QuizContent,
-  QuizItemSeed,
-  StudyContent,
-  allQuizItemsResolved,
-  canResumeSnapshot,
-  parsePracticeSnapshot,
-  parseQuizSnapshot,
-  parseStudySnapshot,
-  practiceSnapshotText,
-  quizSnapshotText,
-  sessionFromContent,
-  studySnapshotText
-} from '../logic/SessionResume';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { setErrorSink } from '../common/ErrorReporter';
-import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
 import { normalizeState } from '../logic/StateNormalize';
 import {
@@ -75,21 +52,12 @@ import {
 } from './StateFiles';
 import { CardService } from '../service/CardService';
 import { DictionaryStore } from './store/DictionaryStore';
+import { LearningStore } from './store/LearningStore';
 import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
 import { StoreHost } from './store/StoreHost';
 import {
-  advanceIfComplete,
   allDone,
   allPhonemesMastered,
-  applyGrade,
-  buildQuiz,
-  buildQuizForKeys,
-  buildReviewPlan,
-  buildSoundQuestion,
-  buildStudyPlan,
-  buildWordQuestion,
-  childLibraries,
-  completeRound,
   currentLibrary,
   currentUnit,
   dueWordCount,
@@ -97,23 +65,17 @@ import {
   reviewWordTotal,
   effectiveSettings,
   ensureCursor,
-  ensureReview,
   findEntry,
   findReview,
   freshMilestones,
-  getCursor,
   getDayState,
   milestoneKey,
   Milestone,
   markBackupDone,
   needsBackupReminder,
-  phonemeCard,
-  rebuildQuestion,
   setCursor,
   streakDays,
-  weakWordCards,
-  withWeakWords,
-  WORD_QUIZ_TYPES
+  weakWordCards
 } from '../logic/Scheduler';
 
 const STATE_FILE = 'memorize-state.json';
@@ -131,17 +93,6 @@ export interface BackupPreview {
 }
 
 const CHILD_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
-
-function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
-  const copy = items.slice();
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = copy[i];
-    copy[i] = copy[j];
-    copy[j] = tmp;
-  }
-  return copy;
-}
 
 function sanitizeName(raw: string): string {
   const trimmed = raw.trim();
@@ -162,8 +113,8 @@ export class AppStore implements StoreHost {
   session: Session | null = null;
   quiz: QuizSession | null = null;
   context: common.Context | null = null;
-  private lastStudyWords: string[] = [];
-  private lastStudySounds: string[] = [];
+  lastStudyWords: string[] = [];
+  lastStudySounds: string[] = [];
   private statePath: string = '';
   private initialized: boolean = false;
   private saveTimer: number = -1;
@@ -174,6 +125,7 @@ export class AppStore implements StoreHost {
   private publishedLanguage: string = '';
   private dictionaryStore: DictionaryStore = new DictionaryStore(this);
   private libraryStore: LibraryStore = new LibraryStore(this);
+  private learningStore: LearningStore = new LearningStore(this);
   // 卡片快照只在这些数据变化后需要推送，避免每次写盘都重建
   private cardDirty: boolean = false;
   // 上次推送卡片时的日期：跨零点后到期数会变化，退后台时需重算一次
@@ -506,188 +458,9 @@ export class AppStore implements StoreHost {
     this.markCardDirty();
   }
 
-  // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新 30 分钟窗口起点
-  private saveStudySnapshot(): void {
-    const session = this.session;
-    if (!session) {
-      this.state.sessionSnapshot = '';
-      return;
-    }
-    const content: StudyContent = {
-      childId: session.childId,
-      mode: session.mode,
-      cards: session.cards,
-      words: this.lastStudyWords.slice(),
-      sounds: this.lastStudySounds.slice()
-    };
-    this.state.sessionSnapshot = studySnapshotText(content, Date.now());
-  }
-
-  // 只有整轮学完才产生待练内容；学习途中退出不应出现“去练习”入口
-  private savePracticeSeed(session: Session): void {
-    // 只有学习/复习轮次会进入练习；弱项学习不覆盖已有的待练内容
-    if (session.mode !== 'study' && session.mode !== 'review') {
-      return;
-    }
-    const seed: PracticeSeed = {
-      childId: session.childId,
-      words: this.lastStudyWords.slice(),
-      sounds: this.lastStudySounds.slice()
-    };
-    this.state.practiceSnapshot = practiceSnapshotText(seed, Date.now());
-  }
-
-  private saveQuizSnapshot(): void {
-    const quiz = this.quiz;
-    if (!quiz || quiz.resumable !== true) {
-      return;
-    }
-    const items: QuizItemSeed[] = [];
-    for (const item of quiz.items) {
-      items.push({ kind: item.question.kind, key: item.question.key });
-    }
-    const content: QuizContent = { childId: quiz.childId, noRound: quiz.noRound, items: items };
-    this.state.quizSnapshot = quizSnapshotText(content, Date.now());
-    // 练习也算“刚学完”的延续：同步续期待练内容，避免中途退出后 Today 入口提前消失
-    this.touchPracticeSeed(quiz.childId);
-  }
-
-  private touchPracticeSeed(childId: string): void {
-    const snapshot = parsePracticeSnapshot(this.state.practiceSnapshot);
-    if (snapshot === null || !canResumeSnapshot(snapshot.savedAt, Date.now())) {
-      return;
-    }
-    if (snapshot.seed.childId !== childId) {
-      return;
-    }
-    this.state.practiceSnapshot = practiceSnapshotText(snapshot.seed, Date.now());
-  }
-
-  private dropSnapshotsOf(childId: string): void {
-    const study = parseStudySnapshot(this.state.sessionSnapshot);
-    if (study !== null && study.content.childId === childId) {
-      this.state.sessionSnapshot = '';
-    }
-    const quiz = parseQuizSnapshot(this.state.quizSnapshot);
-    if (quiz !== null && quiz.content.childId === childId) {
-      this.state.quizSnapshot = '';
-    }
-    const practice = parsePracticeSnapshot(this.state.practiceSnapshot);
-    if (practice !== null && practice.seed.childId === childId) {
-      this.state.practiceSnapshot = '';
-    }
-  }
-
-  // 恢复内容时进度一律从头：卡片顺序沿用快照，index/results/revealed 重新初始化
-  private resumeStudy(childId: string, mode: string): boolean {
-    const snapshot = parseStudySnapshot(this.state.sessionSnapshot);
-    if (snapshot === null) {
-      this.state.sessionSnapshot = '';
-      return false;
-    }
-    if (!canResumeSnapshot(snapshot.savedAt, Date.now())) {
-      this.state.sessionSnapshot = '';
-      return false;
-    }
-    const content = snapshot.content;
-    if (content.childId !== childId || content.mode !== mode) {
-      return false;
-    }
-    this.session = sessionFromContent(content, Date.now());
-    this.lastStudyWords = content.words.slice();
-    this.lastStudySounds = content.sounds.slice();
-    return true;
-  }
-
-  // 只恢复题目内容（单词/音标），题型与选项按当前词典重新生成，作答进度清零
-  private resumeQuiz(childId: string): boolean {
-    const snapshot = parseQuizSnapshot(this.state.quizSnapshot);
-    if (snapshot === null) {
-      this.state.quizSnapshot = '';
-      return false;
-    }
-    if (!canResumeSnapshot(snapshot.savedAt, Date.now())) {
-      this.state.quizSnapshot = '';
-      return false;
-    }
-    const content = snapshot.content;
-    if (content.childId !== childId) {
-      return false;
-    }
-    const questions: QuizQuestion[] = [];
-    for (const seed of content.items) {
-      const question = seed.kind === ItemKind.PHONEME
-        ? buildSoundQuestion(this.state, childId, seed.key)
-        : buildWordQuestion(this.state, seed.key, Math.floor(Math.random() * WORD_QUIZ_TYPES.length));
-      if (question) {
-        questions.push(question);
-      }
-    }
-    // 词条缺失导致内容无法完整重建时，放弃恢复，交给入口重新出题
-    if (questions.length !== content.items.length) {
-      this.state.quizSnapshot = '';
-      return false;
-    }
-    this.quiz = this.newQuizSession(childId, questions, content.noRound);
-    this.quiz.resumable = true;
-    return true;
-  }
-
   // 只读判断：是否有 30 分钟内可用的待练内容（供入口决定是否显示“继续练习”）
   hasPracticeSeed(childId: string): boolean {
-    const snapshot = parsePracticeSnapshot(this.state.practiceSnapshot);
-    if (snapshot === null || !canResumeSnapshot(snapshot.savedAt, Date.now())) {
-      return false;
-    }
-    const seed = snapshot.seed;
-    return seed.childId === childId && (seed.words.length > 0 || seed.sounds.length > 0);
-  }
-
-  // 学完那一轮后 30 分钟内再练习：沿用同一批单词与音标，不额外混入弱项词
-  private validPracticeSeed(childId: string): PracticeSeed | null {
-    const snapshot = parsePracticeSnapshot(this.state.practiceSnapshot);
-    if (snapshot === null) {
-      this.state.practiceSnapshot = '';
-      return null;
-    }
-    if (!canResumeSnapshot(snapshot.savedAt, Date.now())) {
-      this.state.practiceSnapshot = '';
-      return null;
-    }
-    const seed = snapshot.seed;
-    if (seed.childId !== childId) {
-      return null;
-    }
-    if (seed.words.length === 0 && seed.sounds.length === 0) {
-      return null;
-    }
-    return seed;
-  }
-
-  private startPracticeFromSeed(childId: string, seed: PracticeSeed): string {
-    this.lastStudyWords = seed.words.slice();
-    this.lastStudySounds = seed.sounds.slice();
-    const questions: QuizQuestion[] = [];
-    for (let i = 0; i < seed.words.length; i++) {
-      const question = buildWordQuestion(this.state, seed.words[i], i % WORD_QUIZ_TYPES.length);
-      if (question) {
-        questions.push(question);
-      }
-    }
-    for (const symbol of seed.sounds) {
-      const question = buildSoundQuestion(this.state, childId, symbol);
-      if (question) {
-        questions.push(question);
-      }
-    }
-    if (questions.length === 0) {
-      return REASON_NO_LEARNED;
-    }
-    this.quiz = this.newQuizSession(childId, shuffleQuiz(questions));
-    this.quiz.resumable = true;
-    this.saveQuizSnapshot();
-    this.save();
-    return REASON_NONE;
+    return this.learningStore.hasPracticeSeed(childId);
   }
 
   private flushState(): void {
@@ -852,7 +625,7 @@ export class AppStore implements StoreHost {
     if (this.state.activeChildId === childId) {
       this.state.activeChildId = this.state.children.length > 0 ? this.state.children[0].id : '';
     }
-    this.dropSnapshotsOf(childId);
+    this.learningStore.dropSnapshotsOf(childId);
     this.markCardDirty();
     await this.persist();
     this.publishCard();
@@ -1013,7 +786,7 @@ export class AppStore implements StoreHost {
     if (this.quiz && this.quiz.childId === childId) {
       this.quiz = null;
     }
-    this.dropSnapshotsOf(childId);
+    this.learningStore.dropSnapshotsOf(childId);
     await this.persist();
   }
 
@@ -1158,18 +931,6 @@ export class AppStore implements StoreHost {
     }
   }
 
-  // 完成一轮练习后记录学习进度
-  private logProgress(childId: string): void {
-    const day = getDayState(this.state, childId, todayKey());
-    const zh = this.state.settings.uiLanguage === 'zh';
-    const target = this.settingsFor(childId).maxSessionsPerDay;
-    this.logMessage('progress',
-      zh ? `完成第 ${day.rounds} 轮` : `Round ${day.rounds} complete`,
-      day.rounds >= target
-        ? (zh ? '今天的学习目标已完成，继续保持。' : 'Today\'s goal is done. Keep it up.')
-        : (zh ? `今天已完成 ${day.rounds} / ${target} 轮。` : `${day.rounds} / ${target} rounds done today.`));
-  }
-
   soundsComplete(childId: string): boolean {
     return allPhonemesMastered(this.state, childId);
   }
@@ -1206,28 +967,7 @@ export class AppStore implements StoreHost {
 
   // 弱项学习：按弱项分排序取前 10 个，不限制学习次数，也不消耗每日轮次
   startWeakStudy(childId: string): number {
-    if (this.resumeStudy(childId, 'weak') && this.session !== null) {
-      return this.session.cards.length;
-    }
-    const cards = weakWordCards(this.state, childId, 10);
-    if (cards.length === 0) {
-      return 0;
-    }
-    this.session = {
-      childId: childId,
-      mode: 'weak',
-      cards: cards,
-      index: 0,
-      revealed: false,
-      results: [],
-      startedAt: Date.now()
-    };
-    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
-    this.state.quizSnapshot = '';
-    this.state.practiceSnapshot = '';
-    this.saveStudySnapshot();
-    this.save();
-    return cards.length;
+    return this.learningStore.startWeakStudy(childId);
   }
 
   streak(childId: string): number {
@@ -1287,250 +1027,42 @@ export class AppStore implements StoreHost {
 
   // allowResume=false 用于用户显式从某个单元进入：此时不应恢复上一轮的学习快照
   startStudy(childId: string, allowResume: boolean = true): PlanResult {
-    if (!allowResume) {
-      // 即使新计划为空，也作废旧快照，避免之后从 Today 恢复上一单元内容
-      this.state.sessionSnapshot = '';
-      this.save();
-    }
-    if (allowResume && this.resumeStudy(childId, 'study') && this.session !== null) {
-      return { cards: this.session.cards, reason: REASON_NONE };
-    }
-    const now = Date.now();
-    const plan = buildStudyPlan(this.state, childId, now);
-    if (plan.cards.length === 0) {
-      return plan;
-    }
-    const session: Session = {
-      childId: childId,
-      mode: 'study',
-      cards: plan.cards,
-      index: 0,
-      revealed: false,
-      results: [],
-      startedAt: now
-    };
-    this.session = session;
-    this.lastStudyWords = [];
-    this.lastStudySounds = [];
-    for (const card of plan.cards) {
-      if (card.kind === ItemKind.WORD) {
-        this.lastStudyWords.push(card.key);
-      } else if (card.kind === ItemKind.PHONEME) {
-        this.lastStudySounds.push(card.key);
-      }
-    }
-    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
-    this.state.quizSnapshot = '';
-    this.state.practiceSnapshot = '';
-    this.saveStudySnapshot();
-    this.save();
-    return plan;
+    return this.learningStore.startStudy(childId, allowResume);
   }
 
   // 只复习到期内容：数量取用户设置的每轮学习个数，不引入新词
   startReview(childId: string): PlanResult {
-    if (this.resumeStudy(childId, 'review') && this.session !== null) {
-      return { cards: this.session.cards, reason: REASON_NONE };
-    }
-    const now = Date.now();
-    const plan = buildReviewPlan(this.state, childId, now);
-    if (plan.cards.length === 0) {
-      return plan;
-    }
-    this.session = {
-      childId: childId,
-      mode: 'review',
-      cards: plan.cards,
-      index: 0,
-      revealed: false,
-      results: [],
-      startedAt: now
-    };
-    this.lastStudyWords = [];
-    this.lastStudySounds = [];
-    for (const card of plan.cards) {
-      if (card.kind === ItemKind.WORD) {
-        this.lastStudyWords.push(card.key);
-      } else if (card.kind === ItemKind.PHONEME) {
-        this.lastStudySounds.push(card.key);
-      }
-    }
-    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
-    this.state.quizSnapshot = '';
-    this.state.practiceSnapshot = '';
-    this.saveStudySnapshot();
-    this.save();
-    return plan;
+    return this.learningStore.startReview(childId);
   }
 
   revealCard(): void {
-    if (this.session) {
-      this.session.revealed = true;
-    }
+    this.learningStore.revealCard();
   }
 
   async gradeStudy(grade: Grade): Promise<boolean> {
-    const session = this.session;
-    if (!session || session.index >= session.cards.length) {
-      return true;
-    }
-    const card = session.cards[session.index];
-    const review = ensureReview(this.state, session.childId, card.kind, card.key, Date.now());
-    applyGrade(review, grade, Date.now());
-    this.markReviewsDirty();
-    session.results.push(grade);
-    session.index += 1;
-    session.revealed = false;
-    const done = session.index >= session.cards.length;
-    if (done) {
-      // 整轮已学完，学习内容快照不再需要；但保留待练内容供练习使用
-      this.state.sessionSnapshot = '';
-      this.savePracticeSeed(session);
-      this.state.quizSnapshot = '';
-      // 弱项学习和到期复习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
-      if (session.mode === 'weak' || session.mode === 'review') {
-        await this.persist();
-      } else {
-        await this.finalizeStudy();
-      }
-    } else {
-      this.saveStudySnapshot();
-      await this.persist();
-    }
-    return done;
-  }
-
-  private async finalizeStudy(): Promise<void> {
-    const session = this.session;
-    if (!session) {
-      return;
-    }
-    this.state.sessionSnapshot = '';
-    const day = getDayState(this.state, session.childId, todayKey());
-    let bad = 0;
-    for (const result of session.results) {
-      if (result !== Grade.GOOD) {
-        bad += 1;
-      }
-    }
-    day.lastUnmasteredRatio = session.results.length > 0 ? bad / session.results.length : 0;
-    advanceIfComplete(this.state, session.childId, Date.now());
-    this.markReviewsDirty();
-    this.syncNotices();
-    await this.persist();
-    this.publishCard();
+    return this.learningStore.gradeStudy(grade);
   }
 
   clearSession(): void {
-    this.session = null;
+    this.learningStore.clearSession();
   }
 
   // 刚学完那一轮的练习：单词与音标混成一个队列；再并进最多 5 个弱项词
   startPractice(childId: string): string {
-    if (this.resumeQuiz(childId)) {
-      return REASON_NONE;
-    }
-    const seed = this.validPracticeSeed(childId);
-    if (seed !== null) {
-      const reason = this.startPracticeFromSeed(childId, seed);
-      if (reason === REASON_NONE) {
-        return reason;
-      }
-      // 待练词条已不可用：丢弃快照，退回正常出题
-      this.state.practiceSnapshot = '';
-    }
-    const weak = weakWordCards(this.state, childId, 5);
-    const words = withWeakWords(this.lastStudyWords.slice(), weak);
-    const sounds = this.lastStudySounds.slice();
-    if (words.length === 0 && sounds.length === 0) {
-      return this.startQuiz(childId);
-    }
-    const questions: QuizQuestion[] = [];
-    for (let i = 0; i < words.length; i++) {
-      const question = buildWordQuestion(this.state, words[i], i % WORD_QUIZ_TYPES.length);
-      if (question) {
-        questions.push(question);
-      }
-    }
-    for (const symbol of sounds) {
-      const question = buildSoundQuestion(this.state, childId, symbol);
-      if (question) {
-        questions.push(question);
-      }
-    }
-    if (questions.length === 0) {
-      return REASON_NO_LEARNED;
-    }
-    this.quiz = this.newQuizSession(childId, shuffleQuiz(questions));
-    this.quiz.resumable = true;
-    this.saveQuizSnapshot();
-    this.save();
-    return REASON_NONE;
+    return this.learningStore.startPractice(childId);
   }
 
   startQuiz(childId: string): string {
-    if (this.resumeQuiz(childId)) {
-      return REASON_NONE;
-    }
-    const now = Date.now();
-    // 优先考察刚才学过的那一轮单词
-    const recent = this.lastStudyWords.slice(0, 10);
-    const built = recent.length > 0
-      ? buildQuizForKeys(this.state, childId, recent)
-      : buildQuiz(this.state, childId, now);
-    if (built.questions.length === 0) {
-      return built.reason;
-    }
-    this.quiz = this.newQuizSession(childId, built.questions);
-    this.quiz.resumable = true;
-    this.saveQuizSnapshot();
-    this.save();
-    return REASON_NONE;
+    return this.learningStore.startQuiz(childId);
   }
 
   startWeakQuiz(childId: string): string {
-    const cards = weakWordCards(this.state, childId, 8);
-    const keys: string[] = [];
-    for (const card of cards) {
-      keys.push(card.key);
-    }
-    const built = buildQuizForKeys(this.state, childId, keys);
-    if (built.questions.length === 0) {
-      return built.reason;
-    }
-    // 弱项练习每次重新出题，不写内容快照
-    this.quiz = this.newQuizSession(childId, built.questions);
-    return REASON_NONE;
+    return this.learningStore.startWeakQuiz(childId);
   }
 
   // 图表页的快捷复习：只练习选中日期到期的词，临时队列，不计入今日轮次
   startQuickReview(childId: string, keys: string[]): string {
-    const built = buildQuizForKeys(this.state, childId, keys);
-    if (built.questions.length === 0) {
-      return built.reason;
-    }
-    // 快捷复习每次重新出题，不写内容快照
-    this.quiz = this.newQuizSession(childId, shuffleQuiz(built.questions), true);
-    return REASON_NONE;
-  }
-
-  private newQuizSession(childId: string, questions: QuizQuestion[], noRound: boolean = false): QuizSession {
-    const items: QuizItem[] = [];
-    for (const question of questions) {
-      items.push({ question: question, attempts: 0, firstTry: -1, resolved: false });
-    }
-    return {
-      childId: childId,
-      items: items,
-      index: 0,
-      answered: false,
-      picked: -1,
-      typed: '',
-      reviewing: null,
-      roundDone: false,
-      noRound: noRound,
-      startedAt: Date.now()
-    };
+    return this.learningStore.startQuickReview(childId, keys);
   }
 
   weekSessions(childId: string): number[] {
@@ -1566,283 +1098,55 @@ export class AppStore implements StoreHost {
   }
 
   async answerChoice(index: number): Promise<void> {
-    const quiz = this.quiz;
-    if (!quiz || quiz.answered || quiz.reviewing !== null || quiz.index >= quiz.items.length) {
-      return;
-    }
-    const item = quiz.items[quiz.index];
-    quiz.picked = index;
-    await this.recordQuizAttempt(quiz, item, index === item.question.correctIndex);
+    return this.learningStore.answerChoice(index);
   }
 
   async answerSpelling(text: string): Promise<void> {
-    const quiz = this.quiz;
-    if (!quiz || quiz.answered || quiz.reviewing !== null || quiz.index >= quiz.items.length) {
-      return;
-    }
-    const item = quiz.items[quiz.index];
-    quiz.typed = text;
-    await this.recordQuizAttempt(quiz, item, normWord(text) === item.question.key);
-  }
-
-  // 只有首次作答计入记忆曲线；答错后进入学习卡复习，错题随机插回剩余题目中
-  private async recordQuizAttempt(quiz: QuizSession, item: QuizItem, correct: boolean): Promise<void> {
-    item.attempts += 1;
-    if (item.attempts === 1) {
-      item.firstTry = correct ? 1 : 0;
-      const review = ensureReview(this.state, quiz.childId, item.question.kind, item.question.key, Date.now());
-      applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
-      this.markReviewsDirty();
-    }
-    if (correct) {
-      item.resolved = true;
-      quiz.answered = true;
-      this.saveQuizSnapshot();
-      await this.persist();
-      // 最后一题处理完立即结算并落盘：之后即使直接退出，本轮也算完成
-      await this.ensureRoundCompleted();
-      return;
-    }
-    quiz.reviewing = item;
-    quiz.answered = false;
-    if (item.attempts >= 3) {
-      // 第三次答错：不再入队，但保留在列表里用于最后的小结统计
-      item.resolved = true;
-      quiz.index += 1;
-    } else {
-      quiz.items.splice(quiz.index, 1);
-      const span = quiz.items.length - quiz.index;
-      const offset = Math.floor(Math.random() * (span + 1));
-      quiz.items.splice(quiz.index + offset, 0, item);
-    }
-    this.saveQuizSnapshot();
-    await this.persist();
-    // 第三次答错也算这题处理完；若是最后一题，同样立即结算
-    await this.ensureRoundCompleted();
+    return this.learningStore.answerSpelling(text);
   }
 
   // 学习卡复习结束，继续后面的练习；返回是否已经完成
   async continueQuizReview(): Promise<boolean> {
-    const quiz = this.quiz;
-    if (!quiz || quiz.reviewing === null) {
-      return true;
-    }
-    quiz.reviewing = null;
-    quiz.answered = false;
-    quiz.picked = -1;
-    quiz.typed = '';
-    if (quiz.index >= quiz.items.length) {
-      await this.finalizeQuiz(quiz);
-      return true;
-    }
-    this.prepareQuizItem(quiz);
-    this.saveQuizSnapshot();
-    return false;
+    return this.learningStore.continueQuizReview();
   }
 
   async nextQuestion(): Promise<boolean> {
-    const quiz = this.quiz;
-    if (!quiz) {
-      return true;
-    }
-    quiz.index += 1;
-    quiz.answered = false;
-    quiz.picked = -1;
-    quiz.typed = '';
-    if (quiz.index >= quiz.items.length) {
-      await this.finalizeQuiz(quiz);
-      return true;
-    }
-    this.prepareQuizItem(quiz);
-    this.saveQuizSnapshot();
-    return false;
-  }
-
-  // 重试的题沿用原题型，选项重新洗牌
-  private prepareQuizItem(quiz: QuizSession): void {
-    if (quiz.index >= quiz.items.length) {
-      return;
-    }
-    const item = quiz.items[quiz.index];
-    if (item.attempts > 0) {
-      item.question = rebuildQuestion(this.state, quiz.childId, item.question);
-    }
-  }
-
-  private async finalizeQuiz(quiz: QuizSession): Promise<void> {
-    // 小结与“最后一题即时结算”都会调用，结算过就不再重复写盘/推卡片
-    if (quiz.roundDone) {
-      return;
-    }
-    this.state.quizSnapshot = '';
-    // 只有主练习消费待练内容；弱项/快捷复习不应删掉刚学完那一批的种子
-    if (quiz.resumable === true) {
-      this.state.practiceSnapshot = '';
-    }
-    if (quiz.noRound) {
-      // 快捷复习是临时队列，不写入今日轮次；结算一次后刷新卡片到期数
-      if (!quiz.roundDone) {
-        quiz.roundDone = true;
-        this.syncNotices();
-        await this.persist();
-        this.publishCard();
-      }
-      return;
-    }
-    if (!quiz.roundDone) {
-      completeRound(this.state, quiz.childId, todayKey());
-      quiz.roundDone = true;
-      this.logProgress(quiz.childId);
-    }
-    advanceIfComplete(this.state, quiz.childId, Date.now());
-    this.syncNotices();
-    await this.persist();
-    this.publishCard();
+    return this.learningStore.nextQuestion();
   }
 
   // 练习已经走到小结（所有题都处理完）时，确保本轮计入今日轮次；重复调用不会多记
   async ensureRoundCompleted(): Promise<void> {
-    const quiz = this.quiz;
-    if (!quiz || quiz.roundDone) {
-      return;
-    }
-    // 最后一题处理完但还没点“下一题”：所有题都已 resolved 即视为本轮完成
-    if (quiz.index < quiz.items.length && !allQuizItemsResolved(quiz.items)) {
-      return;
-    }
-    await this.finalizeQuiz(quiz);
+    return this.learningStore.ensureRoundCompleted();
   }
 
   quizFirstTryCorrect(): number {
-    const quiz = this.quiz;
-    if (!quiz) {
-      return 0;
-    }
-    let count = 0;
-    for (const item of quiz.items) {
-      if (item.firstTry === 1) {
-        count += 1;
-      }
-    }
-    return count;
+    return this.learningStore.quizFirstTryCorrect();
   }
 
   // 首次答错的卡片，用于小结里的需复习列表
   quizNeedsReviewCards(): SessionCard[] {
-    const cards: SessionCard[] = [];
-    const quiz = this.quiz;
-    if (!quiz) {
-      return cards;
-    }
-    for (const item of quiz.items) {
-      if (item.firstTry !== 0) {
-        continue;
-      }
-      const card = this.cardFor(item.question.kind, item.question.key);
-      if (card) {
-        cards.push(card);
-      }
-    }
-    return cards;
+    return this.learningStore.quizNeedsReviewCards();
   }
 
   // 复习卡内容：单词取释义，音标取说明
   cardFor(kind: ItemKind, key: string): SessionCard | undefined {
-    if (kind === ItemKind.PHONEME) {
-      return phonemeCard(key);
-    }
-    const entry = findEntry(this.state, key);
-    if (!entry) {
-      return undefined;
-    }
-    return this.toExample(entry);
+    return this.learningStore.cardFor(kind, key);
   }
 
   clearQuiz(): void {
-    this.quiz = null;
+    this.learningStore.clearQuiz();
   }
 
   phonemeReview(childId: string, symbol: string): ReviewState | undefined {
-    return findReview(this.state, childId, ItemKind.PHONEME, symbol);
+    return this.learningStore.phonemeReview(childId, symbol);
   }
 
   gradePhoneme(childId: string, symbol: string, correct: boolean): void {
-    const review = ensureReview(this.state, childId, ItemKind.PHONEME, symbol, Date.now());
-    applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
-    this.markReviewsDirty();
-    this.save();
+    this.learningStore.gradePhoneme(childId, symbol, correct);
   }
 
   phonemeExamples(childId: string, symbol: string): SessionCard[] {
-    const libraryKeys: string[] = [];
-    for (const library of childLibraries(this.state, childId)) {
-      for (const unit of library.units) {
-        for (const spelling of unit.words) {
-          const key = normWord(spelling);
-          if (!libraryKeys.includes(key)) {
-            libraryKeys.push(key);
-          }
-        }
-      }
-    }
-    const result: SessionCard[] = [];
-    for (const key of libraryKeys) {
-      const entry = findEntry(this.state, key);
-      if (entry && containsPhoneme(entry.ipa, symbol)) {
-        result.push(this.toExample(entry));
-      }
-    }
-    for (const entry of this.state.dictionary) {
-      if (result.length >= 5) {
-        break;
-      }
-      if (containsPhoneme(entry.ipa, symbol)) {
-        let exists = false;
-        for (const item of result) {
-          if (item.key === normWord(entry.word)) {
-            exists = true;
-          }
-        }
-        if (!exists) {
-          result.push(this.toExample(entry));
-        }
-      }
-    }
-    if (result.length < 3) {
-      const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
-      if (info) {
-        for (const word of info.fallback) {
-          const entry = findEntry(this.state, word);
-          if (entry) {
-            result.push(this.toExample(entry));
-          } else {
-            result.push({
-              kind: ItemKind.WORD,
-              key: normWord(word),
-              word: word,
-              ipa: '',
-              pos: '',
-              meaning: ''
-            });
-          }
-          if (result.length >= 5) {
-            break;
-          }
-        }
-      }
-    }
-    return result.slice(0, 5);
-  }
-
-  private toExample(entry: DictEntry): SessionCard {
-    return {
-      kind: ItemKind.WORD,
-      key: normWord(entry.word),
-      word: entry.word,
-      ipa: ipaFor(entry, this.state.settings.ipaAccent),
-      pos: entry.pos,
-      meaning: meaningFor(entry, this.state.settings.showMeaningCn)
-    };
+    return this.learningStore.phonemeExamples(childId, symbol);
   }
 
   async addWord(word: string, ipa: string, pos: string, meaning: string, example: string,
