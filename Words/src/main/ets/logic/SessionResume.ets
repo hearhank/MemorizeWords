@@ -98,7 +98,14 @@ export function parseStudySnapshot(text: string): StudySnapshot | null {
       return null;
     }
     for (const card of raw.content.cards) {
+      if (card.kind !== ItemKind.WORD && card.kind !== ItemKind.PHONEME) {
+        return null;
+      }
       if (typeof card.key !== 'string' || card.key.length === 0) {
+        return null;
+      }
+      if (typeof card.word !== 'string' || typeof card.ipa !== 'string' ||
+        typeof card.pos !== 'string' || typeof card.meaning !== 'string') {
         return null;
       }
     }
@@ -124,6 +131,9 @@ export function parseQuizSnapshot(text: string): QuizSnapshot | null {
       return null;
     }
     for (const item of raw.content.items) {
+      if (item.kind !== ItemKind.WORD && item.kind !== ItemKind.PHONEME) {
+        return null;
+      }
       if (typeof item.key !== 'string' || item.key.length === 0) {
         return null;
       }

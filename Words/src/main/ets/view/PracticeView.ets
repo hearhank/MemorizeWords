@@ -405,6 +405,8 @@ export struct PracticeView {
 
   private finish(): void {
     this.showResult = false;
+    // 最后一题已答完但未点“下一题”就关闭时，先把本轮结算掉，避免轮次丢失或整轮被恢复
+    this.store.ensureRoundCompleted();
     this.store.clearQuiz();
     this.sync();
     this.onChange();

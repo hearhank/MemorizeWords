@@ -896,6 +896,19 @@ export class AppStore {
     }
     const content: QuizContent = { childId: quiz.childId, noRound: quiz.noRound, items: items };
     this.state.quizSnapshot = quizSnapshotText(content, Date.now());
+    // 练习也算“刚学完”的延续：同步续期待练内容，避免中途退出后 Today 入口提前消失
+    this.touchPracticeSeed(quiz.childId);
+  }
+
+  private touchPracticeSeed(childId: string): void {
+    const snapshot = parsePracticeSnapshot(this.state.practiceSnapshot);
+    if (snapshot === null || !canResumeSnapshot(snapshot.savedAt, Date.now())) {
+      return;
+    }
+    if (snapshot.seed.childId !== childId) {
+      return;
+    }
+    this.state.practiceSnapshot = practiceSnapshotText(snapshot.seed, Date.now());
   }
 
   private dropSnapshotsOf(childId: string): void {
@@ -1738,8 +1751,9 @@ export class AppStore {
       results: [],
       startedAt: Date.now()
     };
-    // 新开一轮学习内容，之前未完成的练习快照不再适用
+    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
     this.state.quizSnapshot = '';
+    this.state.practiceSnapshot = '';
     this.saveStudySnapshot();
     this.save();
     return cards.length;
@@ -1800,8 +1814,14 @@ export class AppStore {
     ensureCursor(this.state, childId, Date.now());
   }
 
-  startStudy(childId: string): PlanResult {
-    if (this.resumeStudy(childId, 'study') && this.session !== null) {
+  // allowResume=false 用于用户显式从某个单元进入：此时不应恢复上一轮的学习快照
+  startStudy(childId: string, allowResume: boolean = true): PlanResult {
+    if (!allowResume) {
+      // 即使新计划为空，也作废旧快照，避免之后从 Today 恢复上一单元内容
+      this.state.sessionSnapshot = '';
+      this.save();
+    }
+    if (allowResume && this.resumeStudy(childId, 'study') && this.session !== null) {
       return { cards: this.session.cards, reason: REASON_NONE };
     }
     const now = Date.now();
@@ -1828,8 +1848,9 @@ export class AppStore {
         this.lastStudySounds.push(card.key);
       }
     }
-    // 新开一轮学习内容，之前未完成的练习快照不再适用
+    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
     this.state.quizSnapshot = '';
+    this.state.practiceSnapshot = '';
     this.saveStudySnapshot();
     this.save();
     return plan;
@@ -1863,8 +1884,9 @@ export class AppStore {
         this.lastStudySounds.push(card.key);
       }
     }
-    // 新开一轮学习内容，之前未完成的练习快照不再适用
+    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
     this.state.quizSnapshot = '';
+    this.state.practiceSnapshot = '';
     this.saveStudySnapshot();
     this.save();
     return plan;
@@ -2202,8 +2224,19 @@ export class AppStore {
   // 练习已经走到小结（所有题都处理完）时，确保本轮计入今日轮次；重复调用不会多记
   async ensureRoundCompleted(): Promise<void> {
     const quiz = this.quiz;
-    if (!quiz || quiz.roundDone || quiz.index < quiz.items.length) {
+    if (!quiz || quiz.roundDone) {
       return;
+    }
+    if (quiz.index < quiz.items.length) {
+      // 最后一题已作答但还没点“下一题”就关闭：所有题都已处理完也视为本轮完成
+      if (!quiz.answered) {
+        return;
+      }
+      for (const item of quiz.items) {
+        if (!item.resolved) {
+          return;
+        }
+      }
     }
     await this.finalizeQuiz(quiz);
   }

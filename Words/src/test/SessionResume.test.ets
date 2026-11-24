@@ -64,6 +64,13 @@ export default function sessionResumeTest() {
       const empty = studyContent();
       empty.cards = [];
       expect(parseStudySnapshot(studySnapshotText(empty, 1)) === null).assertTrue();
+      // kind 非法或卡片字段缺失时丢弃，避免恢复出空卡片
+      const badKind = '{"savedAt":1,"content":{"childId":"c1","mode":"study","cards":' +
+        '[{"kind":"video","key":"x","word":"x","ipa":"","pos":"","meaning":""}],"words":[],"sounds":[]}}';
+      expect(parseStudySnapshot(badKind) === null).assertTrue();
+      const missingWord = '{"savedAt":1,"content":{"childId":"c1","mode":"study","cards":' +
+        '[{"kind":"word","key":"cat","ipa":"","pos":"","meaning":""}],"words":[],"sounds":[]}}';
+      expect(parseStudySnapshot(missingWord) === null).assertTrue();
     });
 
     it('quiz_snapshot_keeps_item_seeds', 0, () => {
@@ -84,6 +91,9 @@ export default function sessionResumeTest() {
       const empty: QuizContent = { childId: 'c1', noRound: false, items: [] };
       expect(parseQuizSnapshot(quizSnapshotText(empty, 1)) === null).assertTrue();
       expect(parseQuizSnapshot('{"savedAt":1}') === null).assertTrue();
+      const badKind = '{"savedAt":1,"content":{"childId":"c1","noRound":false,"items":' +
+        '[{"kind":"video","key":"cat"}]}}';
+      expect(parseQuizSnapshot(badKind) === null).assertTrue();
     });
 
     it('practice_seed_round_trips', 0, () => {

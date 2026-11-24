@@ -4,15 +4,20 @@
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$hvigor = 'C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat'
+# 可用 DEVECO_HOME 覆盖安装目录，换机器时无需改脚本
+$devEcoHome = $env:DEVECO_HOME
+if ([string]::IsNullOrEmpty($devEcoHome)) {
+  $devEcoHome = 'C:\Program Files\Huawei\DevEco Studio'
+}
+$hvigor = Join-Path $devEcoHome 'tools\hvigor\bin\hvigorw.bat'
 
 if (!(Test-Path $hvigor)) {
-  Write-Host "hvigorw not found: $hvigor"
+  Write-Host "hvigorw not found: $hvigor (set DEVECO_HOME to the DevEco Studio install dir)"
   exit 2
 }
 
-$env:DEVECO_SDK_HOME = 'C:\Program Files\Huawei\DevEco Studio\sdk'
-$env:JAVA_HOME = 'C:\Program Files\Huawei\DevEco Studio\jbr'
+$env:DEVECO_SDK_HOME = Join-Path $devEcoHome 'sdk'
+$env:JAVA_HOME = Join-Path $devEcoHome 'jbr'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 $resultFile = Join-Path $root 'Words\.test\default\intermediates\test\coverage_data\test_result.txt'

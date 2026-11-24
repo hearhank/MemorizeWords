@@ -18,6 +18,9 @@ export struct TodayView {
   onChange: () => void = () => {};
   @State tickerVisible: boolean = false;
   @State tickerIndex: number = 0;
+  // 30 分钟待练入口会过期，定时同步可见性，避免过期后仍显示
+  @State practiceVisible: boolean = false;
+  private practiceTimer: number = -1;
   private tickerTimer: number = -1;
   private tickerStartedAt: number = 0;
   private lastMessageCount: number = 0;
@@ -30,10 +33,21 @@ export struct TodayView {
     if (this.lastMessageCount > 0) {
       this.startTicker();
     }
+    this.practiceVisible = this.pendingPractice();
+    this.practiceTimer = setInterval(() => {
+      const visible = this.pendingPractice();
+      if (visible !== this.practiceVisible) {
+        this.practiceVisible = visible;
+      }
+    }, 60000);
   }
 
   aboutToDisappear(): void {
     this.stopTicker();
+    if (this.practiceTimer >= 0) {
+      clearInterval(this.practiceTimer);
+      this.practiceTimer = -1;
+    }
   }
 
   // 有新消息时重新开始滚动，已有消息不打断当前显示
@@ -43,6 +57,7 @@ export struct TodayView {
       this.startTicker();
     }
     this.lastMessageCount = count;
+    this.practiceVisible = this.pendingPractice();
   }
 
   private startTicker(): void {
@@ -506,7 +521,7 @@ export struct TodayView {
           onTap: () => this.onStudy()
         })
 
-        if (this.pendingPractice()) {
+        if (this.practiceVisible) {
           Row({ space: 10 }) {
             Text(this.t('Just finished learning. Practice the same words within 30 minutes.',
               '刚学完，30 分钟内可以练同一批单词。'))

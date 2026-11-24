@@ -349,7 +349,8 @@ struct Index {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    const plan: PlanResult = this.store.startStudy(child.id);
+    // 从单元进入是明确指定内容，不恢复上一轮学习快照
+    const plan: PlanResult = this.store.startStudy(child.id, backRoute !== 'unit');
     if (plan.cards.length === 0) {
       this.toast(this.reasonText(plan.reason));
       this.bump();
