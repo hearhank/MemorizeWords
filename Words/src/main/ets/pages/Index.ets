@@ -19,6 +19,7 @@ import { PinView } from './../view/PinView';
 import { LibraryDetailView } from './../view/LibraryDetailView';
 import { LibraryManageView } from './../view/LibraryManageView';
 import { ReportView } from './../view/ReportView';
+import { RoundWordsView } from './../view/RoundWordsView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
 import { SettingsView } from './../view/SettingsView';
@@ -106,6 +107,10 @@ struct Index {
       this.goMain(1);
       return true;
     }
+    if (this.route === 'round-words') {
+      this.goMain(1);
+      return true;
+    }
     if (this.route === 'favorites' || this.route === 'user-libraries') {
       this.route = 'user';
       this.bump();
@@ -161,13 +166,12 @@ struct Index {
     }
     const route = AppStorage.get<string>('cardRoute');
     if (route === 'word') {
-      const word = AppStorage.get<string>('cardWord');
       AppStorage.setOrCreate('cardRoute', '');
       AppStorage.setOrCreate('cardWord', '');
-      if (word !== undefined && word.length > 0) {
-        this.tab = 1;
-        this.startCard(ItemKind.WORD, word, 'main');
-      }
+      // 单词卡片点开显示本轮的一组单词，而不是单个词
+      this.tab = 1;
+      this.route = 'round-words';
+      this.bump();
       return;
     }
     if (route === 'chart') {
@@ -758,6 +762,12 @@ struct Index {
             this.bump();
           },
           onChange: () => this.bump()
+        })
+      } else if (this.route === 'round-words') {
+        RoundWordsView({
+          revision: this.revision,
+          onBack: () => this.goMain(1),
+          onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'round-words')
         })
       } else if (this.route === 'favorites') {
         FavoritesView({

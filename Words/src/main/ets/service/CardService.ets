@@ -7,6 +7,7 @@ import {
   CARD_STATUS_MISSING,
   CARD_STATUS_READY,
   CardSnapshot,
+  CardWord,
   emptyCardSnapshot
 } from '../logic/CardData';
 
@@ -14,10 +15,19 @@ const ACTIVE_SNAPSHOT_FILE: string = 'card-snapshot.json';
 const FORM_SNAPSHOT_PREFIX: string = 'card-snapshot-';
 const FORMS_FILE: string = 'card-forms.json';
 const BINDINGS_FILE: string = 'card-form-users.json';
+const ROTATE_PREFIX: string = 'card-rotate-';
+const HOUR_MS: number = 60 * 60 * 1000;
+
+// 单词卡轮播状态：index 为当前词，at 为上次推进时间；key 变化时从头开始
+interface RotateState {
+  key: string;
+  index: number;
+  at: number;
+}
 
 // 卡片进程与主应用共享 filesDir：当前快照、每张卡自己的快照、卡片绑定的用户
 export class CardService {
-  static cardData(snapshot: CardSnapshot): Record<string, string | number> {
+  static cardData(snapshot: CardSnapshot, word?: CardWord): Record<string, string | number> {
     return {
       'status': snapshot.status,
       'due': snapshot.due,
@@ -26,15 +36,46 @@ export class CardService {
       'maxRounds': snapshot.maxRounds,
       'progress': snapshot.progress,
       'streak': snapshot.streak,
-      'wordKey': snapshot.wordKey,
-      'word': snapshot.word,
-      'ipa': snapshot.ipa,
-      'pos': snapshot.pos,
-      'meaning': snapshot.meaning,
+      'wordKey': word ? word.w : snapshot.wordKey,
+      'word': word ? word.w : snapshot.word,
+      'ipa': word ? word.i : snapshot.ipa,
+      'pos': word ? word.p : snapshot.pos,
+      'meaning': word ? word.m : snapshot.meaning,
       'buckets': snapshot.buckets,
       'libraryName': snapshot.libraryName,
       'uiLanguage': snapshot.uiLanguage
     };
+  }
+
+  // 按时间（每小时）或用户点击推进轮播，返回当前应展示的单词
+  static chooseWord(context: common.Context, formId: string, snapshot: CardSnapshot,
+    now: number, clickNext: boolean): CardWord | undefined {
+    const words = CardService.parseWords(snapshot.wordsJson);
+    if (words.length === 0) {
+      return undefined;
+    }
+    let index = 0;
+    let at = now;
+    const state = CardService.readRotate(context, formId);
+    if (state !== null && state.key === snapshot.rotationKey) {
+      index = state.index;
+      at = state.at;
+      if (clickNext) {
+        index = (index + 1) % words.length;
+        at = now;
+      } else {
+        const hours = Math.floor((now - at) / HOUR_MS);
+        if (hours > 0) {
+          index = (index + hours) % words.length;
+          at = at + hours * HOUR_MS;
+        }
+      }
+    }
+    if (index < 0 || index >= words.length) {
+      index = 0;
+    }
+    CardService.writeRotate(context, formId, { key: snapshot.rotationKey, index: index, at: at });
+    return words[index];
   }
 
   // 新添加的卡片、未绑定的卡片都读当前用户的快照
@@ -57,10 +98,11 @@ export class CardService {
     CardService.writeSnapshotFile(`${context.filesDir}/${ACTIVE_SNAPSHOT_FILE}`, snapshot);
   }
 
-  // 写入这张卡自己的快照并推送刷新
+  // 写入这张卡自己的快照并推送刷新；推送前按轮播状态选出当前单词
   static pushForm(context: common.Context, formId: string, snapshot: CardSnapshot): void {
     CardService.writeSnapshotFile(`${context.filesDir}/${FORM_SNAPSHOT_PREFIX}${formId}.json`, snapshot);
-    const data = CardService.cardData(snapshot);
+    const word = CardService.chooseWord(context, formId, snapshot, Date.now(), false);
+    const data = CardService.cardData(snapshot, word);
     formProvider.updateForm(formId, formBindingData.createFormBindingData(data)).catch(() => {
     });
   }
@@ -99,6 +141,10 @@ export class CardService {
     CardService.bindFormUser(context, formId, '');
     try {
       fs.unlinkSync(`${context.filesDir}/${FORM_SNAPSHOT_PREFIX}${formId}.json`);
+    } catch (error) {
+    }
+    try {
+      fs.unlinkSync(`${context.filesDir}/${ROTATE_PREFIX}${formId}.json`);
     } catch (error) {
     }
   }
@@ -171,6 +217,67 @@ export class CardService {
     fs.closeSync(file);
   }
 
+  private static parseWords(json: string): CardWord[] {
+    if (json.length === 0) {
+      return [];
+    }
+    try {
+      const list = JSON.parse(json) as CardWord[];
+      if (!Array.isArray(list)) {
+        return [];
+      }
+      const words: CardWord[] = [];
+      for (const item of list) {
+        if (!item || typeof item.w !== 'string' || item.w.length === 0) {
+          continue;
+        }
+        words.push({
+          w: item.w,
+          i: typeof item.i === 'string' ? item.i : '',
+          p: typeof item.p === 'string' ? item.p : '',
+          m: typeof item.m === 'string' ? item.m : ''
+        });
+      }
+      return words;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  private static readRotate(context: common.Context, formId: string): RotateState | null {
+    if (formId.length === 0) {
+      return null;
+    }
+    try {
+      const path = `${context.filesDir}/${ROTATE_PREFIX}${formId}.json`;
+      if (!fs.accessSync(path)) {
+        return null;
+      }
+      const raw = fs.readTextSync(path);
+      if (raw.length === 0) {
+        return null;
+      }
+      const value = JSON.parse(raw) as RotateState;
+      return {
+        key: value.key ? value.key : '',
+        index: CardService.count(value.index),
+        at: CardService.count(value.at)
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  private static writeRotate(context: common.Context, formId: string, state: RotateState): void {
+    if (formId.length === 0) {
+      return;
+    }
+    try {
+      CardService.writeText(`${context.filesDir}/${ROTATE_PREFIX}${formId}.json`, JSON.stringify(state));
+    } catch (error) {
+    }
+  }
+
   private static normalize(value: CardSnapshot): CardSnapshot {
     const status = CardService.validStatus(value.status) ? value.status : CARD_STATUS_MISSING;
     return {
@@ -187,6 +294,8 @@ export class CardService {
       ipa: value.ipa ? value.ipa : '',
       pos: value.pos ? value.pos : '',
       meaning: value.meaning ? value.meaning : '',
+      wordsJson: value.wordsJson ? value.wordsJson : '',
+      rotationKey: value.rotationKey ? value.rotationKey : '',
       buckets: value.buckets ? value.buckets : '',
       libraryName: value.libraryName ? value.libraryName : '',
       uiLanguage: value.uiLanguage ? value.uiLanguage : 'en'

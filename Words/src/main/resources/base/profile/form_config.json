@@ -59,7 +59,7 @@
       "defaultDimension": "2*2",
       "isDefault": false,
       "updateEnabled": true,
-      "updateDuration": 1,
+      "updateDuration": 2,
       "scheduledUpdateTime": "07:00",
       "formConfigAbility": "ability://WordsAbility"
     },

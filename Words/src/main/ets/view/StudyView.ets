@@ -15,6 +15,8 @@ export struct StudyView {
   @State revealed: boolean = false;
   // 释义默认最多三行；只有点 more... 才展开并允许卡片变高
   @State meaningExpanded: boolean = false;
+  // 音标打散：拉开间距并扩大每个音标的点击宽度
+  @State ipaExpanded: boolean = false;
   @State meaningOverflow: boolean = false;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   @State finished: boolean = false;
@@ -114,6 +116,7 @@ export struct StudyView {
   private syncFromStore(): void {
     this.meaningExpanded = false;
     this.meaningOverflow = false;
+    this.ipaExpanded = false;
     const session = this.store.session;
     if (!session) {
       this.finished = true;
@@ -298,30 +301,71 @@ export struct StudyView {
               .justifyContent(FlexAlign.Center)
 
               // 音标卡没有音标行，固定占位，保证和单词卡的高度、位置一致
-              Stack() {
-                if (this.cardIpa.length > 0) {
-                  Text() {
-                    ForEach(this.segments(), (segment: IpaSegment, index: number) => {
-                      if (segment.symbol.length > 0) {
-                        Span(segment.text)
-                          .fontColor(phonemeColorFor(segment.symbol))
-                          .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
-                          .onClick(() => this.onOpenPhoneme(segment.symbol))
-                      } else {
-                        Span(segment.text)
-                          .fontColor(Palette.sub)
-                      }
-                    }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+              if (this.cardIpa.length > 0) {
+                Row({ space: 8 }) {
+                  if (!this.ipaExpanded) {
+                    Text() {
+                      ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+                        if (segment.symbol.length > 0) {
+                          Span(segment.text)
+                            .fontColor(phonemeColorFor(segment.symbol))
+                            .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
+                            .onClick(() => this.onOpenPhoneme(segment.symbol))
+                        } else {
+                          Span(segment.text)
+                            .fontColor(Palette.sub)
+                        }
+                      }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+                    }
+                    .fontSize(20)
+                    .textAlign(TextAlign.Center)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  } else {
+                    // 打散：拉开音标间距，并给每个音标左右留白，点击宽度约翻倍
+                    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center,
+                      alignItems: ItemAlign.Baseline }) {
+                      ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+                        if (segment.symbol.length > 0) {
+                          Text(segment.text)
+                            .fontSize(20)
+                            .fontColor(phonemeColorFor(segment.symbol))
+                            .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
+                            .padding({ left: 8, right: 8 })
+                            .margin({ left: 2, right: 2 })
+                            .onClick(() => this.onOpenPhoneme(segment.symbol))
+                        } else {
+                          Text(segment.text)
+                            .fontSize(20)
+                            .fontColor(Palette.sub)
+                            .margin({ left: 2, right: 2 })
+                        }
+                      }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+                    }
+                    .layoutWeight(1)
                   }
-                  .fontSize(20)
-                  .textAlign(TextAlign.Center)
-                  .width('100%')
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                  Text(this.ipaExpanded ? this.t('Merge', '合并') : this.t('Split', '拆开'))
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(8)
+                    .onClick(() => {
+                      this.ipaExpanded = !this.ipaExpanded;
+                    })
                 }
+                .width('100%')
+                .justifyContent(FlexAlign.Center)
+                .alignItems(VerticalAlign.Center)
+                .constraintSize({ minHeight: 28 })
+              } else {
+                Stack() {
+                }
+                .width('100%')
+                .height(28)
               }
-              .width('100%')
-              .height(28)
 
               Divider().color(Palette.line)
 

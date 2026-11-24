@@ -773,12 +773,23 @@ export struct PracticeView {
         Image(this.resultCorrect ? $r('app.media.ic_answer_correct') : $r('app.media.ic_answer_wrong'))
           .width(46)
           .height(46)
-        Text(this.resultInfo())
-          .fontSize(this.qKind === 'phoneme' ? 28 : 26)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.ink)
-          .textAlign(TextAlign.Center)
-          .width('100%')
+        Row({ space: 8 }) {
+          Text(this.resultInfo())
+            .fontSize(this.qKind === 'phoneme' ? 28 : 26)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.ink)
+            .textAlign(TextAlign.Center)
+          // 答对后可在单词旁直接听发音
+          if (this.qKind !== 'phoneme') {
+            SpeakerButton({
+              canPlay: !this.audioBusy,
+              onTap: () => this.speakResultWord()
+            })
+          }
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
         if (this.resultIpa().length > 0) {
           Text(this.resultIpa())
             .fontSize(15)
@@ -920,6 +931,11 @@ export struct PracticeView {
 
   private resultInfo(): string {
     return this.qKind === 'phoneme' ? displayPhoneme(this.qKey) : this.qKey;
+  }
+
+  // 答对弹层里朗读当前单词
+  private speakResultWord(): void {
+    TtsService.get().speak(this.qKey);
   }
 
   private resultIpa(): string {

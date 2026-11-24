@@ -34,6 +34,14 @@ struct WordCard {
     });
   }
 
+  // 点击单词区域切换到本轮的下一个单词
+  private nextWord(): void {
+    postCardAction(this, {
+      action: 'message',
+      params: { event: 'next' }
+    });
+  }
+
   build() {
     Column() {
       Row() {
@@ -51,35 +59,39 @@ struct WordCard {
       .width('100%')
 
       if (this.hasWord()) {
-        Column({ space: 2 }) {
-          Text(this.word)
-            .fontSize(26)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.card_ink'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.ipa.length > 0) {
-            Text(this.ipa)
-              .fontSize(12)
-              .fontColor($r('app.color.card_primary'))
+        Column() {
+          Column({ space: 2 }) {
+            Text(this.word)
+              .fontSize(26)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.card_ink'))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
+            if (this.ipa.length > 0) {
+              Text(this.ipa)
+                .fontSize(12)
+                .fontColor($r('app.color.card_primary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
           }
-        }
-        .alignItems(HorizontalAlign.Start)
-        .width('100%')
-        .margin({ top: 10 })
-
-        Divider()
-          .color($r('app.color.card_chip'))
-          .margin({ top: 8, bottom: 8 })
-
-        Text(this.meaning)
-          .fontSize(11)
-          .fontColor($r('app.color.card_sub'))
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .alignItems(HorizontalAlign.Start)
           .width('100%')
+          .margin({ top: 10 })
+
+          Divider()
+            .color($r('app.color.card_chip'))
+            .margin({ top: 8, bottom: 8 })
+
+          Text(this.meaning)
+            .fontSize(11)
+            .fontColor($r('app.color.card_sub'))
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+        }
+        .width('100%')
+        .onClick(() => this.nextWord())
       } else {
         Column({ space: 2 }) {
           Text(this.tr('Open to start', '打开开始'))
@@ -108,6 +120,7 @@ struct WordCard {
         .fontColor($r('app.color.card_primary'))
         .backgroundColor($r('app.color.card_primary_soft'))
         .borderRadius(14)
+        .onClick(() => this.openWord())
     }
     .width('100%')
     .height('100%')
@@ -115,6 +128,5 @@ struct WordCard {
     .justifyContent(FlexAlign.SpaceBetween)
     .backgroundColor($r('app.color.card_surface'))
     .borderRadius(16)
-    .onClick(() => this.openWord())
   }
 }

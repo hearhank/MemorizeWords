@@ -2,9 +2,9 @@ import {
   AppState,
   UserProfile,
   DayState,
-  DictEntry,
   ItemKind,
   Library,
+  Settings,
   Unit,
   ipaFor,
   normWord,
@@ -28,6 +28,14 @@ export const CARD_STATUS_EMPTY: string = 'empty';
 export const CARD_STATUS_DONE: string = 'done';
 export const CARD_STATUS_READY: string = 'ready';
 
+// 单词卡轮播用的精简词条，随快照写入文件，卡片进程直接读取展示
+export interface CardWord {
+  w: string;
+  i: string;
+  p: string;
+  m: string;
+}
+
 // 服务卡片只读这份快照，不解析完整存档
 export interface CardSnapshot {
   status: string;
@@ -44,6 +52,9 @@ export interface CardSnapshot {
   ipa: string;
   pos: string;
   meaning: string;
+  // 单词卡轮播：本轮单词列表与轮播标识（单元或每轮词数变化时从头开始）
+  wordsJson: string;
+  rotationKey: string;
   // 图表卡：16 段到期数量，逗号分隔，依次为已逾期、今天、+1..+14 天
   buckets: string;
   // 图表卡统计范围，与图表页默认的当前词库保持一致
@@ -67,6 +78,8 @@ export function emptyCardSnapshot(language: string = 'en'): CardSnapshot {
     ipa: '',
     pos: '',
     meaning: '',
+    wordsJson: '',
+    rotationKey: '',
     buckets: '',
     libraryName: '',
     uiLanguage: language
@@ -114,7 +127,9 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
     status = CARD_STATUS_DONE;
   }
   const progress = maxRounds > 0 ? Math.min(100, Math.round((rounds / maxRounds) * 100)) : 0;
-  const daily = pickDailyWord(state, user.id, date);
+  // 单词卡展示本轮词表（数量取“每轮学习单词个数”），由卡片进程按小时轮播
+  const words = roundWordEntries(state, user.id, config);
+  const first: CardWord | undefined = words.length > 0 ? words[0] : undefined;
   const library = currentLibrary(state, user.id);
   const libraryIds: string[] = library ? [library.id] : [];
   const buckets = dueWordBuckets(state, user.id, libraryIds, now);
@@ -132,29 +147,37 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
     maxRounds: maxRounds,
     progress: progress,
     streak: streakDays(state, user.id),
-    wordKey: daily ? normWord(daily.word) : '',
-    word: daily ? daily.word : '',
-    ipa: daily ? ipaFor(daily, config.ipaAccent) : '',
-    pos: daily ? daily.pos : '',
-    meaning: daily ? clip(daily.meaning, 72) : '',
+    wordKey: first ? normWord(first.w) : '',
+    word: first ? first.w : '',
+    ipa: first ? first.i : '',
+    pos: first ? first.p : '',
+    meaning: first ? clip(first.m, 72) : '',
+    wordsJson: JSON.stringify(words),
+    rotationKey: `${user.id}|${cursor ? cursor.libraryId : ''}|${cursor ? cursor.unitId : ''}|` +
+      `${Math.max(1, config.wordsPerSession)}`,
     buckets: counts.join(','),
     libraryName: library ? library.name : '',
     uiLanguage: config.uiLanguage
   };
 }
 
-// 每日一词：优先当前单元，取不到时退回该用户其他单元；按日期哈希固定当天结果
-function pickDailyWord(state: AppState, userId: string, date: string): DictEntry | undefined {
+// 服务卡片点开时展示的本轮词表，与服务卡片轮播的是同一组单词
+export function cardRoundWords(state: AppState, userId: string): CardWord[] {
+  return roundWordEntries(state, userId, effectiveSettings(state, userId));
+}
+
+// 本轮词表：当前单元按顺序取词，从第一个未掌握的词开始循环，数量为每轮学习个数
+function roundWordEntries(state: AppState, userId: string, config: Settings): CardWord[] {
+  const limit = Math.max(1, config.wordsPerSession);
+  const spellings: string[] = [];
   const cursor = getCursor(state, userId);
   const unit: Unit | undefined =
     cursor ? findUnit(state, userId, cursor.libraryId, cursor.unitId) : undefined;
-  const spellings: string[] = [];
   if (unit) {
     for (const spelling of unit.words) {
       spellings.push(spelling);
     }
-  }
-  if (spellings.length === 0) {
+  } else {
     for (const library of state.libraries) {
       if (library.userId !== userId) {
         continue;
@@ -166,22 +189,37 @@ function pickDailyWord(state: AppState, userId: string, date: string): DictEntry
       }
     }
   }
-  const entries: DictEntry[] = [];
+  const entries: CardWord[] = [];
+  const keys: string[] = [];
   for (const spelling of spellings) {
     const entry = findEntry(state, spelling);
-    if (entry) {
-      entries.push(entry);
+    if (!entry) {
+      continue;
     }
+    const key = normWord(entry.word);
+    if (keys.includes(key)) {
+      continue;
+    }
+    keys.push(key);
+    entries.push({ w: entry.word, i: ipaFor(entry, config.ipaAccent), p: entry.pos, m: entry.meaning });
   }
   if (entries.length === 0) {
-    return undefined;
+    return [];
   }
-  const seed = `${userId}|${date}`;
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) % 100000007;
+  let start = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const review = findReview(state, userId, ItemKind.WORD, normWord(entries[i].w));
+    if (!review || !review.mastered) {
+      start = i;
+      break;
+    }
   }
-  return entries[hash % entries.length];
+  const out: CardWord[] = [];
+  const count = Math.min(limit, entries.length);
+  for (let i = 0; i < count; i++) {
+    out.push(entries[(start + i) % entries.length]);
+  }
+  return out;
 }
 
 function clip(text: string, max: number): string {

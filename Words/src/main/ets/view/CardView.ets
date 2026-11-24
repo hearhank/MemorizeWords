@@ -21,6 +21,8 @@ export struct CardView {
   @Prop cardIndex: number = 0;
   @Prop cardTotal: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
+  // 音标拆成独立的大号音符块，方便逐个点击
+  @State ipaExpanded: boolean = false;
   onRoot: () => void = () => {};
   onClose: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
@@ -53,6 +55,7 @@ export struct CardView {
   }
 
   private onCardChanged(): void {
+    this.ipaExpanded = false;
     if (this.isSoundCard()) {
       TtsService.get().ensure();
       this.playSound();
@@ -308,22 +311,63 @@ export struct CardView {
         .width('100%')
 
       if (this.wordIpa().length > 0) {
-        Text() {
-          ForEach(this.segments(), (segment: IpaSegment, index: number) => {
-            if (segment.symbol.length > 0) {
-              Span(segment.text)
-                .fontColor(phonemeColorFor(segment.symbol))
-                .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
-                .onClick(() => this.onOpenPhoneme(segment.symbol))
-            } else {
-              Span(segment.text)
-                .fontColor(Palette.sub)
+        Row({ space: 8 }) {
+          if (!this.ipaExpanded) {
+            Text() {
+              ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+                if (segment.symbol.length > 0) {
+                  Span(segment.text)
+                    .fontColor(phonemeColorFor(segment.symbol))
+                    .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
+                    .onClick(() => this.onOpenPhoneme(segment.symbol))
+                } else {
+                  Span(segment.text)
+                    .fontColor(Palette.sub)
+                }
+              }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
             }
-          }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+            .fontSize(20)
+            .textAlign(TextAlign.Center)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          } else {
+            // 打散：拉开音标间距，并给每个音标左右留白，点击宽度约翻倍
+            Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center,
+              alignItems: ItemAlign.Baseline }) {
+              ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+                if (segment.symbol.length > 0) {
+                  Text(segment.text)
+                    .fontSize(20)
+                    .fontColor(phonemeColorFor(segment.symbol))
+                    .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
+                    .padding({ left: 8, right: 8 })
+                    .margin({ left: 2, right: 2 })
+                    .onClick(() => this.onOpenPhoneme(segment.symbol))
+                } else {
+                  Text(segment.text)
+                    .fontSize(20)
+                    .fontColor(Palette.sub)
+                    .margin({ left: 2, right: 2 })
+                }
+              }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+            }
+            .layoutWeight(1)
+          }
+
+          Text(this.ipaExpanded ? this.t('Merge', '合并') : this.t('Split', '拆开'))
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.primary)
+            .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(8)
+            .onClick(() => {
+              this.ipaExpanded = !this.ipaExpanded;
+            })
         }
-        .fontSize(20)
-        .textAlign(TextAlign.Center)
         .width('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
       }
 
       Divider().color(Palette.line)

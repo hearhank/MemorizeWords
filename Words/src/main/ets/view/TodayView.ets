@@ -451,7 +451,7 @@ export struct TodayView {
           Column() {
             Column() {
               Text(this.statusTitle())
-                .fontSize(30)
+                .fontSize(60)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(this.rounds() > 0 ? Palette.success : Palette.ink)
                 .textAlign(TextAlign.Center)
