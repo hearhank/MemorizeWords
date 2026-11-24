@@ -1,6 +1,8 @@
 export enum ItemKind {
   WORD = 'word',
-  PHONEME = 'phoneme'
+  PHONEME = 'phoneme',
+  // 字母卡只用于浏览，不进入学习与复习队列
+  LETTER = 'letter'
 }
 
 export enum Grade {
@@ -28,11 +30,12 @@ export interface UserProfile {
 
 export const DEFAULT_RECALL_SECONDS: number = 30;
 export const DEFAULT_TTS_RATE: number = 1.0;
-export const MIN_TTS_RATE: number = 0.6;
-export const MAX_TTS_RATE: number = 1.4;
+export const MIN_TTS_RATE: number = 0.5;
+export const MAX_TTS_RATE: number = 2.0;
 
 export function recallSecondsOf(user: UserProfile | undefined): number {
-  if (user && user.recallSeconds !== undefined && user.recallSeconds > 0) {
+  // 0 表示不做闭眼回想，直接进入练习；未设置时用默认值
+  if (user && user.recallSeconds !== undefined && user.recallSeconds >= 0) {
     return user.recallSeconds;
   }
   return DEFAULT_RECALL_SECONDS;
@@ -88,12 +91,17 @@ export function meaningText(entry: DictEntry): string {
   return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
 }
 
-// 卡片释义：开启中文时优先用中文释义，否则一律英文
+// 卡片释义：开启中文时优先用中文释义；未开启时一律英文，中文释义不回退
 export function meaningFor(entry: DictEntry, showCn: boolean): string {
   if (showCn && entry.meaningCn.length > 0) {
     return entry.meaningCn;
   }
-  return meaningText(entry);
+  return entry.meaning.length > 0 ? entry.meaning : 'N/A';
+}
+
+// 卡片内容是否显示中文：需同时满足“卡片显示中文意思”已开启且界面语言为中文
+export function cardShowsChinese(showMeaningCn: boolean, uiLanguage: string): boolean {
+  return showMeaningCn && uiLanguage === 'zh';
 }
 
 export interface Unit {

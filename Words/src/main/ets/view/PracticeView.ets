@@ -7,7 +7,7 @@ import { ItemKind, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
-import { tr } from '../common/I18n';
+import { cardTr } from '../common/I18n';
 
 @Component
 export struct PracticeView {
@@ -54,7 +54,7 @@ export struct PracticeView {
   private fillSig: string = '';
 
   private t(en: string, zh: string): string {
-    return tr(this.store, en, zh);
+    return cardTr(this.store, en, zh);
   }
 
   private roundText(): string {

@@ -21,6 +21,7 @@ import {
   Settings,
   SessionCard,
   Unit,
+  cardShowsChinese,
   ipaFor,
   meaningFor,
   normWord,
@@ -737,7 +738,7 @@ function toCard(entry: DictEntry, state: AppState): SessionCard {
     word: entry.word,
     ipa: ipaFor(entry, state.settings.ipaAccent),
     pos: entry.pos,
-    meaning: meaningFor(entry, state.settings.showMeaningCn)
+    meaning: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage))
   };
 }
 
@@ -1342,7 +1343,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       kind: ItemKind.WORD,
       type: 'meaning',
       key: key,
-      prompt: meaningFor(entry, state.settings.showMeaningCn),
+      prompt: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage)),
       hint: entry.pos,
       options: options,
       correctIndex: correct
@@ -1405,7 +1406,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       kind: ItemKind.WORD,
       type: 'spelling',
       key: key,
-      prompt: meaningFor(entry, state.settings.showMeaningCn),
+      prompt: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage)),
       hint: ipaFor(entry, state.settings.ipaAccent),
       options: fill.options,
       correctIndex: -1,
@@ -1416,7 +1417,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     kind: ItemKind.WORD,
     type: 'spelling',
     key: key,
-    prompt: meaningFor(entry, state.settings.showMeaningCn),
+    prompt: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage)),
     hint: ipaFor(entry, state.settings.ipaAccent),
     options: [],
     correctIndex: -1

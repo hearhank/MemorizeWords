@@ -100,12 +100,11 @@ export struct DictionaryView {
     if (q.length === 0) {
       return list;
     }
-    const matched = list.filter((e: DictEntry) =>
+    const spelling = list.filter((e: DictEntry) =>
       normWord(e.word).includes(q) ||
-      (e.origin !== undefined && normWord(e.origin).includes(q)) ||
-      e.meaning.toLowerCase().includes(q) || e.meaningCn.toLowerCase().includes(q));
-    // 完全匹配排最前，其次是前缀匹配，最后才是释义或中间的包含匹配
-    matched.sort((a: DictEntry, b: DictEntry) => {
+      (e.origin !== undefined && normWord(e.origin).includes(q)));
+    // 完全匹配排最前，其次是前缀匹配，最后是中间的包含匹配
+    spelling.sort((a: DictEntry, b: DictEntry) => {
       const ra = this.searchRank(a, q);
       const rb = this.searchRank(b, q);
       if (ra !== rb) {
@@ -113,7 +112,7 @@ export struct DictionaryView {
       }
       return normWord(a.word).localeCompare(normWord(b.word));
     });
-    return matched;
+    return spelling;
   }
 
   private searchRank(entry: DictEntry, q: string): number {
@@ -449,7 +448,7 @@ export struct DictionaryView {
     this.reloadRows();
   }
 
-  // 搜索词是否命中任何词条的拼写（只命中释义时不提示补词）
+  // 搜索词是否命中任何词条的拼写
   private spellingMatched(): boolean {
     const q = normWord(this.query);
     if (q.length === 0) {
@@ -656,7 +655,7 @@ export struct DictionaryView {
         .padding({ left: 20, right: 20 })
 
       if (!this.specMode) {
-        TextInput({ placeholder: this.t('Search word or meaning', '搜索单词或释义'), text: this.query })
+        TextInput({ placeholder: this.t('Search spelling', '搜索单词'), text: this.query })
           .constraintSize({ minHeight: 44 })
           .borderRadius(12)
           .backgroundColor(Palette.surface)

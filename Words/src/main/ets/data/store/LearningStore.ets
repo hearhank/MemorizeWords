@@ -11,6 +11,7 @@ import {
   ReviewState,
   Session,
   SessionCard,
+  cardShowsChinese,
   ipaFor,
   meaningFor,
   normWord,
@@ -852,7 +853,8 @@ export class LearningStore {
       word: entry.word,
       ipa: ipaFor(entry, this.host.state.settings.ipaAccent),
       pos: entry.pos,
-      meaning: meaningFor(entry, this.host.state.settings.showMeaningCn)
+      meaning: meaningFor(entry, cardShowsChinese(this.host.state.settings.showMeaningCn,
+        this.host.state.settings.uiLanguage))
     };
   }
 }

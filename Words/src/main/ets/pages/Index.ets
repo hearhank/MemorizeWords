@@ -9,6 +9,8 @@ import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
 import { ChartView } from './../view/ChartView';
 import { UserView } from './../view/UserView';
+import { FavoritesView } from './../view/FavoritesView';
+import { UserLibrariesView } from './../view/UserLibrariesView';
 import { StudyView } from './../view/StudyView';
 import { PracticeView } from './../view/PracticeView';
 import { CardView } from './../view/CardView';
@@ -102,6 +104,11 @@ struct Index {
     }
     if (this.route === 'user') {
       this.goMain(1);
+      return true;
+    }
+    if (this.route === 'favorites' || this.route === 'user-libraries') {
+      this.route = 'user';
+      this.bump();
       return true;
     }
     if (this.route === 'library') {
@@ -280,6 +287,11 @@ struct Index {
       this.bump();
       return;
     }
+    if (this.libraryBackRoute === 'user-libraries') {
+      this.route = 'user-libraries';
+      this.bump();
+      return;
+    }
     this.goMain(1);
   }
 
@@ -315,7 +327,14 @@ struct Index {
     if (this.cardStack.length === 0 || this.cardIndex >= this.cardStack.length) {
       return 'word';
     }
-    return this.cardStack[this.cardIndex].kind === ItemKind.WORD ? 'word' : 'phoneme';
+    const kind = this.cardStack[this.cardIndex].kind;
+    if (kind === ItemKind.WORD) {
+      return 'word';
+    }
+    if (kind === ItemKind.PHONEME) {
+      return 'phoneme';
+    }
+    return 'letter';
   }
 
   private currentCardKey(): string {
@@ -508,7 +527,7 @@ struct Index {
   }
 
   // 收藏夹点词：从该词起取一段学习，学完接着练这一段
-  private startPinnedStudy(keys: string[]): void {
+  private startPinnedStudy(keys: string[], backRoute: string = 'user'): void {
     const user = this.store.activeUser();
     if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
@@ -521,7 +540,7 @@ struct Index {
       return;
     }
     this.pinnedStudyKeys = keys;
-    this.weakBackRoute = 'user';
+    this.weakBackRoute = backRoute;
     this.weakPracticeAfter = true;
     this.route = 'weak-study';
     this.bump();
@@ -729,17 +748,40 @@ struct Index {
           onBack: () => this.goMain(1),
           onSwitch: (userId: string) => {
             this.switchUser(userId);
-            this.route = 'main';
+          },
+          onOpenFavorites: () => {
+            this.route = 'favorites';
+            this.bump();
+          },
+          onOpenLibraries: () => {
+            this.route = 'user-libraries';
+            this.bump();
+          },
+          onChange: () => this.bump()
+        })
+      } else if (this.route === 'favorites') {
+        FavoritesView({
+          revision: this.revision,
+          onBack: () => {
+            this.route = 'user';
+            this.bump();
+          },
+          onStartPinnedStudy: (keys: string[]) => this.startPinnedStudy(keys, 'favorites'),
+          onChange: () => this.bump()
+        })
+      } else if (this.route === 'user-libraries') {
+        UserLibrariesView({
+          revision: this.revision,
+          onBack: () => {
+            this.route = 'user';
             this.bump();
           },
           onOpenLibrary: (libraryId: string) => {
-            this.libraryBackRoute = 'user';
+            this.libraryBackRoute = 'user-libraries';
             this.routeLibraryId = libraryId;
             this.route = 'library';
             this.bump();
-          },
-          onStartPinnedStudy: (keys: string[]) => this.startPinnedStudy(keys),
-          onChange: () => this.bump()
+          }
         })
       } else if (this.route === 'weak-study') {
         StudyView({
@@ -1040,6 +1082,10 @@ struct Index {
             onOpenSound: (symbol: string) => {
               this.tab = 0;
               this.startCard(ItemKind.PHONEME, symbol, 'main');
+            },
+            onOpenLetter: (letter: string) => {
+              this.tab = 0;
+              this.startCard(ItemKind.LETTER, letter, 'main');
             }
           })
         }

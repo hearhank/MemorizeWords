@@ -690,8 +690,9 @@ export default function schedulerTest() {
     it('recall_seconds_follow_user_setting', 0, () => {
       const user: UserProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0, recallSeconds: 45 };
       expect(recallSecondsOf(user)).assertEqual(45);
+      // 0 表示跳过闭眼回想，直接进入练习
       user.recallSeconds = 0;
-      expect(recallSecondsOf(user)).assertEqual(DEFAULT_RECALL_SECONDS);
+      expect(recallSecondsOf(user)).assertEqual(0);
     });
 
     it('phoneme_chunks_follow_sounds', 0, () => {

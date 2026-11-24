@@ -1,15 +1,16 @@
 import { AppStore } from '../data/AppStore';
+import { letterEntry, letterNameForPhoneme } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
   phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
-import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningFor,
-  normWord } from '../model/Models';
+import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, cardShowsChinese,
+  ipaFor, meaningFor, normWord } from '../model/Models';
 import { userLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
-import { tr } from '../common/I18n';
+import { cardTr } from '../common/I18n';
 
 @Component
 export struct CardView {
@@ -32,8 +33,12 @@ export struct CardView {
     return this.cardKind === 'word';
   }
 
+  private isSoundCard(): boolean {
+    return this.cardKind === 'phoneme';
+  }
+
   private t(en: string, zh: string): string {
-    return tr(this.store, en, zh);
+    return cardTr(this.store, en, zh);
   }
 
   private soundPlayable(): boolean {
@@ -42,13 +47,13 @@ export struct CardView {
 
   aboutToAppear(): void {
     TtsService.get().ensure();
-    if (!this.isWord()) {
+    if (this.isSoundCard()) {
       this.playSound();
     }
   }
 
   private onCardChanged(): void {
-    if (!this.isWord()) {
+    if (this.isSoundCard()) {
       TtsService.get().ensure();
       this.playSound();
     }
@@ -75,7 +80,15 @@ export struct CardView {
   }
 
   private entry(): DictEntry | undefined {
+    if (this.isLetterCard()) {
+      return letterEntry(this.cardKey);
+    }
     return findEntry(this.store.state, this.cardKey);
+  }
+
+  // 字母按单词卡展示，数据来自字母表，不写入共享词典
+  private isLetterCard(): boolean {
+    return this.cardKind === 'letter';
   }
 
   private phoneme(): PhonemeInfo | undefined {
@@ -109,10 +122,18 @@ export struct CardView {
   }
 
   private usNote(): string {
-    return this.isWord() ? '' : phonemeUsNote(this.cardKey);
+    return this.isSoundCard() ? phonemeUsNote(this.cardKey) : '';
+  }
+
+  // 该音标恰好是某个字母的读音时（如 /eɪ/ 是 A），在音标卡上显示这个字母
+  private letterName(): string {
+    return this.isSoundCard() ? letterNameForPhoneme(this.cardKey) : '';
   }
 
   private wordReview(): ReviewState | undefined {
+    if (this.isLetterCard()) {
+      return undefined;
+    }
     const user = this.user();
     if (!user) {
       return undefined;
@@ -129,7 +150,7 @@ export struct CardView {
   }
 
   private statusKind(): string {
-    if (this.isWord()) {
+    if (this.isWord() || this.isLetterCard()) {
       if (!this.entry()) {
         return 'missing';
       }
@@ -175,6 +196,9 @@ export struct CardView {
   }
 
   private inLibrary(): boolean {
+    if (this.isLetterCard()) {
+      return false;
+    }
     const user = this.user();
     if (!user) {
       return false;
@@ -230,16 +254,17 @@ export struct CardView {
 
       Scroll() {
         Column({ space: 16 }) {
-          if (this.isWord()) {
-            this.wordCard()
-          } else {
+          if (this.isSoundCard()) {
             this.soundCard()
+          } else {
+            this.wordCard()
           }
         }
         .padding({ left: 20, right: 20, bottom: 28 })
         .width('100%')
       }
       .layoutWeight(1)
+      .width('100%')
       .scrollBar(BarState.Off)
     }
     .width('100%')
@@ -259,7 +284,11 @@ export struct CardView {
             .backgroundColor(Palette.primarySoft)
             .borderRadius(8)
         }
-        Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
+        if (this.isLetterCard()) {
+          Tag({ label: this.t('Letter', '字母'), bg: Palette.surface, fg: Palette.primary })
+        } else {
+          Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
+        }
         if (this.inLibrary()) {
           Tag({ label: this.t('In your library', '已在词库中') })
         }
@@ -389,13 +418,24 @@ export struct CardView {
       }
       .width('100%')
 
-      Text(displayPhoneme(this.cardKey))
-        .fontSize(64)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(this.typeColor())
-        .textAlign(TextAlign.Center)
-        .width('100%')
-        .onClick(() => this.listenSound())
+      Row({ space: 8 }) {
+        Text(displayPhoneme(this.cardKey))
+          .fontSize(64)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.typeColor())
+          .onClick(() => this.listenSound())
+        // 音标与字母同音时，字母贴在音标右下角
+        if (this.letterName().length > 0) {
+          Text(`${this.letterName()} ${this.letterName().toLowerCase()}`)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.typeColor())
+            .margin({ bottom: 12 })
+        }
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+      .alignItems(VerticalAlign.Bottom)
 
       Text(this.descriptionText())
         .fontSize(14)
@@ -527,7 +567,8 @@ export struct CardView {
 
   private entryMeaning(): string {
     const entry = this.entry();
-    return entry ? meaningFor(entry, this.store.settings().showMeaningCn) : '';
+    const settings = this.store.settings();
+    return entry ? meaningFor(entry, cardShowsChinese(settings.showMeaningCn, settings.uiLanguage)) : '';
   }
 
   private entryExample(): string {

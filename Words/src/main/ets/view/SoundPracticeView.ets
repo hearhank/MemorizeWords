@@ -7,7 +7,7 @@ import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
-import { tr } from '../common/I18n';
+import { cardTr } from '../common/I18n';
 
 function shufflePractice(items: string[]): string[] {
   const copy = items.slice();
@@ -33,7 +33,7 @@ export struct SoundPracticeView {
   private total: number = 5;
 
   private t(en: string, zh: string): string {
-    return tr(this.store, en, zh);
+    return cardTr(this.store, en, zh);
   }
   // 已经出现过的选项单词，尽量让 5 道题不重复
   private usedWords: string[] = [];

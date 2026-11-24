@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import {
   AppMessage, AppState, UserProfile, Cursor, DayState, DictEntry, ItemKind, Library, ReviewState, Settings, Unit
 } from '../model/Models';
-import { defaultSettings, normWord } from '../model/Models';
+import { defaultSettings, DEFAULT_RECALL_SECONDS, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
 import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
 import { diffRows, RowDiff } from './RowDiff';
@@ -819,7 +819,7 @@ export class AppDatabase {
       words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
       max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
       pause_new_ratio: user.pauseNewRatio === undefined ? -1 : user.pauseNewRatio,
-      recall_seconds: user.recallSeconds === undefined ? 0 : user.recallSeconds,
+      recall_seconds: user.recallSeconds === undefined ? DEFAULT_RECALL_SECONDS : user.recallSeconds,
       tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
       tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson
     }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
@@ -1000,7 +1000,7 @@ export class AppDatabase {
           }
         }
         const recall = rs.getLong(iRecall);
-        if (recall > 0) {
+        if (recall >= 0) {
           user.recallSeconds = recall;
         }
         if (!rs.isColumnNull(iRate)) {
@@ -1339,7 +1339,7 @@ export class AppDatabase {
         words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
         max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
         pause_new_ratio: user.pauseNewRatio === undefined ? -1 : user.pauseNewRatio,
-        recall_seconds: user.recallSeconds === undefined ? 0 : user.recallSeconds,
+        recall_seconds: user.recallSeconds === undefined ? DEFAULT_RECALL_SECONDS : user.recallSeconds,
         tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
         tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson
       });

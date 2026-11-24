@@ -5,6 +5,7 @@ import { ReminderService } from '../service/ReminderService';
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { PasteImportDialog } from './PasteImportDialog';
+import { WordLookupDialog } from './WordLookupDialog';
 
 @Component
 export struct SettingsView {
@@ -71,6 +72,22 @@ export struct SettingsView {
       },
       onClosed: (): void => {
         this.pasteDialog.close();
+      },
+      onToast: (message: string) => this.onToast(message)
+    }),
+    autoCancel: true,
+    alignment: DialogAlignment.Center,
+    customStyle: true
+  });
+
+  private lookupDialog: CustomDialogController = new CustomDialogController({
+    builder: WordLookupDialog({
+      onSaved: () => {
+        this.onToast(this.t('Entry saved', '词条已保存'));
+        this.onChange();
+      },
+      onClosed: (): void => {
+        this.lookupDialog.close();
       },
       onToast: (message: string) => this.onToast(message)
     }),
@@ -1034,6 +1051,14 @@ export struct SettingsView {
               bg: Palette.primarySoft,
               fg: Palette.primary,
               onTap: () => this.saveLookupUrl()
+            })
+            AppButton({
+              label: this.t('Add a word online', '在线添加词条'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => {
+                this.lookupDialog.open();
+              }
             })
           }
           .width('100%')

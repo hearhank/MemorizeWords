@@ -1,13 +1,10 @@
 import { AppStore } from '../data/AppStore';
-import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, ipaFor, normWord } from '../model/Models';
+import { UserProfile, ItemKind, Library, ReviewState, SessionCard } from '../model/Models';
 import { dueWordBuckets } from '../logic/Scheduler';
-import { Chip, EmptyState, Palette } from '../common/Ui';
+import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
-const ALL_LIBRARIES = '__all__';
-const CURRENT_LIBRARY = '__current__';
-
-// 语义分组：逾期、今天、明天、后天、本周剩余、下周、之后
+// 语义分组：今天起第 1、2、4、7、15 天的复习量
 interface ReviewGroup {
   label: string;
   keys: string[];
@@ -21,9 +18,6 @@ export struct ChartView {
   onReviewWords: (keys: string[]) => void = () => {};
   onStartWeakStudy: () => void = () => {};
   onChange: () => void = () => {};
-  @State selectedLibraryId: string = CURRENT_LIBRARY;
-  @State selectedBucket: number = -1;
-  @State periodDays: number = 14;
   // 本地镜像：pin 后立即更新星标与收藏列表，不依赖重新进入页面
   @State pinnedKeys: string[] = [];
 
@@ -67,14 +61,8 @@ export struct ChartView {
   }
 
   private selectedIds(): string[] {
-    if (this.selectedLibraryId === ALL_LIBRARIES) {
-      return [];
-    }
-    if (this.selectedLibraryId === CURRENT_LIBRARY) {
-      const id = this.currentLibraryId();
-      return id.length > 0 ? [id] : [];
-    }
-    return [this.selectedLibraryId];
+    const id = this.currentLibraryId();
+    return id.length > 0 ? [id] : [];
   }
 
   private buckets(): string[][] {
@@ -82,7 +70,7 @@ export struct ChartView {
     if (!user) {
       return [];
     }
-    return dueWordBuckets(this.store.state, user.id, this.selectedIds(), Date.now(), this.periodDays);
+    return dueWordBuckets(this.store.state, user.id, this.selectedIds(), Date.now(), 15);
   }
 
   private hasLearnedWords(): boolean {
@@ -111,67 +99,28 @@ export struct ChartView {
     return `${Math.max(3, Math.round(count / this.maxCount() * 100))}%`;
   }
 
-  // 把逐日的到期数量合并成语义分组，避免 30/90 天出现几十行
+  // 固定展示今天起第 1、2、4、7、15 天的到期数量，逾期并入第 1 天
   private groups(): ReviewGroup[] {
     const raw = this.buckets();
-    const period = this.periodDays;
-    const daysToSunday = (7 - new Date().getDay()) % 7;
+    const days: number[] = [1, 2, 4, 7, 15];
     const result: ReviewGroup[] = [];
-    const push = (label: string, from: number, to: number, always: boolean): void => {
-      if (from > period) {
-        return;
-      }
-      const end = Math.min(to, period);
-      if (end < from) {
-        return;
-      }
-      const keys = this.collect(raw, from, end);
-      if (!always && keys.length === 0) {
-        return;
-      }
-      result.push({ label: label, keys: keys });
-    };
-    result.push({ label: this.t('Overdue', '逾期'), keys: raw.length > 0 ? raw[0] : [] });
-    push(this.t('Today', '今天'), 0, 0, true);
-    push(this.t('Tomorrow', '明天'), 1, 1, true);
-    push(this.t('In 2 days', '后天'), 2, 2, true);
-    push(this.t('Rest of week', '本周剩余'), 3, daysToSunday, false);
-    const nextStart = Math.max(daysToSunday + 1, 3);
-    push(this.t('Next week', '下周'), nextStart, daysToSunday + 7, false);
-    push(this.t('Later', '之后'), Math.max(daysToSunday + 8, 3), period, false);
-    return result;
-  }
-
-  private collect(raw: string[][], from: number, to: number): string[] {
-    const keys: string[] = [];
-    for (let offset = from; offset <= to; offset++) {
-      const index = offset + 1;
-      if (index < 0 || index >= raw.length) {
-        continue;
-      }
-      for (const key of raw[index]) {
-        if (!keys.includes(key)) {
+    for (const day of days) {
+      const keys: string[] = [];
+      if (day === 1 && raw.length > 0) {
+        for (const key of raw[0]) {
           keys.push(key);
         }
       }
+      if (day < raw.length) {
+        for (const key of raw[day]) {
+          if (!keys.includes(key)) {
+            keys.push(key);
+          }
+        }
+      }
+      result.push({ label: this.t(`Day ${day}`, `第 ${day} 天`), keys: keys });
     }
-    return keys;
-  }
-
-  private groupLabel(index: number): string {
-    const groups = this.groups();
-    if (index < 0 || index >= groups.length) {
-      return '';
-    }
-    return groups[index].label;
-  }
-
-  private selectedKeys(): string[] {
-    const groups = this.groups();
-    if (this.selectedBucket < 0 || this.selectedBucket >= groups.length) {
-      return [];
-    }
-    return groups[this.selectedBucket].keys;
+    return result;
   }
 
   // 弱项词表：按弱项程度取前 10 个，可加星收藏到用户页
@@ -199,27 +148,6 @@ export struct ChartView {
     this.onChange();
   }
 
-  private wordIpa(key: string): string {
-    const entry = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === key);
-    const user = this.user();
-    const accent = user ? this.store.settingsFor(user.id).ipaAccent : 'uk';
-    return entry ? ipaFor(entry, accent) : '';
-  }
-
-  private wordMeaning(key: string): string {
-    const entry = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === key);
-    if (!entry) {
-      return '';
-    }
-    // 复习图表只显示英文释义，不出现中文
-    return entry.meaning;
-  }
-
-  private wordText(key: string): string {
-    const entry = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === key);
-    return entry ? entry.word : key;
-  }
-
   build() {
     Scroll() {
       Column({ space: 16 }) {
@@ -228,8 +156,8 @@ export struct ChartView {
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text(this.t(`Review plan for the next ${this.periodDays} days.`,
-            `未来 ${this.periodDays} 天的复习分布。`))
+          Text(this.t(`${this.currentLibraryLabel()} · Words to review on days 1, 2, 4, 7 and 15.`,
+            `${this.currentLibraryLabel()} · 第 1、2、4、7、15 天需要复习的单词数。`))
             .fontSize(13)
             .fontColor(Palette.sub)
         }
@@ -250,13 +178,7 @@ export struct ChartView {
               '先完成一轮学习，再回来看看复习计划。')
           })
         } else {
-          this.libraryChips()
-          this.periodChips()
           this.barChart()
-
-          if (this.selectedBucket >= 0) {
-            this.bucketList()
-          }
 
           if (this.weakCards().length > 0) {
             this.weakList()
@@ -276,78 +198,22 @@ export struct ChartView {
     .scrollBar(BarState.Off)
   }
 
-  @Builder
-  libraryChips() {
-    Flex({ wrap: FlexWrap.Wrap }) {
-      Chip({
-        label: this.currentLibraryLabel(),
-        active: this.selectedLibraryId === CURRENT_LIBRARY,
-        onTap: () => {
-          this.selectedLibraryId = CURRENT_LIBRARY;
-          this.selectedBucket = -1;
-        }
-      })
-        .margin({ right: 8, bottom: 8 })
-      ForEach(this.libraries(), (library: Library) => {
-        if (library.id !== this.currentLibraryId()) {
-          Chip({
-            label: library.name,
-            active: this.selectedLibraryId === library.id,
-            onTap: () => {
-              this.selectedLibraryId = library.id;
-              this.selectedBucket = -1;
-            }
-          })
-            .margin({ right: 8, bottom: 8 })
-        }
-      }, (library: Library) => library.id)
-      Chip({
-        label: this.t('All', '全部'),
-        active: this.selectedLibraryId === ALL_LIBRARIES,
-        onTap: () => {
-          this.selectedLibraryId = ALL_LIBRARIES;
-          this.selectedBucket = -1;
-        }
-      })
-        .margin({ right: 8, bottom: 8 })
-    }
-    .width('100%')
-  }
-
-  @Builder
-  periodChips() {
-    Row({ space: 8 }) {
-      ForEach([14, 30, 90], (days: number) => {
-        Chip({
-          label: this.t(`${days} days`, `${days} 天`),
-          active: this.periodDays === days,
-          onTap: () => {
-            this.periodDays = days;
-            this.selectedBucket = -1;
-          }
-        })
-      }, (days: number) => `period_${days}`)
-    }
-    .width('100%')
-  }
-
-  // 语义分组后每类一行，逾期在最上，之后按时间推移排列
+  // 第 1、2、4、7、15 天各一行，点击直接复习当天的词
   @Builder
   barChart() {
     Column({ space: 2 }) {
-      ForEach(this.groups(), (group: ReviewGroup, index: number) => {
+      ForEach(this.groups(), (group: ReviewGroup) => {
         Row({ space: 10 }) {
           Text(group.label)
             .fontSize(12)
-            .fontColor(index === this.selectedBucket ? Palette.primary : Palette.sub)
+            .fontColor(Palette.sub)
             .width(92)
             .maxLines(1)
           Row() {
             Row()
               .width(this.barPercent(group.keys.length))
               .height(10)
-              .backgroundColor(index === this.selectedBucket ? Palette.primary :
-                (group.keys.length > 0 ? Palette.chartBar : Palette.chartTrack))
+              .backgroundColor(group.keys.length > 0 ? Palette.chartBar : Palette.chartTrack)
               .borderRadius(5)
           }
           .layoutWeight(1)
@@ -356,72 +222,23 @@ export struct ChartView {
           .borderRadius(5)
           Text(`${group.keys.length}`)
             .fontSize(11)
-            .fontColor(index === this.selectedBucket ? Palette.primary : Palette.sub)
+            .fontColor(Palette.sub)
             .width(26)
             .textAlign(TextAlign.End)
         }
         .width('100%')
         .padding({ top: 5, bottom: 5 })
         .onClick(() => {
-          this.selectedBucket = this.selectedBucket === index ? -1 : index;
+          if (group.keys.length > 0) {
+            this.onReviewWords(group.keys);
+          }
         })
-      }, (group: ReviewGroup, index: number) =>
-        `group_${index}_${group.keys.length}_${this.selectedBucket === index ? 1 : 0}`)
+      }, (group: ReviewGroup) => `group_${group.label}_${group.keys.length}`)
     }
     .width('100%')
     .padding(14)
     .backgroundColor(Palette.surface)
     .borderRadius(16)
-  }
-
-  @Builder
-  bucketList() {
-    Column({ space: 8 }) {
-      Row({ space: 10 }) {
-        Text(this.t(`${this.selectedKeys().length} words · ${this.groupLabel(this.selectedBucket)}`,
-          `${this.selectedKeys().length} 个词 · ${this.groupLabel(this.selectedBucket)}`))
-          .fontSize(13)
-          .fontColor(Palette.sub)
-          .layoutWeight(1)
-        if (this.selectedKeys().length > 0) {
-          Text(this.t('Review these', '复习这些'))
-            .fontSize(13)
-            .fontColor(Palette.primary)
-            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(10)
-            .onClick(() => this.onReviewWords(this.selectedKeys()))
-        }
-      }
-      .width('100%')
-      ForEach(this.selectedKeys(), (key: string) => {
-        Row({ space: 10 }) {
-          Column({ space: 3 }) {
-            Text(this.wordText(key))
-              .fontSize(16)
-              .fontColor(Palette.ink)
-            if (this.wordIpa(key).length > 0) {
-              Text(this.wordIpa(key))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-            }
-          }
-          .alignItems(HorizontalAlign.Start)
-          Blank()
-          Text(this.wordMeaning(key))
-            .fontSize(13)
-            .fontColor(Palette.ink)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        .width('100%')
-        .padding(12)
-        .backgroundColor(Palette.surface)
-        .borderRadius(12)
-        .onClick(() => this.onOpenWord(key))
-      }, (key: string) => key)
-    }
-    .width('100%')
   }
 
   @Builder

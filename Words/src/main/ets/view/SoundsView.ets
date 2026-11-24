@@ -1,4 +1,5 @@
 import { AppStore } from '../data/AppStore';
+import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor } from '../data/PhonemeData';
 import { ReviewState } from '../model/Models';
@@ -10,6 +11,7 @@ export struct SoundsView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onOpenSound: (symbol: string) => void = () => {};
+  onOpenLetter: (letter: string) => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -48,6 +50,10 @@ export struct SoundsView {
 
   private groupItems(group: string): PhonemeInfo[] {
     return PHONEMES.filter((p: PhonemeInfo) => p.group === group);
+  }
+
+  private letterIpaText(letter: string): string {
+    return letterIpa(letter, this.store.settings().ipaAccent);
   }
 
   private isMastered(symbol: string): boolean {
@@ -91,6 +97,36 @@ export struct SoundsView {
         .alignItems(HorizontalAlign.Start)
         .width('100%')
         .padding({ top: 8 })
+
+        Column({ space: 10 }) {
+          SectionTitle({ title: this.t('Letters', '字母') })
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(ALPHABET, (item: LetterInfo) => {
+              Column({ space: 2 }) {
+                Text(item.letter)
+                  .fontSize(20)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Palette.ink)
+                if (this.letterIpaText(item.letter).length > 0) {
+                  Text(this.letterIpaText(item.letter))
+                    .fontSize(9)
+                    .fontColor(Palette.sub)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+              }
+              .width(54)
+              .height(56)
+              .justifyContent(FlexAlign.Center)
+              .backgroundColor(Palette.chipBg)
+              .borderRadius(14)
+              .margin({ right: 6, bottom: 6 })
+              .onClick(() => this.onOpenLetter(item.letter))
+            }, (item: LetterInfo) => item.letter)
+          }
+          .width('100%')
+        }
+        .width('100%')
 
         ForEach(PHONEME_GROUPS, (group: string) => {
           Column({ space: 10 }) {

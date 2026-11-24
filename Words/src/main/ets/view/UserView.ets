@@ -1,36 +1,33 @@
 import { AppStore } from '../data/AppStore';
-import { UserProfile, ItemKind, Library, SessionCard, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, Library, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { TtsService, TtsVoice } from '../service/TtsService';
-import { masteredCount } from '../logic/Scheduler';
-import { Chip, EmptyState, Palette, SpeakerButton, Tag } from '../common/Ui';
+import { Chip, Palette, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 
-const RECALL_OPTIONS: number[] = [10, 20, 30, 45, 60];
-const TTS_RATE_OPTIONS: number[] = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2];
+const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
 
 @Component
 export struct UserView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @Prop @Watch('onRevisionChanged') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
   onSwitch: (userId: string) => void = () => {};
-  onOpenLibrary: (libraryId: string) => void = () => {};
-  onStartPinnedStudy: (keys: string[]) => void = () => {};
+  onOpenFavorites: () => void = () => {};
+  onOpenLibraries: () => void = () => {};
   onChange: () => void = () => {};
   @State ttsVoices: TtsVoice[] = [];
-  // 收藏夹词表，pin 后立即刷新，不依赖重新进入页面
-  @State pinnedKeys: string[] = [];
   // 本地镜像，点击后立即刷新选中样式，不依赖重新进入页面
   @State recallValue: number = 30;
   @State ttsRateValue: number = 0.9;
   @State ttsPersonValue: number = 0;
+  // 切换用户后强制重建本页内容（收藏夹、词库、设置值都依赖当前用户）
+  @State userTick: number = 0;
 
   aboutToAppear(): void {
     this.recallValue = recallSecondsOf(this.user());
     this.ttsRateValue = ttsRateOf(this.user());
     this.ttsPersonValue = ttsPersonOf(this.user());
-    this.pinnedKeys = this.pinnedSnapshot();
     TtsService.englishVoices().then((voices: TtsVoice[]) => {
       this.ttsVoices = voices;
     });
@@ -48,6 +45,41 @@ export struct UserView {
     return this.store.activeUser();
   }
 
+  private activeUserName(): string {
+    const user = this.user();
+    return user ? user.name : '';
+  }
+
+  private onRevisionChanged(): void {
+    this.recallValue = recallSecondsOf(this.user());
+    this.ttsRateValue = ttsRateOf(this.user());
+    this.ttsPersonValue = ttsPersonOf(this.user());
+    this.userTick = this.userTick + 1;
+  }
+
+  private userOptions(): SelectOption[] {
+    const options: SelectOption[] = [];
+    for (const user of this.users()) {
+      const option: SelectOption = { value: user.name };
+      options.push(option);
+    }
+    return options;
+  }
+
+  private currentUserIndex(): number {
+    const active = this.user();
+    if (active === undefined) {
+      return 0;
+    }
+    const users = this.users();
+    for (let i = 0; i < users.length; i++) {
+      if (users[i].id === active.id) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
   private libraries(): Library[] {
     const user = this.user();
     if (!user) {
@@ -56,29 +88,9 @@ export struct UserView {
     return this.store.state.libraries.filter((l: Library) => l.userId === user.id);
   }
 
-  private wordCount(library: Library): number {
-    let count = 0;
-    for (const unit of library.units) {
-      count += unit.words.length;
-    }
-    return count;
-  }
-
-  private mastered(library: Library): number {
+  private pinCount(): number {
     const user = this.user();
-    if (!user) {
-      return 0;
-    }
-    let count = 0;
-    for (const unit of library.units) {
-      count += masteredCount(this.store.state, user.id, unit);
-    }
-    return count;
-  }
-
-  private isCurrentUser(user: UserProfile): boolean {
-    const active = this.user();
-    return active !== undefined && active.id === user.id;
+    return user ? this.store.pinnedWords(user.id).length : 0;
   }
 
   private recallSeconds(): number {
@@ -115,6 +127,17 @@ export struct UserView {
     });
   }
 
+  // 拖动时只更新本地显示，松手或点击轨道后再写入设置
+  private onSpeedChange(value: number, mode: SliderChangeMode): void {
+    const rate = Math.round(value * 10) / 10;
+    if (rate !== this.ttsRateValue) {
+      this.ttsRateValue = rate;
+    }
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      this.setTtsRate(rate);
+    }
+  }
+
   private setTtsVoice(person: number): void {
     const user = this.user();
     if (!user) {
@@ -131,68 +154,6 @@ export struct UserView {
   private previewVoice(): void {
     TtsService.get().configure(this.ttsRate(), this.ttsPerson());
     TtsService.get().speak('Hello, this is your reading voice.');
-  }
-
-  // 收藏夹：按收藏顺序展示用户固定过的单词
-  private pinnedSnapshot(): string[] {
-    const user = this.user();
-    return user ? this.store.pinnedWords(user.id) : [];
-  }
-
-  private pinCard(key: string): SessionCard | undefined {
-    return this.store.cardFor(ItemKind.WORD, key);
-  }
-
-  private pinWord(key: string): string {
-    const card = this.pinCard(key);
-    return card ? card.word : key;
-  }
-
-  private pinIpa(key: string): string {
-    const card = this.pinCard(key);
-    return card ? card.ipa : '';
-  }
-
-  private pinMeaning(key: string): string {
-    const card = this.pinCard(key);
-    return card ? card.meaning : '';
-  }
-
-  private isPinned(key: string): boolean {
-    return this.pinnedKeys.includes(key);
-  }
-
-  private togglePin(key: string): void {
-    const user = this.user();
-    if (!user) {
-      return;
-    }
-    this.store.togglePinned(user.id, key);
-    this.pinnedKeys = this.store.pinnedWords(user.id);
-    this.onChange();
-  }
-
-  // 从第 index 个收藏词开始，取“每轮学习个数”那么多词进入学习
-  private startPinnedFrom(index: number): void {
-    const user = this.user();
-    if (!user) {
-      return;
-    }
-    const perRound = this.store.settingsFor(user.id).wordsPerSession;
-    const limit = perRound > 0 ? perRound : this.pinnedKeys.length;
-    const keys = this.pinnedKeys.slice(index, index + limit);
-    if (keys.length > 0) {
-      this.onStartPinnedStudy(keys);
-    }
-  }
-
-  private isCurrent(library: Library): boolean {
-    const user = this.user();
-    if (!user) {
-      return false;
-    }
-    const current = this.store.currentLibraryFor(user.id);
-    return current !== undefined && current.id === library.id;
   }
 
   build() {
@@ -221,23 +182,91 @@ export struct UserView {
               .fontSize(13)
               .fontColor(Palette.sub)
               .width('100%')
-            ForEach(this.users(), (user: UserProfile) => {
-              Row({ space: 8 }) {
-                Text(user.name)
-                  .fontSize(17)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(Palette.ink)
-                if (this.isCurrentUser(user)) {
-                  Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
-                }
-                Blank()
-              }
-              .width('100%')
-              .padding(16)
+            Select(this.userOptions())
+              .selected(this.currentUserIndex())
+              .value(this.activeUserName())
+              .font({ size: 15, weight: FontWeight.Medium })
+              .fontColor(Palette.ink)
+              .optionFont({ size: 15 })
+              .selectedOptionFont({ size: 15 })
               .backgroundColor(Palette.surface)
-              .borderRadius(16)
-              .onClick(() => this.onSwitch(user.id))
-            }, (user: UserProfile) => user.id)
+              .borderRadius(12)
+              .width('100%')
+              .height(40)
+              .onSelect((index: number) => {
+                const users = this.users();
+                if (index >= 0 && index < users.length) {
+                  this.onSwitch(users[index].id);
+                }
+              })
+          }
+          .width('100%')
+
+          Column({ space: 10 }) {
+            Row() {
+              Text(this.t('Reading speed', '朗读速度'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+              Blank()
+              Text(`${this.ttsRate().toFixed(1)}x`)
+                .fontSize(11)
+                .fontColor(Palette.sub)
+            }
+            .width('100%')
+
+            Slider({
+              value: this.ttsRate(),
+              min: MIN_TTS_RATE,
+              max: MAX_TTS_RATE,
+              step: 0.1,
+              style: SliderStyle.OutSet
+            })
+              .width('100%')
+              .selectedColor(Palette.primary)
+              .onChange((value: number, mode: SliderChangeMode) => {
+                this.onSpeedChange(value, mode);
+              })
+          }
+          .width('100%')
+
+          Column({ space: 8 }) {
+            Row() {
+              Text(this.t('Favorites', '收藏夹'))
+                .fontSize(15)
+                .fontColor(Palette.ink)
+              Blank()
+              Text(`${this.pinCount()}`)
+                .fontSize(12)
+                .fontColor(Palette.sub)
+              Text('›')
+                .fontSize(18)
+                .fontColor(Palette.sub)
+                .padding({ left: 6 })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+            .onClick(() => this.onOpenFavorites())
+
+            Row() {
+              Text(this.t('Word libraries', '词库'))
+                .fontSize(15)
+                .fontColor(Palette.ink)
+              Blank()
+              Text(`${this.libraries().length}`)
+                .fontSize(12)
+                .fontColor(Palette.sub)
+              Text('›')
+                .fontSize(18)
+                .fontColor(Palette.sub)
+                .padding({ left: 6 })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+            .onClick(() => this.onOpenLibraries())
           }
           .width('100%')
 
@@ -253,8 +282,8 @@ export struct UserView {
             }
             .width('100%')
 
-            Text(this.t('After learning, a countdown asks the user to close eyes and recall before practice.',
-              '学完后倒计时提示闭眼回想，结束后再进入练习。'))
+            Text(this.t('After learning, a countdown asks the user to close eyes and recall before practice. Set 0s to skip the countdown.',
+              '学完后倒计时提示闭眼回想，结束后再进入练习。设为 0s 时无倒计时，直接进入练习。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .lineHeight(16)
@@ -277,16 +306,10 @@ export struct UserView {
           .width('100%')
 
           Column({ space: 10 }) {
-            Row() {
-              Text(this.t('Reading voice', '朗读声音'))
-                .fontSize(13)
-                .fontColor(Palette.sub)
-              Blank()
-              Text(`${this.ttsRate().toFixed(1)}x`)
-                .fontSize(11)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
+            Text(this.t('Reading voice', '朗读声音'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .width('100%')
 
             Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
               '作用于单词和例句朗读，音标录音保持原始速度。'))
@@ -294,20 +317,6 @@ export struct UserView {
               .fontColor(Palette.sub)
               .lineHeight(16)
               .width('100%')
-
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(TTS_RATE_OPTIONS, (rate: number) => {
-                Column() {
-                  Chip({
-                    label: `${rate.toFixed(1)}x`,
-                    active: Math.abs(this.ttsRate() - rate) < 0.01,
-                    onTap: () => this.setTtsRate(rate)
-                  })
-                }
-                .margin({ right: 8, bottom: 6 })
-              }, (rate: number) => `tts_rate_${this.ttsRate().toFixed(1)}_${rate}`)
-            }
-            .width('100%')
 
             Flex({ wrap: FlexWrap.Wrap }) {
               Column() {
@@ -340,134 +349,6 @@ export struct UserView {
               })
             }
             .width('100%')
-          }
-          .width('100%')
-
-          Column({ space: 8 }) {
-            Row() {
-              Text(this.t('Favorites', '收藏夹'))
-                .fontSize(13)
-                .fontColor(Palette.sub)
-              Blank()
-              Text(`${this.pinnedKeys.length}`)
-                .fontSize(11)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
-
-            if (this.pinnedKeys.length === 0) {
-              Text(this.t('No favorites yet. Tap the star beside a weak word to add it here.',
-                '暂无收藏。点弱项词旁的星标即可收藏到这里。'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-                .lineHeight(18)
-                .width('100%')
-            } else {
-              Text(this.t('Tap a word to study it and the next words, up to the per-round setting.',
-                '点任意单词，从它开始学习后面的单词，最多到设置的每轮数量。'))
-                .fontSize(11)
-                .fontColor(Palette.sub)
-                .lineHeight(16)
-                .width('100%')
-
-              ForEach(this.pinnedKeys, (key: string, index: number) => {
-                Row({ space: 10 }) {
-                  Column({ space: 2 }) {
-                    Text(this.pinWord(key))
-                      .fontSize(16)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(Palette.ink)
-                      .maxLines(1)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    if (this.pinIpa(key).length > 0) {
-                      Text(this.pinIpa(key))
-                        .fontSize(12)
-                        .fontColor(Palette.sub)
-                    }
-                  }
-                  .alignItems(HorizontalAlign.Start)
-                  .layoutWeight(1)
-                  .onClick(() => this.startPinnedFrom(index))
-                  Text(this.pinMeaning(key))
-                    .fontSize(12)
-                    .fontColor(Palette.sub)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    .constraintSize({ maxWidth: '40%' })
-                    .onClick(() => this.startPinnedFrom(index))
-                  Text(this.isPinned(key) ? '★' : '☆')
-                    .fontSize(18)
-                    .fontColor(this.isPinned(key) ? Palette.primary : Palette.sub)
-                    .padding({ left: 6, right: 6 })
-                    .onClick(() => this.togglePin(key))
-                }
-                .width('100%')
-                .padding(12)
-                .backgroundColor(Palette.surface)
-                .borderRadius(12)
-              }, (key: string) => key)
-            }
-          }
-          .width('100%')
-
-          Column({ space: 8 }) {
-            Text(this.t('Word libraries', '词库'))
-              .fontSize(13)
-              .fontColor(Palette.sub)
-              .width('100%')
-            if (this.libraries().length === 0) {
-              EmptyState({
-                title: this.t('No word library yet', '还没有词库'),
-                body: this.t('A parent can add a library in Settings: Settings > Word libraries.',
-                  '家长可以在设置 > 词库中添加词库。')
-              })
-            } else {
-              ForEach(this.libraries(), (library: Library) => {
-                Column({ space: 10 }) {
-                  Row({ space: 8 }) {
-                    Column({ space: 3 }) {
-                      Text(library.name)
-                        .fontSize(18)
-                        .fontWeight(FontWeight.Medium)
-                        .fontColor(Palette.ink)
-                      Text(this.t(`${library.units.length} units · ${this.wordCount(library)} words`,
-                        `${library.units.length} 个单元 · ${this.wordCount(library)} 个词`))
-                        .fontSize(12)
-                        .fontColor(Palette.sub)
-                    }
-                    .alignItems(HorizontalAlign.Start)
-                    if (this.isCurrent(library)) {
-                      Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
-                    }
-                    Blank()
-                    Text(this.t('Open', '打开'))
-                      .fontSize(13)
-                      .fontColor(Palette.primary)
-                  }
-                  .width('100%')
-
-                  Progress({
-                    value: this.mastered(library),
-                    total: this.wordCount(library) === 0 ? 1 : this.wordCount(library),
-                    type: ProgressType.Linear
-                  })
-                    .color(Palette.primary)
-                    .backgroundColor(Palette.primarySoft)
-                    .height(6)
-                    .width('100%')
-
-                  Text(this.t(`${this.mastered(library)} mastered`, `已掌握 ${this.mastered(library)} 个`))
-                    .fontSize(11)
-                    .fontColor(Palette.sub)
-                    .width('100%')
-                }
-                .width('100%')
-                .padding(16)
-                .backgroundColor(Palette.surface)
-                .borderRadius(16)
-                .onClick(() => this.onOpenLibrary(library.id))
-              }, (library: Library) => library.id)
-            }
           }
           .width('100%')
         }

@@ -3,7 +3,6 @@ import { Library, Unit } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AppButton, Palette, SectionTitle, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
-import { WordLookupDialog } from './WordLookupDialog';
 import { PasteImportDialog } from './PasteImportDialog';
 
 @Component
@@ -32,21 +31,6 @@ export struct LibraryManageView {
   @State addWordsText: string = '';
   // 单元内容（词表）是原地修改的，ForEach 键值不变会复用旧节点，用 tick 强制重建
   private unitsTick: number = 0;
-  private lookupDialog: CustomDialogController = new CustomDialogController({
-    builder: WordLookupDialog({
-      onSaved: () => {
-        this.refresh();
-        this.onChange();
-      },
-      onClosed: (): void => {
-        this.lookupDialog.close();
-      },
-      onToast: (message: string) => this.onToast(message)
-    }),
-    autoCancel: true,
-    alignment: DialogAlignment.Center,
-    customStyle: true
-  });
   private pasteDialog: CustomDialogController = new CustomDialogController({
     builder: PasteImportDialog({
       onImport: (text: string) => {
@@ -183,15 +167,6 @@ export struct LibraryManageView {
             }
           }
           .width('100%')
-
-          AppButton({
-            label: this.t('Add a word online', '在线添加词条'),
-            bg: Palette.primarySoft,
-            fg: Palette.primary,
-            onTap: () => {
-              this.lookupDialog.open();
-            }
-          })
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Units', '单元') })

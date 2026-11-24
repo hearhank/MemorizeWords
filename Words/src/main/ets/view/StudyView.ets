@@ -7,7 +7,7 @@ import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
-import { tr } from '../common/I18n';
+import { cardTr } from '../common/I18n';
 
 @Component
 export struct StudyView {
@@ -40,7 +40,7 @@ export struct StudyView {
   private timerId: number = -1;
 
   private t(en: string, zh: string): string {
-    return tr(this.store, en, zh);
+    return cardTr(this.store, en, zh);
   }
 
   aboutToAppear(): void {
@@ -175,14 +175,15 @@ export struct StudyView {
   private beginRecall(): void {
     const user = this.store.activeUser();
     const seconds = recallSecondsOf(user);
+    // 0 秒表示不做闭眼回想，学完直接进入练习
+    if (seconds <= 0) {
+      this.onDone();
+      return;
+    }
     this.recallLeft = seconds;
     this.recallDone = false;
     this.recalling = true;
-    if (seconds > 0) {
-      this.startTimer();
-    } else {
-      this.recallDone = true;
-    }
+    this.startTimer();
   }
 
   private startTimer(): void {

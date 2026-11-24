@@ -100,17 +100,46 @@ export struct TodayView {
     return this.store.messagesIn24h().filter((m: AppMessage) => !m.read);
   }
 
-  private tickerMessage(): AppMessage | undefined {
-    const list = this.tickerList();
-    if (list.length === 0) {
-      return undefined;
-    }
-    return list[this.tickerIndex % list.length];
+  private backupText(): string {
+    return this.t('No recent backup. Export one to keep your data safe.',
+      '很久没有备份了，导出一次以防数据丢失。');
   }
 
-  private tickerText(): string {
-    const message = this.tickerMessage();
-    return message ? `${message.title} · ${message.body}` : '';
+  // 顶部消息框统一展示：未读消息按 1 分钟期限滚动，备份提醒常驻
+  private feedItems(): string[] {
+    const items: string[] = [];
+    if (this.tickerVisible) {
+      for (const message of this.tickerList()) {
+        items.push(`${message.title} · ${message.body}`);
+      }
+    }
+    if (this.backupDue()) {
+      items.push(this.backupText());
+    }
+    return items;
+  }
+
+  private feedText(): string {
+    const items = this.feedItems();
+    if (items.length === 0) {
+      return '';
+    }
+    return items[this.tickerIndex % items.length];
+  }
+
+  private feedCount(): number {
+    return this.feedItems().length;
+  }
+
+  private feedIsBackup(): boolean {
+    if (!this.backupDue()) {
+      return false;
+    }
+    const items = this.feedItems();
+    if (items.length === 0) {
+      return false;
+    }
+    return (this.tickerIndex % items.length) === items.length - 1;
   }
 
   private t(en: string, zh: string): string {
@@ -296,28 +325,38 @@ export struct TodayView {
 
   build() {
     Column({ space: 16 }) {
-      // 顶部消息条：有新消息时滚动显示，最多 1 分钟后自动隐藏
-      if (this.tickerVisible && this.tickerMessage() !== undefined) {
+      // 顶部消息框：统一显示未读消息与备份提醒，高度固定为 36
+      if (this.feedItems().length > 0) {
         Row({ space: 8 }) {
           Image($r('app.media.ic_message'))
             .width(16)
             .height(16)
             .fillColor(Palette.primary)
-          Text(this.tickerText())
+          Text(this.feedText())
             .fontSize(12)
             .fontColor(Palette.primary)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
-          Text(`${this.tickerIndex + 1}/${this.tickerList().length}`)
-            .fontSize(10)
-            .fontColor(Palette.sub)
+          if (this.feedCount() > 1) {
+            Text(`${this.tickerIndex % this.feedCount() + 1}/${this.feedCount()}`)
+              .fontSize(10)
+              .fontColor(Palette.sub)
+          }
         }
         .width('100%')
-        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+        .height(36)
+        .padding({ left: 12, right: 12 })
+        .alignItems(VerticalAlign.Center)
         .backgroundColor(Palette.primarySoft)
         .borderRadius(10)
-        .onClick(() => this.onOpenMessages())
+        .onClick(() => {
+          if (this.feedIsBackup()) {
+            this.onExportBackup();
+          } else {
+            this.onOpenMessages();
+          }
+        })
       }
 
       Column({ space: 6 }) {
@@ -402,15 +441,6 @@ export struct TodayView {
             .layoutWeight(1)
             .justifyContent(FlexAlign.Center)
             .padding({ left: 10, right: 10 })
-
-            // 错词本只在统计下方留一个入口，不再展开词表
-            if (this.pinnedList.length > 0) {
-              Text(this.t(`Pinned words · ${this.pinnedList.length}`, `错词本 · ${this.pinnedList.length}`))
-                .fontSize(11)
-                .fontColor(Palette.primary)
-                .padding({ top: 2, bottom: 8 })
-                .onClick(() => this.onReviewPinned())
-            }
           }
           .width('100%')
           .layoutWeight(1)
@@ -431,7 +461,14 @@ export struct TodayView {
             .width('100%')
             .justifyContent(FlexAlign.Center)
 
+            // 左下角错词本入口，右下角显示轮次
             Row() {
+              if (this.pinnedList.length > 0) {
+                Text(this.t(`Pinned words · ${this.pinnedList.length}`, `错词本 · ${this.pinnedList.length}`))
+                  .fontSize(11)
+                  .fontColor(Palette.primary)
+                  .onClick(() => this.onReviewPinned())
+              }
               Blank()
               Text(this.roundText())
                 .fontSize(13)
@@ -469,27 +506,6 @@ export struct TodayView {
               .backgroundColor(Palette.primarySoft)
               .borderRadius(10)
               .onClick(() => this.onPractice())
-          }
-          .width('100%')
-          .padding(14)
-          .backgroundColor(Palette.surface)
-          .borderRadius(14)
-        }
-
-        if (this.backupDue()) {
-          Row({ space: 10 }) {
-            Text(this.t('No recent backup. Export one to keep your data safe.',
-              '很久没有备份了，导出一次以防数据丢失。'))
-              .fontSize(12)
-              .fontColor(Palette.sub)
-              .layoutWeight(1)
-            Text(this.t('Export', '导出'))
-              .fontSize(13)
-              .fontColor(Palette.primary)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(Palette.primarySoft)
-              .borderRadius(10)
-              .onClick(() => this.onExportBackup())
           }
           .width('100%')
           .padding(14)
