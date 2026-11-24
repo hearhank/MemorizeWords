@@ -14,6 +14,9 @@ export interface StoreHost {
   publishCard(): void;
   syncNotices(): void;
   logMessage(kind: string, title: string, body: string): void;
+  createStarterLibrary(childId: string): string;
+  dropSnapshotsOf(childId: string): void;
+  cardConfigChanged(): boolean;
   markCardDirty(): void;
   markDictionaryDirty(): void;
   markDictionaryEditsDirty(): void;

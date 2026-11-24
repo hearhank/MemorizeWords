@@ -5,7 +5,6 @@ import {
   AppMessage,
   AppState,
   ChildProfile,
-  Cursor,
   DictEntry,
   DayState,
   Grade,
@@ -19,27 +18,14 @@ import {
   Settings,
   Unit,
   createEmptyState,
-  clampTtsRate,
-  newId,
   normWord,
-  recallSecondsOf,
-  todayKey,
-  ttsPersonOf,
-  ttsRateOf
+  todayKey
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
 import { AppDatabase } from './AppDatabase';
 import { DirtyFlags, allDirty, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
-import {
-  appendMessage,
-  pruneMessages as pruneMessageList,
-  sortedMessages,
-  unreadCount,
-  upsertNotice as upsertNoticeEntry
-} from './MessageCenter';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { setErrorSink } from '../common/ErrorReporter';
-import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
 import { normalizeState } from '../logic/StateNormalize';
 import {
   archiveLegacyState,
@@ -50,10 +36,12 @@ import {
   readLegacyState,
   readStateFile
 } from './StateFiles';
-import { CardService } from '../service/CardService';
+import { CardStore } from './store/CardStore';
+import { ChildStore } from './store/ChildStore';
 import { DictionaryStore } from './store/DictionaryStore';
 import { LearningStore } from './store/LearningStore';
 import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
+import { MessageStore } from './store/MessageStore';
 import { StoreHost } from './store/StoreHost';
 import {
   allDone,
@@ -92,13 +80,6 @@ export interface BackupPreview {
   days: number;
 }
 
-const CHILD_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
-
-function sanitizeName(raw: string): string {
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : 'User';
-}
-
 export class AppStore implements StoreHost {
   private static instance: AppStore | null = null;
 
@@ -119,17 +100,12 @@ export class AppStore implements StoreHost {
   private initialized: boolean = false;
   private saveTimer: number = -1;
   private pendingFlush: boolean = false;
-  private publishedMaxRounds: number = -1;
-  private publishedAccent: string = '';
-  // 卡片文案随语言变化，切换语言后需要重新推送
-  private publishedLanguage: string = '';
   private dictionaryStore: DictionaryStore = new DictionaryStore(this);
   private libraryStore: LibraryStore = new LibraryStore(this);
   private learningStore: LearningStore = new LearningStore(this);
-  // 卡片快照只在这些数据变化后需要推送，避免每次写盘都重建
-  private cardDirty: boolean = false;
-  // 上次推送卡片时的日期：跨零点后到期数会变化，退后台时需重算一次
-  private publishedCardDay: string = '';
+  private childStore: ChildStore = new ChildStore(this);
+  private cardStore: CardStore = new CardStore(this);
+  private messageStore: MessageStore = new MessageStore(this);
   // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
   private db: AppDatabase = new AppDatabase();
   private writeChain: Promise<void> = Promise.resolve();
@@ -237,38 +213,8 @@ export class AppStore implements StoreHost {
     this.syncNotices();
     this.publishCard();
     // 状态就绪后再接异常上报，避免初始化期间的失败触发空状态写盘
-    setErrorSink((scope: string, code: string, detail: string) => this.reportError(scope, code, detail));
-  }
-
-  // 统一异常入口：按模块给出可读文案，写入 24 小时去重的消息中心
-  reportError(scope: string, code: string, detail: string): void {
-    const zh = this.state.settings.uiLanguage === 'zh';
-    if (scope === 'db') {
-      if (code === 'open' || code === 'load') {
-        this.logMessage('error', zh ? '数据读取失败' : 'Load failed',
-          zh ? '本地数据库读取失败，已尝试从本地文件恢复。'
-            : 'Could not read the local database; trying the local file backup.');
-        return;
-      }
-      this.logMessage('error', zh ? '数据保存失败' : 'Save failed',
-        zh ? '数据库操作失败，已自动重试；持续失败时会临时保存到本地文件。'
-          : 'Database operation failed. Retried automatically; falls back to a local file if it keeps failing.');
-      return;
-    }
-    if (scope === 'media') {
-      this.logMessage('error', zh ? '音频播放失败' : 'Audio failed',
-        zh ? '音频服务异常，播放可能没有声音，请稍后重试。'
-          : 'Media service error; audio may be silent. Please try again.');
-      return;
-    }
-    if (scope === 'reminder') {
-      this.logMessage('error', zh ? '提醒发布失败' : 'Reminder failed',
-        zh ? '无法创建系统提醒，请在系统设置中检查通知权限。'
-          : 'Could not schedule the reminder. Check notification permission in system settings.');
-      return;
-    }
-    this.logMessage('error', `${scope} · ${code}`,
-      zh ? `发生未知错误（${code}）：${detail}` : `Unexpected error (${code}): ${detail}`);
+    setErrorSink((scope: string, code: string, detail: string) =>
+      this.messageStore.reportError(scope, code, detail));
   }
 
   // 启动时合并降级会话：JSON 比数据库新则整库覆盖，否则丢弃过期 JSON
@@ -296,77 +242,23 @@ export class AppStore implements StoreHost {
     return loaded;
   }
 
-  // 迁移完成后把旧 JSON 存档改名保留，避免下次启动重复迁移
   // 把当前进度同步给桌面卡片；每张卡按绑定孩子取快照，未绑定时跟随当前孩子
   publishCard(): void {
-    const context = this.context;
-    if (context === null) {
-      return;
-    }
-    try {
-      const now = Date.now();
-      const activeSnapshot = buildCardSnapshot(this.state, now);
-      this.rememberPublishedConfig();
-      CardService.writeActiveSnapshot(context, activeSnapshot);
-      const ids = CardService.formIds(context);
-      if (ids.length > 0) {
-        const bindings = CardService.bindings(context);
-        for (const formId of ids) {
-          const bound = bindings[formId] ? bindings[formId] : '';
-          const valid = bound.length > 0 &&
-            this.state.children.some((c: ChildProfile) => c.id === bound);
-          const childId = valid ? bound : this.state.activeChildId;
-          const snapshot = childId === this.state.activeChildId
-            ? activeSnapshot
-            : buildCardSnapshotFor(this.state, childId, now);
-          CardService.pushForm(context, formId, snapshot);
-        }
-      }
-      this.cardDirty = false;
-      this.publishedCardDay = todayKey();
-    } catch (error) {
-    }
+    this.cardStore.publishCard();
   }
 
   // 卡片设置页：读取与保存某张卡绑定的孩子，空字符串表示跟随当前孩子
   cardChildFor(formId: string): string {
-    const context = this.context;
-    return context === null ? '' : CardService.childForForm(context, formId);
-  }
-
-  private rememberPublishedConfig(): void {
-    const child = this.activeChild();
-    if (!child) {
-      this.publishedMaxRounds = -1;
-      this.publishedAccent = '';
-      this.publishedLanguage = this.state.settings.uiLanguage;
-      return;
-    }
-    const config = effectiveSettings(this.state, child.id);
-    this.publishedMaxRounds = config.maxSessionsPerDay;
-    this.publishedAccent = config.ipaAccent;
-    this.publishedLanguage = config.uiLanguage;
+    return this.cardStore.cardChildFor(formId);
   }
 
   // 只有影响卡片内容的设置变化才需要推送
-  private cardConfigChanged(): boolean {
-    const child = this.activeChild();
-    if (!child) {
-      return this.state.settings.uiLanguage !== this.publishedLanguage;
-    }
-    const config = effectiveSettings(this.state, child.id);
-    return config.maxSessionsPerDay !== this.publishedMaxRounds ||
-      config.ipaAccent !== this.publishedAccent ||
-      config.uiLanguage !== this.publishedLanguage;
+  cardConfigChanged(): boolean {
+    return this.cardStore.cardConfigChanged();
   }
 
   async bindCardChild(formId: string, childId: string): Promise<void> {
-    const context = this.context;
-    if (context === null || formId.length === 0) {
-      return;
-    }
-    CardService.bindFormChild(context, formId, childId);
-    this.publishCard();
+    return this.cardStore.bindCardChild(formId, childId);
   }
 
   // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
@@ -416,7 +308,7 @@ export class AppStore implements StoreHost {
       await this.writeChain;
     }
     // 只有影响卡片的数据变化过才重建快照，避免每次退后台都推送一遍；跨零点需重算到期数
-    if (this.cardDirty || this.publishedCardDay !== todayKey()) {
+    if (this.cardStore.needsPush()) {
       this.publishCard();
     }
   }
@@ -440,7 +332,7 @@ export class AppStore implements StoreHost {
   }
 
   markCardDirty(): void {
-    this.cardDirty = true;
+    this.cardStore.markCardDirty();
   }
 
   markDictionaryDirty(): void {
@@ -461,6 +353,10 @@ export class AppStore implements StoreHost {
   // 只读判断：是否有 30 分钟内可用的待练内容（供入口决定是否显示“继续练习”）
   hasPracticeSeed(childId: string): boolean {
     return this.learningStore.hasPracticeSeed(childId);
+  }
+
+  dropSnapshotsOf(childId: string): void {
+    this.learningStore.dropSnapshotsOf(childId);
   }
 
   private flushState(): void {
@@ -531,7 +427,7 @@ export class AppStore implements StoreHost {
     } else {
       this.pendingFlush = true;
     }
-    this.reportError('db', 'sync', 'save retry limit reached');
+    this.messageStore.reportError('db', 'sync', 'save retry limit reached');
   }
 
   // 数据库不可用时的兜底：沿用原来的单文件全量存档；返回是否写入成功
@@ -573,62 +469,19 @@ export class AppStore implements StoreHost {
   }
 
   async switchChild(childId: string): Promise<void> {
-    this.state.activeChildId = childId;
-    this.markCardDirty();
-    await this.persist();
-    this.publishCard();
+    return this.childStore.switchChild(childId);
   }
 
   async createChild(name: string): Promise<string> {
-    const clean = sanitizeName(name);
-    const existing = this.state.children.find((c: ChildProfile) => c.name.toLowerCase() === clean.toLowerCase());
-    if (existing) {
-      this.state.activeChildId = existing.id;
-      this.markCardDirty();
-      await this.persist();
-      this.publishCard();
-      return existing.id;
-    }
-    const childId = newId('child');
-    const color = CHILD_COLORS[this.state.children.length % CHILD_COLORS.length];
-    const child: ChildProfile = {
-      id: childId,
-      name: clean,
-      color: color,
-      createdAt: Date.now()
-    };
-    this.state.children.push(child);
-    this.state.activeChildId = childId;
-    this.markCardDirty();
-    this.createStarterLibrary(childId);
-    await this.persist();
-    this.publishCard();
-    return childId;
+    return this.childStore.createChild(name);
   }
 
   async renameChild(childId: string, name: string): Promise<void> {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    if (child) {
-      child.name = sanitizeName(name);
-      this.markCardDirty();
-      await this.persist();
-      this.publishCard();
-    }
+    return this.childStore.renameChild(childId, name);
   }
 
   async deleteChild(childId: string): Promise<void> {
-    this.state.children = this.state.children.filter((c: ChildProfile) => c.id !== childId);
-    this.state.libraries = this.state.libraries.filter((l: Library) => l.childId !== childId);
-    this.state.reviews = this.state.reviews.filter((r: ReviewState) => r.childId !== childId);
-    this.state.days = this.state.days.filter((d: DayState) => d.childId !== childId);
-    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.childId !== childId);
-    if (this.state.activeChildId === childId) {
-      this.state.activeChildId = this.state.children.length > 0 ? this.state.children[0].id : '';
-    }
-    this.learningStore.dropSnapshotsOf(childId);
-    this.markCardDirty();
-    await this.persist();
-    this.publishCard();
+    return this.childStore.deleteChild(childId);
   }
 
   createStarterLibrary(childId: string): string {
@@ -705,21 +558,12 @@ export class AppStore implements StoreHost {
   }
 
   async updateSettings(next: Settings): Promise<void> {
-    this.state.settings = next;
-    this.markCardDirty();
-    this.save();
-    if (this.cardConfigChanged()) {
-      this.publishCard();
-    }
+    return this.childStore.updateSettings(next);
   }
 
   // 系统提醒发布后回写 id；没有变化时不重复写盘
   async setReminderId(id: number): Promise<void> {
-    if (this.state.settings.reminderId === id) {
-      return;
-    }
-    this.state.settings.reminderId = id;
-    await this.persist();
+    return this.childStore.setReminderId(id);
   }
 
   settingsFor(childId: string): Settings {
@@ -728,92 +572,43 @@ export class AppStore implements StoreHost {
 
   async updateChildSettings(childId: string, wordsPerSession: number, maxSessionsPerDay: number,
     pauseNewRatio: number): Promise<void> {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    if (!child) {
-      return;
-    }
-    child.wordsPerSession = wordsPerSession;
-    child.maxSessionsPerDay = maxSessionsPerDay;
-    child.pauseNewRatio = pauseNewRatio;
-    this.markCardDirty();
-    this.save();
-    // 每轮最大轮次直接影响卡片进度，设置保存后同步一次
-    this.publishCard();
+    return this.childStore.updateChildSettings(childId, wordsPerSession, maxSessionsPerDay, pauseNewRatio);
   }
 
   recallSecondsFor(childId: string): number {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    return recallSecondsOf(child);
+    return this.childStore.recallSecondsFor(childId);
   }
 
   async updateRecallSeconds(childId: string, seconds: number): Promise<void> {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    if (!child) {
-      return;
-    }
-    child.recallSeconds = seconds;
-    await this.persist();
+    return this.childStore.updateRecallSeconds(childId, seconds);
   }
 
   ttsRateFor(childId: string): number {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    return ttsRateOf(child);
+    return this.childStore.ttsRateFor(childId);
   }
 
   ttsPersonFor(childId: string): number {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    return ttsPersonOf(child);
+    return this.childStore.ttsPersonFor(childId);
   }
 
   async updateTtsSettings(childId: string, rate: number, person: number): Promise<void> {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    if (!child) {
-      return;
-    }
-    child.ttsRate = clampTtsRate(rate);
-    child.ttsPerson = person > 0 ? person : 0;
-    await this.persist();
+    return this.childStore.updateTtsSettings(childId, rate, person);
   }
 
   async resetChildProgress(childId: string): Promise<void> {
-    this.state.reviews = this.state.reviews.filter((r: ReviewState) => r.childId !== childId);
-    this.state.days = this.state.days.filter((d: DayState) => d.childId !== childId);
-    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.childId !== childId);
-    this.markReviewsDirty();
-    if (this.session && this.session.childId === childId) {
-      this.session = null;
-    }
-    if (this.quiz && this.quiz.childId === childId) {
-      this.quiz = null;
-    }
-    this.learningStore.dropSnapshotsOf(childId);
-    await this.persist();
+    return this.childStore.resetChildProgress(childId);
   }
 
   async resetAllData(): Promise<void> {
-    this.state.children = [];
-    this.state.libraries = [];
-    this.state.reviews = [];
-    this.state.days = [];
-    this.state.cursors = [];
-    this.state.activeChildId = '';
-    this.markReviewsDirty();
-    this.session = null;
-    this.quiz = null;
-    this.state.sessionSnapshot = '';
-    this.state.quizSnapshot = '';
-    this.state.practiceSnapshot = '';
-    await this.persist();
+    return this.childStore.resetAllData();
   }
 
   verifyPin(pin: string): boolean {
-    const expected = this.state.parentPin.length > 0 ? this.state.parentPin : '1234';
-    return pin === expected;
+    return this.childStore.verifyPin(pin);
   }
 
   async updatePin(pin: string): Promise<void> {
-    this.state.parentPin = pin;
-    await this.persist();
+    return this.childStore.updatePin(pin);
   }
 
   dueCount(childId: string): number {
@@ -856,29 +651,16 @@ export class AppStore implements StoreHost {
   }
 
   // ---- 应用内消息：只在 24 小时内保留 ----
-  private pruneMessages(now: number): boolean {
-    return pruneMessageList(this.state, now);
-  }
-
   messagesIn24h(): AppMessage[] {
-    return sortedMessages(this.state, Date.now());
+    return this.messageStore.messagesIn24h();
   }
 
   unreadMessageCount(): number {
-    return unreadCount(this.state, Date.now());
+    return this.messageStore.unreadMessageCount();
   }
 
   markMessagesRead(): void {
-    let changed = this.pruneMessages(Date.now());
-    for (const message of this.state.messages) {
-      if (!message.read) {
-        message.read = true;
-        changed = true;
-      }
-    }
-    if (changed) {
-      this.save();
-    }
+    this.messageStore.markMessagesRead();
   }
 
   // 当前应用包名：提醒等系统服务从这里取，避免业务代码硬编码
@@ -887,48 +669,12 @@ export class AppStore implements StoreHost {
     return context === null ? '' : context.applicationInfo.name;
   }
 
-  // 记录一条消息；同样内容在 24 小时内不重复添加
   logMessage(kind: string, title: string, body: string): void {
-    if (appendMessage(this.state, kind, title, body, Date.now())) {
-      this.save();
-    }
+    this.messageStore.logMessage(kind, title, body);
   }
 
-  private upsertNotice(kind: string, active: boolean, title: string, body: string,
-    doneTitle: string, doneBody: string): boolean {
-    return upsertNoticeEntry(this.state, kind, active, title, body, doneTitle, doneBody, Date.now());
-  }
-
-  // 到期复习和备份提醒是持续状态：有就保留一条，没有就移除
   syncNotices(): void {
-    const now = Date.now();
-    const zh = this.state.settings.uiLanguage === 'zh';
-    let changed = this.pruneMessages(now);
-    const child = this.activeChild();
-    if (!child) {
-      return;
-    }
-    const words = reviewWordTotal(this.state, child.id, now);
-    const sounds = duePhonemeSymbols(this.state, child.id, now).length;
-    if (this.upsertNotice('review', words + sounds > 0,
-      zh ? '该复习了' : 'Time to review',
-      zh ? `${words} 个单词、${sounds} 个音标已到期，点击开始复习。`
-        : `${words} words and ${sounds} sounds are due. Tap to review.`,
-      zh ? '复习已完成' : 'Review done',
-      zh ? '当前没有到期的单词或音标。' : 'Nothing is due right now.')) {
-      changed = true;
-    }
-    if (this.upsertNotice('backup', needsBackupReminder(this.state, now),
-      zh ? '该备份了' : 'Backup reminder',
-      zh ? '很久没有导出备份了，建议现在备份一次。'
-        : 'No recent backup. Export one to keep your data safe.',
-      zh ? '备份已完成' : 'Backup done',
-      zh ? '最近已经导出过备份。' : 'A recent backup exists.')) {
-      changed = true;
-    }
-    if (changed) {
-      this.save();
-    }
+    this.messageStore.syncNotices();
   }
 
   soundsComplete(childId: string): boolean {
