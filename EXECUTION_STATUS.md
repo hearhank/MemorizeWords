@@ -34,6 +34,7 @@
 | D14.2 单测结果脚本 | M4 | 已通过 | 1/3 | - | `scripts/run-tests.ps1`：以 Tests run 汇总与失败用例为准，失败返回非零 |
 | D14.3 复审问题修复 | M4 | 已通过 | 2/3 | a6a5287 | 单元入口不再串轮；新开轮次清待练；练习关闭即结算；快照校验与脚本路径 |
 | D14.4 最后一题即时结算 | M4 | 已通过 | 1/3 | c7c7fa4 | 最后一题处理完立即写轮次并落盘；落盘前被杀则下次重练 |
+| D14.5 遗留 P1 修复 | M4 | 已通过 | 2/3 | 9de2026 | 提醒失败保留旧提醒；结算/续学纯函数与单测；消除重复结算 |
 
 ## 执行日志
 
@@ -438,6 +439,15 @@
 - 验证：`assembleHap` BUILD SUCCESSFUL（7.67 s）；单测 144/144、退出码 0。
 - 评审：第 1 轮 **PASS**。确认未 resolved 或处于答错学习卡时不会提前结算；重复结算受 `roundDone` 保护；并发点击被 `answered/reviewing` 挡住；结算前被杀则本轮不计、下次重练。
 - 遗留（非阻塞）：点“下一题”时会对已结算的 quiz 再走一次 `finalizeQuiz`（只多一次 persist/publishCard，不重复计轮）；现有单测未覆盖 AppStore 集成路径。
+
+#### D14.5 遗留 P1 修复（已通过）
+
+- 提醒替换顺序：`ReminderService.reschedule` 不再开头无条件取消；仅在“关闭提醒”“当天无需提醒”两个分支 cancel 并置 0；正常路径改为“新提醒发布成功 → 取消旧提醒 → 写入新 id”，发布失败只上报并保留旧提醒与旧 id。
+- 可测纯函数：`SessionResume` 新增 `sessionFromContent`（恢复即 index=0/results=[]/revealed=false）与 `allQuizItemsResolved`（空列表 false）；`AppStore.resumeStudy/ensureRoundCompleted` 改用；单测新增 2 例，总数 146。
+- 消除重复结算：`finalizeQuiz` 在 `roundDone` 时提前返回，小结与即时结算不会重复写盘/推卡片。
+- 验证：`assembleHap` BUILD SUCCESSFUL（7.05–7.8 s）；单测 146/146、退出码 0。
+- 评审：第 1 轮 FAIL（漏删开头无条件 cancel，发布失败仍会先取消旧提醒）→ 修复；第 2 轮 PASS。
+- 遗留（非阻塞）：`cancel` 仍静默吞错，取消失败可能残留一条旧提醒（固定 notificationId 4201，通常只显示一条）；`ensureRoundCompleted` 对空练习的语义仍依赖“不会创建空 quiz”。
 
 ## 遗留待办
 
