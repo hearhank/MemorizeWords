@@ -1,5 +1,4 @@
 import { common } from '@kit.AbilityKit';
-import { fileIo as fs } from '@kit.CoreFileKit';
 import { DictionaryImportResult } from '../logic/DictionaryCsv';
 import {
   AppMessage,
@@ -22,16 +21,12 @@ import {
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
 import { AppDatabase } from './AppDatabase';
-import { DirtyFlags, allDirty, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
-import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { setErrorSink } from '../common/ErrorReporter';
 import { normalizeState } from '../logic/StateNormalize';
 import {
   archiveLegacyState,
   clearPendingMerge,
   discardStateFile,
-  hasPendingMerge,
-  markPendingMerge,
   readLegacyState,
   readStateFile
 } from './StateFiles';
@@ -41,6 +36,7 @@ import { DictionaryStore } from './store/DictionaryStore';
 import { LearningStore } from './store/LearningStore';
 import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
 import { MessageStore } from './store/MessageStore';
+import { PersistenceStore } from './store/PersistenceStore';
 import { StoreHost } from './store/StoreHost';
 import { BackupStore, BackupStorePreview } from './store/BackupStore';
 import {
@@ -64,10 +60,6 @@ import {
   weakWordCards
 } from '../logic/Scheduler';
 
-const STATE_FILE = 'memorize-state.json';
-// 状态变化先合并，避免答题时每个操作都同步全量写盘
-const SAVE_DEBOUNCE_MS: number = 400;
-
 export type ImportReport = LibraryImportReport;
 
 export type BackupPreview = BackupStorePreview;
@@ -88,10 +80,9 @@ export class AppStore implements StoreHost {
   context: common.Context | null = null;
   lastStudyWords: string[] = [];
   lastStudySounds: string[] = [];
-  private statePath: string = '';
   private initialized: boolean = false;
-  private saveTimer: number = -1;
-  private pendingFlush: boolean = false;
+  // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
+  private db: AppDatabase = new AppDatabase();
   private dictionaryStore: DictionaryStore = new DictionaryStore(this);
   private libraryStore: LibraryStore = new LibraryStore(this);
   private learningStore: LearningStore = new LearningStore(this);
@@ -99,73 +90,61 @@ export class AppStore implements StoreHost {
   private cardStore: CardStore = new CardStore(this);
   private messageStore: MessageStore = new MessageStore(this);
   private backupStore: BackupStore = new BackupStore(this, this.dictionaryStore);
-  // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
-  private db: AppDatabase = new AppDatabase();
-  private writeChain: Promise<void> = Promise.resolve();
-  private dirty: DirtyFlags = emptyDirty();
-  // 是否有写库事务在进行：避免两次 flush 的脏域快照互相覆盖
-  private flushing: boolean = false;
-  private pendingImportAll: boolean = false;
-  // 连续写库失败次数；达到上限后本次会话改用单文件存档，不再反复全表重扫
-  private flushFailures: number = 0;
-  private degradedToFile: boolean = false;
-  // 最近一次实际写盘是否失败，供 persist() 反馈给关键节点
-  private lastFlushFailed: boolean = false;
-  // 当前内存状态是否完整可合并：读库失败且无存档时为空状态，不能反过来覆盖数据库
-  private stateMergeable: boolean = false;
+  private persistenceStore: PersistenceStore = new PersistenceStore(this, this.db);
 
   async init(context: common.Context): Promise<void> {
     if (this.initialized) {
       return;
     }
     this.context = context;
-    this.statePath = `${context.filesDir}/${STATE_FILE}`;
+    this.persistenceStore.configure(context.filesDir);
+    const statePath = this.persistenceStore.path();
     const opened = await this.db.open(context);
     if (opened) {
       const loaded = await this.db.loadState();
-      const merged = await this.applyPendingMerge(loaded);
+      const merged = await this.persistenceStore.applyPendingMerge(loaded);
       if (merged !== null) {
         // 数据库里的 state 可能由旧版本写入，缺新字段（如 settings.lookupHosts），统一补默认值
         this.state = normalizeState(merged);
         // 数据库已是最新时清掉残留 JSON；合并失败时 JSON 仍是最新数据，必须保留
-        if (!this.degradedToFile) {
-          discardStateFile(this.statePath);
+        if (!this.persistenceStore.isDegraded()) {
+          discardStateFile(statePath);
         }
-        this.stateMergeable = true;
+        this.persistenceStore.markMergeable();
       } else if (this.db.hadLoadError()) {
         // 读取失败时不要用空状态覆盖数据库，退回旧存档并停用本次会话写库
         this.db.close();
-        const fallback = readLegacyState(this.statePath);
+        const fallback = readLegacyState(statePath);
         if (fallback !== null) {
           this.state = fallback;
           // 保留已有标记：该文件可能正是上次降级会话写下的最新副本；
           // 本次状态不可信，不推进 lastSavedAt，下次启动仍按原时间戳比较
         } else {
           // 没有可用存档：清掉指向丢失文件的标记，避免空状态覆盖数据库
-          clearPendingMerge(this.statePath);
+          clearPendingMerge(statePath);
         }
       } else {
-        const legacy = readLegacyState(this.statePath);
+        const legacy = readLegacyState(statePath);
         if (legacy !== null) {
           this.state = legacy;
-          this.stateMergeable = true;
+          this.persistenceStore.markMergeable();
         }
         // 迁移旧存档或首次建库，都在合并内置词典后一次性写入
-        this.pendingImportAll = true;
+        this.persistenceStore.markPendingImport();
       }
     } else {
       // 数据库不可用时退回旧的单文件存档；状态不可信，本次不再新增标记
-      const primary = readStateFile(this.statePath);
+      const primary = readStateFile(statePath);
       if (primary) {
         this.state = primary;
       } else {
-        const backup = readStateFile(`${this.statePath}.bak`);
+        const backup = readStateFile(`${statePath}.bak`);
         if (backup) {
           this.state = backup;
           await this.persist();
         } else {
           // 既无数据库也无存档：清掉指向丢失文件的标记
-          clearPendingMerge(this.statePath);
+          clearPendingMerge(statePath);
         }
       }
     }
@@ -183,14 +162,14 @@ export class AppStore implements StoreHost {
       this.dictionaryStore.releaseBundled();
     }
     if (this.db.ready()) {
-      if (this.pendingImportAll) {
+      if (this.persistenceStore.hasPendingImport()) {
         try {
           await this.db.importAll(this.state);
-          this.pendingImportAll = false;
-          this.stateMergeable = true;
-          clearPendingMerge(this.statePath);
+          this.persistenceStore.clearPendingImport();
+          this.persistenceStore.markMergeable();
+          clearPendingMerge(statePath);
           const filesDir = context.filesDir;
-          archiveLegacyState(this.statePath, filesDir);
+          archiveLegacyState(statePath, filesDir);
         } catch (error) {
           // 建库失败时保留待导入标记，下次 flush 仍走旧存档兜底
         }
@@ -198,8 +177,8 @@ export class AppStore implements StoreHost {
         // 内置词典可能随版本更新，启动后同步一次差异
         this.markDictionaryDirty();
         this.markDictionaryEditsDirty();
-        this.flushState();
-        await this.writeChain;
+        this.persistenceStore.flushState();
+        await this.persistenceStore.waitChain();
       }
     }
     this.initialized = true;
@@ -208,31 +187,6 @@ export class AppStore implements StoreHost {
     // 状态就绪后再接异常上报，避免初始化期间的失败触发空状态写盘
     setErrorSink((scope: string, code: string, detail: string) =>
       this.messageStore.reportError(scope, code, detail));
-  }
-
-  // 启动时合并降级会话：JSON 比数据库新则整库覆盖，否则丢弃过期 JSON
-  private async applyPendingMerge(loaded: AppState | null): Promise<AppState | null> {
-    if (!hasPendingMerge(this.statePath)) {
-      return loaded;
-    }
-    if (loaded === null) {
-      // 读库失败（保留标记等下次）或空库（随后走 pendingImportAll 建库并清标记）
-      return null;
-    }
-    const fallback = readLegacyState(this.statePath);
-    if (fallback !== null && fallback.lastSavedAt > loaded.lastSavedAt) {
-      try {
-        await this.db.importAll(fallback);
-        clearPendingMerge(this.statePath);
-        return fallback;
-      } catch (error) {
-        // 覆盖失败：保留标记与 JSON，本次改用文件存档，下次启动再合并
-        this.degradedToFile = true;
-        return fallback;
-      }
-    }
-    clearPendingMerge(this.statePath);
-    return loaded;
   }
 
   // 把当前进度同步给桌面卡片；每张卡按绑定孩子取快照，未绑定时跟随当前孩子
@@ -256,34 +210,12 @@ export class AppStore implements StoreHost {
 
   // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
   async save(): Promise<void> {
-    this.scheduleFlush(SAVE_DEBOUNCE_MS);
-  }
-
-  // 已有定时器时不重置，避免写库失败后的退避等待被用户操作打断
-  private scheduleFlush(delayMs: number): void {
-    if (this.statePath.length === 0) {
-      return;
-    }
-    this.pendingFlush = true;
-    if (this.saveTimer >= 0) {
-      return;
-    }
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = -1;
-      this.flushState();
-    }, delayMs);
+    return this.persistenceStore.save();
   }
 
   // 立即落盘：回合结束、切换孩子、设置变更等关键节点
   saveNow(): void {
-    if (this.statePath.length === 0) {
-      return;
-    }
-    if (this.saveTimer >= 0) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = -1;
-    }
-    this.flushState();
+    this.persistenceStore.saveNow();
   }
 
   // 退到后台或退出时：有未落盘修改才写入并同步卡片，避免 onBackground 与 onDestroy 重复写
@@ -291,15 +223,11 @@ export class AppStore implements StoreHost {
     if (!this.initialized) {
       return;
     }
-    if (this.saveTimer >= 0 || this.pendingFlush) {
-      this.saveNow();
+    if (this.persistenceStore.hasPendingWork()) {
+      this.persistenceStore.saveNow();
     }
     // 即使本轮没有新修改，也要等待已排队的写库任务完成
-    await this.writeChain;
-    // 写库期间产生的修改会在事务成功后自动补排，退到后台前也要等它写完
-    while (this.flushing) {
-      await this.writeChain;
-    }
+    await this.persistenceStore.waitIdle();
     // 只有影响卡片的数据变化过才重建快照，避免每次退后台都推送一遍；跨零点需重算到期数
     if (this.cardStore.needsPush()) {
       this.publishCard();
@@ -308,20 +236,7 @@ export class AppStore implements StoreHost {
 
   // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功
   async persist(): Promise<boolean> {
-    if (this.statePath.length === 0) {
-      return false;
-    }
-    if (this.saveTimer >= 0) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = -1;
-    }
-    this.flushState();
-    await this.writeChain;
-    // 写库期间产生的修改会自动补写，等它们一起落地
-    while (this.flushing) {
-      await this.writeChain;
-    }
-    return !this.lastFlushFailed;
+    return this.persistenceStore.persist();
   }
 
   markCardDirty(): void {
@@ -329,18 +244,19 @@ export class AppStore implements StoreHost {
   }
 
   markDictionaryDirty(): void {
-    this.dirty.dictionary = true;
-    this.markCardDirty();
+    this.persistenceStore.markDictionaryDirty();
   }
 
   markDictionaryEditsDirty(): void {
-    this.dirty.dictionaryEdits = true;
-    this.markCardDirty();
+    this.persistenceStore.markDictionaryEditsDirty();
   }
 
   markReviewsDirty(): void {
-    this.dirty.reviews = true;
-    this.markCardDirty();
+    this.persistenceStore.markReviewsDirty();
+  }
+
+  reportError(scope: string, code: string, detail: string): void {
+    this.messageStore.reportError(scope, code, detail);
   }
 
   // 只读判断：是否有 30 分钟内可用的待练内容（供入口决定是否显示“继续练习”）
@@ -350,111 +266,6 @@ export class AppStore implements StoreHost {
 
   dropSnapshotsOf(childId: string): void {
     this.learningStore.dropSnapshotsOf(childId);
-  }
-
-  private flushState(): void {
-    if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
-      this.lastFlushFailed = !this.flushStateFile();
-      return;
-    }
-    if (this.flushing) {
-      // 已有事务在写：只登记待写，事务成功后立即补一次，避免两次 flush 互相覆盖
-      this.pendingFlush = true;
-      return;
-    }
-    // 取脏域副本并清空实时标记：写库期间的新修改留在 this.dirty，不会被本次清除
-    const dirty: DirtyFlags = copyDirty(this.dirty);
-    this.dirty = emptyDirty();
-    // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
-    dirty.children = true;
-    dirty.libraries = true;
-    dirty.days = true;
-    dirty.cursors = true;
-    dirty.messages = true;
-    dirty.cleanup = true;
-    dirty.milestones = true;
-    dirty.meta = true;
-    // 写盘时间戳：失败时只影响下次重试，成功后才随 meta 落库
-    this.state.lastSavedAt = Date.now();
-    const snapshot: AppState = this.state;
-    this.pendingFlush = false;
-    this.flushing = true;
-    this.writeChain = this.writeChain
-      .then((): Promise<void> => this.db.sync(snapshot, dirty))
-      .then((): void => {
-        this.flushing = false;
-        this.flushFailures = 0;
-        this.lastFlushFailed = false;
-        // 数据库已是最新，之前可能残留的 JSON 降级标记可以作废
-        this.stateMergeable = true;
-        clearPendingMerge(this.statePath);
-        if (this.pendingFlush) {
-          // 事务期间又有修改：立即补写，不等下一次节流
-          if (this.saveTimer >= 0) {
-            clearTimeout(this.saveTimer);
-            this.saveTimer = -1;
-          }
-          this.flushState();
-        }
-      })
-      .catch((): void => {
-        this.flushing = false;
-        this.lastFlushFailed = true;
-        // 写库失败：把本次脏域回填，按指数退避重试；超过上限切文件存档并提示
-        mergeDirty(this.dirty, dirty);
-        this.flushFailures++;
-        if (this.flushFailures >= SAVE_RETRY_LIMIT) {
-          this.degradeToFileArchive();
-          return;
-        }
-        this.scheduleFlush(retryDelayMs(this.flushFailures));
-      });
-  }
-
-  // 连续写库失败达到上限：本次会话改用单文件存档，避免每 400ms 全表重扫与静默丢数据
-  private degradeToFileArchive(): void {
-    this.degradedToFile = true;
-    // 全量状态写入 JSON 成功后才清脏域；失败则保留脏标记，退后台时仍会重试
-    if (this.flushStateFile()) {
-      this.dirty = emptyDirty();
-    } else {
-      this.pendingFlush = true;
-    }
-    this.messageStore.reportError('db', 'sync', 'save retry limit reached');
-  }
-
-  // 数据库不可用时的兜底：沿用原来的单文件全量存档；返回是否写入成功
-  private flushStateFile(): boolean {
-    try {
-      if (fs.accessSync(this.statePath)) {
-        try {
-          fs.copyFileSync(this.statePath, `${this.statePath}.bak`);
-        } catch (error) {
-        }
-      }
-    } catch (error) {
-    }
-    try {
-      // 不可信会话沿用文件原有时间戳，避免旧存档被标成最新
-      if (this.stateMergeable) {
-        this.state.lastSavedAt = Date.now();
-      }
-      const file = fs.openSync(this.statePath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
-      try {
-        fs.writeSync(file.fd, JSON.stringify(this.state));
-      } finally {
-        fs.closeSync(file);
-      }
-      this.pendingFlush = false;
-      // 只有完整可信的状态才留下合并标记，避免空状态在下次启动覆盖完好数据库
-      if (this.stateMergeable) {
-        markPendingMerge(this.statePath);
-      }
-      return true;
-    } catch (error) {
-      // Keep the app usable even if a write fails; the next save retries.
-      return false;
-    }
   }
 
   activeChild(): ChildProfile | undefined {
@@ -940,45 +751,7 @@ export class AppStore implements StoreHost {
 
   // 整库重建：恢复备份或整体替换状态后，重置快照并一次写回
   async rebuildDatabase(): Promise<void> {
-    if (!this.db.ready() || this.pendingImportAll) {
-      return;
-    }
-    await this.writeChain;
-    while (this.flushing) {
-      await this.writeChain;
-    }
-    this.dirty = emptyDirty();
-    this.state.lastSavedAt = Date.now();
-    const snapshot: AppState = this.state;
-    // 整库导入也进写链：避免导入期间定时器触发 db.sync 并发写同一批表
-    this.flushing = true;
-    const importTask = this.writeChain.then((): Promise<void> => this.db.importAll(snapshot));
-    this.writeChain = importTask.then((): void => {
-      this.flushing = false;
-      // 整库导入成功说明数据库已恢复：清零失败计数并退出文件降级
-      this.flushFailures = 0;
-      this.degradedToFile = false;
-      this.stateMergeable = true;
-      clearPendingMerge(this.statePath);
-      if (this.pendingFlush) {
-        // 导入期间的新修改：立即补写，避免只留在内存
-        if (this.saveTimer >= 0) {
-          clearTimeout(this.saveTimer);
-          this.saveTimer = -1;
-        }
-        this.flushState();
-      }
-    }, (): void => {
-      this.flushing = false;
-      // 导入失败时内存里已是新状态：整库标脏并排一次增量写，避免只留在内存
-      this.dirty = allDirty();
-      this.scheduleFlush(SAVE_DEBOUNCE_MS);
-    });
-    // 导入失败向上抛出，由调用方提示；写链本身保持可继续追加
-    await importTask;
-    while (this.flushing) {
-      await this.writeChain;
-    }
+    return this.persistenceStore.rebuildDatabase();
   }
 
   exportJson(): string {
