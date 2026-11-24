@@ -11,8 +11,9 @@ export class ReminderService {
   // 取消旧提醒后按当前设置重新发布；当天任务已完成时跳过今天
   static async reschedule(store: AppStore): Promise<void> {
     const settings = store.settings();
-    await ReminderService.cancel(settings.reminderId);
+    // 旧提醒只在明确关闭或当天无需提醒时取消；其余情况等新提醒发布成功后再替换
     if (!settings.reminderEnabled) {
+      await ReminderService.cancel(settings.reminderId);
       await store.setReminderId(0);
       return;
     }
@@ -20,6 +21,7 @@ export class ReminderService {
     const skipToday = child !== undefined && roundsFinishedToday(store.state, child.id, todayKey());
     const days = reminderDaysOfWeek(new Date().getDay(), skipToday);
     if (days.length === 0) {
+      await ReminderService.cancel(settings.reminderId);
       await store.setReminderId(0);
       return;
     }
@@ -47,10 +49,13 @@ export class ReminderService {
     };
     try {
       const id = await reminderAgentManager.publishReminder(request);
+      // 新提醒发布成功后再取消旧提醒：发布失败时旧提醒仍然有效，当天不会没有提醒
+      if (settings.reminderId > 0 && settings.reminderId !== id) {
+        await ReminderService.cancel(settings.reminderId);
+      }
       await store.setReminderId(id);
     } catch (error) {
-      await store.setReminderId(0);
-      // 发布失败（常见原因是通知权限被关闭）不再静默，统一走异常上报
+      // 保留旧提醒与旧 id，下次成功发布时再替换
       reportError('reminder', 'publish', `${error}`);
     }
   }

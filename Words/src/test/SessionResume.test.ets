@@ -1,16 +1,18 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ItemKind, SessionCard } from '../main/ets/model/Models';
+import { ItemKind, QuizItem, SessionCard } from '../main/ets/model/Models';
 import {
   PracticeSeed,
   QuizContent,
   SESSION_RESUME_MS,
   StudyContent,
+  allQuizItemsResolved,
   canResumeSnapshot,
   parsePracticeSnapshot,
   parseQuizSnapshot,
   parseStudySnapshot,
   practiceSnapshotText,
   quizSnapshotText,
+  sessionFromContent,
   studySnapshotText
 } from '../main/ets/logic/SessionResume';
 
@@ -29,6 +31,21 @@ function studyContent(): StudyContent {
     words: ['cat'],
     sounds: ['æ']
   };
+}
+
+function quizItems(resolved: boolean[]): QuizItem[] {
+  const items: QuizItem[] = [];
+  for (const flag of resolved) {
+    items.push({
+      question: {
+        kind: ItemKind.WORD, type: 'meaning', key: 'cat', prompt: 'p', hint: '', options: [], correctIndex: 0
+      },
+      attempts: 1,
+      firstTry: 1,
+      resolved: flag
+    });
+  }
+  return items;
 }
 
 export default function sessionResumeTest() {
@@ -94,6 +111,25 @@ export default function sessionResumeTest() {
       const badKind = '{"savedAt":1,"content":{"childId":"c1","noRound":false,"items":' +
         '[{"kind":"video","key":"cat"}]}}';
       expect(parseQuizSnapshot(badKind) === null).assertTrue();
+    });
+
+    it('restored_session_starts_from_zero', 0, () => {
+      const session = sessionFromContent(studyContent(), 1234);
+      expect(session.childId).assertEqual('c1');
+      expect(session.mode).assertEqual('study');
+      expect(session.cards.length).assertEqual(2);
+      expect(session.cards[0].key).assertEqual('cat');
+      expect(session.index).assertEqual(0);
+      expect(session.revealed).assertFalse();
+      expect(session.results.length).assertEqual(0);
+      expect(session.startedAt).assertEqual(1234);
+    });
+
+    it('round_completes_only_when_every_item_resolved', 0, () => {
+      expect(allQuizItemsResolved([])).assertFalse();
+      expect(allQuizItemsResolved(quizItems([true, false]))).assertFalse();
+      expect(allQuizItemsResolved(quizItems([false, false]))).assertFalse();
+      expect(allQuizItemsResolved(quizItems([true, true]))).assertTrue();
     });
 
     it('practice_seed_round_trips', 0, () => {

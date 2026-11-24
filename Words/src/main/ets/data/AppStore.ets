@@ -52,12 +52,14 @@ import {
   QuizContent,
   QuizItemSeed,
   StudyContent,
+  allQuizItemsResolved,
   canResumeSnapshot,
   parsePracticeSnapshot,
   parseQuizSnapshot,
   parseStudySnapshot,
   practiceSnapshotText,
   quizSnapshotText,
+  sessionFromContent,
   studySnapshotText
 } from '../logic/SessionResume';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
@@ -941,15 +943,7 @@ export class AppStore {
     if (content.childId !== childId || content.mode !== mode) {
       return false;
     }
-    this.session = {
-      childId: childId,
-      mode: mode,
-      cards: content.cards,
-      index: 0,
-      revealed: false,
-      results: [],
-      startedAt: Date.now()
-    };
+    this.session = sessionFromContent(content, Date.now());
     this.lastStudyWords = content.words.slice();
     this.lastStudySounds = content.sounds.slice();
     return true;
@@ -2199,6 +2193,10 @@ export class AppStore {
   }
 
   private async finalizeQuiz(quiz: QuizSession): Promise<void> {
+    // 小结与“最后一题即时结算”都会调用，结算过就不再重复写盘/推卡片
+    if (quiz.roundDone) {
+      return;
+    }
     this.state.quizSnapshot = '';
     // 只有主练习消费待练内容；弱项/快捷复习不应删掉刚学完那一批的种子
     if (quiz.resumable === true) {
@@ -2231,13 +2229,9 @@ export class AppStore {
     if (!quiz || quiz.roundDone) {
       return;
     }
-    if (quiz.index < quiz.items.length) {
-      // 最后一题处理完但还没点“下一题”：所有题都已 resolved 即视为本轮完成
-      for (const item of quiz.items) {
-        if (!item.resolved) {
-          return;
-        }
-      }
+    // 最后一题处理完但还没点“下一题”：所有题都已 resolved 即视为本轮完成
+    if (quiz.index < quiz.items.length && !allQuizItemsResolved(quiz.items)) {
+      return;
     }
     await this.finalizeQuiz(quiz);
   }

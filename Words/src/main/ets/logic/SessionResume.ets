@@ -1,4 +1,4 @@
-import { ItemKind, SessionCard } from '../model/Models';
+import { ItemKind, QuizItem, Session, SessionCard } from '../model/Models';
 
 // 退出学习/练习后，这个时间窗口内重新进入沿用同一批内容（进度从头开始）
 export const SESSION_RESUME_MS: number = 30 * 60 * 1000;
@@ -62,6 +62,32 @@ interface RawPracticeSnapshot {
 
 export function canResumeSnapshot(savedAt: number, now: number): boolean {
   return savedAt > 0 && now >= savedAt && now - savedAt <= SESSION_RESUME_MS;
+}
+
+// 恢复内容时统一重建学习会话：卡片顺序沿用快照，进度全部归零
+export function sessionFromContent(content: StudyContent, now: number): Session {
+  return {
+    childId: content.childId,
+    mode: content.mode,
+    cards: content.cards.slice(),
+    index: 0,
+    revealed: false,
+    results: [],
+    startedAt: now
+  };
+}
+
+// 所有题都处理完（答对或三次答错）即本轮完成，与当前停在第几题无关
+export function allQuizItemsResolved(items: QuizItem[]): boolean {
+  if (items.length === 0) {
+    return false;
+  }
+  for (const item of items) {
+    if (!item.resolved) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function studySnapshotText(content: StudyContent, now: number): string {
