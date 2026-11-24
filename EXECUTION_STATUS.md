@@ -32,6 +32,7 @@
 | D14 回归与构建 | M4 | 已完成（自动化） | 1/3 | 30814b1 | 构建/单测/i18n 通过；无设备，手工回归清单待用户执行 |
 | D14.1 会话内容恢复 | M4 | 已通过 | 3/3 | 8c4458a | 退出后 30 分钟内只恢复内容、进度从头；新增 Today 待练入口 |
 | D14.2 单测结果脚本 | M4 | 已通过 | 1/3 | - | `scripts/run-tests.ps1`：以 Tests run 汇总与失败用例为准，失败返回非零 |
+| D14.3 复审问题修复 | M4 | 已通过 | 2/3 | a6a5287 | 单元入口不再串轮；新开轮次清待练；练习关闭即结算；快照校验与脚本路径 |
 
 ## 执行日志
 
@@ -414,6 +415,20 @@
 - 改动：新增 `scripts/run-tests.ps1`。运行前删除旧 `test_result.txt`；运行测试后解析 `test=` / `result=Failure` 找出失败用例，读取最后一行 `Tests run:`；仅当 `Failure: 0, Error: 0`、无失败用例且 hvigor 退出码为 0 时 exit 0，否则 exit 1；hvigorw 缺失 exit 2。
 - 验证：脚本输出 `Tests run: 144, Failure: 0, Error: 0, Pass: 144` 与 `TESTS PASSED`，退出码 0。
 - 评审：第 1 轮 **PASS**。确认 `Pop-Location` 在 finally、失败解析只影响展示、编译失败由退出码兜住；已采纳“运行前清理旧结果文件”的建议。
+
+#### D14.3 复审问题修复（已通过）
+
+- 来源：对 `8c4458a`、`4691a9a` 的独立复审（PASS，6 条非阻塞）。
+- 修复：
+  1. `startStudy` 增加 `allowResume`，从单元进入（`backRoute === 'unit'`）跳过恢复，并当场作废旧学习快照，避免与 `focusUnit` 串轮。
+  2. `startStudy/startReview/startWeakStudy` 新开一轮时同时清空 `practiceSnapshot`，避免 Today 显示上一轮“刚学完”。
+  3. 练习作答时 `touchPracticeSeed` 续期待练内容；Today 增加 60 秒定时器同步入口可见性，过期后自动隐藏。
+  4. `ensureRoundCompleted` 认可“最后一题已答且所有题 resolved”的关闭场景；`PracticeView.finish()` 先结算再清会话，避免轮次丢失或整轮重来。
+  5. `run-tests.ps1` 支持 `DEVECO_HOME` 覆盖，路径用 `Join-Path` 拼接。
+  6. 快照校验补 `kind` 合法值与卡片字段类型；单测补非法 kind、缺字段用例。
+- 验证：`assembleHap` BUILD SUCCESSFUL；单测 144/144；i18n 通过。
+- 评审：第 1 轮 PASS（确认无竞态、不会提前结算、seed 不会误清）；补充修改单元入口快照清理后第 2 轮 PASS。
+- 遗留（已记录）：答完最后一题后直接杀进程仍不结算，下次进入整轮重来，属体验问题；练习期间会持续续期待练窗口。
 
 ## 遗留待办
 
