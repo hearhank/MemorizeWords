@@ -17,6 +17,7 @@ export interface StoreHost {
   createStarterLibrary(childId: string): string;
   dropSnapshotsOf(childId: string): void;
   cardConfigChanged(): boolean;
+  rebuildDatabase(): Promise<void>;
   markCardDirty(): void;
   markDictionaryDirty(): void;
   markDictionaryEditsDirty(): void;

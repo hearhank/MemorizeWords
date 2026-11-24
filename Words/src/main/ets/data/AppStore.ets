@@ -18,7 +18,6 @@ import {
   Settings,
   Unit,
   createEmptyState,
-  normWord,
   todayKey
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
@@ -43,6 +42,7 @@ import { LearningStore } from './store/LearningStore';
 import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
 import { MessageStore } from './store/MessageStore';
 import { StoreHost } from './store/StoreHost';
+import { BackupStore, BackupStorePreview } from './store/BackupStore';
 import {
   allDone,
   allPhonemesMastered,
@@ -53,8 +53,6 @@ import {
   reviewWordTotal,
   effectiveSettings,
   ensureCursor,
-  findEntry,
-  findReview,
   freshMilestones,
   getDayState,
   milestoneKey,
@@ -72,13 +70,7 @@ const SAVE_DEBOUNCE_MS: number = 400;
 
 export type ImportReport = LibraryImportReport;
 
-export interface BackupPreview {
-  children: number;
-  libraries: number;
-  dictionary: number;
-  reviews: number;
-  days: number;
-}
+export type BackupPreview = BackupStorePreview;
 
 export class AppStore implements StoreHost {
   private static instance: AppStore | null = null;
@@ -106,6 +98,7 @@ export class AppStore implements StoreHost {
   private childStore: ChildStore = new ChildStore(this);
   private cardStore: CardStore = new CardStore(this);
   private messageStore: MessageStore = new MessageStore(this);
+  private backupStore: BackupStore = new BackupStore(this, this.dictionaryStore);
   // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
   private db: AppDatabase = new AppDatabase();
   private writeChain: Promise<void> = Promise.resolve();
@@ -938,134 +931,15 @@ export class AppStore implements StoreHost {
   }
 
   previewBackup(json: string): BackupPreview | null {
-    try {
-      const parsed = normalizeState(JSON.parse(json) as AppState);
-      return {
-        children: parsed.children.length,
-        libraries: parsed.libraries.length,
-        dictionary: parsed.dictionary.length,
-        reviews: parsed.reviews.length,
-        days: parsed.days.length
-      };
-    } catch (error) {
-      return null;
-    }
+    return this.backupStore.previewBackup(json);
   }
 
   async applyBackup(json: string, replace: boolean): Promise<boolean> {
-    let parsed: AppState;
-    try {
-      parsed = normalizeState(JSON.parse(json) as AppState);
-    } catch (error) {
-      return false;
-    }
-    if (replace) {
-      if (parsed.dictionary.length === 0) {
-        parsed.dictionary = this.state.dictionary;
-      }
-      this.state = parsed;
-      this.state.dirtySinceBackup = true;
-      if (this.dictionaryStore.hasBundledEntries()) {
-        this.dictionaryStore.mergeBundledDictionary();
-        this.state.dictionaryFingerprint =
-          this.context === null ? this.state.dictionaryFingerprint : this.dictionaryStore.bundledFingerprint(this.context);
-      } else if (this.state.dictionary.length === 0) {
-        this.state.dictionary = seedDictionary();
-      }
-      if (!this.state.activeChildId && this.state.children.length > 0) {
-        this.state.activeChildId = this.state.children[0].id;
-      }
-      this.session = null;
-      this.quiz = null;
-      // 备份里可能带着导出时的未完成会话，导入后不再恢复
-      this.state.sessionSnapshot = '';
-      this.state.quizSnapshot = '';
-      this.state.practiceSnapshot = '';
-      await this.rebuildDatabase();
-      this.publishCard();
-      return true;
-    }
-    const childMap = new Map<string, string>();
-    for (const child of parsed.children) {
-      const existing = this.state.children.find((c: ChildProfile) =>
-        c.id === child.id || c.name.toLowerCase() === child.name.toLowerCase());
-      if (existing) {
-        childMap.set(child.id, existing.id);
-      } else {
-        this.state.children.push(child);
-        childMap.set(child.id, child.id);
-      }
-    }
-    for (const entry of parsed.dictionary) {
-      if (!findEntry(this.state, entry.word)) {
-        this.state.dictionary.push(entry);
-      }
-    }
-    for (const library of parsed.libraries) {
-      const targetChildId = childMap.get(library.childId);
-      if (!targetChildId) {
-        continue;
-      }
-      const existing = this.state.libraries.find((l: Library) =>
-        l.childId === targetChildId && l.name === library.name);
-      if (!existing) {
-        this.state.libraries.push({
-          id: library.id,
-          childId: targetChildId,
-          name: library.name,
-          units: library.units
-        });
-        continue;
-      }
-      for (const unit of library.units) {
-        const sameUnit = existing.units.find((u: Unit) => u.title === unit.title);
-        if (sameUnit) {
-          for (const spelling of unit.words) {
-            if (!sameUnit.words.some((w: string) => normWord(w) === normWord(spelling))) {
-              sameUnit.words.push(spelling);
-            }
-          }
-        } else {
-          existing.units.push({ id: unit.id, title: unit.title, words: unit.words.slice() });
-        }
-      }
-    }
-    for (const review of parsed.reviews) {
-      const targetChildId = childMap.get(review.childId);
-      if (!targetChildId) {
-        continue;
-      }
-      if (!findReview(this.state, targetChildId, review.kind, review.key)) {
-        review.childId = targetChildId;
-        this.state.reviews.push(review);
-      }
-    }
-    for (const day of parsed.days) {
-      const targetChildId = childMap.get(day.childId);
-      if (!targetChildId) {
-        continue;
-      }
-      const key = `${targetChildId}|${day.date}`;
-      if (!this.state.days.some((d: DayState) => d.key === key)) {
-        day.childId = targetChildId;
-        day.key = key;
-        this.state.days.push(day);
-      }
-    }
-    if (!this.state.activeChildId && this.state.children.length > 0) {
-      this.state.activeChildId = this.state.children[0].id;
-    }
-    this.state.dirtySinceBackup = true;
-    this.state.sessionSnapshot = '';
-    this.state.quizSnapshot = '';
-    this.state.practiceSnapshot = '';
-    await this.rebuildDatabase();
-    this.publishCard();
-    return true;
+    return this.backupStore.applyBackup(json, replace);
   }
 
   // 整库重建：恢复备份或整体替换状态后，重置快照并一次写回
-  private async rebuildDatabase(): Promise<void> {
+  async rebuildDatabase(): Promise<void> {
     if (!this.db.ready() || this.pendingImportAll) {
       return;
     }
@@ -1108,6 +982,6 @@ export class AppStore implements StoreHost {
   }
 
   exportJson(): string {
-    return JSON.stringify(this.state, null, 2);
+    return this.backupStore.exportJson();
   }
 }
