@@ -6,6 +6,11 @@ struct DueChartCard {
   @LocalStorageProp('childName') childName: string = '';
   @LocalStorageProp('buckets') buckets: string = '';
   @LocalStorageProp('libraryName') libraryName: string = '';
+  @LocalStorageProp('uiLanguage') uiLanguage: string = 'en';
+
+  private tr(en: string, zh: string): string {
+    return this.uiLanguage === 'zh' ? zh : en;
+  }
 
   private counts(): number[] {
     const result: number[] = [];
@@ -56,12 +61,12 @@ struct DueChartCard {
   build() {
     Column() {
       Row() {
-        Text('DUE WORDS')
+        Text(this.tr('DUE WORDS', '到期单词'))
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.card_sub'))
         Blank()
-        Text(`${this.total()} due`)
+        Text(this.tr(`${this.total()} due`, `${this.total()} 个到期`))
           .fontSize(11)
           .fontColor($r('app.color.card_sub'))
       }
@@ -98,11 +103,11 @@ struct DueChartCard {
         .margin({ top: 12 })
 
         Row() {
-          Text('Overdue')
+          Text(this.tr('Overdue', '逾期'))
             .fontSize(10)
             .fontColor($r('app.color.card_sub'))
           Blank()
-          Text('Today')
+          Text(this.tr('Today', '今天'))
             .fontSize(10)
             .fontColor($r('app.color.card_sub'))
           Blank()
@@ -114,11 +119,11 @@ struct DueChartCard {
         .margin({ top: 4 })
       } else {
         Column({ space: 2 }) {
-          Text('Open to start')
+          Text(this.tr('Open to start', '打开开始'))
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.card_ink'))
-          Text('Due dates will show here.')
+          Text(this.tr('Due dates will show here.', '到期日期会显示在这里。'))
             .fontSize(11)
             .fontColor($r('app.color.card_sub'))
         }
@@ -130,7 +135,7 @@ struct DueChartCard {
 
       Blank()
 
-      Text('View chart')
+      Text(this.tr('View chart', '查看图表'))
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
         .textAlign(TextAlign.Center)

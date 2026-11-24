@@ -48,9 +48,11 @@ export interface CardSnapshot {
   buckets: string;
   // 图表卡统计范围，与图表页默认的当前词库保持一致
   libraryName: string;
+  // 卡片进程没有 AppStore，界面语言随快照一起带过去
+  uiLanguage: string;
 }
 
-export function emptyCardSnapshot(): CardSnapshot {
+export function emptyCardSnapshot(language: string = 'en'): CardSnapshot {
   return {
     status: CARD_STATUS_MISSING,
     childName: '',
@@ -66,7 +68,8 @@ export function emptyCardSnapshot(): CardSnapshot {
     pos: '',
     meaning: '',
     buckets: '',
-    libraryName: ''
+    libraryName: '',
+    uiLanguage: language
   };
 }
 
@@ -79,7 +82,7 @@ export function buildCardSnapshotFor(state: AppState, childId: string, now: numb
   const child: ChildProfile | undefined =
     state.children.find((c: ChildProfile) => c.id === childId);
   if (!child) {
-    return emptyCardSnapshot();
+    return emptyCardSnapshot(state.settings.uiLanguage);
   }
   const config = effectiveSettings(state, child.id);
   const date = todayKey();
@@ -135,7 +138,8 @@ export function buildCardSnapshotFor(state: AppState, childId: string, now: numb
     pos: daily ? daily.pos : '',
     meaning: daily ? clip(daily.meaning, 72) : '',
     buckets: counts.join(','),
-    libraryName: library ? library.name : ''
+    libraryName: library ? library.name : '',
+    uiLanguage: config.uiLanguage
   };
 }
 

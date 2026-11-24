@@ -32,7 +32,8 @@ export class CardService {
       'pos': snapshot.pos,
       'meaning': snapshot.meaning,
       'buckets': snapshot.buckets,
-      'libraryName': snapshot.libraryName
+      'libraryName': snapshot.libraryName,
+      'uiLanguage': snapshot.uiLanguage
     };
   }
 
@@ -187,7 +188,8 @@ export class CardService {
       pos: value.pos ? value.pos : '',
       meaning: value.meaning ? value.meaning : '',
       buckets: value.buckets ? value.buckets : '',
-      libraryName: value.libraryName ? value.libraryName : ''
+      libraryName: value.libraryName ? value.libraryName : '',
+      uiLanguage: value.uiLanguage ? value.uiLanguage : 'en'
     };
   }
 

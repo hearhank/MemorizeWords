@@ -9,6 +9,11 @@ struct TodayCard {
   @LocalStorageProp('rounds') rounds: number = 0;
   @LocalStorageProp('maxRounds') maxRounds: number = 0;
   @LocalStorageProp('progress') progress: number = 0;
+  @LocalStorageProp('uiLanguage') uiLanguage: string = 'en';
+
+  private tr(en: string, zh: string): string {
+    return this.uiLanguage === 'zh' ? zh : en;
+  }
 
   private isReady(): boolean {
     return this.status === 'ready';
@@ -16,35 +21,35 @@ struct TodayCard {
 
   private titleText(): string {
     if (this.status === 'done') {
-      return 'All done today';
+      return this.tr('All done today', '今日已完成');
     }
     if (this.status === 'empty') {
-      return 'Add a library';
+      return this.tr('Add a library', '添加词库');
     }
     if (this.status === 'ready') {
       return '';
     }
-    return 'Open to start';
+    return this.tr('Open to start', '打开开始');
   }
 
   private bodyText(): string {
     if (this.status === 'done') {
-      return 'Come back tomorrow.';
+      return this.tr('Come back tomorrow.', '明天再来。');
     }
     if (this.status === 'empty') {
-      return 'Create or import words to begin.';
+      return this.tr('Create or import words to begin.', '创建或导入单词即可开始。');
     }
-    return 'Your progress will show here.';
+    return this.tr('Your progress will show here.', '学习进度会显示在这里。');
   }
 
   private buttonText(): string {
     if (this.status === 'done') {
-      return 'Review';
+      return this.tr('Review', '复习');
     }
     if (this.status === 'ready') {
-      return 'Start';
+      return this.tr('Start', '开始');
     }
-    return 'Open';
+    return this.tr('Open', '打开');
   }
 
   private openStudy(): void {
@@ -72,7 +77,7 @@ struct TodayCard {
   build() {
     Column() {
       Row() {
-        Text('TODAY')
+        Text(this.tr('TODAY', '今日'))
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.card_sub'))
@@ -87,8 +92,8 @@ struct TodayCard {
 
       if (this.isReady()) {
         Row({ space: 16 }) {
-          this.metric(this.due, 'due')
-          this.metric(this.newCount, 'new')
+          this.metric(this.due, this.tr('due', '到期'))
+          this.metric(this.newCount, this.tr('new', '新词'))
         }
         .width('100%')
         .margin({ top: 8 })

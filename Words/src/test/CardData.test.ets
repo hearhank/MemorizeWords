@@ -138,5 +138,21 @@ export default function cardDataTest() {
       const snapshot = buildCardSnapshotFor(state, 'missing-child', 0);
       expect(snapshot.status).assertEqual('missing');
     });
+
+    it('carries the UI language so cards can localize their text', 0, () => {
+      const state = stateWithWord();
+      state.settings.uiLanguage = 'zh';
+      expect(buildCardSnapshot(state, 0).uiLanguage).assertEqual('zh');
+      state.settings.uiLanguage = 'en';
+      expect(buildCardSnapshot(state, 0).uiLanguage).assertEqual('en');
+    });
+
+    it('keeps the UI language on the empty snapshot for an unknown child', 0, () => {
+      const state = stateWithWord();
+      state.settings.uiLanguage = 'zh';
+      const snapshot = buildCardSnapshotFor(state, 'missing-child', 0);
+      expect(snapshot.status).assertEqual('missing');
+      expect(snapshot.uiLanguage).assertEqual('zh');
+    });
   });
 }

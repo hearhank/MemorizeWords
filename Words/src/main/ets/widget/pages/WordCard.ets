@@ -8,6 +8,11 @@ struct WordCard {
   @LocalStorageProp('ipa') ipa: string = '';
   @LocalStorageProp('pos') pos: string = '';
   @LocalStorageProp('meaning') meaning: string = '';
+  @LocalStorageProp('uiLanguage') uiLanguage: string = 'en';
+
+  private tr(en: string, zh: string): string {
+    return this.uiLanguage === 'zh' ? zh : en;
+  }
 
   private hasWord(): boolean {
     return this.word.length > 0;
@@ -32,7 +37,7 @@ struct WordCard {
   build() {
     Column() {
       Row() {
-        Text('WORD')
+        Text(this.tr('WORD', '单词'))
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.card_sub'))
@@ -77,11 +82,11 @@ struct WordCard {
           .width('100%')
       } else {
         Column({ space: 2 }) {
-          Text('Open to start')
+          Text(this.tr('Open to start', '打开开始'))
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.card_ink'))
-          Text('Your daily word will show here.')
+          Text(this.tr('Your daily word will show here.', '每日一词会显示在这里。'))
             .fontSize(11)
             .fontColor($r('app.color.card_sub'))
             .maxLines(2)
@@ -94,7 +99,7 @@ struct WordCard {
 
       Blank()
 
-      Text(this.hasWord() ? 'Open card' : 'Open')
+      Text(this.hasWord() ? this.tr('Open card', '打开卡片') : this.tr('Open', '打开'))
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
         .textAlign(TextAlign.Center)

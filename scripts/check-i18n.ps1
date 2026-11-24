@@ -2,8 +2,8 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/check-i18n.ps1
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\Words\src\main\ets'
-# Form widgets (widget/pages) read data from LocalStorage and have no store/language; tracked separately.
-$files = Get-ChildItem -Path $root -Recurse -Filter *.ets | Where-Object { $_.FullName -notmatch '\\widget\\pages\\' }
+# Form widgets read data from LocalStorage, including the UI language carried by the card snapshot.
+$files = Get-ChildItem -Path $root -Recurse -Filter *.ets
 # Values intentionally identical in both languages: brand, POS abbreviation, dictionary sample,
 # typed confirmation keyword, native language name.
 $allowed = @('Memorize', 'n.', 'N/A', 'DELETE', 'English', 'apple',

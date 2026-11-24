@@ -366,6 +366,8 @@ export class AppStore {
   private pendingFlush: boolean = false;
   private publishedMaxRounds: number = -1;
   private publishedAccent: string = '';
+  // 卡片文案随语言变化，切换语言后需要重新推送
+  private publishedLanguage: string = '';
   private context: common.Context | null = null;
   private bundledDictionary: DictEntry[] = [];
   private bundledLoaded: boolean = false;
@@ -660,22 +662,25 @@ export class AppStore {
     if (!child) {
       this.publishedMaxRounds = -1;
       this.publishedAccent = '';
+      this.publishedLanguage = this.state.settings.uiLanguage;
       return;
     }
     const config = effectiveSettings(this.state, child.id);
     this.publishedMaxRounds = config.maxSessionsPerDay;
     this.publishedAccent = config.ipaAccent;
+    this.publishedLanguage = config.uiLanguage;
   }
 
   // 只有影响卡片内容的设置变化才需要推送
   private cardConfigChanged(): boolean {
     const child = this.activeChild();
     if (!child) {
-      return false;
+      return this.state.settings.uiLanguage !== this.publishedLanguage;
     }
     const config = effectiveSettings(this.state, child.id);
     return config.maxSessionsPerDay !== this.publishedMaxRounds ||
-      config.ipaAccent !== this.publishedAccent;
+      config.ipaAccent !== this.publishedAccent ||
+      config.uiLanguage !== this.publishedLanguage;
   }
 
   async bindCardChild(formId: string, childId: string): Promise<void> {
