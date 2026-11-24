@@ -2128,6 +2128,8 @@ export class AppStore {
       quiz.answered = true;
       this.saveQuizSnapshot();
       await this.persist();
+      // 最后一题处理完立即结算并落盘：之后即使直接退出，本轮也算完成
+      await this.ensureRoundCompleted();
       return;
     }
     quiz.reviewing = item;
@@ -2144,6 +2146,8 @@ export class AppStore {
     }
     this.saveQuizSnapshot();
     await this.persist();
+    // 第三次答错也算这题处理完；若是最后一题，同样立即结算
+    await this.ensureRoundCompleted();
   }
 
   // 学习卡复习结束，继续后面的练习；返回是否已经完成
@@ -2228,10 +2232,7 @@ export class AppStore {
       return;
     }
     if (quiz.index < quiz.items.length) {
-      // 最后一题已作答但还没点“下一题”就关闭：所有题都已处理完也视为本轮完成
-      if (!quiz.answered) {
-        return;
-      }
+      // 最后一题处理完但还没点“下一题”：所有题都已 resolved 即视为本轮完成
       for (const item of quiz.items) {
         if (!item.resolved) {
           return;
