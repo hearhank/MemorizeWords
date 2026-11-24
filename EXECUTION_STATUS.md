@@ -33,6 +33,7 @@
 | D13.3b 词典域抽取 | M3 | 已通过 | 1/3 | d0f099f | DictionaryStore + StoreHost；AppStore 2376 行 |
 | D13.3c 词库域抽取 | M3 | 已通过 | 1/3 | 6e5caf5 | LibraryStore + 导入解析；AppStore 2063 行 |
 | D13.3d 学习/练习域抽取 | M3 | 已通过 | 2/3 | 892a2f1 | LearningStore；AppStore 1367 行 |
+| D13.3e 孩子/消息/卡片域 | M3 | 已通过 | 1/3 | f7dce41 | ChildStore/MessageStore/CardStore；AppStore 1113 行 |
 | D14 回归与构建 | M4 | 已完成（自动化） | 1/3 | 30814b1 | 构建/单测/i18n 通过；无设备，手工回归清单待用户执行 |
 | D14.1 会话内容恢复 | M4 | 已通过 | 3/3 | 8c4458a | 退出后 30 分钟内只恢复内容、进度从头；新增 Today 待练入口 |
 | D14.2 单测结果脚本 | M4 | 已通过 | 1/3 | - | `scripts/run-tests.ps1`：以 Tests run 汇总与失败用例为准，失败返回非零 |
@@ -523,6 +524,16 @@
 - 验证：`run-tests.ps1` BUILD SUCCESSFUL；`Tests run: 149, Failure: 0, Error: 0`；AppStore 2063→1367 行。
 - 评审：第 1 轮 FAIL（残留无调用 logProgress、字段同行、注释重复），修复后第 2 轮 PASS（语义逐方法等价、调用点齐全、无循环依赖）。
 - 后续：D13.3e 孩子/设置/消息/卡片域，D13.3f 备份域与最终压缩到 <800 行。
+
+#### D13.3e 孩子/消息/卡片域抽取（已通过）
+
+- 目标：孩子档案与设置、应用内消息/提醒、桌面卡片三域移出 AppStore。
+- 改动：
+  - 新增 `ChildStore`（含 sanitizeName/CHILD_COLORS）、`MessageStore`（含统一异常上报）、`CardStore`（published*/cardDirty 字段迁入，新增 needsPush）。
+  - `StoreHost` 增加 createStarterLibrary/dropSnapshotsOf/cardConfigChanged；AppStore 保留转发，init 异常上报与退后台推送改走子模块。
+- 验证：`run-tests.ps1` BUILD SUCCESSFUL；149/149；AppStore 1259→1113 行。
+- 评审：第 1 轮 PASS（逐方法等价、needsPush 条件一致、无残留字段/import、无循环依赖）。
+- 后续：D13.3f 备份域、D13.3g 持久化域与最终 <800 行。
 
 ## 遗留待办
 
