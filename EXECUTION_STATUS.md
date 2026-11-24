@@ -35,6 +35,7 @@
 | D14.3 复审问题修复 | M4 | 已通过 | 2/3 | a6a5287 | 单元入口不再串轮；新开轮次清待练；练习关闭即结算；快照校验与脚本路径 |
 | D14.4 最后一题即时结算 | M4 | 已通过 | 1/3 | c7c7fa4 | 最后一题处理完立即写轮次并落盘；落盘前被杀则下次重练 |
 | D14.5 遗留 P1 修复 | M4 | 已通过 | 2/3 | 9de2026 | 提醒失败保留旧提醒；结算/续学纯函数与单测；消除重复结算 |
+| D14.6 桌面卡片本地化 | M3 | 已通过 | 2/3 | 2892542 | 快照携带 uiLanguage；4 张卡片文案双语；i18n 自检覆盖 widget |
 
 ## 执行日志
 
@@ -449,10 +450,24 @@
 - 评审：第 1 轮 FAIL（漏删开头无条件 cancel，发布失败仍会先取消旧提醒）→ 修复；第 2 轮 PASS。
 - 遗留（非阻塞）：`cancel` 仍静默吞错，取消失败可能残留一条旧提醒（固定 notificationId 4201，通常只显示一条）；`ensureRoundCompleted` 对空练习的语义仍依赖“不会创建空 quiz”。
 
+#### D14.6 桌面卡片本地化（已通过）
+
+- 目标：消除 `widget/pages` 的英文残留；卡片进程拿不到 AppStore，界面语言需随快照下发。
+- 改动：
+  - `logic/CardData.ets`：`CardSnapshot` 新增 `uiLanguage`；`emptyCardSnapshot(language = 'en')`；`buildCardSnapshotFor` 有孩子取 `effectiveSettings().uiLanguage`，无孩子取 `state.settings.uiLanguage`。
+  - `service/CardService.ets`：`cardData()` 下发 `uiLanguage`；`normalize()` 对旧快照（无该字段）兜底 `'en'`。
+  - 4 个卡片页（Today/TodayWide/DueChart/Word）：新增 `@LocalStorageProp('uiLanguage')` 与 `tr(en, zh)`，标题、状态、按钮、指标、图表轴、轮次/连续天数等可见文案全部双语。
+  - `data/AppStore.ets`：`publishedLanguage` 纳入卡片配置指纹，切换语言后立即重推卡片。
+  - `scripts/check-i18n.ps1`：不再排除 `widget/pages`，卡片文案纳入自检。
+  - `src/test/CardData.test.ets`：新增 2 例（快照携带语言、无孩子时保留设置语言），总数 148。
+- 验证：`assembleHap` BUILD SUCCESSFUL（8.97 s）；`Tests run: 148, Failure: 0, Error: 0`；i18n 自检退出码 0。
+- 评审：第 1 轮 PASS（语言链路完整、旧快照安全、四页无残留英文、无越界）；按建议补“语言变化立即重推”后第 2 轮 PASS（不会重复发布）。
+- 说明：卡片语言为全局设置，绑定其他孩子的卡片同样跟随；自检脚本只覆盖 `Text('…')` 与 `tr(...)` 形态，`return 'English'` 式硬编码需靠评审兜底。
+
 ## 遗留待办
 
 1. **D13.3 AppStore 后续拆分**：当前 2584 行，计划目标 < 800 行。剩余域（学习/练习会话状态、词典编辑/CSV/删除、词库与单元管理、备份与设置）与 `persist/publishCard/syncNotices` 副作用耦合，建议按域单独立项、每项独立评审与回归。
 2. **D14 手工回归**：见上节 7 条清单，需真机；当前 `hdc list targets` 为空。
 3. **单测执行方式**：`hvigorw ... test` 即使有用例失败也返回 BUILD SUCCESSFUL，后续以 `test_result.txt` 的 `Tests run` 行为准。
 4. **D13 评审采纳建议**：`allDone` 与“全部学过且未到期”注释表述不一致；可补“新词满额不混入旧词”反例。
-5. **既有遗留**（来自 D9/D10/D12/D6 的评审建议）：桌面卡片 `widget/pages` 仍有 12 处英文待快照携带语言后处理；查词反斜杠提示文案偏笼统；`open/load` 失败文案沿用“数据保存失败”。
+5. **既有遗留**（来自 D9/D10/D12/D6 的评审建议）：查词反斜杠提示文案偏笼统；`open/load` 失败文案沿用“数据保存失败”。
