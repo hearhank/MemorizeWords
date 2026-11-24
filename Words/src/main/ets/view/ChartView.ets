@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, ipaFor, normWord } from '../model/Models';
+import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, ipaFor, normWord } from '../model/Models';
 import { dueWordBuckets } from '../logic/Scheduler';
 import { Chip, EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
@@ -16,32 +16,44 @@ interface ReviewGroup {
 @Component
 export struct ChartView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @Prop @Watch('onRevisionChanged') revision: number = 0;
   onOpenWord: (word: string) => void = () => {};
   onReviewWords: (keys: string[]) => void = () => {};
+  onStartWeakStudy: () => void = () => {};
+  onChange: () => void = () => {};
   @State selectedLibraryId: string = CURRENT_LIBRARY;
   @State selectedBucket: number = -1;
   @State periodDays: number = 14;
+  // 本地镜像：pin 后立即更新星标与收藏列表，不依赖重新进入页面
+  @State pinnedKeys: string[] = [];
+
+  aboutToAppear(): void {
+    this.pinnedKeys = this.pinnedSnapshot();
+  }
+
+  private onRevisionChanged(): void {
+    this.pinnedKeys = this.pinnedSnapshot();
+  }
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
   }
 
-  private child(): ChildProfile | undefined {
-    return this.store.activeChild();
+  private user(): UserProfile | undefined {
+    return this.store.activeUser();
   }
 
   private libraries(): Library[] {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return [];
     }
-    return this.store.state.libraries.filter((l: Library) => l.childId === child.id);
+    return this.store.state.libraries.filter((l: Library) => l.userId === user.id);
   }
 
   private currentLibrary(): Library | undefined {
-    const child = this.child();
-    return child ? this.store.currentLibraryFor(child.id) : undefined;
+    const user = this.user();
+    return user ? this.store.currentLibraryFor(user.id) : undefined;
   }
 
   private currentLibraryId(): string {
@@ -66,20 +78,20 @@ export struct ChartView {
   }
 
   private buckets(): string[][] {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return [];
     }
-    return dueWordBuckets(this.store.state, child.id, this.selectedIds(), Date.now(), this.periodDays);
+    return dueWordBuckets(this.store.state, user.id, this.selectedIds(), Date.now(), this.periodDays);
   }
 
   private hasLearnedWords(): boolean {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return false;
     }
     return this.store.state.reviews.some((r: ReviewState) =>
-      r.childId === child.id && r.kind === ItemKind.WORD && r.dueAt > 0);
+      r.userId === user.id && r.kind === ItemKind.WORD && r.dueAt > 0);
   }
 
   private maxCount(): number {
@@ -162,24 +174,35 @@ export struct ChartView {
     return groups[this.selectedBucket].keys;
   }
 
-  // 弱项词表：按弱项程度取前 20 个，供不限次数的巩固练习
-  private weakKeys(): string[] {
-    const child = this.child();
-    if (!child) {
-      return [];
+  // 弱项词表：按弱项程度取前 10 个，可加星收藏到用户页
+  private weakCards(): SessionCard[] {
+    const user = this.user();
+    return user ? this.store.weakCards(user.id, 10) : [];
+  }
+
+  private pinnedSnapshot(): string[] {
+    const user = this.user();
+    return user ? this.store.pinnedWords(user.id) : [];
+  }
+
+  private isPinned(key: string): boolean {
+    return this.pinnedKeys.includes(key);
+  }
+
+  private togglePin(key: string): void {
+    const user = this.user();
+    if (!user) {
+      return;
     }
-    const cards = this.store.weakCards(child.id, 20);
-    const keys: string[] = [];
-    for (const card of cards) {
-      keys.push(card.key);
-    }
-    return keys;
+    this.store.togglePinned(user.id, key);
+    this.pinnedKeys = this.store.pinnedWords(user.id);
+    this.onChange();
   }
 
   private wordIpa(key: string): string {
     const entry = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === key);
-    const child = this.child();
-    const accent = child ? this.store.settingsFor(child.id).ipaAccent : 'uk';
+    const user = this.user();
+    const accent = user ? this.store.settingsFor(user.id).ipaAccent : 'uk';
     return entry ? ipaFor(entry, accent) : '';
   }
 
@@ -235,7 +258,7 @@ export struct ChartView {
             this.bucketList()
           }
 
-          if (this.weakKeys().length > 0) {
+          if (this.weakCards().length > 0) {
             this.weakList()
           }
         }
@@ -324,12 +347,12 @@ export struct ChartView {
               .width(this.barPercent(group.keys.length))
               .height(10)
               .backgroundColor(index === this.selectedBucket ? Palette.primary :
-                (group.keys.length > 0 ? Palette.primarySoft : Palette.chipBg))
+                (group.keys.length > 0 ? Palette.chartBar : Palette.chartTrack))
               .borderRadius(5)
           }
           .layoutWeight(1)
           .height(10)
-          .backgroundColor(Palette.chipBg)
+          .backgroundColor(Palette.chartTrack)
           .borderRadius(5)
           Text(`${group.keys.length}`)
             .fontSize(11)
@@ -405,48 +428,68 @@ export struct ChartView {
   weakList() {
     Column({ space: 8 }) {
       Row({ space: 10 }) {
-        Text(this.t(`Weak words · ${this.weakKeys().length}`, `弱项 · ${this.weakKeys().length} 个`))
+        Text(this.t(`Weak words · ${this.weakCards().length}`, `弱项 · ${this.weakCards().length} 个`))
           .fontSize(13)
           .fontColor(Palette.sub)
           .layoutWeight(1)
-        Text(this.t('Practice', '巩固练习'))
+        Text(this.t('Study these weak words', '学习这些弱项词'))
           .fontSize(13)
           .fontColor(Palette.primary)
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
           .backgroundColor(Palette.primarySoft)
           .borderRadius(10)
-          .onClick(() => this.onReviewWords(this.weakKeys()))
+          .onClick(() => this.onStartWeakStudy())
       }
       .width('100%')
-      ForEach(this.weakKeys(), (key: string) => {
+
+      Text(this.t('Sorted by weakness, up to 10 shown. Study them as many times as you like.',
+        '按弱项程度排序，最多展示 10 个，可无限次学习。'))
+        .fontSize(11)
+        .fontColor(Palette.sub)
+        .lineHeight(16)
+        .width('100%')
+
+      ForEach(this.weakCards(), (card: SessionCard, index: number) => {
         Row({ space: 10 }) {
-          Column({ space: 3 }) {
-            Text(this.wordText(key))
+          Text(`${index + 1}`)
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .width(18)
+          Column({ space: 2 }) {
+            Text(card.word)
               .fontSize(16)
+              .fontWeight(FontWeight.Medium)
               .fontColor(Palette.ink)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (this.wordIpa(key).length > 0) {
-              Text(this.wordIpa(key))
+            if (card.ipa.length > 0) {
+              Text(card.ipa)
                 .fontSize(12)
                 .fontColor(Palette.sub)
             }
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
-          Text(this.wordMeaning(key))
-            .fontSize(13)
-            .fontColor(Palette.ink)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .constraintSize({ maxWidth: '55%' })
+          .onClick(() => this.onOpenWord(card.key))
+          Text(this.isPinned(card.key) ? '★' : '☆')
+            .fontSize(18)
+            .fontColor(this.isPinned(card.key) ? Palette.primary : Palette.sub)
+            .padding({ left: 6, right: 6 })
+            .onClick(() => this.togglePin(card.key))
+          if (card.pos.length > 0) {
+            Text(card.pos)
+              .fontSize(10)
+              .fontColor(Palette.sub)
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+              .backgroundColor(Palette.chipBg)
+              .borderRadius(6)
+          }
         }
         .width('100%')
         .padding(12)
         .backgroundColor(Palette.surface)
         .borderRadius(12)
-        .onClick(() => this.onOpenWord(key))
-      }, (key: string) => `weak_${key}`)
+      }, (card: SessionCard, index: number) => `${card.key}_${this.isPinned(card.key) ? 1 : 0}`)
     }
     .width('100%')
   }

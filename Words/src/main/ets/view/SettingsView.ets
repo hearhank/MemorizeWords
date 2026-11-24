@@ -1,9 +1,10 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Library, Settings } from '../model/Models';
+import { UserProfile, Library, Settings } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { ReminderService } from '../service/ReminderService';
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
+import { PasteImportDialog } from './PasteImportDialog';
 
 @Component
 export struct SettingsView {
@@ -15,13 +16,14 @@ export struct SettingsView {
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
   onImportWords: () => Promise<void> = async () => {};
+  onPasteImportWords: (text: string) => Promise<void> = async () => {};
   onImportBackup: () => Promise<void> = async () => {};
   onManageLibrary: (libraryId: string) => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenDictionary: () => void = () => {};
   onOpenReport: () => void = () => {};
 
-  @State newChildName: string = '';
+  @State newUserName: string = '';
   @State renamingId: string = '';
   @State renameText: string = '';
   @State deletingId: string = '';
@@ -38,12 +40,14 @@ export struct SettingsView {
   @State studyMode: string = 'mixed';
   @State ipaAccent: string = 'uk';
   @State showMeaningCn: boolean = false;
-  @State resetChildConfirm: boolean = false;
+  @State resetUserConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
   @State resetAllText: string = '';
-  @State learnerList: ChildProfile[] = [];
+  @State learnerList: UserProfile[] = [];
   @State libraryList: Library[] = [];
-  @State activeChildId: string = '';
+  // 词库内容原地变化时用 tick 让 ForEach 重建对应行，避免名称/数量不刷新
+  private libraryTick: number = 0;
+  @State activeUserId: string = '';
   @State reminderEnabled: boolean = false;
   @State reminderHour: number = 19;
   @State reminderMinute: number = 0;
@@ -60,6 +64,20 @@ export struct SettingsView {
   @State lookupSaved: boolean = false;
   // 空串显示分类列表，其余值进入对应二级设置页
   @State section: string = '';
+  private pasteDialog: CustomDialogController = new CustomDialogController({
+    builder: PasteImportDialog({
+      onImport: (text: string) => {
+        this.pasteImport(text);
+      },
+      onClosed: (): void => {
+        this.pasteDialog.close();
+      },
+      onToast: (message: string) => this.onToast(message)
+    }),
+    autoCancel: true,
+    alignment: DialogAlignment.Center,
+    customStyle: true
+  });
 
   aboutToAppear(): void {
     this.section = '';
@@ -87,8 +105,9 @@ export struct SettingsView {
   }
 
   private refreshLists(): void {
-    this.learnerList = this.store.state.children.slice();
-    this.activeChildId = this.store.state.activeChildId;
+    this.libraryTick += 1;
+    this.learnerList = this.store.state.users.slice();
+    this.activeUserId = this.store.state.activeUserId;
     this.libraryList = this.libraries();
     this.studyMode = this.store.settings().studyMode;
     this.ipaAccent = this.store.settings().ipaAccent;
@@ -119,16 +138,16 @@ export struct SettingsView {
   }
 
   private syncRoundSettings(): void {
-    const child = this.store.activeChild();
-    const cfg = child ? this.store.settingsFor(child.id) : this.store.settings();
+    const user = this.store.activeUser();
+    const cfg = user ? this.store.settingsFor(user.id) : this.store.settings();
     this.wordsPerSession = cfg.wordsPerSession;
     this.roundsPerDay = cfg.maxSessionsPerDay;
     this.pauseRatio = cfg.pauseNewRatio;
   }
 
   private activeLearnerName(): string {
-    const child = this.store.activeChild();
-    return child ? child.name : 'User';
+    const user = this.store.activeUser();
+    return user ? user.name : 'User';
   }
 
   private zh(): boolean {
@@ -250,7 +269,7 @@ export struct SettingsView {
       this.pinGateError = '';
       return;
     }
-    if (kind === 'reset-child') {
+    if (kind === 'reset-user') {
       this.resetCurrentProgress();
     } else {
       this.resetEverything();
@@ -266,7 +285,7 @@ export struct SettingsView {
     this.pinGateAction = '';
     this.pinGateText = '';
     this.pinGateError = '';
-    if (action === 'reset-child') {
+    if (action === 'reset-user') {
       this.resetCurrentProgress();
     } else if (action === 'reset-all') {
       this.resetEverything();
@@ -303,11 +322,11 @@ export struct SettingsView {
   }
 
   private saveRoundSettings(): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return;
     }
-    this.store.updateChildSettings(child.id, this.wordsPerSession, this.roundsPerDay, this.pauseRatio);
+    this.store.updateUserSettings(user.id, this.wordsPerSession, this.roundsPerDay, this.pauseRatio);
     this.onChange();
   }
 
@@ -319,32 +338,32 @@ export struct SettingsView {
   }
 
   private createLearner(): void {
-    const name = this.newChildName.trim();
+    const name = this.newUserName.trim();
     if (name.length === 0) {
       this.onToast(this.t('Enter a name first', '请先输入名字'));
       return;
     }
-    const exists = this.store.state.children.some((c: ChildProfile) => c.name.toLowerCase() === name.toLowerCase());
+    const exists = this.store.state.users.some((c: UserProfile) => c.name.toLowerCase() === name.toLowerCase());
     if (exists) {
       this.onToast(this.t('This user already exists', '这个用户档案已存在'));
       return;
     }
-    this.store.createChild(name);
-    this.newChildName = '';
+    this.store.createUser(name);
+    this.newUserName = '';
     this.refreshLists();
     this.onToast(this.t('User added', '已添加用户'));
     this.onChange();
   }
 
-  private confirmRename(child: ChildProfile): void {
-    this.renamingId = child.id;
-    this.renameText = child.name;
+  private confirmRename(user: UserProfile): void {
+    this.renamingId = user.id;
+    this.renameText = user.name;
     this.deletingId = '';
   }
 
   private applyRename(): void {
     if (this.renamingId.length > 0) {
-      this.store.renameChild(this.renamingId, this.renameText);
+      this.store.renameUser(this.renamingId, this.renameText);
       this.renamingId = '';
       this.refreshLists();
       this.onToast(this.t('Name updated', '名字已更新'));
@@ -372,11 +391,11 @@ export struct SettingsView {
   }
 
   private libraries(): Library[] {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return [];
     }
-    return this.store.state.libraries.filter((l: Library) => l.childId === child.id);
+    return this.store.state.libraries.filter((l: Library) => l.userId === user.id);
   }
 
   private libraryWordCount(library: Library): number {
@@ -405,12 +424,12 @@ export struct SettingsView {
   }
 
   private addStarterLibrary(): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.onToast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    this.store.addStarterLibrary(child.id);
+    this.store.addStarterLibrary(user.id);
     this.refreshLists();
     this.onToast(this.t('Starter library added', '已添加系统词库'));
     this.onChange();
@@ -426,6 +445,11 @@ export struct SettingsView {
 
   private async importLibrary(): Promise<void> {
     await this.onImportWords();
+    this.refreshLists();
+  }
+
+  private async pasteImport(text: string): Promise<void> {
+    await this.onPasteImportWords(text);
     this.refreshLists();
   }
 
@@ -450,12 +474,12 @@ export struct SettingsView {
   }
 
   private async resetCurrentProgress(): Promise<void> {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return;
     }
-    await this.store.resetChildProgress(child.id);
-    this.resetChildConfirm = false;
+    await this.store.resetUserProgress(user.id);
+    this.resetUserConfirm = false;
     this.refreshLists();
     this.onToast(this.t('Progress reset for this user', '已重置该用户的学习进度'));
     this.onChange();
@@ -553,36 +577,36 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Users', '用户档案') })
-            ForEach(this.learnerList, (child: ChildProfile) => {
+            ForEach(this.learnerList, (user: UserProfile) => {
               Column({ space: 8 }) {
                 Row({ space: 8 }) {
-                  Text(child.name)
+                  Text(user.name)
                     .fontSize(16)
                     .fontColor(Palette.ink)
-                  if (child.id === this.activeChildId) {
+                  if (user.id === this.activeUserId) {
                     Tag({ label: this.t('Current', '当前') })
                   }
                   Blank()
                   Text(this.t('Rename', '重命名'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
-                    .onClick(() => this.confirmRename(child))
+                    .onClick(() => this.confirmRename(user))
                   Text(this.t('Delete', '删除'))
                     .fontSize(12)
                     .fontColor(Palette.danger)
                     .onClick(() => {
-                      this.deletingId = child.id;
+                      this.deletingId = user.id;
                       this.renamingId = '';
                     })
                 }
                 .width('100%')
                 .onClick(() => {
-                  this.store.switchChild(child.id);
+                  this.store.switchUser(user.id);
                   this.refreshLists();
                   this.onChange();
                 })
 
-                if (this.renamingId === child.id) {
+                if (this.renamingId === user.id) {
                   Row({ space: 8 }) {
                     TextInput({ text: this.renameText })
                       .layoutWeight(1)
@@ -600,7 +624,7 @@ export struct SettingsView {
                   .width('100%')
                 }
 
-                if (this.deletingId === child.id) {
+                if (this.deletingId === user.id) {
                   Row({ space: 8 }) {
                     Text(this.t('Delete this user and all progress?', '删除这个用户及其全部学习进度？'))
                       .fontSize(12)
@@ -616,7 +640,7 @@ export struct SettingsView {
                       .fontSize(12)
                       .fontColor(Palette.danger)
                       .onClick(() => {
-                        this.store.deleteChild(child.id);
+                        this.store.deleteUser(user.id);
                         this.deletingId = '';
                         this.refreshLists();
                         this.onToast(this.t('User deleted', '已删除用户'));
@@ -630,17 +654,17 @@ export struct SettingsView {
               .padding(14)
               .backgroundColor(Palette.surface)
               .borderRadius(14)
-            }, (child: ChildProfile) => child.id)
+            }, (user: UserProfile) => user.id)
 
             Row({ space: 8 }) {
-              TextInput({ placeholder: this.t('New user name', '新用户的名字'), text: this.newChildName })
+              TextInput({ placeholder: this.t('New user name', '新用户的名字'), text: this.newUserName })
                 .layoutWeight(1)
                 .constraintSize({ minHeight: 44 })
                 .borderRadius(10)
                 .backgroundColor(Palette.surface)
                 .padding({ left: 12, right: 12 })
                 .onChange((value: string) => {
-                  this.newChildName = value;
+                  this.newUserName = value;
                 })
               Text(this.t('Add', '添加'))
                 .fontSize(13)
@@ -791,7 +815,7 @@ export struct SettingsView {
               .padding(14)
               .backgroundColor(Palette.surface)
               .borderRadius(14)
-            }, (library: Library) => library.id)
+            }, (library: Library) => `${library.id}_${this.libraryTick}`)
 
             AppButton({
               label: this.t('Add starter library', '添加系统词库'),
@@ -805,6 +829,14 @@ export struct SettingsView {
               fg: Palette.primary,
               onTap: () => {
                 this.importLibrary();
+              }
+            })
+            AppButton({
+              label: this.t('Import a new library by pasting text', '粘贴文本导入新词库'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => {
+                this.pasteDialog.open();
               }
             })
           }
@@ -1031,13 +1063,13 @@ export struct SettingsView {
             })
 
             Column({ space: 8 }) {
-              if (!this.resetChildConfirm) {
+              if (!this.resetUserConfirm) {
                 Text(this.t("Reset this user's progress", '重置该用户的学习进度'))
                   .fontSize(13)
                   .fontColor(Palette.danger)
                   .width('100%')
                   .onClick(() => {
-                    this.resetChildConfirm = true;
+                    this.resetUserConfirm = true;
                     this.resetAllConfirm = false;
                   })
               } else {
@@ -1050,17 +1082,17 @@ export struct SettingsView {
                     .fontSize(12)
                     .fontColor(Palette.sub)
                     .onClick(() => {
-                      this.resetChildConfirm = false;
+                      this.resetUserConfirm = false;
                     })
                   Text(this.t('Reset', '重置'))
                     .fontSize(12)
                     .fontColor(Palette.danger)
                     .onClick(() => {
-                      this.gateReset('reset-child');
+                      this.gateReset('reset-user');
                     })
                 }
                 .width('100%')
-                if (this.pinGateAction === 'reset-child') {
+                if (this.pinGateAction === 'reset-user') {
                   this.pinGate()
                 }
               }
@@ -1072,7 +1104,7 @@ export struct SettingsView {
                   .width('100%')
                   .onClick(() => {
                     this.resetAllConfirm = true;
-                    this.resetChildConfirm = false;
+                    this.resetUserConfirm = false;
                   })
               } else {
                 Column({ space: 8 }) {

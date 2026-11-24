@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { AppMessage, ItemKind, Library, SessionCard, Unit } from '../model/Models';import { masteredCount } from '../logic/Scheduler';
+import { AppMessage, Library, Unit } from '../model/Models';import { masteredCount } from '../logic/Scheduler';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -15,9 +15,10 @@ export struct TodayView {
   onReviewDue: () => void = () => {};
   onPractice: () => void = () => {};
   onOpenMessages: () => void = () => {};
-  onChange: () => void = () => {};
   @State tickerVisible: boolean = false;
   @State tickerIndex: number = 0;
+  // 收藏词本地镜像：其他页面 pin/取消后立即刷新错词本
+  @State pinnedList: string[] = [];
   // 30 分钟待练入口会过期，定时同步可见性，避免过期后仍显示
   @State practiceVisible: boolean = false;
   private practiceTimer: number = -1;
@@ -29,6 +30,7 @@ export struct TodayView {
 
   aboutToAppear(): void {
     this.store.syncNotices();
+    this.pinnedList = this.pinned();
     this.lastMessageCount = this.tickerList().length;
     if (this.lastMessageCount > 0) {
       this.startTicker();
@@ -57,6 +59,7 @@ export struct TodayView {
       this.startTicker();
     }
     this.lastMessageCount = count;
+    this.pinnedList = this.pinned();
     this.practiceVisible = this.pendingPractice();
   }
 
@@ -114,26 +117,26 @@ export struct TodayView {
     return tr(this.store, en, zh);
   }
 
-  private childName(): string {
-    const child = this.store.activeChild();
-    return child ? child.name : 'User';
+  private userName(): string {
+    const user = this.store.activeUser();
+    return user ? user.name : 'User';
   }
 
   private libraryName(): string {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return '';
     }
-    const library = this.store.currentLibraryFor(child.id);
+    const library = this.store.currentLibraryFor(user.id);
     return library ? library.name : '';
   }
 
   private unit(): Unit | undefined {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return undefined;
     }
-    return this.store.currentUnitFor(child.id);
+    return this.store.currentUnitFor(user.id);
   }
 
   private unitTitle(): string {
@@ -142,24 +145,24 @@ export struct TodayView {
   }
 
   private rounds(): number {
-    const child = this.store.activeChild();
-    return child ? this.store.todayRounds(child.id) : 0;
+    const user = this.store.activeUser();
+    return user ? this.store.todayRounds(user.id) : 0;
   }
 
   private maxRounds(): number {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return this.store.settings().maxSessionsPerDay;
     }
-    return this.store.settingsFor(child.id).maxSessionsPerDay;
+    return this.store.settingsFor(user.id).maxSessionsPerDay;
   }
 
   private hasLibrary(): boolean {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return false;
     }
-    return this.store.state.libraries.some((l: Library) => l.childId === child.id);
+    return this.store.state.libraries.some((l: Library) => l.userId === user.id);
   }
 
   private statusTitle(): string {
@@ -191,22 +194,22 @@ export struct TodayView {
 
   // 刚学完但还没练：30 分钟内提供继续练习入口，避免退出后练到另一批词
   private pendingPractice(): boolean {
-    const child = this.store.activeChild();
-    return child ? this.store.hasPracticeSeed(child.id) : false;
+    const user = this.store.activeUser();
+    return user ? this.store.hasPracticeSeed(user.id) : false;
   }
 
   private masteredTotal(): number {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return 0;
     }
     let count = 0;
     for (const library of this.store.state.libraries) {
-      if (library.childId !== child.id) {
+      if (library.userId !== user.id) {
         continue;
       }
       for (const unit of library.units) {
-        count += masteredCount(this.store.state, child.id, unit);
+        count += masteredCount(this.store.state, user.id, unit);
       }
     }
     return count;
@@ -214,22 +217,22 @@ export struct TodayView {
 
   // 复习词数：到期单词 + 待巩固的弱项词
   private reviewWords(): number {
-    const child = this.store.activeChild();
-    return child ? this.store.reviewWordCount(child.id) : 0;
+    const user = this.store.activeUser();
+    return user ? this.store.reviewWordCount(user.id) : 0;
   }
 
   private dueSounds(): number {
-    const child = this.store.activeChild();
-    return child ? this.store.duePhonemeCount(child.id) : 0;
+    const user = this.store.activeUser();
+    return user ? this.store.duePhonemeCount(user.id) : 0;
   }
 
   // 复习数字颜色：绿 → 黄 → 红，随到期数量和逾期时间渐变
   private reviewColor(): string {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return Palette.ink;
     }
-    const urgency = this.store.reviewUrgency(child.id);
+    const urgency = this.store.reviewUrgency(user.id);
     if (urgency <= 0) {
       return Palette.ink;
     }
@@ -262,8 +265,8 @@ export struct TodayView {
   }
 
   private daysDone(): number {
-    const child = this.store.activeChild();
-    return child ? this.store.completedDays(child.id) : 0;
+    const user = this.store.activeUser();
+    return user ? this.store.completedDays(user.id) : 0;
   }
 
   private backupDue(): boolean {
@@ -271,36 +274,8 @@ export struct TodayView {
   }
 
   private pinned(): string[] {
-    const child = this.store.activeChild();
-    return child ? this.store.pinnedWords(child.id) : [];
-  }
-
-  private pinCard(key: string): SessionCard | undefined {
-    return this.store.cardFor(ItemKind.WORD, key);
-  }
-
-  private pinWord(key: string): string {
-    const card = this.pinCard(key);
-    return card ? card.word : key;
-  }
-
-  private pinIpa(key: string): string {
-    const card = this.pinCard(key);
-    return card ? card.ipa : '';
-  }
-
-  private pinMeaning(key: string): string {
-    const card = this.pinCard(key);
-    return card ? card.meaning : '';
-  }
-
-  private removePinned(key: string): void {
-    const child = this.store.activeChild();
-    if (!child) {
-      return;
-    }
-    this.store.togglePinned(child.id, key);
-    this.onChange();
+    const user = this.store.activeUser();
+    return user ? this.store.pinnedWords(user.id) : [];
   }
 
   @Builder
@@ -347,7 +322,7 @@ export struct TodayView {
 
       Column({ space: 6 }) {
         Row({ space: 8 }) {
-          Text(this.t(`Hi, ${this.childName()}`, `你好，${this.childName()}`))
+          Text(this.t(`Hi, ${this.userName()}`, `你好，${this.userName()}`))
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
@@ -407,25 +382,38 @@ export struct TodayView {
 
         // 基础统计 + 今日状态框：状态框占剩余空间的 2/3，统计占 1/3
         Column({ space: 12 }) {
-          Row() {
-            this.metric(`${this.masteredTotal()}`, this.t('Mastered', '已掌握'), Palette.ink,
-              () => this.onOpenReport())
-            Divider().vertical(true).height(30).color(Palette.line)
-            this.metric(`${this.reviewWords() + this.dueSounds()}`, this.t('To review', '待复学'),
-              this.reviewColor(), () => {
-                if (this.reviewWords() + this.dueSounds() > 0) {
-                  this.onReviewDue();
-                } else {
-                  this.onOpenChart();
-                }
-              })
-            Divider().vertical(true).height(30).color(Palette.line)
-            this.metric(`${this.daysDone()}`, this.t('Days done', '完成天数'), Palette.ink, () => {})
+          Column({ space: 2 }) {
+            Row() {
+              this.metric(`${this.masteredTotal()}`, this.t('Mastered', '已掌握'), Palette.ink,
+                () => this.onOpenReport())
+              Divider().vertical(true).height(30).color(Palette.line)
+              this.metric(`${this.reviewWords() + this.dueSounds()}`, this.t('To review', '待复学'),
+                this.reviewColor(), () => {
+                  if (this.reviewWords() + this.dueSounds() > 0) {
+                    this.onReviewDue();
+                  } else {
+                    this.onOpenChart();
+                  }
+                })
+              Divider().vertical(true).height(30).color(Palette.line)
+              this.metric(`${this.daysDone()}`, this.t('Days done', '完成天数'), Palette.ink, () => {})
+            }
+            .width('100%')
+            .layoutWeight(1)
+            .justifyContent(FlexAlign.Center)
+            .padding({ left: 10, right: 10 })
+
+            // 错词本只在统计下方留一个入口，不再展开词表
+            if (this.pinnedList.length > 0) {
+              Text(this.t(`Pinned words · ${this.pinnedList.length}`, `错词本 · ${this.pinnedList.length}`))
+                .fontSize(11)
+                .fontColor(Palette.primary)
+                .padding({ top: 2, bottom: 8 })
+                .onClick(() => this.onReviewPinned())
+            }
           }
           .width('100%')
           .layoutWeight(1)
-          .justifyContent(FlexAlign.Center)
-          .padding({ left: 10, right: 10 })
           .backgroundColor(Palette.surface)
           .borderRadius(20)
 
@@ -460,60 +448,6 @@ export struct TodayView {
         }
         .width('100%')
         .layoutWeight(1)
-
-        if (this.pinned().length > 0) {
-          Column({ space: 8 }) {
-            Row({ space: 10 }) {
-              Text(this.t('Pinned words', '错词本'))
-                .fontSize(13)
-                .fontColor(Palette.sub)
-                .layoutWeight(1)
-              Text(this.t('Review', '重练'))
-                .fontSize(13)
-                .fontColor(Palette.primary)
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .backgroundColor(Palette.primarySoft)
-                .borderRadius(10)
-                .onClick(() => this.onReviewPinned())
-            }
-            .width('100%')
-            ForEach(this.pinned(), (key: string) => {
-              Row({ space: 8 }) {
-                Column({ space: 2 }) {
-                  Text(this.pinWord(key))
-                    .fontSize(15)
-                    .fontColor(Palette.ink)
-                  if (this.pinIpa(key).length > 0) {
-                    Text(this.pinIpa(key))
-                      .fontSize(11)
-                      .fontColor(Palette.sub)
-                  }
-                }
-                .alignItems(HorizontalAlign.Start)
-                Blank()
-                Text(this.pinMeaning(key))
-                  .fontSize(12)
-                  .fontColor(Palette.sub)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .constraintSize({ maxWidth: 140 })
-                Text('×')
-                  .fontSize(18)
-                  .fontColor(Palette.sub)
-                  .padding({ left: 6, right: 4 })
-                  .onClick(() => this.removePinned(key))
-              }
-              .width('100%')
-              .padding(10)
-              .backgroundColor(Palette.bg)
-              .borderRadius(10)
-            }, (key: string) => key)
-          }
-          .width('100%')
-          .padding(14)
-          .backgroundColor(Palette.surface)
-          .borderRadius(16)
-        }
 
         AppButton({
           label: this.buttonLabel(),

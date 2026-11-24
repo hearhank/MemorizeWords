@@ -4,6 +4,7 @@ import { findEntry } from '../logic/Scheduler';
 import { AppButton, Palette, SectionTitle, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { WordLookupDialog } from './WordLookupDialog';
+import { PasteImportDialog } from './PasteImportDialog';
 
 @Component
 export struct LibraryManageView {
@@ -12,8 +13,10 @@ export struct LibraryManageView {
   libraryId: string = '';
   onBack: () => void = () => {};
   onImportUnits: (libraryId: string) => Promise<void> = async () => {};
+  onPasteImportUnits: (libraryId: string, text: string) => Promise<void> = async () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
+  onOpenDictionarySpec: () => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -27,6 +30,8 @@ export struct LibraryManageView {
   @State renameUnitText: string = '';
   @State deletingUnitId: string = '';
   @State addWordsText: string = '';
+  // 单元内容（词表）是原地修改的，ForEach 键值不变会复用旧节点，用 tick 强制重建
+  private unitsTick: number = 0;
   private lookupDialog: CustomDialogController = new CustomDialogController({
     builder: WordLookupDialog({
       onSaved: () => {
@@ -35,6 +40,20 @@ export struct LibraryManageView {
       },
       onClosed: (): void => {
         this.lookupDialog.close();
+      },
+      onToast: (message: string) => this.onToast(message)
+    }),
+    autoCancel: true,
+    alignment: DialogAlignment.Center,
+    customStyle: true
+  });
+  private pasteDialog: CustomDialogController = new CustomDialogController({
+    builder: PasteImportDialog({
+      onImport: (text: string) => {
+        this.importPasted(text);
+      },
+      onClosed: (): void => {
+        this.pasteDialog.close();
       },
       onToast: (message: string) => this.onToast(message)
     }),
@@ -58,6 +77,7 @@ export struct LibraryManageView {
 
   private refresh(): void {
     const library = this.library();
+    this.unitsTick += 1;
     this.units = library ? library.units.slice() : [];
     this.missing = this.store.missingWordsFor(this.libraryId);
   }
@@ -118,6 +138,11 @@ export struct LibraryManageView {
     this.refresh();
   }
 
+  private async importPasted(text: string): Promise<void> {
+    await this.onPasteImportUnits(this.libraryId, text);
+    this.refresh();
+  }
+
   build() {
     Column() {
       Row() {
@@ -147,11 +172,14 @@ export struct LibraryManageView {
               .backgroundColor(Palette.primarySoft)
               .borderRadius(10)
             if (this.missing.length > 0) {
-              Tag({
-                label: this.t(`${this.missing.length} missing words`, `缺 ${this.missing.length} 个词`),
-                bg: Palette.warningSoft,
-                fg: Palette.warning
-              })
+              Row() {
+                Tag({
+                  label: this.t(`${this.missing.length} missing words`, `缺 ${this.missing.length} 个词`),
+                  bg: Palette.warningSoft,
+                  fg: Palette.warning
+                })
+              }
+              .onClick(() => this.onOpenDictionarySpec())
             }
           }
           .width('100%')
@@ -289,7 +317,7 @@ export struct LibraryManageView {
               .padding(12)
               .backgroundColor(Palette.surface)
               .borderRadius(12)
-            }, (unit: Unit) => `${unit.id}_${unit.title}`)
+            }, (unit: Unit) => `${unit.id}_${unit.title}_${this.unitsTick}`)
 
             Row({ space: 8 }) {
               TextInput({ placeholder: this.t('New unit title', '新单元标题'), text: this.newUnitTitle })
@@ -316,6 +344,14 @@ export struct LibraryManageView {
               bg: Palette.primarySoft,
               fg: Palette.primary,
               onTap: () => this.importUnits()
+            })
+            AppButton({
+              label: this.t('Import units by pasting text', '粘贴文本导入单元'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => {
+                this.pasteDialog.open();
+              }
             })
           }
           .width('100%')

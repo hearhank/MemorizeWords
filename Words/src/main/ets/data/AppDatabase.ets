@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import {
-  AppMessage, AppState, ChildProfile, Cursor, DayState, DictEntry, ItemKind, Library, ReviewState, Settings, Unit
+  AppMessage, AppState, UserProfile, Cursor, DayState, DictEntry, ItemKind, Library, ReviewState, Settings, Unit
 } from '../model/Models';
 import { defaultSettings, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
@@ -12,35 +12,35 @@ import { reportError } from '../common/ErrorReporter';
 const DB_NAME: string = 'memorize.db';
 
 const TABLES: string[] = [
-  'app_meta', 'child', 'pinned', 'dict_entry', 'dict_edit', 'library', 'unit', 'unit_word',
+  'app_meta', 'user', 'pinned', 'dict_entry', 'dict_edit', 'library', 'unit', 'unit_word',
   'review', 'day', 'cursor', 'cleanup_done', 'milestone', 'message'
 ];
 
 const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS child (
+  `CREATE TABLE IF NOT EXISTS user (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT, created_at INTEGER,
     words_per_session INTEGER, max_sessions_per_day INTEGER, pause_new_ratio REAL,
     recall_seconds INTEGER, tts_rate REAL, tts_person INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS pinned (child_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (child_id, ord))`,
+  `CREATE TABLE IF NOT EXISTS pinned (user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))`,
   `CREATE TABLE IF NOT EXISTS dict_entry (
     word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
     meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT)`,
   `CREATE TABLE IF NOT EXISTS dict_edit (
     word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
     meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT)`,
-  `CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, child_id TEXT, name TEXT, ord INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, ord INTEGER)`,
   `CREATE TABLE IF NOT EXISTS unit (id TEXT PRIMARY KEY, library_id TEXT, title TEXT, ord INTEGER)`,
   `CREATE TABLE IF NOT EXISTS unit_word (unit_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (unit_id, ord))`,
   `CREATE TABLE IF NOT EXISTS review (
-    child_id TEXT, kind TEXT, item_key TEXT, ease REAL, interval_days INTEGER, reps INTEGER,
+    user_id TEXT, kind TEXT, item_key TEXT, ease REAL, interval_days INTEGER, reps INTEGER,
     due_at INTEGER, last_grade INTEGER, good_streak INTEGER, mastered INTEGER, last_at INTEGER,
-    lapses INTEGER, weak_score REAL, PRIMARY KEY (child_id, kind, item_key))`,
+    lapses INTEGER, weak_score REAL, PRIMARY KEY (user_id, kind, item_key))`,
   `CREATE TABLE IF NOT EXISTS day (
-    child_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, new_introduced INTEGER,
-    last_unmastered_ratio REAL, PRIMARY KEY (child_id, date))`,
+    user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, new_introduced INTEGER,
+    last_unmastered_ratio REAL, PRIMARY KEY (user_id, date))`,
   `CREATE TABLE IF NOT EXISTS cursor (
-    child_id TEXT PRIMARY KEY, library_id TEXT, unit_id TEXT, updated_at INTEGER)`,
+    user_id TEXT PRIMARY KEY, library_id TEXT, unit_id TEXT, updated_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS cleanup_done (word_key TEXT PRIMARY KEY)`,
   `CREATE TABLE IF NOT EXISTS milestone (key TEXT PRIMARY KEY)`,
   `CREATE TABLE IF NOT EXISTS message (
@@ -48,10 +48,53 @@ const SCHEMA: string[] = [
 ];
 
 // 查询与级联删除依赖的索引；IF NOT EXISTS 让旧库升级时直接补建，无需重建表
-// review 的主键是 (child_id, kind, item_key)，按 child_id 查询已能走主键前缀，无需再建索引
+// review 的主键是 (user_id, kind, item_key)，按 user_id 查询已能走主键前缀，无需再建索引
 const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_unit_library ON unit(library_id)'
 ];
+
+// 旧版本使用 child 表与 child_id 列；CREATE TABLE IF NOT EXISTS 不会改写旧表，
+// 升级后按 user_id 读取会直接报错，所以启动时先把旧结构迁移成新命名
+interface LegacyColumnTable {
+  name: string;
+  ddl: string;
+  columns: string[];
+}
+
+const LEGACY_COLUMN_TABLES: LegacyColumnTable[] = [
+  {
+    name: 'pinned',
+    ddl: 'CREATE TABLE pinned_migrate (user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))',
+    columns: ['word', 'ord']
+  },
+  {
+    name: 'library',
+    ddl: 'CREATE TABLE library_migrate (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, ord INTEGER)',
+    columns: ['id', 'name', 'ord']
+  },
+  {
+    name: 'review',
+    ddl: 'CREATE TABLE review_migrate (user_id TEXT, kind TEXT, item_key TEXT, ease REAL, interval_days INTEGER, ' +
+      'reps INTEGER, due_at INTEGER, last_grade INTEGER, good_streak INTEGER, mastered INTEGER, last_at INTEGER, ' +
+      'lapses INTEGER, weak_score REAL, PRIMARY KEY (user_id, kind, item_key))',
+    columns: ['kind', 'item_key', 'ease', 'interval_days', 'reps', 'due_at', 'last_grade', 'good_streak',
+      'mastered', 'last_at', 'lapses', 'weak_score']
+  },
+  {
+    name: 'day',
+    ddl: 'CREATE TABLE day_migrate (user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, ' +
+      'new_introduced INTEGER, last_unmastered_ratio REAL, PRIMARY KEY (user_id, date))',
+    columns: ['date', 'sessions', 'rounds', 'new_introduced', 'last_unmastered_ratio']
+  },
+  {
+    name: 'cursor',
+    ddl: 'CREATE TABLE cursor_migrate (user_id TEXT PRIMARY KEY, library_id TEXT, unit_id TEXT, updated_at INTEGER)',
+    columns: ['library_id', 'unit_id', 'updated_at']
+  }
+];
+
+const LEGACY_USER_COLUMNS: string[] = ['id', 'name', 'color', 'created_at', 'words_per_session',
+  'max_sessions_per_day', 'pause_new_ratio', 'recall_seconds', 'tts_rate', 'tts_person'];
 
 function parseIntSafe(value: string | undefined, fallback: number): number {
   if (value === undefined) {
@@ -71,24 +114,24 @@ function num(v: number | undefined): string {
   return v === undefined ? '' : `${v}`;
 }
 
-function childSignature(c: ChildProfile): string {
+function userSignature(c: UserProfile): string {
   return [c.id, c.name, c.color, `${c.createdAt}`, num(c.wordsPerSession), num(c.maxSessionsPerDay),
     num(c.pauseNewRatio), num(c.recallSeconds), num(c.ttsRate), num(c.ttsPerson)].join(SEP);
 }
 
 function reviewSignature(r: ReviewState): string {
-  return [r.childId, r.kind, r.key, `${r.ease}`, `${r.intervalDays}`, `${r.reps}`, `${r.dueAt}`,
+  return [r.userId, r.kind, r.key, `${r.ease}`, `${r.intervalDays}`, `${r.reps}`, `${r.dueAt}`,
     `${r.lastGrade}`, `${r.goodStreak}`, r.mastered ? '1' : '0', `${r.lastAt}`, `${r.lapses}`,
     num(r.weakScore)].join(SEP);
 }
 
 function daySignature(d: DayState): string {
-  return [d.key, d.childId, d.date, `${d.sessions}`, `${d.rounds}`, `${d.newIntroduced}`,
+  return [d.key, d.userId, d.date, `${d.sessions}`, `${d.rounds}`, `${d.newIntroduced}`,
     `${d.lastUnmasteredRatio}`].join(SEP);
 }
 
 function cursorSignature(c: Cursor): string {
-  return [c.childId, c.libraryId, c.unitId, `${c.updatedAt}`].join(SEP);
+  return [c.userId, c.libraryId, c.unitId, `${c.updatedAt}`].join(SEP);
 }
 
 function messageSignature(m: AppMessage): string {
@@ -102,7 +145,7 @@ export class AppDatabase {
   private snapDict: Map<string, string> = new Map();
   private snapDictEdit: Map<string, string> = new Map();
   private snapLibrary: Map<string, string> = new Map();
-  private snapChild: Map<string, string> = new Map();
+  private snapUser: Map<string, string> = new Map();
   private snapPinned: Map<string, string> = new Map();
   private snapReview: Map<string, string> = new Map();
   private snapDay: Map<string, string> = new Map();
@@ -127,6 +170,8 @@ export class AppDatabase {
         await store.executeSql(sql);
       }
       this.store = store;
+      // 新表已由 SCHEMA 建好，再把旧版 child/child_id 结构迁移过来
+      await this.migrateLegacySchema(store);
       // 索引只是性能优化：创建失败不应让整库降级到 JSON 兜底
       for (const sql of INDEXES) {
         try {
@@ -144,6 +189,86 @@ export class AppDatabase {
 
   close(): void {
     this.store = null;
+  }
+
+  // 旧库升级：把 child 表与 child_id 列迁移为 user/user_id，避免读取报错导致整库降级
+  private async migrateLegacySchema(store: relationalStore.RdbStore): Promise<void> {
+    await this.migrateLegacyUserTable(store);
+    for (const spec of LEGACY_COLUMN_TABLES) {
+      await this.migrateLegacyColumn(store, spec);
+    }
+    await this.migrateLegacyMetaKey(store);
+  }
+
+  private async migrateLegacyUserTable(store: relationalStore.RdbStore): Promise<void> {
+    const legacy = await this.columnsOf(store, 'child');
+    if (legacy.size === 0) {
+      return;
+    }
+    // user 表可能已被新版本建好（空表），按两边共有的列拷贝，不覆盖已有行
+    const names: string[] = LEGACY_USER_COLUMNS.filter((name: string) => legacy.has(name));
+    store.beginTransaction();
+    try {
+      if (names.length > 0) {
+        const list = names.join(', ');
+        await store.executeSql(`INSERT OR IGNORE INTO user (${list}) SELECT ${list} FROM child`);
+      }
+      await store.executeSql('DROP TABLE child');
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('legacy user table migration failed');
+    }
+  }
+
+  private async migrateLegacyColumn(store: relationalStore.RdbStore, spec: LegacyColumnTable): Promise<void> {
+    const columns = await this.columnsOf(store, spec.name);
+    if (!columns.has('child_id') || columns.has('user_id')) {
+      return;
+    }
+    const target = ['user_id'].concat(spec.columns).join(', ');
+    const source = ['child_id'].concat(spec.columns).join(', ');
+    const temp = `${spec.name}_migrate`;
+    store.beginTransaction();
+    try {
+      await store.executeSql(spec.ddl);
+      await store.executeSql(`INSERT INTO ${temp} (${target}) SELECT ${source} FROM ${spec.name}`);
+      await store.executeSql(`DROP TABLE ${spec.name}`);
+      await store.executeSql(`ALTER TABLE ${temp} RENAME TO ${spec.name}`);
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('legacy column migration failed');
+    }
+  }
+
+  // 当前用户 id 的 meta 键也从 active_child_id 改名为 active_user_id
+  private async migrateLegacyMetaKey(store: relationalStore.RdbStore): Promise<void> {
+    if ((await this.columnsOf(store, 'app_meta')).size === 0) {
+      return;
+    }
+    await store.executeSql(
+      `INSERT OR IGNORE INTO app_meta (key, value) SELECT 'active_user_id', value FROM app_meta ` +
+        `WHERE key = 'active_child_id'`);
+    await store.executeSql(`DELETE FROM app_meta WHERE key = 'active_child_id'`);
+  }
+
+  // 读取表结构；表尚未创建时查询会抛错，按空结构处理
+  private async columnsOf(store: relationalStore.RdbStore, table: string): Promise<Set<string>> {
+    const columns: Set<string> = new Set<string>();
+    try {
+      const rs = await store.querySql(`SELECT * FROM ${table} LIMIT 1`);
+      try {
+        for (const name of rs.columnNames) {
+          columns.add(name);
+        }
+      } finally {
+        rs.close();
+      }
+    } catch (error) {
+      // 表不存在：无需迁移
+    }
+    return columns;
   }
 
   // 区分「空库」与「读取失败」：读取失败时调用方不能拿空状态覆盖数据库
@@ -174,7 +299,7 @@ export class AppDatabase {
     }
     const state: AppState = {
       version: parseIntSafe(meta.get('version'), 2),
-      children: await this.loadChildren(),
+      users: await this.loadUsers(),
       dictionary: await this.loadDictionary('dict_entry'),
       dictionaryEdits: await this.loadDictionary('dict_edit'),
       cleanupDone: await this.loadCleanup(),
@@ -183,7 +308,7 @@ export class AppDatabase {
       days: await this.loadDays(),
       cursors: await this.loadCursors(),
       settings: this.parseSettings(meta.get('settings')),
-      activeChildId: text(meta.get('active_child_id')),
+      activeUserId: text(meta.get('active_user_id')),
       parentPin: text(meta.get('parent_pin')).length > 0 ? text(meta.get('parent_pin')) : '1234',
       lastBackupAt: parseIntSafe(meta.get('last_backup_at'), 0),
       dirtySinceBackup: meta.get('dirty_since_backup') === '1',
@@ -210,7 +335,7 @@ export class AppDatabase {
       for (const table of TABLES) {
         await store.executeSql(`DELETE FROM ${table}`);
       }
-      await this.insertChildren(state.children);
+      await this.insertUsers(state.users);
       await this.insertDictionary('dict_entry', state.dictionary);
       await this.insertDictionary('dict_edit', state.dictionaryEdits);
       await this.insertLibraries(state.libraries);
@@ -244,8 +369,8 @@ export class AppDatabase {
     }
     store.beginTransaction();
     try {
-      if (dirty.children) {
-        await this.syncChildren(state);
+      if (dirty.users) {
+        await this.syncUsers(state);
       }
       if (dirty.dictionary) {
         await this.syncDictionary('dict_entry', state.dictionary, true);
@@ -291,7 +416,7 @@ export class AppDatabase {
     this.snapDict.clear();
     this.snapDictEdit.clear();
     this.snapLibrary.clear();
-    this.snapChild.clear();
+    this.snapUser.clear();
     this.snapPinned.clear();
     this.snapReview.clear();
     this.snapDay.clear();
@@ -306,8 +431,8 @@ export class AppDatabase {
     this.snapDict = this.snapshotDictionary(state.dictionary);
     this.snapDictEdit = this.snapshotDictionary(state.dictionaryEdits);
     this.snapLibrary = this.snapshotLibraries(state.libraries);
-    this.snapChild = this.snapshotChildren(state.children);
-    this.snapPinned = this.snapshotPinned(state.children);
+    this.snapUser = this.snapshotUsers(state.users);
+    this.snapPinned = this.snapshotPinned(state.users);
     this.snapReview = this.snapshotReviews(state.reviews);
     this.snapDay = this.snapshotDays(state.days);
     this.snapCursor = this.snapshotCursors(state.cursors);
@@ -336,18 +461,18 @@ export class AppDatabase {
     return map;
   }
 
-  private snapshotChildren(list: ChildProfile[]): Map<string, string> {
+  private snapshotUsers(list: UserProfile[]): Map<string, string> {
     const map: Map<string, string> = new Map();
-    for (const child of list) {
-      map.set(child.id, childSignature(child));
+    for (const user of list) {
+      map.set(user.id, userSignature(user));
     }
     return map;
   }
 
-  private snapshotPinned(list: ChildProfile[]): Map<string, string> {
+  private snapshotPinned(list: UserProfile[]): Map<string, string> {
     const map: Map<string, string> = new Map();
-    for (const child of list) {
-      map.set(child.id, JSON.stringify(child.pinnedWords ? child.pinnedWords : []));
+    for (const user of list) {
+      map.set(user.id, JSON.stringify(user.pinnedWords ? user.pinnedWords : []));
     }
     return map;
   }
@@ -371,7 +496,7 @@ export class AppDatabase {
   private snapshotCursors(list: Cursor[]): Map<string, string> {
     const map: Map<string, string> = new Map();
     for (const cursor of list) {
-      map.set(cursor.childId, cursorSignature(cursor));
+      map.set(cursor.userId, cursorSignature(cursor));
     }
     return map;
   }
@@ -385,13 +510,13 @@ export class AppDatabase {
   }
 
   private reviewKey(review: ReviewState): string {
-    return `${review.childId}|${review.kind}|${review.key}`;
+    return `${review.userId}|${review.kind}|${review.key}`;
   }
 
   private metaOf(state: AppState): Map<string, string> {
     const meta: Map<string, string> = new Map();
     meta.set('version', `${state.version}`);
-    meta.set('active_child_id', state.activeChildId);
+    meta.set('active_user_id', state.activeUserId);
     meta.set('parent_pin', state.parentPin);
     meta.set('last_backup_at', `${state.lastBackupAt}`);
     meta.set('dirty_since_backup', state.dirtySinceBackup ? '1' : '0');
@@ -458,36 +583,36 @@ export class AppDatabase {
     this.snapLibrary = next;
   }
 
-  private async syncChildren(state: AppState): Promise<void> {
+  private async syncUsers(state: AppState): Promise<void> {
     const next: Map<string, string> = new Map();
-    for (const child of state.children) {
-      const json = childSignature(child);
-      next.set(child.id, json);
-      if (this.snapChild.get(child.id) !== json) {
-        await this.putChild(child);
+    for (const user of state.users) {
+      const json = userSignature(user);
+      next.set(user.id, json);
+      if (this.snapUser.get(user.id) !== json) {
+        await this.putUser(user);
       }
     }
-    for (const id of this.snapChild.keys()) {
+    for (const id of this.snapUser.keys()) {
       if (!next.has(id)) {
-        await this.deleteChildRows(id);
+        await this.deleteUserRows(id);
       }
     }
-    this.snapChild = next;
+    this.snapUser = next;
 
     const nextPinned: Map<string, string> = new Map();
     const store = this.store;
     if (store === null) {
       return;
     }
-    for (const child of state.children) {
-      const words: string[] = child.pinnedWords ? child.pinnedWords : [];
+    for (const user of state.users) {
+      const words: string[] = user.pinnedWords ? user.pinnedWords : [];
       const json = JSON.stringify(words);
-      nextPinned.set(child.id, json);
-      if (this.snapPinned.get(child.id) !== json) {
-        await store.executeSql('DELETE FROM pinned WHERE child_id = ?', [child.id]);
+      nextPinned.set(user.id, json);
+      if (this.snapPinned.get(user.id) !== json) {
+        await store.executeSql('DELETE FROM pinned WHERE user_id = ?', [user.id]);
         const buckets: relationalStore.ValuesBucket[] = [];
         for (let i = 0; i < words.length; i++) {
-          buckets.push({ child_id: child.id, word: words[i], ord: i });
+          buckets.push({ user_id: user.id, word: words[i], ord: i });
         }
         if (buckets.length > 0) {
           await store.batchInsert('pinned', buckets);
@@ -496,7 +621,7 @@ export class AppDatabase {
     }
     for (const id of this.snapPinned.keys()) {
       if (!nextPinned.has(id)) {
-        await store.executeSql('DELETE FROM pinned WHERE child_id = ?', [id]);
+        await store.executeSql('DELETE FROM pinned WHERE user_id = ?', [id]);
       }
     }
     this.snapPinned = nextPinned;
@@ -521,7 +646,7 @@ export class AppDatabase {
       if (!next.has(key)) {
         const parts = key.split('|');
         const pred = new relationalStore.RdbPredicates('review');
-        pred.equalTo('child_id', parts[0]);
+        pred.equalTo('user_id', parts[0]);
         pred.and();
         pred.equalTo('kind', parts[1]);
         pred.and();
@@ -549,7 +674,7 @@ export class AppDatabase {
     for (const key of this.snapDay.keys()) {
       if (!next.has(key)) {
         const pred = new relationalStore.RdbPredicates('day');
-        pred.equalTo('child_id', key.substring(0, key.indexOf('|')));
+        pred.equalTo('user_id', key.substring(0, key.indexOf('|')));
         pred.and();
         pred.equalTo('date', key.substring(key.indexOf('|') + 1));
         await store.delete(pred);
@@ -566,10 +691,10 @@ export class AppDatabase {
     const next: Map<string, string> = new Map();
     for (const cursor of state.cursors) {
       const json = cursorSignature(cursor);
-      next.set(cursor.childId, json);
-      if (this.snapCursor.get(cursor.childId) !== json) {
+      next.set(cursor.userId, json);
+      if (this.snapCursor.get(cursor.userId) !== json) {
         await store.insert('cursor', {
-          child_id: cursor.childId,
+          user_id: cursor.userId,
           library_id: cursor.libraryId,
           unit_id: cursor.unitId,
           updated_at: cursor.updatedAt
@@ -578,7 +703,7 @@ export class AppDatabase {
     }
     for (const id of this.snapCursor.keys()) {
       if (!next.has(id)) {
-        await this.deleteWhere('cursor', 'child_id', id);
+        await this.deleteWhere('cursor', 'user_id', id);
       }
     }
     this.snapCursor = next;
@@ -681,22 +806,22 @@ export class AppDatabase {
     };
   }
 
-  private async putChild(child: ChildProfile): Promise<void> {
+  private async putUser(user: UserProfile): Promise<void> {
     const store = this.store;
     if (store === null) {
       return;
     }
-    await store.insert('child', {
-      id: child.id,
-      name: child.name,
-      color: child.color,
-      created_at: child.createdAt,
-      words_per_session: child.wordsPerSession === undefined ? 0 : child.wordsPerSession,
-      max_sessions_per_day: child.maxSessionsPerDay === undefined ? 0 : child.maxSessionsPerDay,
-      pause_new_ratio: child.pauseNewRatio === undefined ? -1 : child.pauseNewRatio,
-      recall_seconds: child.recallSeconds === undefined ? 0 : child.recallSeconds,
-      tts_rate: child.ttsRate === undefined ? 0 : child.ttsRate,
-      tts_person: child.ttsPerson === undefined ? 0 : child.ttsPerson
+    await store.insert('user', {
+      id: user.id,
+      name: user.name,
+      color: user.color,
+      created_at: user.createdAt,
+      words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
+      max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
+      pause_new_ratio: user.pauseNewRatio === undefined ? -1 : user.pauseNewRatio,
+      recall_seconds: user.recallSeconds === undefined ? 0 : user.recallSeconds,
+      tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
+      tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson
     }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
   }
 
@@ -708,7 +833,7 @@ export class AppDatabase {
     await store.executeSql(
       'DELETE FROM unit_word WHERE unit_id IN (SELECT id FROM unit WHERE library_id = ?)', [lib.id]);
     await store.executeSql('DELETE FROM unit WHERE library_id = ?', [lib.id]);
-    await store.insert('library', { id: lib.id, child_id: lib.childId, name: lib.name, ord: 0 },
+    await store.insert('library', { id: lib.id, user_id: lib.userId, name: lib.name, ord: 0 },
       relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
     const unitBuckets: relationalStore.ValuesBucket[] = [];
     const wordBuckets: relationalStore.ValuesBucket[] = [];
@@ -738,24 +863,24 @@ export class AppDatabase {
     await this.deleteWhere('library', 'id', id);
   }
 
-  private async deleteChildRows(childId: string): Promise<void> {
+  private async deleteUserRows(userId: string): Promise<void> {
     const store = this.store;
     if (store === null) {
       return;
     }
-    // 显式级联清理该孩子的词库与单元，不依赖 syncLibraries 的后续比对；
-    // 调用方需同步从 state.libraries 移除该孩子的词库，否则快照与库行会不一致
+    // 显式级联清理该用户的词库与单元，不依赖 syncLibraries 的后续比对；
+    // 调用方需同步从 state.libraries 移除该用户的词库，否则快照与库行会不一致
     await store.executeSql(
       'DELETE FROM unit_word WHERE unit_id IN (SELECT id FROM unit WHERE library_id IN ' +
-        '(SELECT id FROM library WHERE child_id = ?))', [childId]);
+        '(SELECT id FROM library WHERE user_id = ?))', [userId]);
     await store.executeSql(
-      'DELETE FROM unit WHERE library_id IN (SELECT id FROM library WHERE child_id = ?)', [childId]);
-    await this.deleteWhere('library', 'child_id', childId);
-    await this.deleteWhere('child', 'id', childId);
-    await this.deleteWhere('pinned', 'child_id', childId);
-    await this.deleteWhere('review', 'child_id', childId);
-    await this.deleteWhere('day', 'child_id', childId);
-    await this.deleteWhere('cursor', 'child_id', childId);
+      'DELETE FROM unit WHERE library_id IN (SELECT id FROM library WHERE user_id = ?)', [userId]);
+    await this.deleteWhere('library', 'user_id', userId);
+    await this.deleteWhere('user', 'id', userId);
+    await this.deleteWhere('pinned', 'user_id', userId);
+    await this.deleteWhere('review', 'user_id', userId);
+    await this.deleteWhere('day', 'user_id', userId);
+    await this.deleteWhere('cursor', 'user_id', userId);
   }
 
   private async putMeta(key: string, value: string): Promise<void> {
@@ -834,14 +959,14 @@ export class AppDatabase {
     return list;
   }
 
-  private async loadChildren(): Promise<ChildProfile[]> {
+  private async loadUsers(): Promise<UserProfile[]> {
     const store = this.store;
-    const list: ChildProfile[] = [];
+    const list: UserProfile[] = [];
     if (store === null) {
       return list;
     }
     const pinned = await this.loadPinned();
-    const rs = await store.querySql('SELECT * FROM child ORDER BY created_at');
+    const rs = await store.querySql('SELECT * FROM user ORDER BY created_at');
     try {
       const iId = rs.getColumnIndex('id');
       const iName = rs.getColumnIndex('name');
@@ -854,7 +979,7 @@ export class AppDatabase {
       const iRate = rs.getColumnIndex('tts_rate');
       const iPerson = rs.getColumnIndex('tts_person');
       while (rs.goToNextRow()) {
-        const child: ChildProfile = {
+        const user: UserProfile = {
           id: rs.getString(iId),
           name: rs.getString(iName),
           color: rs.getString(iColor),
@@ -862,37 +987,37 @@ export class AppDatabase {
         };
         const words = rs.getLong(iWords);
         if (words > 0) {
-          child.wordsPerSession = words;
+          user.wordsPerSession = words;
         }
         const max = rs.getLong(iMax);
         if (max > 0) {
-          child.maxSessionsPerDay = max;
+          user.maxSessionsPerDay = max;
         }
         if (!rs.isColumnNull(iPause)) {
           const pause = rs.getDouble(iPause);
           if (pause >= 0) {
-            child.pauseNewRatio = pause;
+            user.pauseNewRatio = pause;
           }
         }
         const recall = rs.getLong(iRecall);
         if (recall > 0) {
-          child.recallSeconds = recall;
+          user.recallSeconds = recall;
         }
         if (!rs.isColumnNull(iRate)) {
           const rate = rs.getDouble(iRate);
           if (rate > 0) {
-            child.ttsRate = rate;
+            user.ttsRate = rate;
           }
         }
         const person = rs.getLong(iPerson);
         if (person > 0) {
-          child.ttsPerson = person;
+          user.ttsPerson = person;
         }
-        const words2 = pinned.get(child.id);
+        const words2 = pinned.get(user.id);
         if (words2 !== undefined && words2.length > 0) {
-          child.pinnedWords = words2;
+          user.pinnedWords = words2;
         }
-        list.push(child);
+        list.push(user);
       }
     } finally {
       rs.close();
@@ -906,15 +1031,15 @@ export class AppDatabase {
     if (store === null) {
       return map;
     }
-    const rs = await store.querySql('SELECT child_id, word FROM pinned ORDER BY child_id, ord');
+    const rs = await store.querySql('SELECT user_id, word FROM pinned ORDER BY user_id, ord');
     try {
-      const iChild = rs.getColumnIndex('child_id');
+      const iUser = rs.getColumnIndex('user_id');
       const iWord = rs.getColumnIndex('word');
       while (rs.goToNextRow()) {
-        const childId = rs.getString(iChild);
-        const words = map.get(childId);
+        const userId = rs.getString(iUser);
+        const words = map.get(userId);
         if (words === undefined) {
-          map.set(childId, [rs.getString(iWord)]);
+          map.set(userId, [rs.getString(iWord)]);
         } else {
           words.push(rs.getString(iWord));
         }
@@ -935,14 +1060,14 @@ export class AppDatabase {
     const rs = await store.querySql('SELECT * FROM library ORDER BY ord, name');
     try {
       const iId = rs.getColumnIndex('id');
-      const iChild = rs.getColumnIndex('child_id');
+      const iUser = rs.getColumnIndex('user_id');
       const iName = rs.getColumnIndex('name');
       while (rs.goToNextRow()) {
         const id = rs.getString(iId);
         const libUnits = units.get(id);
         list.push({
           id: id,
-          childId: rs.getString(iChild),
+          userId: rs.getString(iUser),
           name: rs.getString(iName),
           units: libUnits === undefined ? [] : libUnits
         });
@@ -1020,7 +1145,7 @@ export class AppDatabase {
     }
     const rs = await store.querySql('SELECT * FROM review');
     try {
-      const iChild = rs.getColumnIndex('child_id');
+      const iUser = rs.getColumnIndex('user_id');
       const iKind = rs.getColumnIndex('kind');
       const iKey = rs.getColumnIndex('item_key');
       const iEase = rs.getColumnIndex('ease');
@@ -1035,7 +1160,7 @@ export class AppDatabase {
       const iWeak = rs.getColumnIndex('weak_score');
       while (rs.goToNextRow()) {
         const review: ReviewState = {
-          childId: rs.getString(iChild),
+          userId: rs.getString(iUser),
           kind: rs.getString(iKind) === 'phoneme' ? ItemKind.PHONEME : ItemKind.WORD,
           key: rs.getString(iKey),
           ease: rs.getDouble(iEase),
@@ -1067,18 +1192,18 @@ export class AppDatabase {
     }
     const rs = await store.querySql('SELECT * FROM day');
     try {
-      const iChild = rs.getColumnIndex('child_id');
+      const iUser = rs.getColumnIndex('user_id');
       const iDate = rs.getColumnIndex('date');
       const iSessions = rs.getColumnIndex('sessions');
       const iRounds = rs.getColumnIndex('rounds');
       const iNew = rs.getColumnIndex('new_introduced');
       const iRatio = rs.getColumnIndex('last_unmastered_ratio');
       while (rs.goToNextRow()) {
-        const childId = rs.getString(iChild);
+        const userId = rs.getString(iUser);
         const date = rs.getString(iDate);
         list.push({
-          key: `${childId}|${date}`,
-          childId: childId,
+          key: `${userId}|${date}`,
+          userId: userId,
           date: date,
           sessions: rs.getLong(iSessions),
           rounds: rs.getLong(iRounds),
@@ -1100,13 +1225,13 @@ export class AppDatabase {
     }
     const rs = await store.querySql('SELECT * FROM cursor');
     try {
-      const iChild = rs.getColumnIndex('child_id');
+      const iUser = rs.getColumnIndex('user_id');
       const iLib = rs.getColumnIndex('library_id');
       const iUnit = rs.getColumnIndex('unit_id');
       const iUpdated = rs.getColumnIndex('updated_at');
       while (rs.goToNextRow()) {
         list.push({
-          childId: rs.getString(iChild),
+          userId: rs.getString(iUser),
           libraryId: rs.getString(iLib),
           unitId: rs.getString(iUnit),
           updatedAt: rs.getLong(iUpdated)
@@ -1198,33 +1323,33 @@ export class AppDatabase {
 
   // ---------- 全量插入 ----------
 
-  private async insertChildren(children: ChildProfile[]): Promise<void> {
+  private async insertUsers(users: UserProfile[]): Promise<void> {
     const store = this.store;
     if (store === null) {
       return;
     }
-    const childBuckets: relationalStore.ValuesBucket[] = [];
+    const userBuckets: relationalStore.ValuesBucket[] = [];
     const pinnedBuckets: relationalStore.ValuesBucket[] = [];
-    for (const child of children) {
-      childBuckets.push({
-        id: child.id,
-        name: child.name,
-        color: child.color,
-        created_at: child.createdAt,
-        words_per_session: child.wordsPerSession === undefined ? 0 : child.wordsPerSession,
-        max_sessions_per_day: child.maxSessionsPerDay === undefined ? 0 : child.maxSessionsPerDay,
-        pause_new_ratio: child.pauseNewRatio === undefined ? -1 : child.pauseNewRatio,
-        recall_seconds: child.recallSeconds === undefined ? 0 : child.recallSeconds,
-        tts_rate: child.ttsRate === undefined ? 0 : child.ttsRate,
-        tts_person: child.ttsPerson === undefined ? 0 : child.ttsPerson
+    for (const user of users) {
+      userBuckets.push({
+        id: user.id,
+        name: user.name,
+        color: user.color,
+        created_at: user.createdAt,
+        words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
+        max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
+        pause_new_ratio: user.pauseNewRatio === undefined ? -1 : user.pauseNewRatio,
+        recall_seconds: user.recallSeconds === undefined ? 0 : user.recallSeconds,
+        tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
+        tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson
       });
-      const words: string[] = child.pinnedWords ? child.pinnedWords : [];
+      const words: string[] = user.pinnedWords ? user.pinnedWords : [];
       for (let i = 0; i < words.length; i++) {
-        pinnedBuckets.push({ child_id: child.id, word: words[i], ord: i });
+        pinnedBuckets.push({ user_id: user.id, word: words[i], ord: i });
       }
     }
-    if (childBuckets.length > 0) {
-      await store.batchInsert('child', childBuckets);
+    if (userBuckets.length > 0) {
+      await store.batchInsert('user', userBuckets);
     }
     if (pinnedBuckets.length > 0) {
       await store.batchInsert('pinned', pinnedBuckets);
@@ -1265,7 +1390,7 @@ export class AppDatabase {
     const unitBuckets: relationalStore.ValuesBucket[] = [];
     const wordBuckets: relationalStore.ValuesBucket[] = [];
     for (const lib of libraries) {
-      libBuckets.push({ id: lib.id, child_id: lib.childId, name: lib.name, ord: 0 });
+      libBuckets.push({ id: lib.id, user_id: lib.userId, name: lib.name, ord: 0 });
       for (let i = 0; i < lib.units.length; i++) {
         const unit = lib.units[i];
         unitBuckets.push({ id: unit.id, library_id: lib.id, title: unit.title, ord: i });
@@ -1321,7 +1446,7 @@ export class AppDatabase {
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const cursor of cursors) {
       buckets.push({
-        child_id: cursor.childId,
+        user_id: cursor.userId,
         library_id: cursor.libraryId,
         unit_id: cursor.unitId,
         updated_at: cursor.updatedAt
@@ -1379,7 +1504,7 @@ export class AppDatabase {
 
   private reviewBucket(review: ReviewState): relationalStore.ValuesBucket {
     return {
-      child_id: review.childId,
+      user_id: review.userId,
       kind: review.kind === ItemKind.PHONEME ? 'phoneme' : 'word',
       item_key: review.key,
       ease: review.ease,
@@ -1397,7 +1522,7 @@ export class AppDatabase {
 
   private dayBucket(day: DayState): relationalStore.ValuesBucket {
     return {
-      child_id: day.childId,
+      user_id: day.userId,
       date: day.date,
       sessions: day.sessions,
       rounds: day.rounds,

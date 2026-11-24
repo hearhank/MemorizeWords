@@ -13,9 +13,9 @@ import {
 const ACTIVE_SNAPSHOT_FILE: string = 'card-snapshot.json';
 const FORM_SNAPSHOT_PREFIX: string = 'card-snapshot-';
 const FORMS_FILE: string = 'card-forms.json';
-const BINDINGS_FILE: string = 'card-form-children.json';
+const BINDINGS_FILE: string = 'card-form-users.json';
 
-// 卡片进程与主应用共享 filesDir：当前快照、每张卡自己的快照、卡片绑定的孩子
+// 卡片进程与主应用共享 filesDir：当前快照、每张卡自己的快照、卡片绑定的用户
 export class CardService {
   static cardData(snapshot: CardSnapshot): Record<string, string | number> {
     return {
@@ -37,7 +37,7 @@ export class CardService {
     };
   }
 
-  // 新添加的卡片、未绑定的卡片都读当前孩子的快照
+  // 新添加的卡片、未绑定的卡片都读当前用户的快照
   static readActiveSnapshot(context: common.Context): CardSnapshot {
     return CardService.readFile(`${context.filesDir}/${ACTIVE_SNAPSHOT_FILE}`);
   }
@@ -96,15 +96,15 @@ export class CardService {
   static forgetFormId(context: common.Context, formId: string): void {
     const ids = CardService.formIds(context).filter((id: string) => id !== formId);
     CardService.writeText(`${context.filesDir}/${FORMS_FILE}`, JSON.stringify(ids));
-    CardService.bindFormChild(context, formId, '');
+    CardService.bindFormUser(context, formId, '');
     try {
       fs.unlinkSync(`${context.filesDir}/${FORM_SNAPSHOT_PREFIX}${formId}.json`);
     } catch (error) {
     }
   }
 
-  // 绑定为空字符串表示跟随当前孩子
-  static bindFormChild(context: common.Context, formId: string, childId: string): void {
+  // 绑定为空字符串表示跟随当前用户
+  static bindFormUser(context: common.Context, formId: string, userId: string): void {
     if (formId.length === 0) {
       return;
     }
@@ -115,13 +115,13 @@ export class CardService {
         next[key] = current[key];
       }
     }
-    if (childId.length > 0) {
-      next[formId] = childId;
+    if (userId.length > 0) {
+      next[formId] = userId;
     }
     CardService.writeText(`${context.filesDir}/${BINDINGS_FILE}`, JSON.stringify(next));
   }
 
-  static childForForm(context: common.Context, formId: string): string {
+  static userForForm(context: common.Context, formId: string): string {
     const map = CardService.bindings(context);
     const value = map[formId];
     return value ? value : '';
@@ -175,7 +175,7 @@ export class CardService {
     const status = CardService.validStatus(value.status) ? value.status : CARD_STATUS_MISSING;
     return {
       status: status,
-      childName: value.childName ? value.childName : '',
+      userName: value.userName ? value.userName : '',
       due: CardService.count(value.due),
       newCount: CardService.count(value.newCount),
       rounds: CardService.count(value.rounds),

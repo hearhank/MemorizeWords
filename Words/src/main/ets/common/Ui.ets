@@ -16,6 +16,8 @@ export class Palette {  static bg: string = '#F6F7FB';
   static warningSoft: string = '#FFF4D6';
   static line: string = '#E6E9F2';
   static chipBg: string = '#EEF1F8';
+  static chartTrack: string = '#DCE3F1';
+  static chartBar: string = '#9DB8FF';
   static onPrimary: string = '#FFFFFF';
   static dark: boolean = false;
 }
@@ -38,6 +40,8 @@ export function applyTheme(dark: boolean): void {
     Palette.warningSoft = '#3A2F14';
     Palette.line = '#2A3446';
     Palette.chipBg = '#27324A';
+    Palette.chartTrack = '#38455F';
+    Palette.chartBar = '#5B7DD0';
     Palette.onPrimary = '#0F1420';
   } else {
     Palette.bg = '#F6F7FB';
@@ -54,6 +58,8 @@ export function applyTheme(dark: boolean): void {
     Palette.warningSoft = '#FFF4D6';
     Palette.line = '#E6E9F2';
     Palette.chipBg = '#EEF1F8';
+    Palette.chartTrack = '#DCE3F1';
+    Palette.chartBar = '#9DB8FF';
     Palette.onPrimary = '#FFFFFF';
   }
 }

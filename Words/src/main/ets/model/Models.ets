@@ -9,7 +9,7 @@ export enum Grade {
   GOOD = 2
 }
 
-export interface ChildProfile {
+export interface UserProfile {
   id: string;
   name: string;
   color: string;
@@ -31,9 +31,9 @@ export const DEFAULT_TTS_RATE: number = 1.0;
 export const MIN_TTS_RATE: number = 0.6;
 export const MAX_TTS_RATE: number = 1.4;
 
-export function recallSecondsOf(child: ChildProfile | undefined): number {
-  if (child && child.recallSeconds !== undefined && child.recallSeconds > 0) {
-    return child.recallSeconds;
+export function recallSecondsOf(user: UserProfile | undefined): number {
+  if (user && user.recallSeconds !== undefined && user.recallSeconds > 0) {
+    return user.recallSeconds;
   }
   return DEFAULT_RECALL_SECONDS;
 }
@@ -45,16 +45,16 @@ export function clampTtsRate(rate: number): number {
   return Math.min(MAX_TTS_RATE, Math.max(MIN_TTS_RATE, Math.round(rate * 100) / 100));
 }
 
-export function ttsRateOf(child: ChildProfile | undefined): number {
-  if (child && child.ttsRate !== undefined && child.ttsRate > 0) {
-    return clampTtsRate(child.ttsRate);
+export function ttsRateOf(user: UserProfile | undefined): number {
+  if (user && user.ttsRate !== undefined && user.ttsRate > 0) {
+    return clampTtsRate(user.ttsRate);
   }
   return DEFAULT_TTS_RATE;
 }
 
-export function ttsPersonOf(child: ChildProfile | undefined): number {
-  if (child && child.ttsPerson !== undefined && child.ttsPerson > 0) {
-    return child.ttsPerson;
+export function ttsPersonOf(user: UserProfile | undefined): number {
+  if (user && user.ttsPerson !== undefined && user.ttsPerson > 0) {
+    return user.ttsPerson;
   }
   return 0;
 }
@@ -104,13 +104,13 @@ export interface Unit {
 
 export interface Library {
   id: string;
-  childId: string;
+  userId: string;
   name: string;
   units: Unit[];
 }
 
 export interface ReviewState {
-  childId: string;
+  userId: string;
   kind: ItemKind;
   key: string;
   ease: number;
@@ -127,7 +127,7 @@ export interface ReviewState {
 
 export interface DayState {
   key: string;
-  childId: string;
+  userId: string;
   date: string;
   // 兼容旧数据：历史完成次数，用于连续天数与周/月统计
   sessions: number;
@@ -138,7 +138,7 @@ export interface DayState {
 }
 
 export interface Cursor {
-  childId: string;
+  userId: string;
   libraryId: string;
   unitId: string;
   updatedAt: number;
@@ -183,7 +183,7 @@ export interface AppMessage {
 
 export interface AppState {
   version: number;
-  children: ChildProfile[];
+  users: UserProfile[];
   dictionary: DictEntry[];
   // 对内置词条的本地修改，启动合并时覆盖随包数据
   dictionaryEdits: DictEntry[];
@@ -194,7 +194,7 @@ export interface AppState {
   days: DayState[];
   cursors: Cursor[];
   settings: Settings;
-  activeChildId: string;
+  activeUserId: string;
   parentPin: string;
   // 最近一次导出备份的时间，0 表示从未备份
   lastBackupAt: number;
@@ -204,7 +204,7 @@ export interface AppState {
   lastSavedAt: number;
   // 随包词典指纹：与当前资源一致时启动可跳过解析和合并
   dictionaryFingerprint: string;
-  // 已经提示过的里程碑，格式 childId|type|value
+  // 已经提示过的里程碑，格式 userId|type|value
   milestones: string[];
   // 24 小时内的应用内消息，过期自动清理
   messages: AppMessage[];
@@ -225,7 +225,7 @@ export interface SessionCard {
 }
 
 export interface Session {
-  childId: string;
+  userId: string;
   mode: string;
   cards: SessionCard[];
   index: number;
@@ -256,7 +256,7 @@ export interface QuizItem {
 }
 
 export interface QuizSession {
-  childId: string;
+  userId: string;
   items: QuizItem[];
   index: number;
   answered: boolean;
@@ -289,7 +289,7 @@ export interface CardTarget {
 }
 
 export const REASON_NONE = '';
-export const REASON_NO_CHILD = 'no-child';
+export const REASON_NO_USER = 'no-user';
 export const REASON_NO_LIBRARY = 'no-library';
 export const REASON_ALL_DONE = 'all-done';
 export const REASON_DAILY_LIMIT = 'daily-limit';
@@ -321,7 +321,7 @@ export function defaultSettings(): Settings {
 export function createEmptyState(): AppState {
   return {
     version: 1,
-    children: [],
+    users: [],
     dictionary: [],
     dictionaryEdits: [],
     cleanupDone: [],
@@ -330,7 +330,7 @@ export function createEmptyState(): AppState {
     days: [],
     cursors: [],
     settings: defaultSettings(),
-    activeChildId: '',
+    activeUserId: '',
     parentPin: '1234',
     lastBackupAt: 0,
     dirtySinceBackup: false,

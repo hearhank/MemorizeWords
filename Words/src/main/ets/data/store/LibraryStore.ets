@@ -1,6 +1,6 @@
 import { Cursor, Library, Unit, newId, normWord } from '../../model/Models';
 import { SEED_UNITS } from '../../data/SeedData';
-import { childLibraries, findEntry } from '../../logic/Scheduler';
+import { userLibraries, findEntry } from '../../logic/Scheduler';
 import { StoreHost } from './StoreHost';
 
 export interface LibraryImportReport {
@@ -48,7 +48,7 @@ export class LibraryStore {
     this.host = host;
   }
 
-  createStarterLibrary(childId: string): string {
+  createStarterLibrary(userId: string): string {
     const libraryId = newId('lib');
     const units: Unit[] = [];
     for (const seedUnit of SEED_UNITS) {
@@ -60,13 +60,13 @@ export class LibraryStore {
     }
     let existing = 0;
     for (const library of this.host.state.libraries) {
-      if (library.childId === childId && library.name.startsWith('Starter Library')) {
+      if (library.userId === userId && library.name.startsWith('Starter Library')) {
         existing += 1;
       }
     }
     this.host.state.libraries.push({
       id: libraryId,
-      childId: childId,
+      userId: userId,
       name: existing === 0 ? 'Starter Library' : `Starter Library ${existing + 1}`,
       units: units
     });
@@ -74,8 +74,8 @@ export class LibraryStore {
     return libraryId;
   }
 
-  async addStarterLibrary(childId: string): Promise<void> {
-    this.createStarterLibrary(childId);
+  async addStarterLibrary(userId: string): Promise<void> {
+    this.createStarterLibrary(userId);
     await this.host.persist();
   }
 
@@ -194,7 +194,7 @@ export class LibraryStore {
     }
     this.host.state.libraries.push({
       id: newId('lib'),
-      childId: library.childId,
+      userId: library.userId,
       name: `${library.name} Copy`,
       units: units
     });
@@ -208,7 +208,7 @@ export class LibraryStore {
     }
     const source = this.findLibrary(sourceId);
     const target = this.findLibrary(targetId);
-    if (!source || !target || source.childId !== target.childId) {
+    if (!source || !target || source.userId !== target.userId) {
       return;
     }
     for (const unit of source.units) {
@@ -274,7 +274,7 @@ export class LibraryStore {
     return missing;
   }
 
-  parseImport(text: string, fileName: string, childId: string, appendLibraryId: string): LibraryImportReport {
+  parseImport(text: string, fileName: string, userId: string, appendLibraryId: string): LibraryImportReport {
     const lines = text.replace(/\r/g, '').split('\n');
     const unitTitles: string[] = [];
     const unitWords: string[][] = [];
@@ -308,7 +308,7 @@ export class LibraryStore {
     }
 
     const existingKeys: string[] = [];
-    for (const library of childLibraries(this.host.state, childId)) {
+    for (const library of userLibraries(this.host.state, userId)) {
       for (const unit of library.units) {
         for (const spelling of unit.words) {
           const key = normWord(spelling);
@@ -356,12 +356,12 @@ export class LibraryStore {
     }
 
     let library = this.host.state.libraries.find((l: Library) =>
-      l.id === appendLibraryId && l.childId === childId);
+      l.id === appendLibraryId && l.userId === userId);
     if (!library) {
       const libraryId = newId('lib');
       library = {
         id: libraryId,
-        childId: childId,
+        userId: userId,
         name: fileBaseName(fileName),
         units: []
       };

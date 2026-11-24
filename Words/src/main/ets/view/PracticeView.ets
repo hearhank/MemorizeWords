@@ -58,12 +58,12 @@ export struct PracticeView {
   }
 
   private roundText(): string {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return '';
     }
-    const rounds = this.store.todayRounds(child.id);
-    const max = this.store.settingsFor(child.id).maxSessionsPerDay;
+    const rounds = this.store.todayRounds(user.id);
+    const max = this.store.settingsFor(user.id).maxSessionsPerDay;
     return this.t(`Today is done · Round ${rounds}/${max}`,
       `任务已完成 · 第 ${rounds}/${max} 轮`);
   }
@@ -73,11 +73,11 @@ export struct PracticeView {
     if (this.quick) {
       return;
     }
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return;
     }
-    const milestones = this.store.takeMilestones(child.id);
+    const milestones = this.store.takeMilestones(user.id);
     for (const milestone of milestones) {
       this.onToast(this.milestoneText(milestone.type, milestone.value));
     }

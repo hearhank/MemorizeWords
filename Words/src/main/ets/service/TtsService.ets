@@ -66,7 +66,7 @@ export class TtsService {
     return this.engine !== null;
   }
 
-  // 切换孩子或修改设置后调用：语速立即生效，音色变化时重建引擎
+  // 切换用户或修改设置后调用：语速立即生效，音色变化时重建引擎
   configure(rate: number, person: number): void {
     this.rate = clampTtsRate(rate);
     const target = person > 0 ? person : 0;

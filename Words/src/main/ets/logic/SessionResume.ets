@@ -5,7 +5,7 @@ export const SESSION_RESUME_MS: number = 30 * 60 * 1000;
 
 // 快照只存“内容”，不存 index/results/作答记录等进度
 export interface StudyContent {
-  childId: string;
+  userId: string;
   mode: string;
   cards: SessionCard[];
   words: string[];
@@ -23,7 +23,7 @@ export interface QuizItemSeed {
 }
 
 export interface QuizContent {
-  childId: string;
+  userId: string;
   noRound: boolean;
   items: QuizItemSeed[];
 }
@@ -35,7 +35,7 @@ export interface QuizSnapshot {
 
 // 学完但还没开始练习时的待练内容，进程被杀后仍能练回同一批词
 export interface PracticeSeed {
-  childId: string;
+  userId: string;
   words: string[];
   sounds: string[];
 }
@@ -67,7 +67,7 @@ export function canResumeSnapshot(savedAt: number, now: number): boolean {
 // 恢复内容时统一重建学习会话：卡片顺序沿用快照，进度全部归零
 export function sessionFromContent(content: StudyContent, now: number): Session {
   return {
-    childId: content.childId,
+    userId: content.userId,
     mode: content.mode,
     cards: content.cards.slice(),
     index: 0,
@@ -120,7 +120,7 @@ export function parseStudySnapshot(text: string): StudySnapshot | null {
     if (!Array.isArray(raw.content.words) || !Array.isArray(raw.content.sounds)) {
       return null;
     }
-    if (typeof raw.content.childId !== 'string' || raw.content.childId.length === 0) {
+    if (typeof raw.content.userId !== 'string' || raw.content.userId.length === 0) {
       return null;
     }
     for (const card of raw.content.cards) {
@@ -153,7 +153,7 @@ export function parseQuizSnapshot(text: string): QuizSnapshot | null {
     if (!Array.isArray(raw.content.items) || raw.content.items.length === 0) {
       return null;
     }
-    if (typeof raw.content.childId !== 'string' || raw.content.childId.length === 0) {
+    if (typeof raw.content.userId !== 'string' || raw.content.userId.length === 0) {
       return null;
     }
     for (const item of raw.content.items) {
@@ -182,7 +182,7 @@ export function parsePracticeSnapshot(text: string): PracticeSnapshot | null {
     if (!Array.isArray(raw.seed.words) || !Array.isArray(raw.seed.sounds)) {
       return null;
     }
-    if (typeof raw.seed.childId !== 'string' || raw.seed.childId.length === 0) {
+    if (typeof raw.seed.userId !== 'string' || raw.seed.userId.length === 0) {
       return null;
     }
     for (const word of raw.seed.words) {

@@ -32,13 +32,13 @@ export struct SoundsView {
   }
 
   private masteredCount(): number {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return 0;
     }
     let count = 0;
     for (const info of PHONEMES) {
-      const review = this.store.phonemeReview(child.id, info.symbol);
+      const review = this.store.phonemeReview(user.id, info.symbol);
       if (review && review.mastered) {
         count += 1;
       }
@@ -51,20 +51,20 @@ export struct SoundsView {
   }
 
   private isMastered(symbol: string): boolean {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return false;
     }
-    const review: ReviewState | undefined = this.store.phonemeReview(child.id, symbol);
+    const review: ReviewState | undefined = this.store.phonemeReview(user.id, symbol);
     return review !== undefined && review.mastered;
   }
 
   private hasProgress(symbol: string): boolean {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return false;
     }
-    return this.store.phonemeReview(child.id, symbol) !== undefined;
+    return this.store.phonemeReview(user.id, symbol) !== undefined;
   }
 
   build() {

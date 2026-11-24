@@ -9,8 +9,8 @@ export function normalizeState(raw: AppState): AppState {
     state.version = 1;
   }
   state.version = STATE_VERSION;
-  if (!state.children) {
-    state.children = [];
+  if (!state.users) {
+    state.users = [];
   }
   if (!state.dictionary) {
     state.dictionary = [];
@@ -118,8 +118,8 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.practiceSnapshot) {
     state.practiceSnapshot = '';
   }
-  if (!state.activeChildId && state.children.length > 0) {
-    state.activeChildId = state.children[0].id;
+  if (!state.activeUserId && state.users.length > 0) {
+    state.activeUserId = state.users[0].id;
   }
   for (const entry of state.dictionary) {
     if (!entry.example) {

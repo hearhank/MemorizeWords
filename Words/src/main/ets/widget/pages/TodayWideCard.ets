@@ -4,7 +4,7 @@ let todayWideCardStorage = new LocalStorage();
 @Component
 struct TodayWideCard {
   @LocalStorageProp('status') status: string = 'missing';
-  @LocalStorageProp('childName') childName: string = '';
+  @LocalStorageProp('userName') userName: string = '';
   @LocalStorageProp('due') due: number = 0;
   @LocalStorageProp('newCount') newCount: number = 0;
   @LocalStorageProp('rounds') rounds: number = 0;
@@ -96,7 +96,7 @@ struct TodayWideCard {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.card_sub'))
         Blank()
-        Text(this.childName)
+        Text(this.userName)
           .fontSize(11)
           .fontColor($r('app.color.card_sub'))
           .maxLines(1)

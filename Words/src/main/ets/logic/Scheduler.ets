@@ -1,6 +1,6 @@
 import {
   AppState,
-  ChildProfile,
+  UserProfile,
   Cursor,
   DayState,
   DictEntry,
@@ -14,7 +14,7 @@ import {
   REASON_DAILY_LIMIT,
   REASON_NONE,
   REASON_NO_CARDS,
-  REASON_NO_CHILD,
+  REASON_NO_USER,
   REASON_NO_LIBRARY,
   REASON_NO_LEARNED,
   ReviewState,
@@ -31,17 +31,17 @@ import { dictionaryIndexFor } from './DictionaryIndex';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function findReview(state: AppState, childId: string, kind: ItemKind, key: string): ReviewState | undefined {
-  return state.reviews.find((r: ReviewState) => r.childId === childId && r.kind === kind && r.key === key);
+export function findReview(state: AppState, userId: string, kind: ItemKind, key: string): ReviewState | undefined {
+  return state.reviews.find((r: ReviewState) => r.userId === userId && r.kind === kind && r.key === key);
 }
 
-export function ensureReview(state: AppState, childId: string, kind: ItemKind, key: string, now: number): ReviewState {
-  const existing = findReview(state, childId, kind, key);
+export function ensureReview(state: AppState, userId: string, kind: ItemKind, key: string, now: number): ReviewState {
+  const existing = findReview(state, userId, kind, key);
   if (existing) {
     return existing;
   }
   const created: ReviewState = {
-    childId: childId,
+    userId: userId,
     kind: kind,
     key: key,
     ease: 2.5,
@@ -99,13 +99,13 @@ export function applyGrade(review: ReviewState, grade: Grade, now: number): void
   review.dueAt = now + review.intervalDays * DAY_MS;
 }
 
-export function getDayState(state: AppState, childId: string, date: string): DayState {
-  const key = `${childId}|${date}`;
+export function getDayState(state: AppState, userId: string, date: string): DayState {
+  const key = `${userId}|${date}`;
   let day = state.days.find((d: DayState) => d.key === key);
   if (!day) {
     day = {
       key: key,
-      childId: childId,
+      userId: userId,
       date: date,
       sessions: 0,
       rounds: 0,
@@ -118,31 +118,31 @@ export function getDayState(state: AppState, childId: string, date: string): Day
 }
 
 // 完成一轮（学习 + 练习 + 小结）后计入当天轮次；调用方负责幂等
-export function completeRound(state: AppState, childId: string, date: string): DayState {
-  const day = getDayState(state, childId, date);
+export function completeRound(state: AppState, userId: string, date: string): DayState {
+  const day = getDayState(state, userId, date);
   day.rounds += 1;
   // sessions 继续保留给连续天数与周/月统计
   day.sessions += 1;
   return day;
 }
 
-export function childLibraries(state: AppState, childId: string): Library[] {
-  return state.libraries.filter((l: Library) => l.childId === childId);
+export function userLibraries(state: AppState, userId: string): Library[] {
+  return state.libraries.filter((l: Library) => l.userId === userId);
 }
 
-export function getCursor(state: AppState, childId: string): Cursor | undefined {
-  return state.cursors.find((c: Cursor) => c.childId === childId);
+export function getCursor(state: AppState, userId: string): Cursor | undefined {
+  return state.cursors.find((c: Cursor) => c.userId === userId);
 }
 
-export function ensureCursor(state: AppState, childId: string, now: number): Cursor | null {
-  const libs = childLibraries(state, childId);
+export function ensureCursor(state: AppState, userId: string, now: number): Cursor | null {
+  const libs = userLibraries(state, userId);
   if (libs.length === 0 || libs[0].units.length === 0) {
     return null;
   }
-  let cursor = getCursor(state, childId);
+  let cursor = getCursor(state, userId);
   if (!cursor) {
     cursor = {
-      childId: childId,
+      userId: userId,
       libraryId: libs[0].id,
       unitId: libs[0].units[0].id,
       updatedAt: now
@@ -176,28 +176,28 @@ export function ensureCursor(state: AppState, childId: string, now: number): Cur
   return current;
 }
 
-export function findUnit(state: AppState, childId: string, libraryId: string, unitId: string): Unit | undefined {
-  const library = childLibraries(state, childId).find((l: Library) => l.id === libraryId);
+export function findUnit(state: AppState, userId: string, libraryId: string, unitId: string): Unit | undefined {
+  const library = userLibraries(state, userId).find((l: Library) => l.id === libraryId);
   if (!library) {
     return undefined;
   }
   return library.units.find((u: Unit) => u.id === unitId);
 }
 
-export function currentLibrary(state: AppState, childId: string): Library | undefined {
-  const cursor = getCursor(state, childId);
+export function currentLibrary(state: AppState, userId: string): Library | undefined {
+  const cursor = getCursor(state, userId);
   if (!cursor) {
     return undefined;
   }
-  return childLibraries(state, childId).find((l: Library) => l.id === cursor.libraryId);
+  return userLibraries(state, userId).find((l: Library) => l.id === cursor.libraryId);
 }
 
-export function currentUnit(state: AppState, childId: string): Unit | undefined {
-  const cursor = getCursor(state, childId);
+export function currentUnit(state: AppState, userId: string): Unit | undefined {
+  const cursor = getCursor(state, userId);
   if (!cursor) {
     return undefined;
   }
-  return findUnit(state, childId, cursor.libraryId, cursor.unitId);
+  return findUnit(state, userId, cursor.libraryId, cursor.unitId);
 }
 
 export function unitDictEntries(state: AppState, unit: Unit): DictEntry[] {
@@ -216,12 +216,12 @@ export function findEntry(state: AppState, spelling: string): DictEntry | undefi
   return dictionaryIndexFor(state.dictionary).find(spelling);
 }
 
-export function isUnitMastered(state: AppState, childId: string, unit: Unit): boolean {
+export function isUnitMastered(state: AppState, userId: string, unit: Unit): boolean {
   if (unit.words.length === 0) {
     return true;
   }
   for (const spelling of unit.words) {
-    const review = findReview(state, childId, ItemKind.WORD, normWord(spelling));
+    const review = findReview(state, userId, ItemKind.WORD, normWord(spelling));
     if (!review || !review.mastered) {
       return false;
     }
@@ -229,10 +229,10 @@ export function isUnitMastered(state: AppState, childId: string, unit: Unit): bo
   return true;
 }
 
-export function masteredCount(state: AppState, childId: string, unit: Unit): number {
+export function masteredCount(state: AppState, userId: string, unit: Unit): number {
   let count = 0;
   for (const spelling of unit.words) {
-    const review = findReview(state, childId, ItemKind.WORD, normWord(spelling));
+    const review = findReview(state, userId, ItemKind.WORD, normWord(spelling));
     if (review && review.mastered) {
       count += 1;
     }
@@ -240,8 +240,8 @@ export function masteredCount(state: AppState, childId: string, unit: Unit): num
   return count;
 }
 
-function nextUnit(state: AppState, childId: string, libraryId: string, unitId: string): Cursor | null {
-  const libs = childLibraries(state, childId);
+function nextUnit(state: AppState, userId: string, libraryId: string, unitId: string): Cursor | null {
+  const libs = userLibraries(state, userId);
   const libIndex = libs.findIndex((l: Library) => l.id === libraryId);
   if (libIndex < 0) {
     return null;
@@ -249,25 +249,25 @@ function nextUnit(state: AppState, childId: string, libraryId: string, unitId: s
   const library = libs[libIndex];
   const unitIndex = library.units.findIndex((u: Unit) => u.id === unitId);
   for (let i = unitIndex + 1; i < library.units.length; i++) {
-    return { childId: childId, libraryId: libraryId, unitId: library.units[i].id, updatedAt: Date.now() };
+    return { userId: userId, libraryId: libraryId, unitId: library.units[i].id, updatedAt: Date.now() };
   }
   for (let i = libIndex + 1; i < libs.length; i++) {
     if (libs[i].units.length > 0) {
-      return { childId: childId, libraryId: libs[i].id, unitId: libs[i].units[0].id, updatedAt: Date.now() };
+      return { userId: userId, libraryId: libs[i].id, unitId: libs[i].units[0].id, updatedAt: Date.now() };
     }
   }
   return null;
 }
 
 // 判定标准是“所有单元都已掌握”，不是“全部学过且当前未到期”
-export function allDone(state: AppState, childId: string): boolean {
-  const libs = childLibraries(state, childId);
+export function allDone(state: AppState, userId: string): boolean {
+  const libs = userLibraries(state, userId);
   if (libs.length === 0) {
     return false;
   }
   for (const library of libs) {
     for (const unit of library.units) {
-      if (!isUnitMastered(state, childId, unit)) {
+      if (!isUnitMastered(state, userId, unit)) {
         return false;
       }
     }
@@ -275,17 +275,17 @@ export function allDone(state: AppState, childId: string): boolean {
   return true;
 }
 
-export function advanceIfComplete(state: AppState, childId: string, now: number): void {
-  let cursor = ensureCursor(state, childId, now);
+export function advanceIfComplete(state: AppState, userId: string, now: number): void {
+  let cursor = ensureCursor(state, userId, now);
   if (!cursor) {
     return;
   }
   let guard = 0;
   while (guard < 500) {
     guard += 1;
-    const unit = findUnit(state, childId, cursor.libraryId, cursor.unitId);
+    const unit = findUnit(state, userId, cursor.libraryId, cursor.unitId);
     if (!unit) {
-      const next = nextUnit(state, childId, cursor.libraryId, cursor.unitId);
+      const next = nextUnit(state, userId, cursor.libraryId, cursor.unitId);
       if (!next) {
         return;
       }
@@ -293,10 +293,10 @@ export function advanceIfComplete(state: AppState, childId: string, now: number)
       cursor.unitId = next.unitId;
       continue;
     }
-    if (!isUnitMastered(state, childId, unit)) {
+    if (!isUnitMastered(state, userId, unit)) {
       return;
     }
-    const next = nextUnit(state, childId, cursor.libraryId, cursor.unitId);
+    const next = nextUnit(state, userId, cursor.libraryId, cursor.unitId);
     if (!next) {
       return;
     }
@@ -306,10 +306,10 @@ export function advanceIfComplete(state: AppState, childId: string, now: number)
   }
 }
 
-export function setCursor(state: AppState, childId: string, libraryId: string, unitId: string, now: number): void {
-  let cursor = getCursor(state, childId);
+export function setCursor(state: AppState, userId: string, libraryId: string, unitId: string, now: number): void {
+  let cursor = getCursor(state, userId);
   if (!cursor) {
-    cursor = { childId: childId, libraryId: libraryId, unitId: unitId, updatedAt: now };
+    cursor = { userId: userId, libraryId: libraryId, unitId: unitId, updatedAt: now };
     state.cursors.push(cursor);
     return;
   }
@@ -318,12 +318,12 @@ export function setCursor(state: AppState, childId: string, libraryId: string, u
   cursor.updatedAt = now;
 }
 
-export function dueWordKeys(state: AppState, childId: string, now: number): string[] {
-  const libs = childLibraries(state, childId);
+export function dueWordKeys(state: AppState, userId: string, now: number): string[] {
+  const libs = userLibraries(state, userId);
   const keys: string[] = [];
   const due = state.reviews
     .filter((r: ReviewState) =>
-      r.childId === childId && r.kind === ItemKind.WORD && r.dueAt > 0 && r.dueAt <= now)
+      r.userId === userId && r.kind === ItemKind.WORD && r.dueAt > 0 && r.dueAt <= now)
     .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt);
   for (const review of due) {
     let inLibrary = false;
@@ -350,14 +350,14 @@ export function dueWordKeys(state: AppState, childId: string, now: number): stri
   return keys;
 }
 
-export function dueWordCount(state: AppState, childId: string, now: number): number {
-  return dueWordKeys(state, childId, now).length;
+export function dueWordCount(state: AppState, userId: string, now: number): number {
+  return dueWordKeys(state, userId, now).length;
 }
 
 // 待巩固的弱项词，按弱项程度从高到低
-export function weakWordKeys(state: AppState, childId: string): string[] {
+export function weakWordKeys(state: AppState, userId: string): string[] {
   const weak = state.reviews
-    .filter((r: ReviewState) => r.childId === childId && r.kind === ItemKind.WORD &&
+    .filter((r: ReviewState) => r.userId === userId && r.kind === ItemKind.WORD &&
       (r.weakScore === undefined ? 0 : r.weakScore) > 0 && findEntry(state, r.key) !== undefined)
     .sort((a: ReviewState, b: ReviewState) => {
       const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
@@ -377,9 +377,9 @@ export function weakWordKeys(state: AppState, childId: string): string[] {
 }
 
 // 复习统计：到期单词 + 待巩固的弱项词，去重
-export function reviewWordTotal(state: AppState, childId: string, now: number): number {
-  const keys = dueWordKeys(state, childId, now);
-  for (const key of weakWordKeys(state, childId)) {
+export function reviewWordTotal(state: AppState, userId: string, now: number): number {
+  const keys = dueWordKeys(state, userId, now);
+  for (const key of weakWordKeys(state, userId)) {
     if (!keys.includes(key)) {
       keys.push(key);
     }
@@ -387,17 +387,17 @@ export function reviewWordTotal(state: AppState, childId: string, now: number): 
   return keys.length;
 }
 
-export function duePhonemeSymbols(state: AppState, childId: string, now: number): string[] {
+export function duePhonemeSymbols(state: AppState, userId: string, now: number): string[] {
   return state.reviews
     .filter((r: ReviewState) =>
-      r.childId === childId && r.kind === ItemKind.PHONEME && r.dueAt > 0 && r.dueAt <= now)
+      r.userId === userId && r.kind === ItemKind.PHONEME && r.dueAt > 0 && r.dueAt <= now)
     .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt)
     .map((r: ReviewState) => r.key);
 }
 
-export function newPhonemeSymbol(state: AppState, childId: string): string {
+export function newPhonemeSymbol(state: AppState, userId: string): string {
   for (const info of PHONEMES) {
-    if (!findReview(state, childId, ItemKind.PHONEME, info.symbol)) {
+    if (!findReview(state, userId, ItemKind.PHONEME, info.symbol)) {
       return info.symbol;
     }
   }
@@ -407,9 +407,9 @@ export function newPhonemeSymbol(state: AppState, childId: string): string {
 export const WORD_RATIO = 0.7;
 
 // 48 个音标是否都已掌握；音标优先模式下全部掌握后才解锁单词
-export function allPhonemesMastered(state: AppState, childId: string): boolean {
+export function allPhonemesMastered(state: AppState, userId: string): boolean {
   for (const info of PHONEMES) {
-    const review = findReview(state, childId, ItemKind.PHONEME, info.symbol);
+    const review = findReview(state, userId, ItemKind.PHONEME, info.symbol);
     if (!review || !review.mastered) {
       return false;
     }
@@ -418,13 +418,13 @@ export function allPhonemesMastered(state: AppState, childId: string): boolean {
 }
 
 // 取最多 limit 个尚未引入过的音标，用于一轮内引入多个新音标
-export function newPhonemeSymbols(state: AppState, childId: string, limit: number): string[] {
+export function newPhonemeSymbols(state: AppState, userId: string, limit: number): string[] {
   const result: string[] = [];
   for (const info of PHONEMES) {
     if (result.length >= limit) {
       break;
     }
-    if (!findReview(state, childId, ItemKind.PHONEME, info.symbol)) {
+    if (!findReview(state, userId, ItemKind.PHONEME, info.symbol)) {
       result.push(info.symbol);
     }
   }
@@ -432,15 +432,15 @@ export function newPhonemeSymbols(state: AppState, childId: string, limit: numbe
 }
 
 // 按名额收集音标卡：先到期复习，剩余名额用新音标补足
-function collectSoundCards(state: AppState, childId: string, now: number, quota: number): SessionCard[] {
+function collectSoundCards(state: AppState, userId: string, now: number, quota: number): SessionCard[] {
   const cards: SessionCard[] = [];
-  for (const symbol of duePhonemeSymbols(state, childId, now)) {
+  for (const symbol of duePhonemeSymbols(state, userId, now)) {
     if (cards.length >= quota) {
       break;
     }
     cards.push(phonemeCard(symbol));
   }
-  for (const symbol of newPhonemeSymbols(state, childId, quota - cards.length)) {
+  for (const symbol of newPhonemeSymbols(state, userId, quota - cards.length)) {
     cards.push(phonemeCard(symbol));
   }
   return cards;
@@ -458,9 +458,9 @@ export function phonemeCard(symbol: string): SessionCard {
   };
 }
 
-export function weakWordCards(state: AppState, childId: string, limit: number): SessionCard[] {
+export function weakWordCards(state: AppState, userId: string, limit: number): SessionCard[] {
   const weak = state.reviews
-    .filter((r: ReviewState) => r.childId === childId && r.kind === ItemKind.WORD &&
+    .filter((r: ReviewState) => r.userId === userId && r.kind === ItemKind.WORD &&
       (r.weakScore === undefined ? 0 : r.weakScore) > 0)
     .sort((a: ReviewState, b: ReviewState) => {
       const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
@@ -495,12 +495,12 @@ export function withWeakWords(words: string[], weak: SessionCard[]): string[] {
 }
 
 // 额外轮次没有新词/到期词时，从当前词库补足已学但不该复习的旧词：最久没碰过的优先
-export function oldLearnedWordCards(state: AppState, childId: string, libraryId: string,
+export function oldLearnedWordCards(state: AppState, userId: string, libraryId: string,
   exclude: string[], limit: number, now: number): SessionCard[] {
   if (limit <= 0) {
     return [];
   }
-  const library = childLibraries(state, childId).find((l: Library) => l.id === libraryId);
+  const library = userLibraries(state, userId).find((l: Library) => l.id === libraryId);
   if (!library) {
     return [];
   }
@@ -508,7 +508,7 @@ export function oldLearnedWordCards(state: AppState, childId: string, libraryId:
   for (const unit of library.units) {
     for (const spelling of unit.words) {
       const key = normWord(spelling);
-      const review = findReview(state, childId, ItemKind.WORD, key);
+      const review = findReview(state, userId, ItemKind.WORD, key);
       // 已学过、且现在不需要复习（到期时间在未来）
       if (!review || review.dueAt <= 0 || review.dueAt <= now) {
         continue;
@@ -544,7 +544,7 @@ export function oldLearnedWordCards(state: AppState, childId: string, libraryId:
 }
 
 // 图表分桶：0 已逾期，1 今天，2..15 对应未来 1..14 天；只统计选中词库里的单词
-export function dueWordBuckets(state: AppState, childId: string, libraryIds: string[], now: number,
+export function dueWordBuckets(state: AppState, userId: string, libraryIds: string[], now: number,
   days: number = 14): string[][] {
   const total = days + 2;
   const buckets: string[][] = [];
@@ -553,7 +553,7 @@ export function dueWordBuckets(state: AppState, childId: string, libraryIds: str
   }
   const allowed: string[] = [];
   for (const library of state.libraries) {
-    if (library.childId !== childId) {
+    if (library.userId !== userId) {
       continue;
     }
     if (libraryIds.length > 0 && !libraryIds.includes(library.id)) {
@@ -572,7 +572,7 @@ export function dueWordBuckets(state: AppState, childId: string, libraryIds: str
   start.setHours(0, 0, 0, 0);
   const startOfToday = start.getTime();
   for (const review of state.reviews) {
-    if (review.childId !== childId || review.kind !== ItemKind.WORD || review.dueAt <= 0) {
+    if (review.userId !== userId || review.kind !== ItemKind.WORD || review.dueAt <= 0) {
       continue;
     }
     if (!allowed.includes(review.key)) {
@@ -599,9 +599,9 @@ function dateKeyOffset(days: number): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-export function streakDays(state: AppState, childId: string): number {
+export function streakDays(state: AppState, userId: string): number {
   const active = (offset: number): boolean =>
-    state.days.some((d: DayState) => d.childId === childId && d.date === dateKeyOffset(offset) && d.sessions > 0);
+    state.days.some((d: DayState) => d.userId === userId && d.date === dateKeyOffset(offset) && d.sessions > 0);
   let start = 0;
   if (!active(0)) {
     if (!active(1)) {
@@ -627,29 +627,29 @@ export interface Milestone {
 const STREAK_MILESTONES: number[] = [7, 30, 100];
 const MASTERED_MILESTONES: number[] = [100, 500, 1000];
 
-export function masteredWordTotal(state: AppState, childId: string): number {
+export function masteredWordTotal(state: AppState, userId: string): number {
   let count = 0;
-  for (const library of childLibraries(state, childId)) {
+  for (const library of userLibraries(state, userId)) {
     for (const unit of library.units) {
-      count += masteredCount(state, childId, unit);
+      count += masteredCount(state, userId, unit);
     }
   }
   return count;
 }
 
 // 当前已经达到的所有里程碑（含之前提示过的）
-export function reachedMilestones(state: AppState, childId: string): Milestone[] {
+export function reachedMilestones(state: AppState, userId: string): Milestone[] {
   const result: Milestone[] = [];
-  if (!childId) {
+  if (!userId) {
     return result;
   }
-  const streak = streakDays(state, childId);
+  const streak = streakDays(state, userId);
   for (const value of STREAK_MILESTONES) {
     if (streak >= value) {
       result.push({ type: 'streak', value: value });
     }
   }
-  const mastered = masteredWordTotal(state, childId);
+  const mastered = masteredWordTotal(state, userId);
   for (const value of MASTERED_MILESTONES) {
     if (mastered >= value) {
       result.push({ type: 'mastered', value: value });
@@ -658,15 +658,15 @@ export function reachedMilestones(state: AppState, childId: string): Milestone[]
   return result;
 }
 
-export function milestoneKey(childId: string, milestone: Milestone): string {
-  return `${childId}|${milestone.type}|${milestone.value}`;
+export function milestoneKey(userId: string, milestone: Milestone): string {
+  return `${userId}|${milestone.type}|${milestone.value}`;
 }
 
 // 过滤掉已经提示过的里程碑，保证同一档只弹一次
-export function freshMilestones(state: AppState, childId: string): Milestone[] {
+export function freshMilestones(state: AppState, userId: string): Milestone[] {
   const result: Milestone[] = [];
-  for (const milestone of reachedMilestones(state, childId)) {
-    if (!state.milestones.includes(milestoneKey(childId, milestone))) {
+  for (const milestone of reachedMilestones(state, userId)) {
+    if (!state.milestones.includes(milestoneKey(userId, milestone))) {
       result.push(milestone);
     }
   }
@@ -695,7 +695,7 @@ export function serializeBackup(state: AppState, now: number): string {
 
 // 导入或恢复后有新数据，或超过 30 天没导出，或从未备份但已有学习记录时提醒
 export function needsBackupReminder(state: AppState, now: number): boolean {
-  if (state.children.length === 0) {
+  if (state.users.length === 0) {
     return false;
   }
   if (state.dirtySinceBackup) {
@@ -708,13 +708,13 @@ export function needsBackupReminder(state: AppState, now: number): boolean {
 }
 
 // 当天的学习轮次是否已经完成，用于决定提醒是否跳过今天
-export function roundsFinishedToday(state: AppState, childId: string, date: string): boolean {
-  const key = `${childId}|${date}`;
+export function roundsFinishedToday(state: AppState, userId: string, date: string): boolean {
+  const key = `${userId}|${date}`;
   const day = state.days.find((d: DayState) => d.key === key);
   if (!day) {
     return false;
   }
-  return day.rounds >= effectiveSettings(state, childId).maxSessionsPerDay;
+  return day.rounds >= effectiveSettings(state, userId).maxSessionsPerDay;
 }
 
 // todayWeekday 用 JS 的 0=周日..6=周六；返回系统提醒用的 1=周一..7=周日
@@ -755,7 +755,7 @@ function interleave(a: string[], b: string[]): string[] {
   return out;
 }
 
-export function effectiveSettings(state: AppState, childId: string): Settings {
+export function effectiveSettings(state: AppState, userId: string): Settings {
   const base = state.settings;
   const result: Settings = {
     wordsPerSession: base.wordsPerSession,
@@ -776,35 +776,35 @@ export function effectiveSettings(state: AppState, childId: string): Settings {
     lookupUrl: base.lookupUrl,
     lookupHosts: base.lookupHosts
   };
-  const child = state.children.find((c: ChildProfile) => c.id === childId);
-  if (child) {
-    if (child.wordsPerSession !== undefined) {
-      result.wordsPerSession = child.wordsPerSession;
+  const user = state.users.find((c: UserProfile) => c.id === userId);
+  if (user) {
+    if (user.wordsPerSession !== undefined) {
+      result.wordsPerSession = user.wordsPerSession;
     }
-    if (child.maxSessionsPerDay !== undefined) {
-      result.maxSessionsPerDay = child.maxSessionsPerDay;
+    if (user.maxSessionsPerDay !== undefined) {
+      result.maxSessionsPerDay = user.maxSessionsPerDay;
     }
-    if (child.pauseNewRatio !== undefined) {
-      result.pauseNewRatio = child.pauseNewRatio;
+    if (user.pauseNewRatio !== undefined) {
+      result.pauseNewRatio = user.pauseNewRatio;
     }
   }
   return result;
 }
 
-export function buildStudyPlan(state: AppState, childId: string, now: number): PlanResult {
-  if (!childId) {
-    return { cards: [], reason: REASON_NO_CHILD };
+export function buildStudyPlan(state: AppState, userId: string, now: number): PlanResult {
+  if (!userId) {
+    return { cards: [], reason: REASON_NO_USER };
   }
-  const cfg = effectiveSettings(state, childId);
+  const cfg = effectiveSettings(state, userId);
   const base = cfg.wordsPerSession;
-  const dueSoundCount = duePhonemeSymbols(state, childId, now).length;
+  const dueSoundCount = duePhonemeSymbols(state, userId, now).length;
   // 复习量偏大时单轮最多增加 30%，多出的名额只给到期复习卡
   const extraBudget = Math.floor(base * cfg.reviewBumpRatio);
   // 音标优先：音标全部掌握之前只安排音标卡；每轮数量不小于用户设置
-  if (cfg.studyMode === 'sounds' && !allPhonemesMastered(state, childId)) {
+  if (cfg.studyMode === 'sounds' && !allPhonemesMastered(state, userId)) {
     const target = dueSoundCount > base ? Math.min(dueSoundCount, base + extraBudget) : base;
-    const cards = collectSoundCards(state, childId, now, target);
-    const soundDay = getDayState(state, childId, todayKey());
+    const cards = collectSoundCards(state, userId, now, target);
+    const soundDay = getDayState(state, userId, todayKey());
     if (soundDay.rounds >= cfg.maxSessionsPerDay) {
       return { cards: [], reason: REASON_DAILY_LIMIT };
     }
@@ -818,38 +818,38 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
     soundTarget = soundQuota + Math.min(dueSoundCount - soundQuota, extraBudget);
   }
   // 多收集一些音标，单词不足时用来补足每轮数量
-  const soundPool = collectSoundCards(state, childId, now, Math.max(soundTarget, base));
+  const soundPool = collectSoundCards(state, userId, now, Math.max(soundTarget, base));
   const soundCards = soundPool.slice(0, soundTarget);
-  const libs = childLibraries(state, childId);
+  const libs = userLibraries(state, userId);
   if (libs.length === 0) {
     if (cfg.studyMode === 'sounds' && soundCards.length > 0) {
       return { cards: soundCards, reason: REASON_NONE };
     }
     return { cards: [], reason: REASON_NO_LIBRARY };
   }
-  advanceIfComplete(state, childId, now);
-  const day = getDayState(state, childId, todayKey());
-  if (allDone(state, childId) && soundCards.length === 0 && day.rounds === 0) {
+  advanceIfComplete(state, userId, now);
+  const day = getDayState(state, userId, todayKey());
+  if (allDone(state, userId) && soundCards.length === 0 && day.rounds === 0) {
     return { cards: [], reason: REASON_ALL_DONE };
   }
   if (day.rounds >= cfg.maxSessionsPerDay) {
     return { cards: [], reason: REASON_DAILY_LIMIT };
   }
-  const cursor = ensureCursor(state, childId, now);
+  const cursor = ensureCursor(state, userId, now);
   if (!cursor) {
     return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_NO_LIBRARY };
   }
-  const unit = findUnit(state, childId, cursor.libraryId, cursor.unitId);
+  const unit = findUnit(state, userId, cursor.libraryId, cursor.unitId);
   if (!unit && day.rounds === 0) {
     return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_ALL_DONE };
   }
 
-  const due = dueWordKeys(state, childId, now);
+  const due = dueWordKeys(state, userId, now);
   const newKeys: string[] = [];
   if (unit) {
     for (const spelling of unit.words) {
       const key = normWord(spelling);
-      const review = findReview(state, childId, ItemKind.WORD, key);
+      const review = findReview(state, userId, ItemKind.WORD, key);
       const entry = findEntry(state, spelling);
       if (!review && entry) {
         newKeys.push(key);
@@ -900,7 +900,7 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
   // 新词与到期词不足时，用最久未复习的旧词补足单词名额；
   // 每天第 0 轮同样适用，避免当前单元没有新词、也没有到期词时没有内容可学
   if (cards.length < wordLimit) {
-    const oldCards = oldLearnedWordCards(state, childId, cursor.libraryId, picked, wordLimit - cards.length, now);
+    const oldCards = oldLearnedWordCards(state, userId, cursor.libraryId, picked, wordLimit - cards.length, now);
     for (const card of oldCards) {
       cards.push(card);
     }
@@ -918,15 +918,15 @@ export function buildStudyPlan(state: AppState, childId: string, now: number): P
 }
 
 // 只复习到期内容：按遗忘曲线的到期时间从早到晚取，数量不超过每轮学习个数，不引入新词/新音标
-export function buildReviewPlan(state: AppState, childId: string, now: number): PlanResult {
-  if (!childId) {
-    return { cards: [], reason: REASON_NO_CHILD };
+export function buildReviewPlan(state: AppState, userId: string, now: number): PlanResult {
+  if (!userId) {
+    return { cards: [], reason: REASON_NO_USER };
   }
-  const base = Math.max(1, effectiveSettings(state, childId).wordsPerSession);
-  const dueWords = dueWordKeys(state, childId, now);
-  const dueSounds = duePhonemeSymbols(state, childId, now);
+  const base = Math.max(1, effectiveSettings(state, userId).wordsPerSession);
+  const dueWords = dueWordKeys(state, userId, now);
+  const dueSounds = duePhonemeSymbols(state, userId, now);
   const due = state.reviews
-    .filter((r: ReviewState) => r.childId === childId && r.dueAt > 0 && r.dueAt <= now)
+    .filter((r: ReviewState) => r.userId === userId && r.dueAt > 0 && r.dueAt <= now)
     .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt);
   const cards: SessionCard[] = [];
   for (const review of due) {
@@ -956,7 +956,7 @@ export function buildReviewPlan(state: AppState, childId: string, now: number): 
         added.push(card.key);
       }
     }
-    for (const key of weakWordKeys(state, childId)) {
+    for (const key of weakWordKeys(state, userId)) {
       if (cards.length >= base) {
         break;
       }
@@ -1183,9 +1183,9 @@ export function buildFillPlan(word: string, random: () => number = Math.random):
   return { maskedWord: chars.join(''), options: shuffleWith(tiles, random) };
 }
 
-function practiceWordKeys(state: AppState, childId: string, now: number): string[] {
+function practiceWordKeys(state: AppState, userId: string, now: number): string[] {
   const keys: string[] = [];
-  const due = dueWordKeys(state, childId, now);
+  const due = dueWordKeys(state, userId, now);
   for (const key of due) {
     if (!keys.includes(key)) {
       keys.push(key);
@@ -1194,7 +1194,7 @@ function practiceWordKeys(state: AppState, childId: string, now: number): string
   // 已学过的词不限于当前单元：换单元或刚学完一轮后也能直接练习
   const learned = state.reviews
     .filter((r: ReviewState) =>
-      r.childId === childId && r.kind === ItemKind.WORD && r.reps > 0)
+      r.userId === userId && r.kind === ItemKind.WORD && r.reps > 0)
     .sort((a: ReviewState, b: ReviewState) => b.lastAt - a.lastAt);
   for (const review of learned) {
     if (!keys.includes(review.key)) {
@@ -1204,18 +1204,18 @@ function practiceWordKeys(state: AppState, childId: string, now: number): string
   return keys.slice(0, 10);
 }
 
-export function buildQuiz(state: AppState, childId: string, now: number): QuizPlan {
-  if (!childId) {
-    return { questions: [], reason: REASON_NO_CHILD };
+export function buildQuiz(state: AppState, userId: string, now: number): QuizPlan {
+  if (!userId) {
+    return { questions: [], reason: REASON_NO_USER };
   }
-  if (childLibraries(state, childId).length === 0) {
+  if (userLibraries(state, userId).length === 0) {
     return { questions: [], reason: REASON_NO_LIBRARY };
   }
-  const keys = practiceWordKeys(state, childId, now);
+  const keys = practiceWordKeys(state, userId, now);
   if (keys.length === 0) {
     return { questions: [], reason: REASON_NO_LEARNED };
   }
-  return buildQuizForKeys(state, childId, keys);
+  return buildQuizForKeys(state, userId, keys);
 }
 
 export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell'];
@@ -1434,9 +1434,9 @@ export function buildWordQuestion(state: AppState, key: string, typeIndex: numbe
 }
 
 // 音标练习：播放音标，从选项中选出含有该音标的单词
-export function buildSoundQuestion(state: AppState, childId: string, symbol: string): QuizQuestion | null {
+export function buildSoundQuestion(state: AppState, userId: string, symbol: string): QuizQuestion | null {
   const candidates: string[] = [];
-  for (const library of childLibraries(state, childId)) {
+  for (const library of userLibraries(state, userId)) {
     for (const unit of library.units) {
       for (const spelling of unit.words) {
         const key = normWord(spelling);
@@ -1518,9 +1518,9 @@ export function buildSoundQuestion(state: AppState, childId: string, symbol: str
 }
 
 // 答错重新入队时复用原题型，只重新洗牌选项
-export function rebuildQuestion(state: AppState, childId: string, question: QuizQuestion): QuizQuestion {
+export function rebuildQuestion(state: AppState, userId: string, question: QuizQuestion): QuizQuestion {
   if (question.kind === ItemKind.PHONEME) {
-    const rebuilt = buildSoundQuestion(state, childId, question.key);
+    const rebuilt = buildSoundQuestion(state, userId, question.key);
     if (rebuilt) {
       return rebuilt;
     }
@@ -1547,7 +1547,7 @@ export function rebuildQuestion(state: AppState, childId: string, question: Quiz
   return wordQuestionOfType(state, entry, question.type);
 }
 
-export function buildQuizForKeys(state: AppState, childId: string, keys: string[]): QuizPlan {
+export function buildQuizForKeys(state: AppState, userId: string, keys: string[]): QuizPlan {
   if (keys.length === 0) {
     return { questions: [], reason: REASON_NO_LEARNED };
   }

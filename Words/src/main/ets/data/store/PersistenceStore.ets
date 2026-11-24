@@ -100,7 +100,7 @@ export class PersistenceStore {
     }, delayMs);
   }
 
-  // 立即落盘：回合结束、切换孩子、设置变更等关键节点
+  // 立即落盘：回合结束、切换用户、设置变更等关键节点
   saveNow(): void {
     if (this.statePath.length === 0) {
       return;
@@ -155,7 +155,7 @@ export class PersistenceStore {
     const dirty: DirtyFlags = copyDirty(this.dirty);
     this.dirty = emptyDirty();
     // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
-    dirty.children = true;
+    dirty.users = true;
     dirty.libraries = true;
     dirty.days = true;
     dirty.cursors = true;

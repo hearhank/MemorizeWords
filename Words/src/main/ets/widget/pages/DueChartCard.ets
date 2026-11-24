@@ -3,7 +3,7 @@ let dueChartStorage = new LocalStorage();
 @Entry(dueChartStorage)
 @Component
 struct DueChartCard {
-  @LocalStorageProp('childName') childName: string = '';
+  @LocalStorageProp('userName') userName: string = '';
   @LocalStorageProp('buckets') buckets: string = '';
   @LocalStorageProp('libraryName') libraryName: string = '';
   @LocalStorageProp('uiLanguage') uiLanguage: string = 'en';

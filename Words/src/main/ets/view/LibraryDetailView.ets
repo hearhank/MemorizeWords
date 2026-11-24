@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Cursor, Library, Unit, meaningText } from '../model/Models';
+import { UserProfile, Cursor, Library, Unit, meaningText } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
@@ -12,6 +12,7 @@ export struct LibraryDetailView {
   onBack: () => void = () => {};
   onOpenUnit: (libraryId: string, unitId: string) => void = () => {};
   onOpenWord: (word: string) => void = () => {};
+  onAddWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
   @State query: string = '';
@@ -34,16 +35,16 @@ export struct LibraryDetailView {
     return library ? library.units : [];
   }
 
-  private child(): ChildProfile | undefined {
-    return this.store.activeChild();
+  private user(): UserProfile | undefined {
+    return this.store.activeUser();
   }
 
   private currentUnitId(): string {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return '';
     }
-    const cursor = this.store.state.cursors.find((c: Cursor) => c.childId === child.id);
+    const cursor = this.store.state.cursors.find((c: Cursor) => c.userId === user.id);
     return cursor ? cursor.unitId : '';
   }
 
@@ -58,11 +59,11 @@ export struct LibraryDetailView {
   }
 
   private mastered(unit: Unit): number {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return 0;
     }
-    return masteredCount(this.store.state, child.id, unit);
+    return masteredCount(this.store.state, user.id, unit);
   }
 
   private results(): string[] {
@@ -150,6 +151,10 @@ export struct LibraryDetailView {
                   Text(this.t('Open', '打开'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
+                } else {
+                  Text(this.t('Add entry', '添加词条'))
+                    .fontSize(12)
+                    .fontColor(Palette.warning)
                 }
               }
               .width('100%')
@@ -159,6 +164,8 @@ export struct LibraryDetailView {
               .onClick(() => {
                 if (this.hasEntry(word)) {
                   this.onOpenWord(word);
+                } else {
+                  this.onAddWord(word);
                 }
               })
             }, (word: string, index: number) => `${index}_${word}`)

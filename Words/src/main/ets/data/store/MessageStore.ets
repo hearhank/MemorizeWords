@@ -1,4 +1,4 @@
-import { AppMessage, ChildProfile } from '../../model/Models';
+import { AppMessage, UserProfile } from '../../model/Models';
 import {
   appendMessage,
   pruneMessages as pruneMessageList,
@@ -54,8 +54,8 @@ export class MessageStore {
     return upsertNoticeEntry(this.host.state, kind, active, title, body, doneTitle, doneBody, Date.now());
   }
 
-  private activeChild(): ChildProfile | undefined {
-    return this.host.state.children.find((c: ChildProfile) => c.id === this.host.state.activeChildId);
+  private activeUser(): UserProfile | undefined {
+    return this.host.state.users.find((c: UserProfile) => c.id === this.host.state.activeUserId);
   }
 
   // 到期复习和备份提醒是持续状态：有就保留一条，没有就移除
@@ -63,12 +63,12 @@ export class MessageStore {
     const now = Date.now();
     const zh = this.host.state.settings.uiLanguage === 'zh';
     let changed = this.pruneMessages(now);
-    const child = this.activeChild();
-    if (!child) {
+    const user = this.activeUser();
+    if (!user) {
       return;
     }
-    const words = reviewWordTotal(this.host.state, child.id, now);
-    const sounds = duePhonemeSymbols(this.host.state, child.id, now).length;
+    const words = reviewWordTotal(this.host.state, user.id, now);
+    const sounds = duePhonemeSymbols(this.host.state, user.id, now).length;
     if (this.upsertNotice('review', words + sounds > 0,
       zh ? '该复习了' : 'Time to review',
       zh ? `${words} 个单词、${sounds} 个音标已到期，点击开始复习。`

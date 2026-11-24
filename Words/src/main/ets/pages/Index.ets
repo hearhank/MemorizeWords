@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
-import { CardTarget, ChildProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_CHILD, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
+import { CardTarget, UserProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_USER, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { FileService, SaveResult } from './../service/FileService';
 import { TtsService } from './../service/TtsService';
 import { ReminderService } from './../service/ReminderService';
@@ -8,7 +8,7 @@ import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
 import { ChartView } from './../view/ChartView';
-import { ChildView } from './../view/ChildView';
+import { UserView } from './../view/UserView';
 import { StudyView } from './../view/StudyView';
 import { PracticeView } from './../view/PracticeView';
 import { CardView } from './../view/CardView';
@@ -42,8 +42,10 @@ struct Index {
   @State routeUnitId: string = '';
   @State libraryBackRoute: string = 'main';
   @State dictBackRoute: string = 'main';
+  @State dictSpecMode: boolean = false;
+  @State dictAddWord: string = '';
   @State reportBackRoute: string = 'settings';
-  @State newChildName: string = '';
+  @State newUserName: string = '';
   @State cardStack: CardTarget[] = [];
   @State cardIndex: number = 0;
   @State cardReturnRoute: string = 'main';
@@ -51,9 +53,13 @@ struct Index {
   @State practiceReturnTab: number = 1;
   @State studyBackRoute: string = 'main';
   @State practiceBackRoute: string = 'main';
+  // 弱项/收藏学习从哪来回哪去；收藏学习结束后接一轮练习
+  @State weakBackRoute: string = 'main';
+  @State weakPracticeAfter: boolean = false;
+  @State pinnedStudyKeys: string[] = [];
   @State settingsSection: string = '';
   @State settingsBackTick: number = 0;
-  // 主界面重建计数器：返回主界面时 +1，重建 Today/Chart 等子树；切换孩子不再使用
+  // 主界面重建计数器：返回主界面时 +1，重建 Today/Chart 等子树；切换用户不再使用
   @State mainKey: number = 0;
   // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
   @State themeKey: number = 0;
@@ -87,15 +93,14 @@ struct Index {
       return true;
     }
     if (this.route === 'weak-study') {
-      this.route = 'child';
-      this.bump();
+      this.leaveWeakStudy();
       return true;
     }
     if (this.route === 'practice') {
       this.leavePractice();
       return true;
     }
-    if (this.route === 'child') {
+    if (this.route === 'user') {
       this.goMain(1);
       return true;
     }
@@ -200,7 +205,7 @@ struct Index {
       this.toast(this.t('Failed to load local data', '本地数据加载失败'));
     }
     this.ready = true;
-    this.route = this.store.state.children.length > 0 ? 'main' : 'onboarding';
+    this.route = this.store.state.users.length > 0 ? 'main' : 'onboarding';
     this.bump();
     this.syncTts();
     this.consumeCardRoute();
@@ -213,21 +218,21 @@ struct Index {
   }
 
   private createFirstLearner(): void {
-    const name = this.newChildName.trim().length > 0 ? this.newChildName.trim() : 'User';
-    this.newChildName = '';
-    this.store.createChild(name);
+    const name = this.newUserName.trim().length > 0 ? this.newUserName.trim() : 'User';
+    this.newUserName = '';
+    this.store.createUser(name);
     this.syncTts();
     this.route = 'main';
     this.bump();
   }
 
-  // 把当前孩子的语速与音色同步给 TTS；切换孩子后同样调用
+  // 把当前用户的语速与音色同步给 TTS；切换用户后同样调用
   private syncTts(): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return;
     }
-    TtsService.get().configure(ttsRateOf(child), ttsPersonOf(child));
+    TtsService.get().configure(ttsRateOf(user), ttsPersonOf(user));
   }
 
   // record 为空表示只弹提示；result/error 会同时写入 24 小时消息中心
@@ -246,32 +251,32 @@ struct Index {
     return tr(this.store, en, zh);
   }
 
-  private switchChild(childId: string): void {
-    this.store.switchChild(childId);
+  private switchUser(userId: string): void {
+    this.store.switchUser(userId);
     this.syncTts();
-    // 提醒跳过今天的判断依赖当前孩子，切换后重新发布
+    // 提醒跳过今天的判断依赖当前用户，切换后重新发布
     ReminderService.reschedule(this.store).catch(() => {});
     this.tab = 1;
-    // 只通过 revision 让依赖当前孩子的子树刷新，避免整页 Tabs 重建导致闪动
+    // 只通过 revision 让依赖当前用户的子树刷新，避免整页 Tabs 重建导致闪动
     this.bump();
   }
 
-  private activeChildName(): string {
-    const child = this.store.activeChild();
-    return child ? child.name : '';
+  private activeUserName(): string {
+    const user = this.store.activeUser();
+    return user ? user.name : '';
   }
 
   private goMain(tabIndex: number): void {
     this.tab = tabIndex;
-    this.route = this.store.state.children.length === 0 ? 'onboarding' : 'main';
+    this.route = this.store.state.users.length === 0 ? 'onboarding' : 'main';
     // 返回主界面时重建一次，确保今天页读取到最新的轮次状态
     this.mainKey += 1;
     this.bump();
   }
 
   private closeLibrary(): void {
-    if (this.libraryBackRoute === 'child') {
-      this.route = 'child';
+    if (this.libraryBackRoute === 'user') {
+      this.route = 'user';
       this.bump();
       return;
     }
@@ -321,7 +326,7 @@ struct Index {
   }
 
   private reasonText(reason: string): string {
-    if (reason === REASON_NO_CHILD) {
+    if (reason === REASON_NO_USER) {
       return this.t('Add a user first', '请先添加用户');
     }
     if (reason === REASON_NO_LIBRARY) {
@@ -344,13 +349,13 @@ struct Index {
 
   // backRoute 记录学习从哪个页面进入，退出时原路返回
   private startStudy(backRoute: string = 'main'): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     // 从单元进入是明确指定内容，不恢复上一轮学习快照
-    const plan: PlanResult = this.store.startStudy(child.id, backRoute !== 'unit');
+    const plan: PlanResult = this.store.startStudy(user.id, backRoute !== 'unit');
     if (plan.cards.length === 0) {
       this.toast(this.reasonText(plan.reason));
       this.bump();
@@ -372,12 +377,12 @@ struct Index {
 
   // Today 页的复习提醒：只复习到期内容，数量取用户设置的每轮学习个数
   private startReview(): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    const plan: PlanResult = this.store.startReview(child.id);
+    const plan: PlanResult = this.store.startReview(user.id);
     if (plan.cards.length === 0) {
       this.toast(this.reasonText(plan.reason));
       this.bump();
@@ -389,13 +394,13 @@ struct Index {
   }
 
   private startPractice(backRoute: string = 'main'): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
     // 练习刚学完的那一轮内容，单词与音标在同一个队列里
-    const reason = this.store.startPractice(child.id);
+    const reason = this.store.startPractice(user.id);
     if (reason.length > 0) {
       this.toast(this.reasonText(reason));
       this.bump();
@@ -413,17 +418,22 @@ struct Index {
       this.bump();
       return;
     }
+    if (this.practiceBackRoute === 'user') {
+      this.route = 'user';
+      this.bump();
+      return;
+    }
     this.goMain(this.practiceReturnTab);
   }
 
   // 图表页选中某一天后直接复习该天到期的词，不计入每日轮次
   private reviewDay(keys: string[]): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    const reason = this.store.startQuickReview(child.id, keys);
+    const reason = this.store.startQuickReview(user.id, keys);
     if (reason.length > 0) {
       this.toast(this.reasonText(reason));
       this.bump();
@@ -437,18 +447,18 @@ struct Index {
 
   // 首页错词本的一键重练：同样是临时队列，不消耗每日轮次
   private startPinnedReview(): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    const keys = this.store.pinnedWords(child.id);
+    const keys = this.store.pinnedWords(user.id);
     if (keys.length === 0) {
       this.toast(this.t('No pinned words yet', '还没有固定的错词'));
       this.bump();
       return;
     }
-    const reason = this.store.startQuickReview(child.id, keys);
+    const reason = this.store.startQuickReview(user.id, keys);
     if (reason.length > 0) {
       this.toast(this.reasonText(reason));
       this.bump();
@@ -462,24 +472,82 @@ struct Index {
 
   // 弱项学习入口：最多取 10 个弱项词，可反复学习，不消耗每日轮次
   private startWeakStudy(): void {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    const count = this.store.startWeakStudy(child.id);
+    const count = this.store.startWeakStudy(user.id);
     if (count === 0) {
       this.toast(this.t('No weak words yet', '暂无弱项词'));
       this.bump();
       return;
     }
+    this.weakBackRoute = 'main';
+    this.weakPracticeAfter = false;
     this.route = 'weak-study';
     this.bump();
   }
 
+  private leaveWeakStudy(): void {
+    if (this.weakBackRoute === 'user') {
+      this.route = 'user';
+      this.bump();
+      return;
+    }
+    this.goMain(2);
+  }
+
+  // 从缺失单词处进入词典，并预填新增表单
+  private openDictionaryAdd(word: string, backRoute: string): void {
+    this.dictAddWord = word;
+    this.dictSpecMode = false;
+    this.dictBackRoute = backRoute;
+    this.route = 'dictionary';
+    this.bump();
+  }
+
+  // 收藏夹点词：从该词起取一段学习，学完接着练这一段
+  private startPinnedStudy(keys: string[]): void {
+    const user = this.store.activeUser();
+    if (!user) {
+      this.toast(this.t('Add a user first', '请先添加用户'));
+      return;
+    }
+    const count = this.store.startPinnedStudy(user.id, keys);
+    if (count === 0) {
+      this.toast(this.t('No pinned words yet', '还没有固定的错词'));
+      this.bump();
+      return;
+    }
+    this.pinnedStudyKeys = keys;
+    this.weakBackRoute = 'user';
+    this.weakPracticeAfter = true;
+    this.route = 'weak-study';
+    this.bump();
+  }
+
+  private startPinnedPractice(): void {
+    const user = this.store.activeUser();
+    if (!user) {
+      this.toast(this.t('Add a user first', '请先添加用户'));
+      return;
+    }
+    const reason = this.store.startQuickReview(user.id, this.pinnedStudyKeys);
+    if (reason.length > 0) {
+      this.toast(this.reasonText(reason));
+      this.leaveWeakStudy();
+      return;
+    }
+    this.practiceBackRoute = 'user';
+    this.practiceReturnTab = 1;
+    this.route = 'practice';
+    this.bump();
+  }
+
   private async importWords(targetLibraryId: string): Promise<void> {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
@@ -494,27 +562,61 @@ struct Index {
           '文件太大，请拆分成多个小文件后再导入。'), 'error');
         return;
       }
-      const report: ImportReport = this.store.parseImport(picked.text, picked.name, child.id, targetLibraryId);
-      if (report.empty) {
-        this.toast(this.t('No new words found in this file', '这个文件里没有新词'), 'result');
-        return;
-      }
-      await this.store.applyImport(report);
-      let message = this.t(`${report.wordCount} words imported · ${report.duplicates} duplicates skipped`,
-        `已导入 ${report.wordCount} 个词 · 跳过 ${report.duplicates} 个重复词`);
-      if (report.skipped > 0) {
-        message += this.t(` · ${report.skipped} invalid lines skipped`, ` · 跳过 ${report.skipped} 行无效内容`);
-      }
-      if (report.missing.length > 0) {
-        message += this.t(` · ${report.missing.length} missing from dictionary`,
-          ` · 词典缺 ${report.missing.length} 个词`);
-      }
-      message += this.t(' · Export a backup to keep it safe', ' · 建议导出一次备份');
-      this.toast(message, 'result');
-      this.bump();
+      await this.importFromText(picked.text, picked.name, targetLibraryId, user.id);
     } catch (error) {
       this.toast(this.t('Could not read the text file', '无法读取这个文本文件'), 'error');
     }
+  }
+
+  // 粘贴导入与文件导入共用同一套解析与落盘逻辑
+  private async importPastedWords(text: string, targetLibraryId: string): Promise<void> {
+    const user = this.store.activeUser();
+    if (!user) {
+      this.toast(this.t('Add a user first', '请先添加用户'));
+      return;
+    }
+    try {
+      await this.importFromText(text, this.pastedLibraryName(text), targetLibraryId, user.id);
+    } catch (error) {
+      this.toast(this.t('Could not import the pasted text', '无法导入粘贴的内容'), 'error');
+    }
+  }
+
+  // 粘贴内容没有文件名，优先用首个 ### 单元标题作为新词库名
+  private pastedLibraryName(text: string): string {
+    for (const rawLine of text.replace(/\r/g, '').split('\n')) {
+      const line = rawLine.trim();
+      if (line.length === 0) {
+        continue;
+      }
+      if (line.startsWith('###') && line.substring(3).trim().length > 0) {
+        return line.substring(3).trim();
+      }
+      break;
+    }
+    return 'Pasted';
+  }
+
+  private async importFromText(text: string, fileName: string, targetLibraryId: string,
+    userId: string): Promise<void> {
+    const report: ImportReport = this.store.parseImport(text, fileName, userId, targetLibraryId);
+    if (report.empty) {
+      this.toast(this.t('No new words found in this content', '没有可导入的新词'), 'result');
+      return;
+    }
+    await this.store.applyImport(report);
+    let message = this.t(`${report.wordCount} words imported · ${report.duplicates} duplicates skipped`,
+      `已导入 ${report.wordCount} 个词 · 跳过 ${report.duplicates} 个重复词`);
+    if (report.skipped > 0) {
+      message += this.t(` · ${report.skipped} invalid lines skipped`, ` · 跳过 ${report.skipped} 行无效内容`);
+    }
+    if (report.missing.length > 0) {
+      message += this.t(` · ${report.missing.length} missing from dictionary`,
+        ` · 词典缺 ${report.missing.length} 个词`);
+    }
+    message += this.t(' · Export a backup to keep it safe', ' · 建议导出一次备份');
+    this.toast(message, 'result');
+    this.bump();
   }
 
   private async exportBackup(): Promise<void> {
@@ -555,9 +657,9 @@ struct Index {
         return;
       }
       const message = this.t(
-        `${preview.children} users, ${preview.libraries} libraries, ${preview.dictionary} words.\n\n` +
+        `${preview.users} users, ${preview.libraries} libraries, ${preview.dictionary} words.\n\n` +
         'Skip existing keeps local data and adds only new items. Overwrite replaces all local data.',
-        `${preview.children} 个用户、${preview.libraries} 个词库、${preview.dictionary} 个词条。\n\n` +
+        `${preview.users} 个用户、${preview.libraries} 个词库、${preview.dictionary} 个词条。\n\n` +
         '跳过已有：保留本地数据，只补充新内容。覆盖：用备份替换全部本地数据。');
       const result = await this.getUIContext().getPromptAction().showDialog({
         title: this.t('Import backup', '导入备份'),
@@ -621,34 +723,34 @@ struct Index {
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'study'),
           onToast: (message: string) => this.toast(message)
         })
-      } else if (this.route === 'child') {
-        ChildView({
+      } else if (this.route === 'user') {
+        UserView({
           revision: this.revision,
           onBack: () => this.goMain(1),
-          onSwitch: (childId: string) => {
-            this.switchChild(childId);
+          onSwitch: (userId: string) => {
+            this.switchUser(userId);
             this.route = 'main';
             this.bump();
           },
           onOpenLibrary: (libraryId: string) => {
-            this.libraryBackRoute = 'child';
+            this.libraryBackRoute = 'user';
             this.routeLibraryId = libraryId;
             this.route = 'library';
             this.bump();
           },
-          onStartWeakStudy: () => this.startWeakStudy(),
+          onStartPinnedStudy: (keys: string[]) => this.startPinnedStudy(keys),
           onChange: () => this.bump()
         })
       } else if (this.route === 'weak-study') {
         StudyView({
           onChange: () => this.bump(),
-          onExit: () => {
-            this.route = 'child';
-            this.bump();
-          },
+          onExit: () => this.leaveWeakStudy(),
           onDone: () => {
-            this.route = 'child';
-            this.bump();
+            if (this.weakPracticeAfter) {
+              this.startPinnedPractice();
+              return;
+            }
+            this.leaveWeakStudy();
           },
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'weak-study'),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'weak-study'),
@@ -675,6 +777,7 @@ struct Index {
           },
           onClose: () => this.closeCard(),
           onOpenWord: (word: string) => this.pushCard(ItemKind.WORD, normWord(word)),
+          onAddWord: (word: string) => this.openDictionaryAdd(word, 'card'),
           onOpenPhoneme: (symbol: string) => this.pushCard(ItemKind.PHONEME, symbol),
           onPracticeSound: (symbol: string) => {
             this.routeSymbol = symbol;
@@ -711,9 +814,9 @@ struct Index {
           libraryId: this.routeLibraryId,
           onBack: () => this.closeLibrary(),
           onOpenUnit: (libraryId: string, unitId: string) => {
-            const child = this.store.activeChild();
-            if (child) {
-              this.store.focusUnit(child.id, libraryId, unitId);
+            const user = this.store.activeUser();
+            if (user) {
+              this.store.focusUnit(user.id, libraryId, unitId);
             }
             this.routeLibraryId = libraryId;
             this.routeUnitId = unitId;
@@ -721,6 +824,7 @@ struct Index {
             this.bump();
           },
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'library'),
+          onAddWord: (word: string) => this.openDictionaryAdd(word, 'library'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
@@ -742,8 +846,16 @@ struct Index {
             this.bump();
           },
           onImportUnits: (libraryId: string) => this.importWords(libraryId),
+          onPasteImportUnits: (libraryId: string, text: string) => this.importPastedWords(text, libraryId),
           onChange: () => this.bump(),
-          onToast: (message: string) => this.toast(message)
+          onToast: (message: string) => this.toast(message),
+          onOpenDictionarySpec: () => {
+            this.dictBackRoute = 'library-manage';
+            this.dictSpecMode = true;
+            this.dictAddWord = '';
+            this.route = 'dictionary';
+            this.bump();
+          }
         })
       } else if (this.route === 'unit') {
         UnitDetailView({
@@ -756,12 +868,15 @@ struct Index {
           },
           onStudy: () => this.startStudy('unit'),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'unit'),
+          onAddWord: (word: string) => this.openDictionaryAdd(word, 'unit'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
       } else if (this.route === 'dictionary') {
         DictionaryView({
           revision: this.revision,
+          startSpec: this.dictSpecMode,
+          prefillWord: this.dictAddWord,
           onBack: () => {
             this.route = this.dictBackRoute;
             this.bump();
@@ -788,6 +903,7 @@ struct Index {
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message),
           onImportWords: () => this.importWords(''),
+          onPasteImportWords: (text: string) => this.importPastedWords(text, ''),
           onImportBackup: () => this.importBackup(),
           onManageLibrary: (libraryId: string) => {
             this.routeLibraryId = libraryId;
@@ -799,6 +915,8 @@ struct Index {
           },
           onOpenDictionary: () => {
             this.dictBackRoute = 'settings';
+            this.dictSpecMode = false;
+            this.dictAddWord = '';
             this.route = 'dictionary';
             this.bump();
           },
@@ -827,7 +945,6 @@ struct Index {
   @Builder
   onboardingView() {
     Column({ space: 16 }) {
-      Blank()
       Text('Memorize')
         .fontSize(34)
         .fontWeight(FontWeight.Bold)
@@ -840,14 +957,14 @@ struct Index {
       Text(this.t('Create a profile for the first user to begin.', '给第一个用户建档，开始学习。'))
         .fontSize(13)
         .fontColor(Palette.sub)
-      TextInput({ placeholder: this.t('User name', '用户名字'), text: this.newChildName })
+      TextInput({ placeholder: this.t('User name', '用户名字'), text: this.newUserName })
         .constraintSize({ minHeight: 48 })
         .borderRadius(12)
         .backgroundColor(Palette.surface)
         .padding({ left: 14, right: 14 })
         .margin({ top: 8 })
         .onChange((value: string) => {
-          this.newChildName = value;
+          this.newUserName = value;
         })
         .onSubmit(() => {
           this.createFirstLearner();
@@ -865,8 +982,8 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 28, right: 28, top: 48 })
-    .justifyContent(FlexAlign.Start)
+    .padding({ left: 28, right: 28, top: 48, bottom: 48 })
+    .justifyContent(FlexAlign.Center)
     .backgroundColor(Palette.bg)
   }
 
@@ -897,7 +1014,7 @@ struct Index {
               this.bump();
             })
           Blank()
-          Text(this.activeChildName())
+          Text(this.activeUserName())
             .fontSize(13)
             .fontColor(Palette.primary)
             .maxLines(1)
@@ -907,7 +1024,7 @@ struct Index {
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
             .onClick(() => {
-              this.route = 'child';
+              this.route = 'user';
               this.bump();
             })
         }
@@ -950,8 +1067,7 @@ struct Index {
             onOpenMessages: () => {
               this.route = 'messages';
               this.bump();
-            },
-            onChange: () => this.bump()
+            }
           })
         }
         .tabBar(this.t('Today', '今天'))
@@ -960,7 +1076,9 @@ struct Index {
           ChartView({
             revision: this.revision,
             onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'main'),
-            onReviewWords: (keys: string[]) => this.reviewDay(keys)
+            onReviewWords: (keys: string[]) => this.reviewDay(keys),
+            onStartWeakStudy: () => this.startWeakStudy(),
+            onChange: () => this.bump()
           })
         }
         .tabBar(this.t('Chart', '图表'))

@@ -15,8 +15,8 @@ export interface StoreHost {
   syncNotices(): void;
   logMessage(kind: string, title: string, body: string): void;
   reportError(scope: string, code: string, detail: string): void;
-  createStarterLibrary(childId: string): string;
-  dropSnapshotsOf(childId: string): void;
+  createStarterLibrary(userId: string): string;
+  dropSnapshotsOf(userId: string): void;
   cardConfigChanged(): boolean;
   rebuildDatabase(): Promise<void>;
   markCardDirty(): void;

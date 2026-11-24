@@ -20,6 +20,10 @@ import {
 
 const PAGE_SIZE: number = 50;
 const CATEGORY_ALL: string = 'ALL';
+// 词条规范的类型筛选：单词 / 语句
+const SPEC_KIND_ALL: string = 'ALL';
+const SPEC_KIND_WORD: string = 'WORD';
+const SPEC_KIND_SENTENCE: string = 'SENTENCE';
 // 搜索输入防抖：1 万词条下逐键全量扫描会掉帧
 const SEARCH_DEBOUNCE_MS: number = 200;
 
@@ -28,6 +32,10 @@ export struct DictionaryView {
   store: AppStore = AppStore.get();
   @Prop @Watch('onRevision') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
+  // 从“缺 X 个词”进入时直接打开词条规范
+  startSpec: boolean = false;
+  // 从缺失单词处进入时预填并打开新增表单
+  prefillWord: string = '';
   onBack: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
@@ -41,6 +49,7 @@ export struct DictionaryView {
   @State mode: string = 'list';
   // 词条规范：待整理、音标待规范、缺失词条合并成一个列表
   @State specMode: boolean = false;
+  @State specKind: string = SPEC_KIND_ALL;
   @State category: string = CATEGORY_ALL;
   @State page: number = 0;
   @State formWord: string = '';
@@ -69,9 +78,14 @@ export struct DictionaryView {
   private lookupDialog: CustomDialogController | null = null;
 
   aboutToAppear(): void {
-    const child = this.store.activeChild();
-    this.accent = child ? this.store.settingsFor(child.id).ipaAccent : this.store.settings().ipaAccent;
+    const user = this.store.activeUser();
+    this.accent = user ? this.store.settingsFor(user.id).ipaAccent : this.store.settings().ipaAccent;
+    this.specMode = this.startSpec;
+    this.specKind = SPEC_KIND_ALL;
     this.reloadAll();
+    if (this.prefillWord.trim().length > 0) {
+      this.startAdd(this.prefillWord);
+    }
   }
 
   aboutToDisappear(): void {
@@ -80,14 +94,66 @@ export struct DictionaryView {
 
   private filteredRows(): DictEntry[] {
     const q = normWord(this.query);
-    const list = this.specMode ? this.specCache : this.allEntries();
+    const list = this.specMode
+      ? this.specCache.filter((e: DictEntry) => this.kindMatches(e.word))
+      : this.allEntries();
     if (q.length === 0) {
       return list;
     }
-    return list.filter((e: DictEntry) =>
+    const matched = list.filter((e: DictEntry) =>
       normWord(e.word).includes(q) ||
       (e.origin !== undefined && normWord(e.origin).includes(q)) ||
       e.meaning.toLowerCase().includes(q) || e.meaningCn.toLowerCase().includes(q));
+    // 完全匹配排最前，其次是前缀匹配，最后才是释义或中间的包含匹配
+    matched.sort((a: DictEntry, b: DictEntry) => {
+      const ra = this.searchRank(a, q);
+      const rb = this.searchRank(b, q);
+      if (ra !== rb) {
+        return ra - rb;
+      }
+      return normWord(a.word).localeCompare(normWord(b.word));
+    });
+    return matched;
+  }
+
+  private searchRank(entry: DictEntry, q: string): number {
+    const word = normWord(entry.word);
+    const origin = entry.origin !== undefined ? normWord(entry.origin) : '';
+    if (word === q || origin === q) {
+      return 0;
+    }
+    if (word.startsWith(q) || origin.startsWith(q)) {
+      return 1;
+    }
+    if (word.includes(q) || origin.includes(q)) {
+      return 2;
+    }
+    return 3;
+  }
+
+  // 语句按是否含空格判断，短语和句子都归入“语句”
+  private isPhrase(word: string): boolean {
+    return word.trim().indexOf(' ') >= 0;
+  }
+
+  private kindMatches(word: string): boolean {
+    if (this.specKind === SPEC_KIND_WORD) {
+      return !this.isPhrase(word);
+    }
+    if (this.specKind === SPEC_KIND_SENTENCE) {
+      return this.isPhrase(word);
+    }
+    return true;
+  }
+
+  private specKindLabel(kind: string): string {
+    if (kind === SPEC_KIND_WORD) {
+      return this.t('Words', '单词');
+    }
+    if (kind === SPEC_KIND_SENTENCE) {
+      return this.t('Phrases', '语句');
+    }
+    return this.t('All', '全部');
   }
 
   private allEntries(): DictEntry[] {
@@ -313,9 +379,10 @@ export struct DictionaryView {
     const start = this.page * PAGE_SIZE;
     this.rows = all.slice(start, start + PAGE_SIZE);
     const q = normWord(this.query);
+    const missing = this.missingAll.filter((word: string) => this.kindMatches(word));
     this.missingItems = q.length === 0
-      ? this.missingAll
-      : this.missingAll.filter((word: string) => normWord(word).includes(q));
+      ? missing
+      : missing.filter((word: string) => normWord(word).includes(q));
   }
 
   // 「词条规范」数量与缺失词缓存只在数据变化时重算，打字和翻页不触发
@@ -363,6 +430,12 @@ export struct DictionaryView {
 
   private setCategory(next: string): void {
     this.category = next;
+    this.page = 0;
+    this.reloadRows();
+  }
+
+  private setSpecKind(next: string): void {
+    this.specKind = next;
     this.page = 0;
     this.reloadRows();
   }
@@ -442,10 +515,10 @@ export struct DictionaryView {
     }
   }
 
-  private startAdd(): void {
+  private startAdd(word: string = ''): void {
     this.mode = 'add';
     this.editingOriginal = '';
-    this.formWord = '';
+    this.formWord = word.trim();
     this.formIpa = '';
     this.formPos = '';
     this.formMeaning = '';
@@ -490,7 +563,9 @@ export struct DictionaryView {
       return;
     }
     if (this.mode === 'add') {
-      const ok = await this.store.addWord(this.formWord, this.formIpa, this.formPos, this.formMeaning, this.formExample);
+      // 表单只有一个音标输入框，另一个音标沿用同一个值
+      const ok = await this.store.addWord(this.formWord, this.formIpa, this.formPos, this.formMeaning,
+        this.formExample, '', this.formIpa);
       if (!ok) {
         this.onToast(this.t('This word already exists', '该词条已存在'));
         return;
@@ -501,8 +576,10 @@ export struct DictionaryView {
         normWord(e.word) === normWord(this.editingOriginal));
       const hadCleanup = before !== undefined && cleanupReason(before) !== CLEANUP_NONE;
       const systemEdit = this.editingIsSystem();
+      // 原词条没有美式音标时，用当前输入的英式音标补上，避免保存后缺音标
+      const ipaUs = before !== undefined && before.ipaUs.trim().length === 0 ? this.formIpa : '';
       const ok = await this.store.updateWord(this.editingOriginal, this.formWord, this.formIpa, this.formPos,
-        this.formMeaning, this.formExample);
+        this.formMeaning, this.formExample, '', ipaUs);
       if (!ok) {
         this.onToast(this.t('Could not update this word', '无法更新该词条'));
         return;
@@ -578,20 +655,22 @@ export struct DictionaryView {
         .width('100%')
         .padding({ left: 20, right: 20 })
 
-      TextInput({ placeholder: this.t('Search word or meaning', '搜索单词或释义'), text: this.query })
-        .constraintSize({ minHeight: 44 })
-        .borderRadius(12)
-        .backgroundColor(Palette.surface)
-        .padding({ left: 14, right: 14 })
-        .margin({ left: 20, right: 20 })
-        .onChange((value: string) => {
-          this.query = value;
-          // 搜索时跳到全部字母，避免被当前字母筛选挡住
-          if (value.trim().length > 0) {
-            this.category = CATEGORY_ALL;
-          }
-          this.scheduleSearch();
-        })
+      if (!this.specMode) {
+        TextInput({ placeholder: this.t('Search word or meaning', '搜索单词或释义'), text: this.query })
+          .constraintSize({ minHeight: 44 })
+          .borderRadius(12)
+          .backgroundColor(Palette.surface)
+          .padding({ left: 14, right: 14 })
+          .margin({ left: 20, right: 20 })
+          .onChange((value: string) => {
+            this.query = value;
+            // 搜索时跳到全部字母，避免被当前字母筛选挡住
+            if (value.trim().length > 0) {
+              this.category = CATEGORY_ALL;
+            }
+            this.scheduleSearch();
+          })
+      }
 
       if (!this.specMode) {
         Row({ space: 8 }) {
@@ -634,6 +713,7 @@ export struct DictionaryView {
           .borderRadius(10)
           .onClick(() => {
             this.specMode = !this.specMode;
+            this.specKind = SPEC_KIND_ALL;
             this.cancelSearch();
             this.query = '';
             this.category = CATEGORY_ALL;
@@ -643,6 +723,21 @@ export struct DictionaryView {
           })
       }
       .margin({ left: 20, right: 20 })
+
+      if (this.specMode) {
+        Row({ space: 8 }) {
+          ForEach([SPEC_KIND_ALL, SPEC_KIND_WORD, SPEC_KIND_SENTENCE], (kind: string) => {
+            Text(this.specKindLabel(kind))
+              .fontSize(12)
+              .fontColor(this.specKind === kind ? Palette.onPrimary : Palette.ink)
+              .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+              .backgroundColor(this.specKind === kind ? Palette.primary : Palette.surface)
+              .borderRadius(9)
+              .onClick(() => this.setSpecKind(kind))
+          }, (kind: string) => `spec_kind_${kind}`)
+        }
+        .margin({ left: 20, right: 20 })
+      }
 
       if (this.specMode) {
         this.missingSection()

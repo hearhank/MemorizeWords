@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
   AppState,
-  ChildProfile,
+  UserProfile,
   DayState,
   DictEntry,
   Grade,
@@ -50,9 +50,9 @@ import {
 } from '../main/ets/logic/Scheduler';
 import { PHONEMES, PhonemeInfo } from '../main/ets/data/PhonemeData';
 
-function reviewOf(key: string, childId: string): ReviewState {
+function reviewOf(key: string, userId: string): ReviewState {
   return {
-    childId: childId,
+    userId: userId,
     kind: ItemKind.WORD,
     key: key,
     ease: 2.5,
@@ -71,9 +71,9 @@ function reviewOf(key: string, childId: string): ReviewState {
 function baseState(): AppState {
   const state = createEmptyState();
   state.settings = defaultSettings();
-  const child: ChildProfile = { id: 'c1', name: 'Test', color: '#4F7CFF', createdAt: 0 };
-  state.children = [child];
-  state.activeChildId = 'c1';
+  const user: UserProfile = { id: 'c1', name: 'Test', color: '#4F7CFF', createdAt: 0 };
+  state.users = [user];
+  state.activeUserId = 'c1';
   const cat: DictEntry = {
     word: 'cat', ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: 'a small animal', meaningCn: '猫',
     example: '', builtin: true
@@ -84,13 +84,13 @@ function baseState(): AppState {
   };
   state.dictionary = [cat, dog];
   const unit: Unit = { id: 'u1', title: 'Unit 1', words: ['cat', 'dog'] };
-  const library: Library = { id: 'l1', childId: 'c1', name: 'Library', units: [unit] };
+  const library: Library = { id: 'l1', userId: 'c1', name: 'Library', units: [unit] };
   state.libraries = [library];
   return state;
 }
 
 // 造最近 days 天的完成记录，用于连续天数相关用例
-function addStreak(state: AppState, childId: string, days: number): void {
+function addStreak(state: AppState, userId: string, days: number): void {
   const dayMs = 24 * 60 * 60 * 1000;
   for (let offset = 0; offset < days; offset++) {
     const d = new Date(Date.now() - offset * dayMs);
@@ -98,8 +98,8 @@ function addStreak(state: AppState, childId: string, days: number): void {
     const dd = d.getDate();
     const date = `${d.getFullYear()}-${m < 10 ? '0' : ''}${m}-${dd < 10 ? '0' : ''}${dd}`;
     const item: DayState = {
-      key: `${childId}|${date}`,
-      childId: childId,
+      key: `${userId}|${date}`,
+      userId: userId,
       date: date,
       sessions: 1,
       rounds: 1,
@@ -148,12 +148,12 @@ export default function schedulerTest() {
       expect(review.intervalDays).assertEqual(1);
     });
 
-    it('child_settings_override_global_defaults', 0, () => {
+    it('user_settings_override_global_defaults', 0, () => {
       const state = baseState();
       state.settings.wordsPerSession = 12;
-      state.children[0].wordsPerSession = 6;
-      state.children[0].maxSessionsPerDay = 2;
-      state.children[0].pauseNewRatio = 0.4;
+      state.users[0].wordsPerSession = 6;
+      state.users[0].maxSessionsPerDay = 2;
+      state.users[0].pauseNewRatio = 0.4;
       const cfg = effectiveSettings(state, 'c1');
       expect(cfg.wordsPerSession).assertEqual(6);
       expect(cfg.maxSessionsPerDay).assertEqual(2);
@@ -459,7 +459,7 @@ export default function schedulerTest() {
         words.push(`w${i}`);
       }
       const unit: Unit = { id: 'u2', title: 'Big unit', words: words };
-      state.libraries = [{ id: 'l1', childId: 'c1', name: 'Library', units: [unit] }];
+      state.libraries = [{ id: 'l1', userId: 'c1', name: 'Library', units: [unit] }];
       const reviews: ReviewState[] = [];
       for (const word of words) {
         const review = reviewOf(word, 'c1');
@@ -533,16 +533,16 @@ export default function schedulerTest() {
     });
 
     it('tts_rate_clamps_and_person_defaults_to_auto', 0, () => {
-      const child = baseState().children[0];
-      expect(ttsRateOf(child)).assertEqual(1.0);
-      expect(ttsPersonOf(child)).assertEqual(0);
+      const user = baseState().users[0];
+      expect(ttsRateOf(user)).assertEqual(1.0);
+      expect(ttsPersonOf(user)).assertEqual(0);
       expect(clampTtsRate(0.1)).assertEqual(MIN_TTS_RATE);
       expect(clampTtsRate(2.5)).assertEqual(MAX_TTS_RATE);
       expect(clampTtsRate(0.92)).assertEqual(0.92);
-      child.ttsRate = 1.2;
-      child.ttsPerson = 8;
-      expect(ttsRateOf(child)).assertEqual(1.2);
-      expect(ttsPersonOf(child)).assertEqual(8);
+      user.ttsRate = 1.2;
+      user.ttsPerson = 8;
+      expect(ttsRateOf(user)).assertEqual(1.2);
+      expect(ttsPersonOf(user)).assertEqual(8);
     });
 
     it('reminder_skips_today_after_rounds_done', 0, () => {
@@ -683,15 +683,15 @@ export default function schedulerTest() {
 
     it('recall_seconds_default_to_thirty', 0, () => {
       expect(recallSecondsOf(undefined)).assertEqual(DEFAULT_RECALL_SECONDS);
-      const child: ChildProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0 };
-      expect(recallSecondsOf(child)).assertEqual(30);
+      const user: UserProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0 };
+      expect(recallSecondsOf(user)).assertEqual(30);
     });
 
-    it('recall_seconds_follow_child_setting', 0, () => {
-      const child: ChildProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0, recallSeconds: 45 };
-      expect(recallSecondsOf(child)).assertEqual(45);
-      child.recallSeconds = 0;
-      expect(recallSecondsOf(child)).assertEqual(DEFAULT_RECALL_SECONDS);
+    it('recall_seconds_follow_user_setting', 0, () => {
+      const user: UserProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0, recallSeconds: 45 };
+      expect(recallSecondsOf(user)).assertEqual(45);
+      user.recallSeconds = 0;
+      expect(recallSecondsOf(user)).assertEqual(DEFAULT_RECALL_SECONDS);
     });
 
     it('phoneme_chunks_follow_sounds', 0, () => {

@@ -173,8 +173,8 @@ export struct StudyView {
   }
 
   private beginRecall(): void {
-    const child = this.store.activeChild();
-    const seconds = recallSecondsOf(child);
+    const user = this.store.activeUser();
+    const seconds = recallSecondsOf(user);
     this.recallLeft = seconds;
     this.recallDone = false;
     this.recalling = true;

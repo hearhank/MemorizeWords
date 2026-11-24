@@ -1,4 +1,4 @@
-import { AppState, ChildProfile, DayState, Library, Unit, normWord } from '../../model/Models';
+import { AppState, UserProfile, DayState, Library, Unit, normWord } from '../../model/Models';
 import { normalizeState } from '../../logic/StateNormalize';
 import { seedDictionary } from '../../data/SeedData';
 import { findEntry, findReview } from '../../logic/Scheduler';
@@ -6,7 +6,7 @@ import { DictionaryStore } from './DictionaryStore';
 import { StoreHost } from './StoreHost';
 
 export interface BackupStorePreview {
-  children: number;
+  users: number;
   libraries: number;
   dictionary: number;
   reviews: number;
@@ -27,7 +27,7 @@ export class BackupStore {
     try {
       const parsed = normalizeState(JSON.parse(json) as AppState);
       return {
-        children: parsed.children.length,
+        users: parsed.users.length,
         libraries: parsed.libraries.length,
         dictionary: parsed.dictionary.length,
         reviews: parsed.reviews.length,
@@ -59,8 +59,8 @@ export class BackupStore {
       } else if (this.host.state.dictionary.length === 0) {
         this.host.state.dictionary = seedDictionary();
       }
-      if (!this.host.state.activeChildId && this.host.state.children.length > 0) {
-        this.host.state.activeChildId = this.host.state.children[0].id;
+      if (!this.host.state.activeUserId && this.host.state.users.length > 0) {
+        this.host.state.activeUserId = this.host.state.users[0].id;
       }
       this.host.session = null;
       this.host.quiz = null;
@@ -72,15 +72,15 @@ export class BackupStore {
       this.host.publishCard();
       return true;
     }
-    const childMap = new Map<string, string>();
-    for (const child of parsed.children) {
-      const existing = this.host.state.children.find((c: ChildProfile) =>
-        c.id === child.id || c.name.toLowerCase() === child.name.toLowerCase());
+    const userMap = new Map<string, string>();
+    for (const user of parsed.users) {
+      const existing = this.host.state.users.find((c: UserProfile) =>
+        c.id === user.id || c.name.toLowerCase() === user.name.toLowerCase());
       if (existing) {
-        childMap.set(child.id, existing.id);
+        userMap.set(user.id, existing.id);
       } else {
-        this.host.state.children.push(child);
-        childMap.set(child.id, child.id);
+        this.host.state.users.push(user);
+        userMap.set(user.id, user.id);
       }
     }
     for (const entry of parsed.dictionary) {
@@ -89,16 +89,16 @@ export class BackupStore {
       }
     }
     for (const library of parsed.libraries) {
-      const targetChildId = childMap.get(library.childId);
-      if (!targetChildId) {
+      const targetUserId = userMap.get(library.userId);
+      if (!targetUserId) {
         continue;
       }
       const existing = this.host.state.libraries.find((l: Library) =>
-        l.childId === targetChildId && l.name === library.name);
+        l.userId === targetUserId && l.name === library.name);
       if (!existing) {
         this.host.state.libraries.push({
           id: library.id,
-          childId: targetChildId,
+          userId: targetUserId,
           name: library.name,
           units: library.units
         });
@@ -118,29 +118,29 @@ export class BackupStore {
       }
     }
     for (const review of parsed.reviews) {
-      const targetChildId = childMap.get(review.childId);
-      if (!targetChildId) {
+      const targetUserId = userMap.get(review.userId);
+      if (!targetUserId) {
         continue;
       }
-      if (!findReview(this.host.state, targetChildId, review.kind, review.key)) {
-        review.childId = targetChildId;
+      if (!findReview(this.host.state, targetUserId, review.kind, review.key)) {
+        review.userId = targetUserId;
         this.host.state.reviews.push(review);
       }
     }
     for (const day of parsed.days) {
-      const targetChildId = childMap.get(day.childId);
-      if (!targetChildId) {
+      const targetUserId = userMap.get(day.userId);
+      if (!targetUserId) {
         continue;
       }
-      const key = `${targetChildId}|${day.date}`;
+      const key = `${targetUserId}|${day.date}`;
       if (!this.host.state.days.some((d: DayState) => d.key === key)) {
-        day.childId = targetChildId;
+        day.userId = targetUserId;
         day.key = key;
         this.host.state.days.push(day);
       }
     }
-    if (!this.host.state.activeChildId && this.host.state.children.length > 0) {
-      this.host.state.activeChildId = this.host.state.children[0].id;
+    if (!this.host.state.activeUserId && this.host.state.users.length > 0) {
+      this.host.state.activeUserId = this.host.state.users[0].id;
     }
     this.host.state.dirtySinceBackup = true;
     this.host.state.sessionSnapshot = '';

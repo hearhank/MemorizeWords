@@ -3,7 +3,7 @@ import { DictionaryImportResult } from '../logic/DictionaryCsv';
 import {
   AppMessage,
   AppState,
-  ChildProfile,
+  UserProfile,
   DictEntry,
   DayState,
   Grade,
@@ -31,7 +31,7 @@ import {
   readStateFile
 } from './StateFiles';
 import { CardStore } from './store/CardStore';
-import { ChildStore } from './store/ChildStore';
+import { UserStore } from './store/UserStore';
 import { DictionaryStore } from './store/DictionaryStore';
 import { LearningStore } from './store/LearningStore';
 import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
@@ -86,7 +86,7 @@ export class AppStore implements StoreHost {
   private dictionaryStore: DictionaryStore = new DictionaryStore(this);
   private libraryStore: LibraryStore = new LibraryStore(this);
   private learningStore: LearningStore = new LearningStore(this);
-  private childStore: ChildStore = new ChildStore(this);
+  private userStore: UserStore = new UserStore(this);
   private cardStore: CardStore = new CardStore(this);
   private messageStore: MessageStore = new MessageStore(this);
   private backupStore: BackupStore = new BackupStore(this, this.dictionaryStore);
@@ -189,14 +189,14 @@ export class AppStore implements StoreHost {
       this.messageStore.reportError(scope, code, detail));
   }
 
-  // 把当前进度同步给桌面卡片；每张卡按绑定孩子取快照，未绑定时跟随当前孩子
+  // 把当前进度同步给桌面卡片；每张卡按绑定用户取快照，未绑定时跟随当前用户
   publishCard(): void {
     this.cardStore.publishCard();
   }
 
-  // 卡片设置页：读取与保存某张卡绑定的孩子，空字符串表示跟随当前孩子
-  cardChildFor(formId: string): string {
-    return this.cardStore.cardChildFor(formId);
+  // 卡片设置页：读取与保存某张卡绑定的用户，空字符串表示跟随当前用户
+  cardUserFor(formId: string): string {
+    return this.cardStore.cardUserFor(formId);
   }
 
   // 只有影响卡片内容的设置变化才需要推送
@@ -204,8 +204,8 @@ export class AppStore implements StoreHost {
     return this.cardStore.cardConfigChanged();
   }
 
-  async bindCardChild(formId: string, childId: string): Promise<void> {
-    return this.cardStore.bindCardChild(formId, childId);
+  async bindCardUser(formId: string, userId: string): Promise<void> {
+    return this.cardStore.bindCardUser(formId, userId);
   }
 
   // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
@@ -213,7 +213,7 @@ export class AppStore implements StoreHost {
     return this.persistenceStore.save();
   }
 
-  // 立即落盘：回合结束、切换孩子、设置变更等关键节点
+  // 立即落盘：回合结束、切换用户、设置变更等关键节点
   saveNow(): void {
     this.persistenceStore.saveNow();
   }
@@ -260,40 +260,40 @@ export class AppStore implements StoreHost {
   }
 
   // 只读判断：是否有 30 分钟内可用的待练内容（供入口决定是否显示“继续练习”）
-  hasPracticeSeed(childId: string): boolean {
-    return this.learningStore.hasPracticeSeed(childId);
+  hasPracticeSeed(userId: string): boolean {
+    return this.learningStore.hasPracticeSeed(userId);
   }
 
-  dropSnapshotsOf(childId: string): void {
-    this.learningStore.dropSnapshotsOf(childId);
+  dropSnapshotsOf(userId: string): void {
+    this.learningStore.dropSnapshotsOf(userId);
   }
 
-  activeChild(): ChildProfile | undefined {
-    return this.state.children.find((c: ChildProfile) => c.id === this.state.activeChildId);
+  activeUser(): UserProfile | undefined {
+    return this.state.users.find((c: UserProfile) => c.id === this.state.activeUserId);
   }
 
-  async switchChild(childId: string): Promise<void> {
-    return this.childStore.switchChild(childId);
+  async switchUser(userId: string): Promise<void> {
+    return this.userStore.switchUser(userId);
   }
 
-  async createChild(name: string): Promise<string> {
-    return this.childStore.createChild(name);
+  async createUser(name: string): Promise<string> {
+    return this.userStore.createUser(name);
   }
 
-  async renameChild(childId: string, name: string): Promise<void> {
-    return this.childStore.renameChild(childId, name);
+  async renameUser(userId: string, name: string): Promise<void> {
+    return this.userStore.renameUser(userId, name);
   }
 
-  async deleteChild(childId: string): Promise<void> {
-    return this.childStore.deleteChild(childId);
+  async deleteUser(userId: string): Promise<void> {
+    return this.userStore.deleteUser(userId);
   }
 
-  createStarterLibrary(childId: string): string {
-    return this.libraryStore.createStarterLibrary(childId);
+  createStarterLibrary(userId: string): string {
+    return this.libraryStore.createStarterLibrary(userId);
   }
 
-  async addStarterLibrary(childId: string): Promise<void> {
-    return this.libraryStore.addStarterLibrary(childId);
+  async addStarterLibrary(userId: string): Promise<void> {
+    return this.libraryStore.addStarterLibrary(userId);
   }
 
   async deleteLibrary(libraryId: string): Promise<void> {
@@ -341,19 +341,19 @@ export class AppStore implements StoreHost {
     return this.libraryStore.missingWordsForAllLibraries();
   }
 
-  focusUnit(childId: string, libraryId: string, unitId: string): void {
-    setCursor(this.state, childId, libraryId, unitId, Date.now());
+  focusUnit(userId: string, libraryId: string, unitId: string): void {
+    setCursor(this.state, userId, libraryId, unitId, Date.now());
     this.markCardDirty();
     this.save();
   }
 
-  todaySessions(childId: string): number {
-    const day = getDayState(this.state, childId, todayKey());
+  todaySessions(userId: string): number {
+    const day = getDayState(this.state, userId, todayKey());
     return day.sessions;
   }
 
-  todayRounds(childId: string): number {
-    const day = getDayState(this.state, childId, todayKey());
+  todayRounds(userId: string): number {
+    const day = getDayState(this.state, userId, todayKey());
     return day.rounds;
   }
 
@@ -362,78 +362,78 @@ export class AppStore implements StoreHost {
   }
 
   async updateSettings(next: Settings): Promise<void> {
-    return this.childStore.updateSettings(next);
+    return this.userStore.updateSettings(next);
   }
 
   // 系统提醒发布后回写 id；没有变化时不重复写盘
   async setReminderId(id: number): Promise<void> {
-    return this.childStore.setReminderId(id);
+    return this.userStore.setReminderId(id);
   }
 
-  settingsFor(childId: string): Settings {
-    return effectiveSettings(this.state, childId);
+  settingsFor(userId: string): Settings {
+    return effectiveSettings(this.state, userId);
   }
 
-  async updateChildSettings(childId: string, wordsPerSession: number, maxSessionsPerDay: number,
+  async updateUserSettings(userId: string, wordsPerSession: number, maxSessionsPerDay: number,
     pauseNewRatio: number): Promise<void> {
-    return this.childStore.updateChildSettings(childId, wordsPerSession, maxSessionsPerDay, pauseNewRatio);
+    return this.userStore.updateUserSettings(userId, wordsPerSession, maxSessionsPerDay, pauseNewRatio);
   }
 
-  recallSecondsFor(childId: string): number {
-    return this.childStore.recallSecondsFor(childId);
+  recallSecondsFor(userId: string): number {
+    return this.userStore.recallSecondsFor(userId);
   }
 
-  async updateRecallSeconds(childId: string, seconds: number): Promise<void> {
-    return this.childStore.updateRecallSeconds(childId, seconds);
+  async updateRecallSeconds(userId: string, seconds: number): Promise<void> {
+    return this.userStore.updateRecallSeconds(userId, seconds);
   }
 
-  ttsRateFor(childId: string): number {
-    return this.childStore.ttsRateFor(childId);
+  ttsRateFor(userId: string): number {
+    return this.userStore.ttsRateFor(userId);
   }
 
-  ttsPersonFor(childId: string): number {
-    return this.childStore.ttsPersonFor(childId);
+  ttsPersonFor(userId: string): number {
+    return this.userStore.ttsPersonFor(userId);
   }
 
-  async updateTtsSettings(childId: string, rate: number, person: number): Promise<void> {
-    return this.childStore.updateTtsSettings(childId, rate, person);
+  async updateTtsSettings(userId: string, rate: number, person: number): Promise<void> {
+    return this.userStore.updateTtsSettings(userId, rate, person);
   }
 
-  async resetChildProgress(childId: string): Promise<void> {
-    return this.childStore.resetChildProgress(childId);
+  async resetUserProgress(userId: string): Promise<void> {
+    return this.userStore.resetUserProgress(userId);
   }
 
   async resetAllData(): Promise<void> {
-    return this.childStore.resetAllData();
+    return this.userStore.resetAllData();
   }
 
   verifyPin(pin: string): boolean {
-    return this.childStore.verifyPin(pin);
+    return this.userStore.verifyPin(pin);
   }
 
   async updatePin(pin: string): Promise<void> {
-    return this.childStore.updatePin(pin);
+    return this.userStore.updatePin(pin);
   }
 
-  dueCount(childId: string): number {
-    return dueWordCount(this.state, childId, Date.now());
+  dueCount(userId: string): number {
+    return dueWordCount(this.state, userId, Date.now());
   }
 
-  duePhonemeCount(childId: string): number {
-    return duePhonemeSymbols(this.state, childId, Date.now()).length;
+  duePhonemeCount(userId: string): number {
+    return duePhonemeSymbols(this.state, userId, Date.now()).length;
   }
 
   // 复习统计：到期单词 + 待巩固的弱项词
-  reviewWordCount(childId: string): number {
-    return reviewWordTotal(this.state, childId, Date.now());
+  reviewWordCount(userId: string): number {
+    return reviewWordTotal(this.state, userId, Date.now());
   }
 
   // 复习紧迫度 0..1：到期数量越多、逾期越久越接近 1，用于 Today 页数字渐变着色
-  reviewUrgency(childId: string): number {
+  reviewUrgency(userId: string): number {
     const now = Date.now();
     let overdueMs = 0;
     for (const review of this.state.reviews) {
-      if (review.childId !== childId || review.dueAt <= 0 || review.dueAt > now) {
+      if (review.userId !== userId || review.dueAt <= 0 || review.dueAt > now) {
         continue;
       }
       const late = now - review.dueAt;
@@ -442,12 +442,12 @@ export class AppStore implements StoreHost {
       }
     }
     // 弱项词也计入复习总量
-    const count = reviewWordTotal(this.state, childId, now) +
-      duePhonemeSymbols(this.state, childId, now).length;
+    const count = reviewWordTotal(this.state, userId, now) +
+      duePhonemeSymbols(this.state, userId, now).length;
     if (count === 0) {
       return 0;
     }
-    const perRound = Math.max(1, this.settingsFor(childId).wordsPerSession);
+    const perRound = Math.max(1, this.settingsFor(userId).wordsPerSession);
     const countScore = Math.min(1, count / (perRound * 3));
     const day = 24 * 60 * 60 * 1000;
     const overdueScore = Math.min(1, overdueMs / (day * 3));
@@ -481,54 +481,59 @@ export class AppStore implements StoreHost {
     this.messageStore.syncNotices();
   }
 
-  soundsComplete(childId: string): boolean {
-    return allPhonemesMastered(this.state, childId);
+  soundsComplete(userId: string): boolean {
+    return allPhonemesMastered(this.state, userId);
   }
 
-  weakCards(childId: string, limit: number): SessionCard[] {
-    return weakWordCards(this.state, childId, limit);
+  weakCards(userId: string, limit: number): SessionCard[] {
+    return weakWordCards(this.state, userId, limit);
   }
 
-  pinnedWords(childId: string): string[] {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    return child && child.pinnedWords ? child.pinnedWords.slice() : [];
+  pinnedWords(userId: string): string[] {
+    const user = this.state.users.find((c: UserProfile) => c.id === userId);
+    return user && user.pinnedWords ? user.pinnedWords.slice() : [];
   }
 
-  isPinned(childId: string, key: string): boolean {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    return child !== undefined && child.pinnedWords !== undefined && child.pinnedWords.includes(key);
+  isPinned(userId: string, key: string): boolean {
+    const user = this.state.users.find((c: UserProfile) => c.id === userId);
+    return user !== undefined && user.pinnedWords !== undefined && user.pinnedWords.includes(key);
   }
 
-  togglePinned(childId: string, key: string): void {
-    const child = this.state.children.find((c: ChildProfile) => c.id === childId);
-    if (!child) {
+  togglePinned(userId: string, key: string): void {
+    const user = this.state.users.find((c: UserProfile) => c.id === userId);
+    if (!user) {
       return;
     }
-    const list = child.pinnedWords ? child.pinnedWords.slice() : [];
+    const list = user.pinnedWords ? user.pinnedWords.slice() : [];
     const index = list.indexOf(key);
     if (index >= 0) {
       list.splice(index, 1);
     } else {
       list.push(key);
     }
-    child.pinnedWords = list;
+    user.pinnedWords = list;
     this.save();
   }
 
   // 弱项学习：按弱项分排序取前 10 个，不限制学习次数，也不消耗每日轮次
-  startWeakStudy(childId: string): number {
-    return this.learningStore.startWeakStudy(childId);
+  startWeakStudy(userId: string): number {
+    return this.learningStore.startWeakStudy(userId);
   }
 
-  streak(childId: string): number {
-    return streakDays(this.state, childId);
+  // 收藏夹学习：从选中单词开始的一段词，学完再由页面接练习
+  startPinnedStudy(userId: string, keys: string[]): number {
+    return this.learningStore.startPinnedStudy(userId, keys);
+  }
+
+  streak(userId: string): number {
+    return streakDays(this.state, userId);
   }
 
   // 完成过至少一轮的天数
-  completedDays(childId: string): number {
+  completedDays(userId: string): number {
     let count = 0;
     for (const day of this.state.days) {
-      if (day.childId === childId && day.rounds > 0) {
+      if (day.userId === userId && day.rounds > 0) {
         count += 1;
       }
     }
@@ -536,10 +541,10 @@ export class AppStore implements StoreHost {
   }
 
   // 取一次新达到的里程碑并记为已提示，同一档不会重复弹
-  takeMilestones(childId: string): Milestone[] {
-    const fresh = freshMilestones(this.state, childId);
+  takeMilestones(userId: string): Milestone[] {
+    const fresh = freshMilestones(this.state, userId);
     for (const milestone of fresh) {
-      this.state.milestones.push(milestoneKey(childId, milestone));
+      this.state.milestones.push(milestoneKey(userId, milestone));
     }
     if (fresh.length > 0) {
       this.save();
@@ -559,30 +564,30 @@ export class AppStore implements StoreHost {
     this.publishCard();
   }
 
-  currentUnitFor(childId: string): Unit | undefined {
-    return currentUnit(this.state, childId);
+  currentUnitFor(userId: string): Unit | undefined {
+    return currentUnit(this.state, userId);
   }
 
-  currentLibraryFor(childId: string): Library | undefined {
-    return currentLibrary(this.state, childId);
+  currentLibraryFor(userId: string): Library | undefined {
+    return currentLibrary(this.state, userId);
   }
 
-  allDoneFor(childId: string): boolean {
-    return allDone(this.state, childId);
+  allDoneFor(userId: string): boolean {
+    return allDone(this.state, userId);
   }
 
-  ensureCursorFor(childId: string): void {
-    ensureCursor(this.state, childId, Date.now());
+  ensureCursorFor(userId: string): void {
+    ensureCursor(this.state, userId, Date.now());
   }
 
   // allowResume=false 用于用户显式从某个单元进入：此时不应恢复上一轮的学习快照
-  startStudy(childId: string, allowResume: boolean = true): PlanResult {
-    return this.learningStore.startStudy(childId, allowResume);
+  startStudy(userId: string, allowResume: boolean = true): PlanResult {
+    return this.learningStore.startStudy(userId, allowResume);
   }
 
   // 只复习到期内容：数量取用户设置的每轮学习个数，不引入新词
-  startReview(childId: string): PlanResult {
-    return this.learningStore.startReview(childId);
+  startReview(userId: string): PlanResult {
+    return this.learningStore.startReview(userId);
   }
 
   revealCard(): void {
@@ -598,24 +603,24 @@ export class AppStore implements StoreHost {
   }
 
   // 刚学完那一轮的练习：单词与音标混成一个队列；再并进最多 5 个弱项词
-  startPractice(childId: string): string {
-    return this.learningStore.startPractice(childId);
+  startPractice(userId: string): string {
+    return this.learningStore.startPractice(userId);
   }
 
-  startQuiz(childId: string): string {
-    return this.learningStore.startQuiz(childId);
+  startQuiz(userId: string): string {
+    return this.learningStore.startQuiz(userId);
   }
 
-  startWeakQuiz(childId: string): string {
-    return this.learningStore.startWeakQuiz(childId);
+  startWeakQuiz(userId: string): string {
+    return this.learningStore.startWeakQuiz(userId);
   }
 
   // 图表页的快捷复习：只练习选中日期到期的词，临时队列，不计入今日轮次
-  startQuickReview(childId: string, keys: string[]): string {
-    return this.learningStore.startQuickReview(childId, keys);
+  startQuickReview(userId: string, keys: string[]): string {
+    return this.learningStore.startQuickReview(userId, keys);
   }
 
-  weekSessions(childId: string): number[] {
+  weekSessions(userId: string): number[] {
     const result: number[] = [];
     const now = Date.now();
     for (let offset = 6; offset >= 0; offset--) {
@@ -625,13 +630,13 @@ export class AppStore implements StoreHost {
       const monthText = month < 10 ? `0${month}` : `${month}`;
       const dayText = dayOfMonth < 10 ? `0${dayOfMonth}` : `${dayOfMonth}`;
       const key = `${date.getFullYear()}-${monthText}-${dayText}`;
-      const day = this.state.days.find((d: DayState) => d.childId === childId && d.date === key);
+      const day = this.state.days.find((d: DayState) => d.userId === userId && d.date === key);
       result.push(day ? day.sessions : 0);
     }
     return result;
   }
 
-  monthSessions(childId: string): number[] {
+  monthSessions(userId: string): number[] {
     const now = new Date();
     const year = now.getFullYear();
     const month = now.getMonth();
@@ -641,7 +646,7 @@ export class AppStore implements StoreHost {
     for (let day = 1; day <= daysInMonth; day++) {
       const dayText = day < 10 ? `0${day}` : `${day}`;
       const key = `${year}-${monthText}-${dayText}`;
-      const item = this.state.days.find((d: DayState) => d.childId === childId && d.date === key);
+      const item = this.state.days.find((d: DayState) => d.userId === userId && d.date === key);
       result.push(item ? item.sessions : 0);
     }
     return result;
@@ -687,16 +692,16 @@ export class AppStore implements StoreHost {
     this.learningStore.clearQuiz();
   }
 
-  phonemeReview(childId: string, symbol: string): ReviewState | undefined {
-    return this.learningStore.phonemeReview(childId, symbol);
+  phonemeReview(userId: string, symbol: string): ReviewState | undefined {
+    return this.learningStore.phonemeReview(userId, symbol);
   }
 
-  gradePhoneme(childId: string, symbol: string, correct: boolean): void {
-    this.learningStore.gradePhoneme(childId, symbol, correct);
+  gradePhoneme(userId: string, symbol: string, correct: boolean): void {
+    this.learningStore.gradePhoneme(userId, symbol, correct);
   }
 
-  phonemeExamples(childId: string, symbol: string): SessionCard[] {
-    return this.learningStore.phonemeExamples(childId, symbol);
+  phonemeExamples(userId: string, symbol: string): SessionCard[] {
+    return this.learningStore.phonemeExamples(userId, symbol);
   }
 
   async addWord(word: string, ipa: string, pos: string, meaning: string, example: string,
@@ -733,8 +738,8 @@ export class AppStore implements StoreHost {
     return this.dictionaryStore.deleteWord(word);
   }
 
-  parseImport(text: string, fileName: string, childId: string, appendLibraryId: string): ImportReport {
-    return this.libraryStore.parseImport(text, fileName, childId, appendLibraryId);
+  parseImport(text: string, fileName: string, userId: string, appendLibraryId: string): ImportReport {
+    return this.libraryStore.parseImport(text, fileName, userId, appendLibraryId);
   }
 
   async applyImport(report: ImportReport): Promise<void> {

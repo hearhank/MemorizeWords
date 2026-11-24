@@ -1,9 +1,9 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
   phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
-import { ChildProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningFor,
+import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, ipaFor, meaningFor,
   normWord } from '../model/Models';
-import { childLibraries, findEntry, findReview } from '../logic/Scheduler';
+import { userLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { common } from '@kit.AbilityKit';
@@ -23,6 +23,7 @@ export struct CardView {
   onRoot: () => void = () => {};
   onClose: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
+  onAddWord: (word: string) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
   onPracticeSound: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
@@ -69,8 +70,8 @@ export struct CardView {
     this.playSound();
   }
 
-  private child(): ChildProfile | undefined {
-    return this.store.activeChild();
+  private user(): UserProfile | undefined {
+    return this.store.activeUser();
   }
 
   private entry(): DictEntry | undefined {
@@ -112,19 +113,19 @@ export struct CardView {
   }
 
   private wordReview(): ReviewState | undefined {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return undefined;
     }
-    return findReview(this.store.state, child.id, ItemKind.WORD, normWord(this.cardKey));
+    return findReview(this.store.state, user.id, ItemKind.WORD, normWord(this.cardKey));
   }
 
   private phonemeReview(): ReviewState | undefined {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return undefined;
     }
-    return this.store.phonemeReview(child.id, this.cardKey);
+    return this.store.phonemeReview(user.id, this.cardKey);
   }
 
   private statusKind(): string {
@@ -174,12 +175,12 @@ export struct CardView {
   }
 
   private inLibrary(): boolean {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return false;
     }
     const key = normWord(this.cardKey);
-    for (const library of childLibraries(this.store.state, child.id)) {
+    for (const library of userLibraries(this.store.state, user.id)) {
       for (const unit of library.units) {
         for (const spelling of unit.words) {
           if (normWord(spelling) === key) {
@@ -192,11 +193,11 @@ export struct CardView {
   }
 
   private examples(): SessionCard[] {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return [];
     }
-    return this.store.phonemeExamples(child.id, this.cardKey);
+    return this.store.phonemeExamples(user.id, this.cardKey);
   }
 
   private segments(): IpaSegment[] {
@@ -330,18 +331,25 @@ export struct CardView {
         }
         .width('100%')
       } else {
-        Column({ space: 6 }) {
+        Column({ space: 10 }) {
           Text(this.t('This word is not in the shared dictionary yet.', '共享词典尚未收录这个单词。'))
             .fontSize(15)
             .fontColor(Palette.warning)
             .textAlign(TextAlign.Center)
             .width('100%')
-          Text(this.t('Add it from Words > Dictionary, then it can be studied and linked here.',
-            '可在「单词 > 词典」里添加，之后就能学习和关联。'))
+          Text(this.t('Add it as an entry, then it can be studied and linked here.',
+            '添加词条后，就能在这里学习并关联。'))
             .fontSize(12)
             .fontColor(Palette.sub)
             .textAlign(TextAlign.Center)
             .width('100%')
+          Text(this.t('Add entry', '添加词条'))
+            .fontSize(14)
+            .fontColor(Palette.primary)
+            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => this.onAddWord(this.cardKey))
         }
         .width('100%')
         .padding({ top: 12, bottom: 12 })

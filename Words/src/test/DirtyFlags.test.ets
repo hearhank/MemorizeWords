@@ -9,9 +9,9 @@ export default function dirtyFlagsTest() {
       const snapshot = copyDirty(live);
       // flush 期间的新修改留在实时标记里，不影响本次写库的脏域副本
       live.dictionary = false;
-      live.children = true;
+      live.users = true;
       expect(snapshot.dictionary).assertTrue();
-      expect(snapshot.children).assertFalse();
+      expect(snapshot.users).assertFalse();
     });
 
     it('merge_keeps_flags_set_during_flush', 0, () => {
@@ -25,7 +25,7 @@ export default function dirtyFlagsTest() {
       expect(live.days).assertTrue();
       expect(live.dictionary).assertTrue();
       expect(live.reviews).assertTrue();
-      expect(live.children).assertFalse();
+      expect(live.users).assertFalse();
       // 回填不得改写来源副本
       expect(snapshot.dictionary).assertTrue();
       expect(snapshot.days).assertFalse();
@@ -33,7 +33,7 @@ export default function dirtyFlagsTest() {
 
     it('all_dirty_marks_every_domain', 0, () => {
       const flags = allDirty();
-      const covered = flags.dictionary && flags.dictionaryEdits && flags.libraries && flags.children &&
+      const covered = flags.dictionary && flags.dictionaryEdits && flags.libraries && flags.users &&
         flags.reviews && flags.days && flags.cursors && flags.messages && flags.meta &&
         flags.cleanup && flags.milestones;
       expect(covered).assertTrue();

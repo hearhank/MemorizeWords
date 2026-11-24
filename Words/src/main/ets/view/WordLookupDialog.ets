@@ -74,6 +74,17 @@ export struct WordLookupDialog {
     this.targetExists = word.trim().length > 0 && findEntry(this.store.state, word) !== undefined;
   }
 
+  // 只有一个音标时自动补到另一侧，避免查询结果缺音标导致无法保存
+  private fillIpa(): void {
+    const uk = this.formIpa.trim();
+    const us = this.formIpaUs.trim();
+    if (uk.length === 0 && us.length > 0) {
+      this.formIpa = this.formIpaUs;
+    } else if (us.length === 0 && uk.length > 0) {
+      this.formIpaUs = this.formIpa;
+    }
+  }
+
   private async lookup(): Promise<void> {
     const word = this.query.trim();
     if (word.length === 0 || this.busy) {
@@ -98,13 +109,38 @@ export struct WordLookupDialog {
     this.formMeaningCn = result.meaningCn;
     this.formExample = result.example;
     this.found = true;
+    this.fillIpa();
     this.refreshExisting(this.formWord);
+  }
+
+  // 保存门槛：至少一个音标（英式或美式）+ 至少一种释义（中文或英文）
+  private hasIpa(): boolean {
+    return this.formIpa.trim().length > 0 || this.formIpaUs.trim().length > 0;
+  }
+
+  private hasMeaning(): boolean {
+    const en = this.formMeaning.trim();
+    const cn = this.formMeaningCn.trim();
+    return (en.length > 0 && en.toUpperCase() !== 'N/A') || cn.length > 0;
+  }
+
+  private canSave(): boolean {
+    return this.hasIpa() && this.hasMeaning();
   }
 
   private async confirm(): Promise<void> {
     const word = this.formWord.trim();
     if (word.length === 0) {
       this.onToast(this.t('Enter a word first', '请先填写单词'));
+      return;
+    }
+    this.fillIpa();
+    if (!this.hasIpa()) {
+      this.onToast(this.t('Add at least one IPA (UK or US)', '请至少填写一个音标（英式或美式）'));
+      return;
+    }
+    if (!this.hasMeaning()) {
+      this.onToast(this.t('Add at least one meaning', '请至少填写一种释义'));
       return;
     }
     if (this.editOriginal.length > 0) {
@@ -266,10 +302,18 @@ export struct WordLookupDialog {
               .onChange((value: string) => {
                 this.formExample = value;
               })
+            if (!this.canSave()) {
+              Text(this.t('At least one IPA (UK or US) and one meaning are required.',
+                '至少需要一个音标（英式或美式）和一种释义才能保存。'))
+                .fontSize(10)
+                .fontColor(Palette.warning)
+                .width('100%')
+            }
             AppButton({
               label: this.editing()
                 ? this.t('Confirm & save', '确认保存')
                 : this.t('Confirm and add', '确认添加'),
+              isEnabled: this.canSave(),
               onTap: () => {
                 this.confirm();
               }

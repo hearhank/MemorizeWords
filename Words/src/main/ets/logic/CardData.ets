@@ -1,6 +1,6 @@
 import {
   AppState,
-  ChildProfile,
+  UserProfile,
   DayState,
   DictEntry,
   ItemKind,
@@ -31,7 +31,7 @@ export const CARD_STATUS_READY: string = 'ready';
 // 服务卡片只读这份快照，不解析完整存档
 export interface CardSnapshot {
   status: string;
-  childName: string;
+  userName: string;
   due: number;
   newCount: number;
   rounds: number;
@@ -55,7 +55,7 @@ export interface CardSnapshot {
 export function emptyCardSnapshot(language: string = 'en'): CardSnapshot {
   return {
     status: CARD_STATUS_MISSING,
-    childName: '',
+    userName: '',
     due: 0,
     newCount: 0,
     rounds: 0,
@@ -74,34 +74,34 @@ export function emptyCardSnapshot(language: string = 'en'): CardSnapshot {
 }
 
 export function buildCardSnapshot(state: AppState, now: number = Date.now()): CardSnapshot {
-  return buildCardSnapshotFor(state, state.activeChildId, now);
+  return buildCardSnapshotFor(state, state.activeUserId, now);
 }
 
-// 卡片可以绑定到指定孩子；未绑定时传当前孩子
-export function buildCardSnapshotFor(state: AppState, childId: string, now: number = Date.now()): CardSnapshot {
-  const child: ChildProfile | undefined =
-    state.children.find((c: ChildProfile) => c.id === childId);
-  if (!child) {
+// 卡片可以绑定到指定用户；未绑定时传当前用户
+export function buildCardSnapshotFor(state: AppState, userId: string, now: number = Date.now()): CardSnapshot {
+  const user: UserProfile | undefined =
+    state.users.find((c: UserProfile) => c.id === userId);
+  if (!user) {
     return emptyCardSnapshot(state.settings.uiLanguage);
   }
-  const config = effectiveSettings(state, child.id);
+  const config = effectiveSettings(state, user.id);
   const date = todayKey();
   const day: DayState | undefined =
-    state.days.find((d: DayState) => d.key === `${child.id}|${date}`);
+    state.days.find((d: DayState) => d.key === `${user.id}|${date}`);
   const rounds = day ? day.rounds : 0;
   const maxRounds = config.maxSessionsPerDay;
-  const hasLibrary = state.libraries.some((l: Library) => l.childId === child.id);
-  const due = dueWordCount(state, child.id, now) + duePhonemeSymbols(state, child.id, now).length;
+  const hasLibrary = state.libraries.some((l: Library) => l.userId === user.id);
+  const due = dueWordCount(state, user.id, now) + duePhonemeSymbols(state, user.id, now).length;
 
   // 当前单元里还没学过、且词库中有释义的词，作为卡片上的 new
   let newCount = 0;
-  const cursor = getCursor(state, child.id);
+  const cursor = getCursor(state, user.id);
   const unit: Unit | undefined =
-    cursor ? findUnit(state, child.id, cursor.libraryId, cursor.unitId) : undefined;
+    cursor ? findUnit(state, user.id, cursor.libraryId, cursor.unitId) : undefined;
   if (unit) {
     for (const spelling of unit.words) {
       const key = normWord(spelling);
-      if (!findReview(state, child.id, ItemKind.WORD, key) && findEntry(state, spelling)) {
+      if (!findReview(state, user.id, ItemKind.WORD, key) && findEntry(state, spelling)) {
         newCount += 1;
       }
     }
@@ -114,10 +114,10 @@ export function buildCardSnapshotFor(state: AppState, childId: string, now: numb
     status = CARD_STATUS_DONE;
   }
   const progress = maxRounds > 0 ? Math.min(100, Math.round((rounds / maxRounds) * 100)) : 0;
-  const daily = pickDailyWord(state, child.id, date);
-  const library = currentLibrary(state, child.id);
+  const daily = pickDailyWord(state, user.id, date);
+  const library = currentLibrary(state, user.id);
   const libraryIds: string[] = library ? [library.id] : [];
-  const buckets = dueWordBuckets(state, child.id, libraryIds, now);
+  const buckets = dueWordBuckets(state, user.id, libraryIds, now);
   const counts: number[] = [];
   for (const bucket of buckets) {
     counts.push(bucket.length);
@@ -125,13 +125,13 @@ export function buildCardSnapshotFor(state: AppState, childId: string, now: numb
 
   return {
     status: status,
-    childName: child.name,
+    userName: user.name,
     due: due,
     newCount: newCount,
     rounds: rounds,
     maxRounds: maxRounds,
     progress: progress,
-    streak: streakDays(state, child.id),
+    streak: streakDays(state, user.id),
     wordKey: daily ? normWord(daily.word) : '',
     word: daily ? daily.word : '',
     ipa: daily ? ipaFor(daily, config.ipaAccent) : '',
@@ -143,11 +143,11 @@ export function buildCardSnapshotFor(state: AppState, childId: string, now: numb
   };
 }
 
-// 每日一词：优先当前单元，取不到时退回该孩子其他单元；按日期哈希固定当天结果
-function pickDailyWord(state: AppState, childId: string, date: string): DictEntry | undefined {
-  const cursor = getCursor(state, childId);
+// 每日一词：优先当前单元，取不到时退回该用户其他单元；按日期哈希固定当天结果
+function pickDailyWord(state: AppState, userId: string, date: string): DictEntry | undefined {
+  const cursor = getCursor(state, userId);
   const unit: Unit | undefined =
-    cursor ? findUnit(state, childId, cursor.libraryId, cursor.unitId) : undefined;
+    cursor ? findUnit(state, userId, cursor.libraryId, cursor.unitId) : undefined;
   const spellings: string[] = [];
   if (unit) {
     for (const spelling of unit.words) {
@@ -156,7 +156,7 @@ function pickDailyWord(state: AppState, childId: string, date: string): DictEntr
   }
   if (spellings.length === 0) {
     for (const library of state.libraries) {
-      if (library.childId !== childId) {
+      if (library.userId !== userId) {
         continue;
       }
       for (const item of library.units) {
@@ -176,7 +176,7 @@ function pickDailyWord(state: AppState, childId: string, date: string): DictEntr
   if (entries.length === 0) {
     return undefined;
   }
-  const seed = `${childId}|${date}`;
+  const seed = `${userId}|${date}`;
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
     hash = (hash * 31 + seed.charCodeAt(i)) % 100000007;

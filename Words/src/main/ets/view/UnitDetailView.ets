@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
+import { UserProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
@@ -15,6 +15,7 @@ export struct UnitDetailView {
   onBack: () => void = () => {};
   onStudy: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
+  onAddWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
 
@@ -22,8 +23,8 @@ export struct UnitDetailView {
     return tr(this.store, en, zh);
   }
 
-  private child(): ChildProfile | undefined {
-    return this.store.activeChild();
+  private user(): UserProfile | undefined {
+    return this.store.activeUser();
   }
 
   private unit(): Unit | undefined {
@@ -49,12 +50,12 @@ export struct UnitDetailView {
   }
 
   private mastered(): number {
-    const child = this.child();
+    const user = this.user();
     const unit = this.unit();
-    if (!child || !unit) {
+    if (!user || !unit) {
       return 0;
     }
-    return masteredCount(this.store.state, child.id, unit);
+    return masteredCount(this.store.state, user.id, unit);
   }
 
   private missingCount(): number {
@@ -68,11 +69,11 @@ export struct UnitDetailView {
   }
 
   private startStudy(): void {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return;
     }
-    this.store.focusUnit(child.id, this.libraryId, this.unitId);
+    this.store.focusUnit(user.id, this.libraryId, this.unitId);
     this.onChange();
     this.onStudy();
   }
@@ -135,6 +136,7 @@ export struct UnitDetailView {
                     Text(spelling)
                       .fontSize(17)
                       .fontColor(Palette.warning)
+                      .onClick(() => this.onAddWord(spelling))
                   }
                   if (this.entry(spelling)) {
                     Text(this.entryIpa(spelling))
@@ -160,6 +162,11 @@ export struct UnitDetailView {
                     diameter: 28,
                     onTap: () => TtsService.get().speak(spelling)
                   })
+                } else {
+                  Text(this.t('Add entry', '添加词条'))
+                    .fontSize(12)
+                    .fontColor(Palette.warning)
+                    .onClick(() => this.onAddWord(spelling))
                 }
               }
               .width('100%')

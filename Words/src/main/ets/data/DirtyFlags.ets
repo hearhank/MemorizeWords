@@ -4,7 +4,7 @@ export interface DirtyFlags {
   dictionary: boolean;
   dictionaryEdits: boolean;
   libraries: boolean;
-  children: boolean;
+  users: boolean;
   reviews: boolean;
   days: boolean;
   cursors: boolean;
@@ -19,7 +19,7 @@ export function emptyDirty(): DirtyFlags {
     dictionary: false,
     dictionaryEdits: false,
     libraries: false,
-    children: false,
+    users: false,
     reviews: false,
     days: false,
     cursors: false,
@@ -35,7 +35,7 @@ export function allDirty(): DirtyFlags {
     dictionary: true,
     dictionaryEdits: true,
     libraries: true,
-    children: true,
+    users: true,
     reviews: true,
     days: true,
     cursors: true,
@@ -52,7 +52,7 @@ export function copyDirty(source: DirtyFlags): DirtyFlags {
     dictionary: source.dictionary,
     dictionaryEdits: source.dictionaryEdits,
     libraries: source.libraries,
-    children: source.children,
+    users: source.users,
     reviews: source.reviews,
     days: source.days,
     cursors: source.cursors,
@@ -68,7 +68,7 @@ export function mergeDirty(target: DirtyFlags, source: DirtyFlags): void {
   target.dictionary = target.dictionary || source.dictionary;
   target.dictionaryEdits = target.dictionaryEdits || source.dictionaryEdits;
   target.libraries = target.libraries || source.libraries;
-  target.children = target.children || source.children;
+  target.users = target.users || source.users;
   target.reviews = target.reviews || source.reviews;
   target.days = target.days || source.days;
   target.cursors = target.cursors || source.cursors;

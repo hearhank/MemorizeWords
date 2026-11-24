@@ -87,7 +87,7 @@ export function serializeBackup(state: AppState, now: number): string {
 - `updateSettings` 改回 `save()`（400ms 合并）
 - 推送卡片前比较影响快照的字段（当前卡片依赖 `maxRounds`、词库与词量相关设置）
 - 仅当相关字段变化时调用 `publishCard()`
-- `switchChild`、孩子增删改保持 `saveNow()` + `publishCard()`
+- `switchUser`、用户增删改保持 `saveNow()` + `publishCard()`
 
 验收：
 - 连续切换主题/语言不产生同步全量写盘

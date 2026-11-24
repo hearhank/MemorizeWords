@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo } from '../data/PhonemeData';
-import { ChildProfile, Library, ReviewState, SessionCard } from '../model/Models';
-import { childLibraries, masteredCount } from '../logic/Scheduler';
+import { UserProfile, Library, ReviewState, SessionCard } from '../model/Models';
+import { userLibraries, masteredCount } from '../logic/Scheduler';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
@@ -16,22 +16,22 @@ export struct ReportView {
     return tr(this.store, en, zh);
   }
 
-  private child(): ChildProfile | undefined {
-    return this.store.activeChild();
+  private user(): UserProfile | undefined {
+    return this.store.activeUser();
   }
 
   private learnerName(): string {
-    const child = this.child();
-    return child ? child.name : 'User';
+    const user = this.user();
+    return user ? user.name : 'User';
   }
 
   private totalWords(): number {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return 0;
     }
     let total = 0;
-    for (const library of childLibraries(this.store.state, child.id)) {
+    for (const library of userLibraries(this.store.state, user.id)) {
       for (const unit of library.units) {
         total += unit.words.length;
       }
@@ -40,27 +40,27 @@ export struct ReportView {
   }
 
   private masteredWords(): number {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return 0;
     }
     let total = 0;
-    for (const library of childLibraries(this.store.state, child.id)) {
+    for (const library of userLibraries(this.store.state, user.id)) {
       for (const unit of library.units) {
-        total += masteredCount(this.store.state, child.id, unit);
+        total += masteredCount(this.store.state, user.id, unit);
       }
     }
     return total;
   }
 
   private masteredSounds(): number {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return 0;
     }
     let count = 0;
     for (const info of PHONEMES) {
-      const review: ReviewState | undefined = this.store.phonemeReview(child.id, info.symbol);
+      const review: ReviewState | undefined = this.store.phonemeReview(user.id, info.symbol);
       if (review && review.mastered) {
         count += 1;
       }
@@ -69,18 +69,18 @@ export struct ReportView {
   }
 
   private weak(): SessionCard[] {
-    const child = this.child();
-    return child ? this.store.weakCards(child.id, 12) : [];
+    const user = this.user();
+    return user ? this.store.weakCards(user.id, 12) : [];
   }
 
   private week(): number[] {
-    const child = this.child();
-    return child ? this.store.weekSessions(child.id) : [0, 0, 0, 0, 0, 0, 0];
+    const user = this.user();
+    return user ? this.store.weekSessions(user.id) : [0, 0, 0, 0, 0, 0, 0];
   }
 
   private streak(): number {
-    const child = this.child();
-    return child ? this.store.streak(child.id) : 0;
+    const user = this.user();
+    return user ? this.store.streak(user.id) : 0;
   }
 
   private barHeight(count: number): number {
@@ -92,8 +92,8 @@ export struct ReportView {
   }
 
   private monthDays(): number[] {
-    const child = this.child();
-    return child ? this.store.monthSessions(child.id) : [];
+    const user = this.user();
+    return user ? this.store.monthSessions(user.id) : [];
   }
 
   private monthOffset(): number {
@@ -341,7 +341,7 @@ export struct ReportView {
   }
 
   private libraries(): Library[] {
-    const child = this.child();
-    return child ? childLibraries(this.store.state, child.id) : [];
+    const user = this.user();
+    return user ? userLibraries(this.store.state, user.id) : [];
   }
 }

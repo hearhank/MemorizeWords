@@ -1,33 +1,36 @@
 import { AppStore } from '../data/AppStore';
-import { ChildProfile, Library, SessionCard, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { UserProfile, ItemKind, Library, SessionCard, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { TtsService, TtsVoice } from '../service/TtsService';
 import { masteredCount } from '../logic/Scheduler';
-import { AppButton, Chip, EmptyState, Palette, SpeakerButton, Tag } from '../common/Ui';
+import { Chip, EmptyState, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 const RECALL_OPTIONS: number[] = [10, 20, 30, 45, 60];
 const TTS_RATE_OPTIONS: number[] = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2];
 
 @Component
-export struct ChildView {
+export struct UserView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
-  onSwitch: (childId: string) => void = () => {};
+  onSwitch: (userId: string) => void = () => {};
   onOpenLibrary: (libraryId: string) => void = () => {};
-  onStartWeakStudy: () => void = () => {};
+  onStartPinnedStudy: (keys: string[]) => void = () => {};
   onChange: () => void = () => {};
   @State ttsVoices: TtsVoice[] = [];
+  // 收藏夹词表，pin 后立即刷新，不依赖重新进入页面
+  @State pinnedKeys: string[] = [];
   // 本地镜像，点击后立即刷新选中样式，不依赖重新进入页面
   @State recallValue: number = 30;
   @State ttsRateValue: number = 0.9;
   @State ttsPersonValue: number = 0;
 
   aboutToAppear(): void {
-    this.recallValue = recallSecondsOf(this.child());
-    this.ttsRateValue = ttsRateOf(this.child());
-    this.ttsPersonValue = ttsPersonOf(this.child());
+    this.recallValue = recallSecondsOf(this.user());
+    this.ttsRateValue = ttsRateOf(this.user());
+    this.ttsPersonValue = ttsPersonOf(this.user());
+    this.pinnedKeys = this.pinnedSnapshot();
     TtsService.englishVoices().then((voices: TtsVoice[]) => {
       this.ttsVoices = voices;
     });
@@ -37,26 +40,20 @@ export struct ChildView {
     return tr(this.store, en, zh);
   }
 
-  private children(): ChildProfile[] {
-    return this.store.state.children;
+  private users(): UserProfile[] {
+    return this.store.state.users;
   }
 
-  private child(): ChildProfile | undefined {
-    return this.store.activeChild();
-  }
-
-  // 弱项词：按弱项分从高到低排序，最多展示前 10 个
-  private weak(): SessionCard[] {
-    const child = this.child();
-    return child ? this.store.weakCards(child.id, 10) : [];
+  private user(): UserProfile | undefined {
+    return this.store.activeUser();
   }
 
   private libraries(): Library[] {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return [];
     }
-    return this.store.state.libraries.filter((l: Library) => l.childId === child.id);
+    return this.store.state.libraries.filter((l: Library) => l.userId === user.id);
   }
 
   private wordCount(library: Library): number {
@@ -68,20 +65,20 @@ export struct ChildView {
   }
 
   private mastered(library: Library): number {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return 0;
     }
     let count = 0;
     for (const unit of library.units) {
-      count += masteredCount(this.store.state, child.id, unit);
+      count += masteredCount(this.store.state, user.id, unit);
     }
     return count;
   }
 
-  private isCurrentChild(child: ChildProfile): boolean {
-    const active = this.child();
-    return active !== undefined && active.id === child.id;
+  private isCurrentUser(user: UserProfile): boolean {
+    const active = this.user();
+    return active !== undefined && active.id === user.id;
   }
 
   private recallSeconds(): number {
@@ -89,12 +86,12 @@ export struct ChildView {
   }
 
   private setRecall(seconds: number): void {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return;
     }
     this.recallValue = seconds;
-    this.store.updateRecallSeconds(child.id, seconds).then(() => this.onChange());
+    this.store.updateRecallSeconds(user.id, seconds).then(() => this.onChange());
   }
 
   private ttsRate(): number {
@@ -106,26 +103,26 @@ export struct ChildView {
   }
 
   private setTtsRate(rate: number): void {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return;
     }
     this.ttsRateValue = rate;
     const person = this.ttsPersonValue;
-    this.store.updateTtsSettings(child.id, rate, person).then(() => {
+    this.store.updateTtsSettings(user.id, rate, person).then(() => {
       TtsService.get().configure(rate, person);
       this.onChange();
     });
   }
 
   private setTtsVoice(person: number): void {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return;
     }
     this.ttsPersonValue = person;
     const rate = this.ttsRateValue;
-    this.store.updateTtsSettings(child.id, rate, person).then(() => {
+    this.store.updateTtsSettings(user.id, rate, person).then(() => {
       TtsService.get().configure(rate, person);
       this.onChange();
     });
@@ -136,26 +133,65 @@ export struct ChildView {
     TtsService.get().speak('Hello, this is your reading voice.');
   }
 
+  // 收藏夹：按收藏顺序展示用户固定过的单词
+  private pinnedSnapshot(): string[] {
+    const user = this.user();
+    return user ? this.store.pinnedWords(user.id) : [];
+  }
+
+  private pinCard(key: string): SessionCard | undefined {
+    return this.store.cardFor(ItemKind.WORD, key);
+  }
+
+  private pinWord(key: string): string {
+    const card = this.pinCard(key);
+    return card ? card.word : key;
+  }
+
+  private pinIpa(key: string): string {
+    const card = this.pinCard(key);
+    return card ? card.ipa : '';
+  }
+
+  private pinMeaning(key: string): string {
+    const card = this.pinCard(key);
+    return card ? card.meaning : '';
+  }
+
   private isPinned(key: string): boolean {
-    const child = this.child();
-    return child !== undefined && this.store.isPinned(child.id, key);
+    return this.pinnedKeys.includes(key);
   }
 
   private togglePin(key: string): void {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return;
     }
-    this.store.togglePinned(child.id, key);
+    this.store.togglePinned(user.id, key);
+    this.pinnedKeys = this.store.pinnedWords(user.id);
     this.onChange();
   }
 
+  // 从第 index 个收藏词开始，取“每轮学习个数”那么多词进入学习
+  private startPinnedFrom(index: number): void {
+    const user = this.user();
+    if (!user) {
+      return;
+    }
+    const perRound = this.store.settingsFor(user.id).wordsPerSession;
+    const limit = perRound > 0 ? perRound : this.pinnedKeys.length;
+    const keys = this.pinnedKeys.slice(index, index + limit);
+    if (keys.length > 0) {
+      this.onStartPinnedStudy(keys);
+    }
+  }
+
   private isCurrent(library: Library): boolean {
-    const child = this.child();
-    if (!child) {
+    const user = this.user();
+    if (!user) {
       return false;
     }
-    const current = this.store.currentLibraryFor(child.id);
+    const current = this.store.currentLibraryFor(user.id);
     return current !== undefined && current.id === library.id;
   }
 
@@ -185,13 +221,13 @@ export struct ChildView {
               .fontSize(13)
               .fontColor(Palette.sub)
               .width('100%')
-            ForEach(this.children(), (child: ChildProfile) => {
+            ForEach(this.users(), (user: UserProfile) => {
               Row({ space: 8 }) {
-                Text(child.name)
+                Text(user.name)
                   .fontSize(17)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(Palette.ink)
-                if (this.isCurrentChild(child)) {
+                if (this.isCurrentUser(user)) {
                   Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
                 }
                 Blank()
@@ -200,8 +236,8 @@ export struct ChildView {
               .padding(16)
               .backgroundColor(Palette.surface)
               .borderRadius(16)
-              .onClick(() => this.onSwitch(child.id))
-            }, (child: ChildProfile) => child.id)
+              .onClick(() => this.onSwitch(user.id))
+            }, (user: UserProfile) => user.id)
           }
           .width('100%')
 
@@ -217,7 +253,7 @@ export struct ChildView {
             }
             .width('100%')
 
-            Text(this.t('After learning, a countdown asks the child to close eyes and recall before practice.',
+            Text(this.t('After learning, a countdown asks the user to close eyes and recall before practice.',
               '学完后倒计时提示闭眼回想，结束后再进入练习。'))
               .fontSize(11)
               .fontColor(Palette.sub)
@@ -309,75 +345,67 @@ export struct ChildView {
 
           Column({ space: 8 }) {
             Row() {
-              Text(this.t('Weak words', '弱项学习'))
+              Text(this.t('Favorites', '收藏夹'))
                 .fontSize(13)
                 .fontColor(Palette.sub)
               Blank()
-              Text(`${this.weak().length}/10`)
+              Text(`${this.pinnedKeys.length}`)
                 .fontSize(11)
                 .fontColor(Palette.sub)
             }
             .width('100%')
 
-            if (this.weak().length === 0) {
-              Text(this.t('No weak words yet. Words answered with Again or wrong will appear here.',
-                '暂无弱项词。评 Again 或答错的词会出现在这里。'))
+            if (this.pinnedKeys.length === 0) {
+              Text(this.t('No favorites yet. Tap the star beside a weak word to add it here.',
+                '暂无收藏。点弱项词旁的星标即可收藏到这里。'))
                 .fontSize(12)
                 .fontColor(Palette.sub)
                 .lineHeight(18)
                 .width('100%')
             } else {
-              Text(this.t('Sorted by weakness, up to 10 shown. Study them as many times as you like.',
-                '按弱项程度排序，最多展示 10 个，可无限次学习。'))
+              Text(this.t('Tap a word to study it and the next words, up to the per-round setting.',
+                '点任意单词，从它开始学习后面的单词，最多到设置的每轮数量。'))
                 .fontSize(11)
                 .fontColor(Palette.sub)
                 .lineHeight(16)
                 .width('100%')
 
-              ForEach(this.weak(), (card: SessionCard, index: number) => {
+              ForEach(this.pinnedKeys, (key: string, index: number) => {
                 Row({ space: 10 }) {
-                  Text(`${index + 1}`)
-                    .fontSize(11)
-                    .fontColor(Palette.sub)
-                    .width(18)
                   Column({ space: 2 }) {
-                    Text(card.word)
+                    Text(this.pinWord(key))
                       .fontSize(16)
                       .fontWeight(FontWeight.Medium)
                       .fontColor(Palette.ink)
-                    if (card.ipa.length > 0) {
-                      Text(card.ipa)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    if (this.pinIpa(key).length > 0) {
+                      Text(this.pinIpa(key))
                         .fontSize(12)
                         .fontColor(Palette.sub)
                     }
                   }
                   .alignItems(HorizontalAlign.Start)
-                  Blank()
-                  Text(this.isPinned(card.key) ? '★' : '☆')
+                  .layoutWeight(1)
+                  .onClick(() => this.startPinnedFrom(index))
+                  Text(this.pinMeaning(key))
+                    .fontSize(12)
+                    .fontColor(Palette.sub)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .constraintSize({ maxWidth: '40%' })
+                    .onClick(() => this.startPinnedFrom(index))
+                  Text(this.isPinned(key) ? '★' : '☆')
                     .fontSize(18)
-                    .fontColor(this.isPinned(card.key) ? Palette.primary : Palette.sub)
+                    .fontColor(this.isPinned(key) ? Palette.primary : Palette.sub)
                     .padding({ left: 6, right: 6 })
-                    .onClick(() => this.togglePin(card.key))
-                  if (card.pos.length > 0) {
-                    Text(card.pos)
-                      .fontSize(10)
-                      .fontColor(Palette.sub)
-                      .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-                      .backgroundColor(Palette.chipBg)
-                      .borderRadius(6)
-                  }
+                    .onClick(() => this.togglePin(key))
                 }
                 .width('100%')
                 .padding(12)
                 .backgroundColor(Palette.surface)
                 .borderRadius(12)
-              }, (card: SessionCard, index: number) =>
-                `${index}_${card.key}_${this.isPinned(card.key) ? 1 : 0}`)
-
-              AppButton({
-                label: this.t('Study these weak words', '学习这些弱项词'),
-                onTap: () => this.onStartWeakStudy()
-              })
+              }, (key: string) => key)
             }
           }
           .width('100%')

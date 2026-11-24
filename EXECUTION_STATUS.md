@@ -20,11 +20,11 @@
 | D4 词典索引与防抖 | M2 | 已通过 | 1/3 | 9d1cf5d | 共享索引 + 200ms 防抖；分类走首字母桶 |
 | D5 缺口词条查询 | M2 | 已通过 | 1/3 | 3ec8667 | 依赖 D4；Set 去重 + 索引命中 |
 | D6 启动与内存 | M2 | 已通过 | 1/3 | 13e59bd | 依赖 D4；指纹跳过解析、批量写库、卡片按需推送 |
-| D7 表结构与级联 | M2 | 已通过 | 1/3 | f1561ec | 依赖 D2/D3；索引独立建表后补建，删除孩子显式级联 |
+| D7 表结构与级联 | M2 | 已通过 | 1/3 | f1561ec | 依赖 D2/D3；索引独立建表后补建，删除用户显式级联 |
 | D8 提醒配置 | M2 | 已通过 | 1/3 | c0c0540 | 包名取应用信息；发布失败写入消息中心 |
 | D9 i18n 清理 | M3 | 已通过 | 2/3 | c202842 | 5 个视图 + Index/CardConfig/查词弹窗；新增自检脚本 |
 | D10 查词安全 | M3 | 已通过 | 2/3 | 2239c8e | https + 域名白名单（内置有道/用户登记）、512 KB 上限、设置页即时校验 |
-| D11 代码清理 | M3 | 已通过 | 1/3 | eff3dc1 | 删除 WordsView；去掉无用 revision；switchChild 不再整页重建 |
+| D11 代码清理 | M3 | 已通过 | 1/3 | eff3dc1 | 删除 WordsView；去掉无用 revision；switchUser 不再整页重建 |
 | D12 异常可观测 | M3 | 已通过 | 2/3 | 68651a8 | 依赖 D2.2；db/media/reminder 统一上报消息中心 |
 | D13.1 消息中心抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D12；MessageCenter 纯函数 + 单测 |
 | D13.2 词典合并抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D4/D5；DictionaryMerge 纯函数 + 单测 |
@@ -33,7 +33,7 @@
 | D13.3b 词典域抽取 | M3 | 已通过 | 1/3 | d0f099f | DictionaryStore + StoreHost；AppStore 2376 行 |
 | D13.3c 词库域抽取 | M3 | 已通过 | 1/3 | 6e5caf5 | LibraryStore + 导入解析；AppStore 2063 行 |
 | D13.3d 学习/练习域抽取 | M3 | 已通过 | 2/3 | 892a2f1 | LearningStore；AppStore 1367 行 |
-| D13.3e 孩子/消息/卡片域 | M3 | 已通过 | 1/3 | f7dce41 | ChildStore/MessageStore/CardStore；AppStore 1113 行 |
+| D13.3e 用户/消息/卡片域 | M3 | 已通过 | 1/3 | f7dce41 | UserStore/MessageStore/CardStore；AppStore 1113 行 |
 | D13.3f 备份域抽取 | M3 | 已通过 | 1/3 | c04cbfb | BackupStore；AppStore 987 行 |
 | D13.3g 持久化域抽取 | M3 | 已通过 | 1/3 | c1645e3 | PersistenceStore；AppStore 760 行 |
 | D14 回归与构建 | M4 | 已完成（自动化） | 1/3 | 30814b1 | 构建/单测/i18n 通过；无设备，手工回归清单待用户执行 |
@@ -180,7 +180,7 @@
   - `data/AppStore.ets`：
     - 新增 `lastFlushFailed`，`flushState` 的 DB 成功/失败与文件兜底分支都维护该标志。
     - 新增 `async persist(): Promise<boolean>`：取消防抖定时器 → `flushState()` → 等 `writeChain` → 等写库期间的补写，返回是否成功。
-    - 22 处 `await this.save()` 改为 `await this.persist()`；`switchChild/createChild/renameChild/deleteChild`、`gradeStudy/finalizeStudy/recordQuizAttempt/answerChoice/answerSpelling/finalizeQuiz/continueQuizReview/nextQuestion/ensureRoundCompleted` 改为 async 并在写入后返回；`markBackupExported/applyImport` 由 `saveNow` 改为 `await persist`。
+    - 22 处 `await this.save()` 改为 `await this.persist()`；`switchUser/createUser/renameUser/deleteUser`、`gradeStudy/finalizeStudy/recordQuizAttempt/answerChoice/answerSpelling/finalizeQuiz/continueQuizReview/nextQuestion/ensureRoundCompleted` 改为 async 并在写入后返回；`markBackupExported/applyImport` 由 `saveNow` 改为 `await persist`。
     - `rebuildDatabase()` 的 `db.importAll` 挂到 `writeChain` 并复用 `flushing`：导入期间不再有并发 `db.sync`；成功后补写导入期间的新修改，失败时整库标脏并排一次增量写，错误仍向调用方抛出。
   - `view/StudyView.ets`：`advance()` 改 async 并 `await gradeStudy`。
   - `view/PracticeView.ets`：`continueReview()` 改 async 并 `await continueQuizReview`；答题/下一题保持不 await（状态在首个 await 前已更新，写盘同步启动）。
@@ -260,7 +260,7 @@
   - `data/AppStore.ets`：
     - 新增 `bundledFingerprint()`（读原始字节求 `${长度}:${哈希}`，不解析 JSON）与 `bundledEntries()`（懒加载）：指纹一致时启动完全跳过随包词典解析与合并；合并后立即释放 `bundledDictionary`，只有编辑内置词条/恢复备份时才按需加载。
     - `mergeBundledDictionary()`、`deleteWord()` 副本恢复、`applyBackup()` 改用 `bundledEntries()`；恢复备份后重算指纹。
-    - 新增 `cardDirty` 与 `markCardDirty()`：孩子/设置/词库/单元/焦点单元/复习/词典修改点置位，`publishCard()` 成功后清零；`flushNow()` 仅在 `cardDirty` 或日期变化（跨零点到期数变化）时推送。
+    - 新增 `cardDirty` 与 `markCardDirty()`：用户/设置/词库/单元/焦点单元/复习/词典修改点置位，`publishCard()` 成功后清零；`flushNow()` 仅在 `cardDirty` 或日期变化（跨零点到期数变化）时推送。
     - `normalizeState` 为旧状态补指纹默认值。
 - 验证：`assembleHap` BUILD SUCCESSFUL（9.5 s，采纳建议后 9.1 s）；AppDatabase 仍为既有 "Function may throw exceptions" 提示，无其他新增；无真机，冷启动耗时/内存峰值与二次启动实测留待 D14。
 - 评审：第 1 轮 **PASS**。确认首次启动、读库失败、旧 JSON 迁移、`pendingImportAll`、降级、备份整体替换、随包更新、文件缺失等分支均能正确合并或跳过，不存在“写了指纹没写词条”的中间态；懒加载语义与编辑/删副本恢复一致；批量 upsert 字段与旧实现等价、先 upsert 后删除、失败回滚清快照；卡片置位覆盖主要修改点。
@@ -273,16 +273,16 @@
 
 #### D7 表结构与级联删除（已通过）
 
-- 目标：为高频查询补索引；删除孩子时显式清理其词库/单元/词/复习等行，避免残留。
+- 目标：为高频查询补索引；删除用户时显式清理其词库/单元/词/复习等行，避免残留。
 - 改动（仅 `data/AppDatabase.ets`）：
-  - `SCHEMA` 保持建表语句不变；新增 `INDEXES` 常量（`idx_review_child`、`idx_unit_library`，均 `IF NOT EXISTS`）。`open()` 建表成功后单独 try 逐条补建索引，索引失败不影响整库可用性。
-  - `deleteChildRows()` 在原有 child/pinned/review/day/cursor 删除前，显式按 `child_id` 清理 `unit_word → unit → library`，子查询用 `?` 绑定 childId。
+  - `SCHEMA` 保持建表语句不变；新增 `INDEXES` 常量（`idx_review_user`、`idx_unit_library`，均 `IF NOT EXISTS`）。`open()` 建表成功后单独 try 逐条补建索引，索引失败不影响整库可用性。
+  - `deleteUserRows()` 在原有 user/pinned/review/day/cursor 删除前，显式按 `user_id` 清理 `unit_word → unit → library`，子查询用 `?` 绑定 userId。
 - 验证：`assembleHap` BUILD SUCCESSFUL（7.0 s，采纳建议后 6.7 s），无新增警告之外的问题；无真机，行数与升级行为留待 D14。
 - 评审：第 1 轮 **PASS**。确认索引 DDL 对旧库/新库安全、不触碰数据即可完成升级；子查询 DELETE 语法合法、参数绑定无注入；删除顺序满足引用关系，无遗漏表；与 `syncLibraries→removeLibrary` 的重复删除幂等。
-- 采纳建议：索引创建移出建表 try，失败仅忽略；`deleteChildRows` 增加“调用方需同步移除 state.libraries”的约束注释。
+- 采纳建议：索引创建移出建表 try，失败仅忽略；`deleteUserRows` 增加“调用方需同步移除 state.libraries”的约束注释。
 - 遗留建议：
-  - `review` 主键 `(child_id, kind, item_key)` 的自动索引已覆盖 `child_id` 前缀，`idx_review_child` 可能冗余、带来少量写放大；按计划保留，待 Profiler 证伪后再删。
-  - 升级后行数不变、删除孩子后 8 表残留为 0 尚无自动化/真机断言，列入 D14 回归。
+  - `review` 主键 `(user_id, kind, item_key)` 的自动索引已覆盖 `user_id` 前缀，`idx_review_user` 可能冗余、带来少量写放大；按计划保留，待 Profiler 证伪后再删。
+  - 升级后行数不变、删除用户后 8 表残留为 0 尚无自动化/真机断言，列入 D14 回归。
 - 结论：接受，进入 D8 提醒配置。
 
 #### D8 提醒配置与失败可见（已通过）
@@ -339,16 +339,16 @@
 
 #### D11 代码清理（已通过）
 
-- 目标：清除未引用视图与无用属性，明确重建计数器职责，切换孩子不再整页重建。
+- 目标：清除未引用视图与无用属性，明确重建计数器职责，切换用户不再整页重建。
 - 改动：
   - 删除 `view/WordsView.ets`（源码与配置零引用）。
   - `view/StudyView.ets`、`view/PracticeView.ets`：删除未使用的 `@Prop revision`；`pages/Index.ets` 对应调用去掉传参。
-  - `pages/Index.ets`：`switchChild()` 移除 `mainKey += 1`，仅 `bump()` 让依赖当前孩子的子树刷新；`revision/mainKey/themeKey` 三个状态补充职责注释。
+  - `pages/Index.ets`：`switchUser()` 移除 `mainKey += 1`，仅 `bump()` 让依赖当前用户的子树刷新；`revision/mainKey/themeKey` 三个状态补充职责注释。
   - `common/Ui.ets`：`Palette` 上方注明“applyTheme 原地改写、页面靠 themeKey 重建读取；Dialog/Toast 不参与 themeKey 重建”的约束。
-- 验证：`assembleHap` BUILD SUCCESSFUL（8.3 s / 注释修正后 7.1 s），改动文件无未使用告警；全文无 `WordsView` 引用；切换孩子闪动需真机回归（D14）。
+- 验证：`assembleHap` BUILD SUCCESSFUL（8.3 s / 注释修正后 7.1 s），改动文件无未使用告警；全文无 `WordsView` 引用；切换用户闪动需真机回归（D14）。
 - 评审：第 1 轮 **PASS**。确认 `WordsView` 无残留引用；Sounds/Today/Chart 均通过 `@Prop revision` 刷新（Today 另有 `@Watch`），无只靠 `mainKey` 才能更新的缓存；`StudyView/PracticeView` 删除 `revision` 后无内部依赖；三处注释与实际行为一致；无死代码/越界改动。
 - 采纳建议：`revision` 注释从“写操作后 +1”改为“写操作或导航后 +1”。
-- 遗留建议：`mainKey` 在多数 `goMain` 场景页面本就重建，后续可评估移除；`switchChild` 与调用方 `onSwitch` 各 bump 一次（无害）；切换孩子无闪动需 D14 真机确认。
+- 遗留建议：`mainKey` 在多数 `goMain` 场景页面本就重建，后续可评估移除；`switchUser` 与调用方 `onSwitch` 各 bump 一次（无害）；切换用户无闪动需 D14 真机确认。
 - 结论：接受，进入 D12 异常可观测性。
 
 #### D12 异常可观测性（已通过）
@@ -398,7 +398,7 @@
   2. 练习答错重试、弱项学习退出、设置二级页返回；
   3. 词条规范大列表滚动 + 搜索；
   4. 备份导出 → 清数据 → 导入 → 重启；
-  5. 删除孩子/词库后重启无残留；
+  5. 删除用户/词库后重启无残留；
   6. 系统提醒开关切换后下次提醒时间正确；
   7. 关键路径提交后立即杀进程，重启进度不丢（D2.3 验收）。
 - 结论：D14 自动化部分通过；M4 手工回归与 D13.3 拆分遗留，见文末待办。
@@ -407,7 +407,7 @@
 
 - 需求（用户真机回归后明确）：学习/练习中途退出，30 分钟内重新进入，**只恢复内容、不恢复进度**；恢复后从第 1 张/第 1 题重来，已评分卡片允许再评一次；练习题型可重新随机；学完未练退出，30 分钟内再练仍是同一批词；轮次仍只在整轮完成时 +1。
 - 改动：
-  - 新增 `logic/SessionResume.ets`：内容快照 `StudyContent`（cards/words/sounds）、`QuizContent`（仅 kind+key）、`PracticeSeed`（学完待练内容）；`SESSION_RESUME_MS=30min`；三组 text/parse，校验 childId、key、数组元素类型。
+  - 新增 `logic/SessionResume.ets`：内容快照 `StudyContent`（cards/words/sounds）、`QuizContent`（仅 kind+key）、`PracticeSeed`（学完待练内容）；`SESSION_RESUME_MS=30min`；三组 text/parse，校验 userId、key、数组元素类型。
   - `model/Models.ets`：`AppState` 新增 `sessionSnapshot/quizSnapshot/practiceSnapshot`；`QuizSession.resumable` 标记主练习。
   - `data/AppDatabase.ets`：三个快照写入/读取 `app_meta`。
   - `data/AppStore.ets`：`resumeStudy` 重建 `Session`（index=0/results=[]/revealed=false）；`resumeQuiz` 按 key 重建题目（随机题型）并清零作答；新学习轮次清旧练习快照；`practiceSnapshot` 只在整轮学完时写入，`startPractice` 优先使用；弱项/快捷复习不写快照；删除/重置/导入备份清对应快照。
@@ -462,21 +462,21 @@
 
 - 目标：消除 `widget/pages` 的英文残留；卡片进程拿不到 AppStore，界面语言需随快照下发。
 - 改动：
-  - `logic/CardData.ets`：`CardSnapshot` 新增 `uiLanguage`；`emptyCardSnapshot(language = 'en')`；`buildCardSnapshotFor` 有孩子取 `effectiveSettings().uiLanguage`，无孩子取 `state.settings.uiLanguage`。
+  - `logic/CardData.ets`：`CardSnapshot` 新增 `uiLanguage`；`emptyCardSnapshot(language = 'en')`；`buildCardSnapshotFor` 有用户取 `effectiveSettings().uiLanguage`，无用户取 `state.settings.uiLanguage`。
   - `service/CardService.ets`：`cardData()` 下发 `uiLanguage`；`normalize()` 对旧快照（无该字段）兜底 `'en'`。
   - 4 个卡片页（Today/TodayWide/DueChart/Word）：新增 `@LocalStorageProp('uiLanguage')` 与 `tr(en, zh)`，标题、状态、按钮、指标、图表轴、轮次/连续天数等可见文案全部双语。
   - `data/AppStore.ets`：`publishedLanguage` 纳入卡片配置指纹，切换语言后立即重推卡片。
   - `scripts/check-i18n.ps1`：不再排除 `widget/pages`，卡片文案纳入自检。
-  - `src/test/CardData.test.ets`：新增 2 例（快照携带语言、无孩子时保留设置语言），总数 148。
+  - `src/test/CardData.test.ets`：新增 2 例（快照携带语言、无用户时保留设置语言），总数 148。
 - 验证：`assembleHap` BUILD SUCCESSFUL（8.97 s）；`Tests run: 148, Failure: 0, Error: 0`；i18n 自检退出码 0。
 - 评审：第 1 轮 PASS（语言链路完整、旧快照安全、四页无残留英文、无越界）；按建议补“语言变化立即重推”后第 2 轮 PASS（不会重复发布）。
-- 说明：卡片语言为全局设置，绑定其他孩子的卡片同样跟随；自检脚本只覆盖 `Text('…')` 与 `tr(...)` 形态，`return 'English'` 式硬编码需靠评审兜底。
+- 说明：卡片语言为全局设置，绑定其他用户的卡片同样跟随；自检脚本只覆盖 `Text('…')` 与 `tr(...)` 形态，`return 'English'` 式硬编码需靠评审兜底。
 
 #### D14.7 P3 小问题修复（已通过）
 
 - 查词地址提示：`lookupUrlError` 拆出 `chars`（含反斜杠/空白/控制字符）与 `host`（域名不在白名单）；空 host 归为 `host`。设置页按 `chars`/`scheme`/`host` 显示三种提示，不再把字符问题误报成“只允许 https”。单测两处期望由 `scheme` 改为 `chars`。
 - 消息去重：`upsertNotice` 不再只更新第一条同 kind 记录，改为保留首条并删除历史重复项，`changed` 随之返回，保证清理结果被持久化；新增 `keeps_one_notice_per_kind` 用例，总数 149。
-- 冗余索引：`review` 主键为 `(child_id, kind, item_key)`，`idx_review_child(child_id)` 属主键前缀冗余，已从建索引列表移除；`unit(library_id)` 保留。
+- 冗余索引：`review` 主键为 `(user_id, kind, item_key)`，`idx_review_user(user_id)` 属主键前缀冗余，已从建索引列表移除；`unit(library_id)` 保留。
 - DB 失败文案：`reportError` 对 `open`/`load` 使用“数据读取失败 / 无法读取本地数据库”，`import`/`sync` 等仍用“数据保存失败”。
 - 注释纠偏：`allDone` 注明判定标准是“所有单元都已掌握”；补旧卡处不再写“全部学过且都未到期”。
 - 验证：`assembleHap` BUILD SUCCESSFUL（10.0 s）；`Tests run: 149, Failure: 0, Error: 0`；i18n 自检退出码 0。
@@ -525,13 +525,13 @@
   - `AppStore` 保留同名转发并删除重复的 logProgress、shuffleQuiz 与未用 import。
 - 验证：`run-tests.ps1` BUILD SUCCESSFUL；`Tests run: 149, Failure: 0, Error: 0`；AppStore 2063→1367 行。
 - 评审：第 1 轮 FAIL（残留无调用 logProgress、字段同行、注释重复），修复后第 2 轮 PASS（语义逐方法等价、调用点齐全、无循环依赖）。
-- 后续：D13.3e 孩子/设置/消息/卡片域，D13.3f 备份域与最终压缩到 <800 行。
+- 后续：D13.3e 用户/设置/消息/卡片域，D13.3f 备份域与最终压缩到 <800 行。
 
-#### D13.3e 孩子/消息/卡片域抽取（已通过）
+#### D13.3e 用户/消息/卡片域抽取（已通过）
 
-- 目标：孩子档案与设置、应用内消息/提醒、桌面卡片三域移出 AppStore。
+- 目标：用户档案与设置、应用内消息/提醒、桌面卡片三域移出 AppStore。
 - 改动：
-  - 新增 `ChildStore`（含 sanitizeName/CHILD_COLORS）、`MessageStore`（含统一异常上报）、`CardStore`（published*/cardDirty 字段迁入，新增 needsPush）。
+  - 新增 `UserStore`（含 sanitizeName/USER_COLORS）、`MessageStore`（含统一异常上报）、`CardStore`（published*/cardDirty 字段迁入，新增 needsPush）。
   - `StoreHost` 增加 createStarterLibrary/dropSnapshotsOf/cardConfigChanged；AppStore 保留转发，init 异常上报与退后台推送改走子模块。
 - 验证：`run-tests.ps1` BUILD SUCCESSFUL；149/149；AppStore 1259→1113 行。
 - 评审：第 1 轮 PASS（逐方法等价、needsPush 条件一致、无残留字段/import、无循环依赖）。
@@ -542,7 +542,7 @@
 - 目标：备份预览、导入（替换/合并）、导出 JSON 移出 AppStore。
 - 改动：新增 `BackupStore`（构造注入 DictionaryStore）；`BackupPreview` 改为 `BackupStorePreview` 的类型别名；`StoreHost` 增加 `rebuildDatabase`，AppStore 改为 public 并保留转发。
 - 验证：`run-tests.ps1` BUILD SUCCESSFUL；149/149；AppStore 1113→987 行。
-- 评审：第 1 轮 PASS（replace/merge 两分支、childMap/去重、fingerprint 求值顺序、导入后清快照与重建顺序均等价）。
+- 评审：第 1 轮 PASS（replace/merge 两分支、userMap/去重、fingerprint 求值顺序、导入后清快照与重建顺序均等价）。
 
 #### D13.3g 持久化域抽取（已通过）
 

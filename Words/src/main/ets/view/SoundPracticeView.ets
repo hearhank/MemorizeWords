@@ -134,11 +134,11 @@ export struct SoundPracticeView {
   }
 
   private examples(): SessionCard[] {
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return [];
     }
-    return this.store.phonemeExamples(child.id, this.currentSymbol());
+    return this.store.phonemeExamples(user.id, this.currentSymbol());
   }
 
   private buildQuestion(): void {
@@ -202,15 +202,15 @@ export struct SoundPracticeView {
     if (this.answered) {
       return;
     }
-    const child = this.store.activeChild();
-    if (!child) {
+    const user = this.store.activeUser();
+    if (!user) {
       return;
     }
     const correct = normWord(this.options[index]) === normWord(this.correctWord);
     this.picked = index;
     this.answered = true;
     this.results.push(correct ? 1 : 0);
-    this.store.gradePhoneme(child.id, this.currentSymbol(), correct);
+    this.store.gradePhoneme(user.id, this.currentSymbol(), correct);
     this.onChange();
   }
 

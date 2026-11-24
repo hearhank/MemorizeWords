@@ -17,8 +17,8 @@ export class ReminderService {
       await store.setReminderId(0);
       return;
     }
-    const child = store.activeChild();
-    const skipToday = child !== undefined && roundsFinishedToday(store.state, child.id, todayKey());
+    const user = store.activeUser();
+    const skipToday = user !== undefined && roundsFinishedToday(store.state, user.id, todayKey());
     const days = reminderDaysOfWeek(new Date().getDay(), skipToday);
     if (days.length === 0) {
       await ReminderService.cancel(settings.reminderId);
@@ -26,8 +26,8 @@ export class ReminderService {
       return;
     }
     // 消息条内容带上当前到期数量，让用户知道有多少词和音标需要复习
-    const dueWords = child ? store.reviewWordCount(child.id) : 0;
-    const dueSounds = child ? store.duePhonemeCount(child.id) : 0;
+    const dueWords = user ? store.reviewWordCount(user.id) : 0;
+    const dueSounds = user ? store.duePhonemeCount(user.id) : 0;
     const dueTotal = dueWords + dueSounds;
     const zh = settings.uiLanguage === 'zh';
     const request: reminderAgentManager.ReminderRequestAlarm = {
