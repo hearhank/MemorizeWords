@@ -71,6 +71,10 @@ export interface DictEntry {
   meaningCn: string;
   example: string;
   builtin: boolean;
+  // 未收录的变形词自动挂到的原形（如 studies -> study）；这类派生词条只用于展示，不写入词典
+  formOf?: string;
+  formEn?: string;
+  formZh?: string;
   // 修改内置词条时生成的副本，指向被覆盖的系统词条；删除副本后恢复原词条
   origin?: string;
 }

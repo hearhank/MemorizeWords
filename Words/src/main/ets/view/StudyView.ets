@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { Grade, ItemKind, recallSecondsOf } from '../model/Models';
+import { Grade, ItemKind, normWord, recallSecondsOf } from '../model/Models';
 import { IpaSegment, canPlayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
@@ -8,6 +8,7 @@ import { display } from '@kit.ArkUI';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
+import { findEntry } from '../logic/Scheduler';
 
 @Component
 export struct StudyView {
@@ -43,6 +44,25 @@ export struct StudyView {
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
+  }
+
+  // 变形词与原形的关系（如 plural of study）；不是变形词时为空
+  private formLabel(): string {
+    if (!this.isWordCard || this.cardWord.length === 0) {
+      return '';
+    }
+    const entry = findEntry(this.store.state, normWord(this.cardWord));
+    if (!entry || entry.formOf === undefined) {
+      return '';
+    }
+    const en = entry.formEn === undefined ? '' : entry.formEn;
+    const zh = entry.formZh === undefined ? '' : entry.formZh;
+    return this.t(en, zh);
+  }
+
+  private formBase(): string {
+    const entry = findEntry(this.store.state, normWord(this.cardWord));
+    return entry && entry.formOf !== undefined ? entry.formOf : '';
   }
 
   aboutToAppear(): void {
@@ -367,6 +387,17 @@ export struct StudyView {
                 .height(28)
               }
 
+              // 变形词（studies 等）标注与原形的关系，点击打开原形卡片
+              if (this.formLabel().length > 0) {
+                Text(this.formLabel())
+                  .fontSize(12)
+                  .fontColor(Palette.primary)
+                  .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .onClick(() => this.onOpenWord(this.formBase()))
+              }
+
               Divider().color(Palette.line)
 
               // 未揭示提示和揭示后的释义共用固定高度；只有点 more... 才允许卡片变高
@@ -376,23 +407,24 @@ export struct StudyView {
                     .fontSize(11)
                     .fontColor(Palette.sub)
                     .width('100%')
-                  if (this.meaningExpanded) {
+                  // 释义始终可点词跳转；未展开时最多三行，超出显示 more...
+                  Column() {
                     TappableText({
                       text: this.cardMeaning,
                       fontSize: 20,
                       onWord: (word: string) => this.onOpenWord(word)
                     })
+                  }
+                  .width('100%')
+                  .constraintSize({ maxHeight: this.meaningExpanded ? 10000 : 90 })
+                  .clip(true)
+
+                  if (this.meaningExpanded) {
                     Text(this.t('Underlined words open their own card.', '带下划线的单词可以打开独立卡片。'))
                       .fontSize(11)
                       .fontColor(Palette.sub)
                       .width('100%')
                   } else {
-                    Text(this.cardMeaning)
-                      .fontSize(20)
-                      .lineHeight(28)
-                      .maxLines(3)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                      .width('100%')
                     Text(this.t('more...', '更多...'))
                       .fontSize(12)
                       .fontColor(Palette.primary)

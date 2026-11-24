@@ -837,7 +837,8 @@ struct Index {
             this.route = 'sound-practice';
             this.bump();
           },
-          onToast: (message: string) => this.toast(message)
+          onToast: (message: string) => this.toast(message),
+          onChanged: () => this.bump()
         })
       } else if (this.route === 'sound-practice') {
         SoundPracticeView({

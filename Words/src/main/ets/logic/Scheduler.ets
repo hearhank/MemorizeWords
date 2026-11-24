@@ -29,6 +29,7 @@ import {
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
+import { derivedEntryFor, resolveBaseForm } from './WordForms';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -213,8 +214,19 @@ export function unitDictEntries(state: AppState, unit: Unit): DictEntry[] {
 }
 
 // 词典查询走共享索引（O(1)），索引按词典数组变化自动失效
+// 未收录的变形词自动挂到词库里的原形（如 studies -> study），不要求把每个形态都建成词条
 export function findEntry(state: AppState, spelling: string): DictEntry | undefined {
-  return dictionaryIndexFor(state.dictionary).find(spelling);
+  const index = dictionaryIndexFor(state.dictionary);
+  const exact = index.find(spelling);
+  if (exact) {
+    return exact;
+  }
+  const baseWord = resolveBaseForm(spelling, (candidate: string) => index.find(candidate) !== undefined);
+  if (baseWord.length === 0) {
+    return undefined;
+  }
+  const base = index.find(baseWord);
+  return base ? derivedEntryFor(base, spelling) : undefined;
 }
 
 export function isUnitMastered(state: AppState, userId: string, unit: Unit): boolean {

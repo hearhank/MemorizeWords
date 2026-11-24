@@ -7,6 +7,7 @@ import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Un
 import { userLibraries, findEntry, findReview } from '../logic/Scheduler';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
+import { LookupService } from '../service/LookupService';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
@@ -23,6 +24,18 @@ export struct CardView {
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 音标拆成独立的大号音符块，方便逐个点击
   @State ipaExpanded: boolean = false;
+  // 词库未收录时自动在线查询，查到完整结果再提示添加到词典
+  @State lookupBusy: boolean = false;
+  @State lookupDone: boolean = false;
+  @State lookupOk: boolean = false;
+  @State lookupText: string = '';
+  @State onlineIpa: string = '';
+  @State onlineIpaUs: string = '';
+  @State onlinePos: string = '';
+  @State onlineMeaning: string = '';
+  @State onlineMeaningCn: string = '';
+  @State onlineExample: string = '';
+  private lookupKey: string = '';
   onRoot: () => void = () => {};
   onClose: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
@@ -30,6 +43,8 @@ export struct CardView {
   onOpenPhoneme: (symbol: string) => void = () => {};
   onPracticeSound: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
+  // 词条写入后通知外层刷新 revision，让本卡立刻显示新词条
+  onChanged: () => void = () => {};
 
   private isWord(): boolean {
     return this.cardKind === 'word';
@@ -51,15 +66,107 @@ export struct CardView {
     TtsService.get().ensure();
     if (this.isSoundCard()) {
       this.playSound();
+    } else {
+      this.startLookup();
     }
   }
 
   private onCardChanged(): void {
     this.ipaExpanded = false;
+    this.resetLookup();
     if (this.isSoundCard()) {
       TtsService.get().ensure();
       this.playSound();
+    } else {
+      this.startLookup();
     }
+  }
+
+  private resetLookup(): void {
+    this.lookupBusy = false;
+    this.lookupDone = false;
+    this.lookupOk = false;
+    this.lookupText = '';
+    this.onlineIpa = '';
+    this.onlineIpaUs = '';
+    this.onlinePos = '';
+    this.onlineMeaning = '';
+    this.onlineMeaningCn = '';
+    this.onlineExample = '';
+    this.lookupKey = '';
+  }
+
+  // 只有词典里确实没有这个词才联网；同一张卡自动查一次，失败后可手动重试
+  private startLookup(force: boolean = false): void {
+    if (!this.isWord() || this.entry() || this.cardKey.length === 0) {
+      return;
+    }
+    const key = this.cardKey;
+    if (this.lookupBusy) {
+      return;
+    }
+    if (!force && this.lookupDone && this.lookupKey === key) {
+      return;
+    }
+    this.lookupKey = key;
+    this.lookupBusy = true;
+    this.lookupDone = false;
+    this.lookupOk = false;
+    this.lookupText = '';
+    const settings = this.store.settings();
+    LookupService.fetchWord(key, settings.lookupUrl, settings.lookupHosts).then((result) => {
+      // 请求返回时可能已经切到别的卡
+      if (this.cardKey !== key) {
+        return;
+      }
+      this.lookupBusy = false;
+      this.lookupDone = true;
+      if (result === null) {
+        this.lookupText = this.t('Could not get complete information online.', '无法在线获取完整信息。');
+        return;
+      }
+      const ipa = result.ipa.trim();
+      const ipaUs = result.ipaUs.trim();
+      const meaning = result.meaning.trim();
+      const meaningCn = result.meaningCn.trim();
+      const hasIpa = ipa.length > 0 || ipaUs.length > 0;
+      const hasMeaning = (meaning.length > 0 && meaning.toUpperCase() !== 'N/A') || meaningCn.length > 0;
+      if (!hasIpa || !hasMeaning) {
+        this.lookupText = this.t('Could not get complete information online.', '无法在线获取完整信息。');
+        return;
+      }
+      this.onlineIpa = ipa.length > 0 ? ipa : ipaUs;
+      this.onlineIpaUs = ipaUs.length > 0 ? ipaUs : ipa;
+      this.onlinePos = result.pos;
+      this.onlineMeaning = meaning;
+      this.onlineMeaningCn = meaningCn;
+      this.onlineExample = result.example;
+      this.lookupOk = true;
+    });
+  }
+
+  // 在线结果也遵守卡片语言门控：只有开启中文释义且界面为中文时才显示中文
+  private onlineMeaningText(): string {
+    const settings = this.store.settings();
+    if (cardShowsChinese(settings.showMeaningCn, settings.uiLanguage) && this.onlineMeaningCn.trim().length > 0) {
+      return this.onlineMeaningCn;
+    }
+    return this.onlineMeaning;
+  }
+
+  private async addOnlineWord(): Promise<void> {
+    if (this.lookupBusy || !this.lookupOk) {
+      return;
+    }
+    const added = await this.store.addWord(this.cardKey, this.onlineIpa, this.onlinePos,
+      this.onlineMeaning, this.onlineExample, this.onlineMeaningCn, this.onlineIpaUs);
+    if (!added) {
+      this.onToast(this.t('This word already exists', '该词条已存在'));
+      this.onChanged();
+      return;
+    }
+    this.onToast(this.t('Word added', '词条已添加'));
+    this.onChanged();
   }
 
   // 播放音标录音；没有录音的音标不可播放
@@ -370,6 +477,18 @@ export struct CardView {
         .alignItems(VerticalAlign.Center)
       }
 
+      // 变形词（studies 等）标注与原形的关系，点击打开原形卡片
+      if (this.formLabel().length > 0) {
+        Text(this.formLabel())
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .padding({ top: 2 })
+          .onClick(() => this.onOpenWord(this.formBase()))
+      }
+
       Divider().color(Palette.line)
 
       if (this.entry()) {
@@ -390,39 +509,99 @@ export struct CardView {
         }
         .width('100%')
 
-        Column({ space: 6 }) {
-          Text(this.t('Example', '例句'))
-            .fontSize(11)
-            .fontColor(Palette.sub)
-            .width('100%')
-          TappableText({
-            text: this.exampleText(),
-            fontSize: 16,
-            color: this.entryExample().length > 0 ? Palette.ink : Palette.sub,
-            onWord: (word: string) => this.onOpenWord(word)
-          })
+        // 变形词沿用原形释义，不展示原形的例句
+        if (this.formBase().length === 0) {
+          Column({ space: 6 }) {
+            Text(this.t('Example', '例句'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+            TappableText({
+              text: this.exampleText(),
+              fontSize: 16,
+              color: this.entryExample().length > 0 ? Palette.ink : Palette.sub,
+              onWord: (word: string) => this.onOpenWord(word)
+            })
+          }
+          .width('100%')
         }
-        .width('100%')
       } else {
         Column({ space: 10 }) {
-          Text(this.t('This word is not in the shared dictionary yet.', '共享词典尚未收录这个单词。'))
-            .fontSize(15)
-            .fontColor(Palette.warning)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-          Text(this.t('Add it as an entry, then it can be studied and linked here.',
-            '添加词条后，就能在这里学习并关联。'))
-            .fontSize(12)
-            .fontColor(Palette.sub)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-          Text(this.t('Add entry', '添加词条'))
-            .fontSize(14)
-            .fontColor(Palette.primary)
-            .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(10)
-            .onClick(() => this.onAddWord(this.cardKey))
+          if (this.lookupBusy) {
+            Text(this.t('Looking up online...', '正在在线查询…'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          } else if (this.lookupOk) {
+            Text(this.t('Found online', '在线查询结果'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+            if (this.onlineIpa.length > 0) {
+              Text(this.onlineIpa)
+                .fontSize(16)
+                .fontColor(Palette.sub)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+            }
+            if (this.onlinePos.length > 0) {
+              Text(this.onlinePos)
+                .fontSize(10)
+                .fontColor(Palette.sub)
+                .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                .backgroundColor(Palette.chipBg)
+                .borderRadius(6)
+            }
+            Text(this.onlineMeaningText())
+              .fontSize(18)
+              .fontColor(Palette.ink)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+            Row({ space: 10 }) {
+              Text(this.t('Add to dictionary', '添加到词典'))
+                .fontSize(14)
+                .fontColor(Palette.onPrimary)
+                .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                .backgroundColor(Palette.primary)
+                .borderRadius(10)
+                .onClick(() => {
+                  this.addOnlineWord();
+                })
+              Text(this.t('Edit first', '先编辑'))
+                .fontSize(14)
+                .fontColor(Palette.primary)
+                .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                .backgroundColor(Palette.primarySoft)
+                .borderRadius(10)
+                .onClick(() => this.onAddWord(this.cardKey))
+            }
+          } else {
+            Text(this.lookupText.length > 0 ? this.lookupText
+              : this.t('This word is not in the shared dictionary yet.', '共享词典尚未收录这个单词。'))
+              .fontSize(15)
+              .fontColor(Palette.warning)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+            Row({ space: 10 }) {
+              Text(this.t('Retry', '重试'))
+                .fontSize(14)
+                .fontColor(Palette.primary)
+                .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                .backgroundColor(Palette.primarySoft)
+                .borderRadius(10)
+                .onClick(() => {
+                  this.startLookup(true);
+                })
+              Text(this.t('Add entry', '添加词条'))
+                .fontSize(14)
+                .fontColor(Palette.primary)
+                .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                .backgroundColor(Palette.primarySoft)
+                .borderRadius(10)
+                .onClick(() => this.onAddWord(this.cardKey))
+            }
+          }
         }
         .width('100%')
         .padding({ top: 12, bottom: 12 })
@@ -618,6 +797,22 @@ export struct CardView {
   private entryExample(): string {
     const entry = this.entry();
     return entry ? entry.example : '';
+  }
+
+  // 变形词与原形的关系（如 plural of study）；不是变形词时为空
+  private formLabel(): string {
+    const entry = this.entry();
+    if (!entry || entry.formOf === undefined) {
+      return '';
+    }
+    const en = entry.formEn === undefined ? '' : entry.formEn;
+    const zh = entry.formZh === undefined ? '' : entry.formZh;
+    return cardTr(this.store, en, zh);
+  }
+
+  private formBase(): string {
+    const entry = this.entry();
+    return entry && entry.formOf !== undefined ? entry.formOf : '';
   }
 
   private exampleText(): string {

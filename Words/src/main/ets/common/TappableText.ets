@@ -1,10 +1,7 @@
-import { AppStore } from '../data/AppStore';
-import { findEntry } from '../logic/Scheduler';
 import { Palette } from './Ui';
 
 @Component
 export struct TappableText {
-  store: AppStore = AppStore.get();
   // 这些属性必须用 @Prop 才能随父组件（换卡/换词）同步更新；
   // 普通成员只在组件创建时赋值一次，会导致释义、例句停留在旧内容
   @Prop text: string = '';
@@ -21,18 +18,11 @@ export struct TappableText {
     return token.replace(/[^A-Za-z'-]/g, '').toLowerCase();
   }
 
-  private isKnown(token: string): boolean {
-    const word = this.clean(token);
-    if (word.length === 0) {
-      return false;
-    }
-    return findEntry(this.store.state, word) !== undefined;
-  }
-
   build() {
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
       ForEach(this.tokens(), (token: string, index: number) => {
-        if (this.isKnown(token)) {
+        // 所有英文单词都可点：词典里没有的词由单词卡负责在线查询并提示收录
+        if (this.clean(token).length > 0) {
           Text(token)
             .fontSize(this.fontSize)
             .fontColor(this.linkColor)

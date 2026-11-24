@@ -5,7 +5,7 @@ import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
-import { baseCandidates } from '../logic/WordForms';
+import { resolveBaseForm } from '../logic/WordForms';
 import { findEntry } from '../logic/Scheduler';
 import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
@@ -458,19 +458,14 @@ export struct DictionaryView {
       normWord(e.word).includes(q) || (e.origin !== undefined && normWord(e.origin).includes(q)));
   }
 
-  // used/books 这类未收录的变形词，常数次索引命中反查词库里存在的原形
+  // used/books 这类未收录的变形词，反查词库里存在的原形
   private suggestedBase(): DictEntry | undefined {
     const q = normWord(this.query);
     if (q.length === 0) {
       return undefined;
     }
-    for (const candidate of baseCandidates(q)) {
-      const found = findEntry(this.store.state, candidate);
-      if (found) {
-        return found;
-      }
-    }
-    return undefined;
+    const base = resolveBaseForm(q, (candidate: string) => findEntry(this.store.state, candidate) !== undefined);
+    return base.length === 0 ? undefined : findEntry(this.store.state, base);
   }
 
   private async exportCsv(): Promise<void> {
