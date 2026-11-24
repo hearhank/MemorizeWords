@@ -30,6 +30,7 @@
 | D13.2 词典合并抽取 | M3 | 已通过 | 2/3 | 3eea129 | 依赖 D4/D5；DictionaryMerge 纯函数 + 单测 |
 | D13.3 AppStore 拆分 | M3 | 进行中 | - | 13395ac | 目标 <800 行；按域分步抽取，见 D13.3a… |
 | D13.3a 状态规整与文件工具 | M3 | 已通过 | 1/3 | 13395ac | normalizeState、StateFiles；AppStore 2637 行 |
+| D13.3b 词典域抽取 | M3 | 已通过 | 1/3 | d0f099f | DictionaryStore + StoreHost；AppStore 2376 行 |
 | D14 回归与构建 | M4 | 已完成（自动化） | 1/3 | 30814b1 | 构建/单测/i18n 通过；无设备，手工回归清单待用户执行 |
 | D14.1 会话内容恢复 | M4 | 已通过 | 3/3 | 8c4458a | 退出后 30 分钟内只恢复内容、进度从头；新增 Today 待练入口 |
 | D14.2 单测结果脚本 | M4 | 已通过 | 1/3 | - | `scripts/run-tests.ps1`：以 Tests run 汇总与失败用例为准，失败返回非零 |
@@ -487,6 +488,17 @@
 - 验证：`run-tests.ps1` BUILD SUCCESSFUL；`Tests run: 149, Failure: 0, Error: 0`；AppStore 2895→2637 行。
 - 评审：第 1 轮 PASS（函数体逐行等价、调用点齐全、无越界）；采纳“收窄内部符号可见性”建议。
 - 后续：D13.3b 词典域、D13.3c 词库域、D13.3d 学习/练习域、D13.3e 其余域。
+
+#### D13.3b 词典域抽取（已通过）
+
+- 目标：把随包词典与词条增删改从 AppStore 移出，外部 API 不变。
+- 改动：
+  - 新增 `data/store/StoreHost.ets`：子域共享的宿主接口（state/context/persist/mark*）。
+  - 新增 `data/store/DictionaryStore.ets`：随包词典加载合并、addWord/addDerivedWord、CSV 导入导出、updateWord/deleteWord、清理标记。
+  - `AppStore` 实现 StoreHost，`context` 与 `mark*Dirty` 改为 public；词典方法改为转发；删除 bundled 缓存字段与相关 import。
+- 验证：`run-tests.ps1` BUILD SUCCESSFUL；`Tests run: 149, Failure: 0, Error: 0`；AppStore 2637→2376 行。
+- 评审：第 1 轮 PASS（逐行等价、init/applyBackup 链路正确、无循环依赖、无残留）；采纳“移除 StoreHost 冗余 markCardDirty”建议。
+- 后续：D13.3c 词库/单元/导入解析、D13.3d 学习/练习域、D13.3e 其余域。
 
 ## 遗留待办
 
