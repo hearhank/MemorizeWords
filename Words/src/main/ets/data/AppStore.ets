@@ -1,7 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
-import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../logic/DictionaryCsv';
+import { DictionaryImportResult } from '../logic/DictionaryCsv';
 import {
   AppMessage,
   AppState,
@@ -45,7 +44,6 @@ import {
   unreadCount,
   upsertNotice as upsertNoticeEntry
 } from './MessageCenter';
-import { editOriginOf, mergeDictionaryEntries } from '../logic/DictionaryMerge';
 import {
   PracticeSeed,
   QuizContent,
@@ -65,7 +63,6 @@ import { SAVE_RETRY_LIMIT, retryDelayMs } from './SaveRetry';
 import { setErrorSink } from '../common/ErrorReporter';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
-import { markDictionaryIndexDirty } from '../logic/DictionaryIndex';
 import { normalizeState } from '../logic/StateNormalize';
 import {
   archiveLegacyState,
@@ -77,6 +74,8 @@ import {
   readStateFile
 } from './StateFiles';
 import { CardService } from '../service/CardService';
+import { DictionaryStore } from './store/DictionaryStore';
+import { StoreHost } from './store/StoreHost';
 import {
   advanceIfComplete,
   allDone,
@@ -119,7 +118,6 @@ import {
 const STATE_FILE = 'memorize-state.json';
 // 状态变化先合并，避免答题时每个操作都同步全量写盘
 const SAVE_DEBOUNCE_MS: number = 400;
-const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
 
 export interface ImportReport {
   libraryId: string;
@@ -184,7 +182,7 @@ function fileBaseName(name: string): string {
   return base.length > 0 ? base : 'Imported';
 }
 
-export class AppStore {
+export class AppStore implements StoreHost {
   private static instance: AppStore | null = null;
 
   static get(): AppStore {
@@ -197,6 +195,7 @@ export class AppStore {
   state: AppState = createEmptyState();
   session: Session | null = null;
   quiz: QuizSession | null = null;
+  context: common.Context | null = null;
   private lastStudyWords: string[] = [];
   private lastStudySounds: string[] = [];
   private statePath: string = '';
@@ -207,9 +206,7 @@ export class AppStore {
   private publishedAccent: string = '';
   // 卡片文案随语言变化，切换语言后需要重新推送
   private publishedLanguage: string = '';
-  private context: common.Context | null = null;
-  private bundledDictionary: DictEntry[] = [];
-  private bundledLoaded: boolean = false;
+  private dictionaryStore: DictionaryStore = new DictionaryStore(this);
   // 卡片快照只在这些数据变化后需要推送，避免每次写盘都重建
   private cardDirty: boolean = false;
   // 上次推送卡片时的日期：跨零点后到期数会变化，退后台时需重算一次
@@ -285,19 +282,17 @@ export class AppStore {
       }
     }
     // 二次启动：随包词典未变化时跳过 3 MB JSON 解析，直接用数据库中已合并的结果
-    const fingerprint = this.bundledFingerprint(context);
+    const fingerprint = this.dictionaryStore.bundledFingerprint(context);
     if (this.state.dictionary.length === 0 || this.state.dictionaryFingerprint !== fingerprint) {
-      this.bundledDictionary = this.loadBundledDictionary(context);
-      this.bundledLoaded = true;
-      if (this.bundledDictionary.length > 0) {
-        this.mergeBundledDictionary();
+      const bundled = this.dictionaryStore.loadBundled(context);
+      if (bundled.length > 0) {
+        this.dictionaryStore.mergeBundledDictionary();
         this.state.dictionaryFingerprint = fingerprint;
       } else if (this.state.dictionary.length === 0) {
         this.state.dictionary = seedDictionary();
       }
       // 合并完成后释放随包词典对象；编辑内置词条时再按需加载
-      this.bundledDictionary = [];
-      this.bundledLoaded = false;
+      this.dictionaryStore.releaseBundled();
     }
     if (this.db.ready()) {
       if (this.pendingImportAll) {
@@ -455,71 +450,6 @@ export class AppStore {
     this.publishCard();
   }
 
-  // 系统词库随包内置，启动时与用户自建词条合并；内置词条以随包数据为准
-  private loadBundledDictionary(context: common.Context): DictEntry[] {
-    try {
-      const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
-      const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
-      const parsed = JSON.parse(text) as DictEntry[];
-      const entries: DictEntry[] = [];
-      for (const item of parsed) {
-        if (!item.word || item.word.length === 0) {
-          continue;
-        }
-        entries.push({
-          word: item.word,
-          ipa: item.ipa ? item.ipa : '',
-          ipaUs: item.ipaUs ? item.ipaUs : '',
-          pos: item.pos ? item.pos : '',
-          meaning: item.meaning ? item.meaning : '',
-          meaningCn: item.meaningCn ? item.meaningCn : '',
-          example: item.example ? item.example : '',
-          builtin: true
-        });
-      }
-      return entries;
-    } catch (error) {
-      return [];
-    }
-  }
-
-  // 随包词典指纹：只读字节不解析 JSON，内容未变时跳过启动合并
-  private bundledFingerprint(context: common.Context): string {
-    try {
-      const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
-      let hash = 0;
-      for (let i = 0; i < bytes.length; i++) {
-        hash = (hash * 31 + bytes[i]) | 0;
-      }
-      return `${bytes.length}:${hash}`;
-    } catch (error) {
-      return '';
-    }
-  }
-
-  // 按需加载随包词典：启动合并后即释放，只有编辑内置词条时才需要原件
-  private bundledEntries(): DictEntry[] {
-    if (!this.bundledLoaded) {
-      this.bundledDictionary = this.context === null ? [] : this.loadBundledDictionary(this.context);
-      this.bundledLoaded = true;
-    }
-    return this.bundledDictionary;
-  }
-
-  private editOrigin(entry: DictEntry): string {
-    return editOriginOf(entry);
-  }
-
-  private mergeBundledDictionary(): void {
-    this.state.dictionary = mergeDictionaryEntries(this.bundledEntries(),
-      this.state.dictionaryEdits, this.state.dictionary);
-    // 合并后词典整体变化，查询索引必须重建
-    markDictionaryIndexDirty();
-    this.markCardDirty();
-    this.dirty.dictionary = true;
-    this.dirty.dictionaryEdits = true;
-  }
-
   // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
   async save(): Promise<void> {
     this.scheduleFlush(SAVE_DEBOUNCE_MS);
@@ -590,21 +520,21 @@ export class AppStore {
     return !this.lastFlushFailed;
   }
 
-  private markCardDirty(): void {
+  markCardDirty(): void {
     this.cardDirty = true;
   }
 
-  private markDictionaryDirty(): void {
+  markDictionaryDirty(): void {
     this.dirty.dictionary = true;
     this.markCardDirty();
   }
 
-  private markDictionaryEditsDirty(): void {
+  markDictionaryEditsDirty(): void {
     this.dirty.dictionaryEdits = true;
     this.markCardDirty();
   }
 
-  private markReviewsDirty(): void {
+  markReviewsDirty(): void {
     this.dirty.reviews = true;
     this.markCardDirty();
   }
@@ -2123,227 +2053,36 @@ export class AppStore {
 
   async addWord(word: string, ipa: string, pos: string, meaning: string, example: string,
     meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
-    const clean = word.trim();
-    if (clean.length === 0 || findEntry(this.state, clean)) {
-      return false;
-    }
-    this.state.dictionary.push({
-      word: clean,
-      ipa: ipa.trim(),
-      ipaUs: ipaUs.trim(),
-      pos: pos.trim(),
-      meaning: meaning.trim(),
-      meaningCn: meaningCn.trim(),
-      example: example.trim(),
-      builtin: false
-    });
-    this.markDictionaryDirty();
-    await this.persist();
-    return true;
+    return this.dictionaryStore.addWord(word, ipa, pos, meaning, example, meaningCn, ipaUs);
   }
 
-  // 搜索未命中的变形词一键入库，释义和词性复制自原形
   async addDerivedWord(word: string, ipa: string, ipaUs: string, base: DictEntry): Promise<boolean> {
-    const clean = word.trim();
-    if (clean.length === 0 || findEntry(this.state, clean)) {
-      return false;
-    }
-    this.state.dictionary.push({
-      word: clean,
-      ipa: ipa.trim(),
-      ipaUs: ipaUs.trim(),
-      pos: base.pos,
-      meaning: base.meaning,
-      meaningCn: base.meaningCn,
-      example: '',
-      builtin: false
-    });
-    this.markDictionaryDirty();
-    await this.persist();
-    return true;
+    return this.dictionaryStore.addDerivedWord(word, ipa, ipaUs, base);
   }
 
-  // 导出全部词条（含内置与自建），CSV 带表头与 BOM
   exportDictionaryCsv(): string {
-    return toCsv(this.state.dictionary);
+    return this.dictionaryStore.exportDictionaryCsv();
   }
 
-  // 导入 CSV：内置词条不可改，已存在的拼写跳过，只新增自建词条
   async importDictionaryCsv(text: string): Promise<DictionaryImportResult> {
-    const rows = parseCsv(text);
-    let added = 0;
-    let skipped = 0;
-    let invalid = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      if (row.length === 0 || (row.length === 1 && row[0].trim().length === 0)) {
-        continue;
-      }
-      if (i === 0 && isHeaderRow(row)) {
-        continue;
-      }
-      const word = cellValue(row, 0);
-      if (word.length === 0) {
-        invalid += 1;
-        continue;
-      }
-      if (findEntry(this.state, word)) {
-        skipped += 1;
-        continue;
-      }
-      this.state.dictionary.push({
-        word: word,
-        ipa: cellValue(row, 1),
-        ipaUs: cellValue(row, 2),
-        pos: cellValue(row, 3),
-        meaning: cellValue(row, 4),
-        meaningCn: cellValue(row, 5),
-        example: cellValue(row, 6),
-        builtin: false
-      });
-      added += 1;
-    }
-    if (added > 0) {
-      this.markDictionaryDirty();
-      await this.persist();
-    }
-    return { added: added, skipped: skipped, invalid: invalid };
+    return this.dictionaryStore.importDictionaryCsv(text);
   }
 
   canEditEntry(word: string): boolean {
-    return findEntry(this.state, word) !== undefined;
+    return this.dictionaryStore.canEditEntry(word);
   }
 
   async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string,
     meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
-    const entry = findEntry(this.state, original);
-    if (!entry) {
-      return false;
-    }
-    const clean = word.trim();
-    if (clean.length === 0) {
-      return false;
-    }
-    const oldKey = normWord(entry.word);
-    const newKey = normWord(clean);
-    const clash = findEntry(this.state, clean);
-    if (clash && normWord(clash.word) !== oldKey) {
-      return false;
-    }
-    if (entry.builtin || (entry.origin !== undefined && entry.origin.length > 0)) {
-      // 内置词条及其副本：只改副本，系统原词条保留在 bundledDictionary 中
-      const origin = entry.origin !== undefined && entry.origin.length > 0 ? normWord(entry.origin) : oldKey;
-      if (oldKey !== newKey) {
-        this.renameWordEverywhere(oldKey, clean);
-      }
-      const copy: DictEntry = {
-        word: clean,
-        ipa: ipa.trim(),
-        ipaUs: ipaUs.trim().length > 0 ? ipaUs.trim() : entry.ipaUs,
-        pos: pos.trim(),
-        meaning: meaning.trim(),
-        meaningCn: meaningCn.trim().length > 0 ? meaningCn.trim() : entry.meaningCn,
-        example: example.trim(),
-        builtin: false,
-        origin: origin
-      };
-      this.upsertDictionaryEdit(copy);
-      this.mergeBundledDictionary();
-      await this.persist();
-      return true;
-    }
-    if (oldKey !== newKey) {
-      this.renameWordEverywhere(oldKey, clean);
-    }
-    entry.word = clean;
-    entry.ipa = ipa.trim();
-    if (ipaUs.trim().length > 0) {
-      entry.ipaUs = ipaUs.trim();
-    }
-    entry.pos = pos.trim();
-    entry.meaning = meaning.trim();
-    if (meaningCn.trim().length > 0) {
-      entry.meaningCn = meaningCn.trim();
-    }
-    entry.example = example.trim();
-    // 词条对象原地改写（拼写可能变化），索引需重建
-    markDictionaryIndexDirty();
-    this.markDictionaryDirty();
-    await this.persist();
-    return true;
-  }
-
-  private upsertDictionaryEdit(copy: DictEntry): void {
-    const origin = this.editOrigin(copy);
-    for (let i = 0; i < this.state.dictionaryEdits.length; i++) {
-      if (this.editOrigin(this.state.dictionaryEdits[i]) === origin) {
-        this.state.dictionaryEdits[i] = copy;
-        return;
-      }
-    }
-    this.state.dictionaryEdits.push(copy);
-  }
-
-  // 拼写变化时同步词库单元和复习记录，避免指向不存在的词条
-  private renameWordEverywhere(oldKey: string, displayWord: string): void {
-    const newKey = normWord(displayWord);
-    this.markReviewsDirty();
-    for (const review of this.state.reviews) {
-      if (review.kind === ItemKind.WORD && review.key === oldKey) {
-        review.key = newKey;
-      }
-    }
-    for (const library of this.state.libraries) {
-      for (const unit of library.units) {
-        for (let i = 0; i < unit.words.length; i++) {
-          if (normWord(unit.words[i]) === oldKey) {
-            unit.words[i] = displayWord;
-          }
-        }
-      }
-    }
+    return this.dictionaryStore.updateWord(original, word, ipa, pos, meaning, example, meaningCn, ipaUs);
   }
 
   async markCleanupDone(word: string): Promise<void> {
-    const key = normWord(word);
-    if (key.length === 0) {
-      return;
-    }
-    for (const done of this.state.cleanupDone) {
-      if (normWord(done) === key) {
-        return;
-      }
-    }
-    this.state.cleanupDone.push(key);
-    await this.persist();
+    return this.dictionaryStore.markCleanupDone(word);
   }
 
   async deleteWord(word: string): Promise<boolean> {
-    const entry = findEntry(this.state, word);
-    if (!entry) {
-      return false;
-    }
-    if (entry.origin !== undefined && entry.origin.length > 0) {
-      // 删除副本：撤掉修改记录，恢复被覆盖的系统词条
-      const origin = normWord(entry.origin);
-      const currentKey = normWord(entry.word);
-      if (currentKey !== origin) {
-        const original = this.bundledEntries().find((e: DictEntry) => normWord(e.word) === origin);
-        this.renameWordEverywhere(currentKey, original ? original.word : origin);
-      }
-      this.state.dictionaryEdits = this.state.dictionaryEdits.filter((e: DictEntry) =>
-        this.editOrigin(e) !== origin);
-      this.mergeBundledDictionary();
-      await this.persist();
-      return true;
-    }
-    if (entry.builtin) {
-      return false;
-    }
-    this.state.dictionary = this.state.dictionary.filter((e: DictEntry) => normWord(e.word) !== normWord(entry.word));
-    this.markDictionaryDirty();
-    await this.persist();
-    return true;
+    return this.dictionaryStore.deleteWord(word);
   }
 
   parseImport(text: string, fileName: string, childId: string, appendLibraryId: string): ImportReport {
@@ -2489,10 +2228,10 @@ export class AppStore {
       }
       this.state = parsed;
       this.state.dirtySinceBackup = true;
-      if (this.bundledEntries().length > 0) {
-        this.mergeBundledDictionary();
+      if (this.dictionaryStore.hasBundledEntries()) {
+        this.dictionaryStore.mergeBundledDictionary();
         this.state.dictionaryFingerprint =
-          this.context === null ? this.state.dictionaryFingerprint : this.bundledFingerprint(this.context);
+          this.context === null ? this.state.dictionaryFingerprint : this.dictionaryStore.bundledFingerprint(this.context);
       } else if (this.state.dictionary.length === 0) {
         this.state.dictionary = seedDictionary();
       }

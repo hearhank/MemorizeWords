@@ -1,0 +1,328 @@
+import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
+import { DictEntry, ItemKind, normWord } from '../../model/Models';
+import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../../logic/DictionaryCsv';
+import { editOriginOf, mergeDictionaryEntries } from '../../logic/DictionaryMerge';
+import { markDictionaryIndexDirty } from '../../logic/DictionaryIndex';
+import { findEntry } from '../../logic/Scheduler';
+import { StoreHost } from './StoreHost';
+
+const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
+
+// 词典域：随包词典合并、词条增删改、CSV 导入导出
+export class DictionaryStore {
+  private host: StoreHost;
+  private bundledDictionary: DictEntry[] = [];
+  private bundledLoaded: boolean = false;
+
+  constructor(host: StoreHost) {
+    this.host = host;
+  }
+
+  // 加载随包词典并保留在内存，合并完成后由调用方 release
+  loadBundled(context: common.Context): DictEntry[] {
+    this.bundledDictionary = this.readBundled(context);
+    this.bundledLoaded = true;
+    return this.bundledDictionary;
+  }
+
+  releaseBundled(): void {
+    this.bundledDictionary = [];
+    this.bundledLoaded = false;
+  }
+
+  // 随包词典指纹：只读字节不解析 JSON，内容未变时跳过启动合并
+  bundledFingerprint(context: common.Context): string {
+    try {
+      const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
+      let hash = 0;
+      for (let i = 0; i < bytes.length; i++) {
+        hash = (hash * 31 + bytes[i]) | 0;
+      }
+      return `${bytes.length}:${hash}`;
+    } catch (error) {
+      return '';
+    }
+  }
+
+  hasBundledEntries(): boolean {
+    return this.bundledEntries().length > 0;
+  }
+
+  // 系统词库随包内置，启动时与用户自建词条合并；内置词条以随包数据为准
+  private readBundled(context: common.Context): DictEntry[] {
+    try {
+      const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
+      const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+      const parsed = JSON.parse(text) as DictEntry[];
+      const entries: DictEntry[] = [];
+      for (const item of parsed) {
+        if (!item.word || item.word.length === 0) {
+          continue;
+        }
+        entries.push({
+          word: item.word,
+          ipa: item.ipa ? item.ipa : '',
+          ipaUs: item.ipaUs ? item.ipaUs : '',
+          pos: item.pos ? item.pos : '',
+          meaning: item.meaning ? item.meaning : '',
+          meaningCn: item.meaningCn ? item.meaningCn : '',
+          example: item.example ? item.example : '',
+          builtin: true
+        });
+      }
+      return entries;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  // 按需加载随包词典：启动合并后即释放，只有编辑内置词条时才需要原件
+  private bundledEntries(): DictEntry[] {
+    if (!this.bundledLoaded) {
+      const context = this.host.context;
+      this.bundledDictionary = context === null ? [] : this.readBundled(context);
+      this.bundledLoaded = true;
+    }
+    return this.bundledDictionary;
+  }
+
+  private editOrigin(entry: DictEntry): string {
+    return editOriginOf(entry);
+  }
+
+  mergeBundledDictionary(): void {
+    this.host.state.dictionary = mergeDictionaryEntries(this.bundledEntries(),
+      this.host.state.dictionaryEdits, this.host.state.dictionary);
+    // 合并后词典整体变化，查询索引必须重建
+    markDictionaryIndexDirty();
+    this.host.markDictionaryDirty();
+    this.host.markDictionaryEditsDirty();
+  }
+
+  async addWord(word: string, ipa: string, pos: string, meaning: string, example: string,
+    meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
+    const clean = word.trim();
+    if (clean.length === 0 || findEntry(this.host.state, clean)) {
+      return false;
+    }
+    this.host.state.dictionary.push({
+      word: clean,
+      ipa: ipa.trim(),
+      ipaUs: ipaUs.trim(),
+      pos: pos.trim(),
+      meaning: meaning.trim(),
+      meaningCn: meaningCn.trim(),
+      example: example.trim(),
+      builtin: false
+    });
+    this.host.markDictionaryDirty();
+    await this.host.persist();
+    return true;
+  }
+
+  // 搜索未命中的变形词一键入库，释义和词性复制自原形
+  async addDerivedWord(word: string, ipa: string, ipaUs: string, base: DictEntry): Promise<boolean> {
+    const clean = word.trim();
+    if (clean.length === 0 || findEntry(this.host.state, clean)) {
+      return false;
+    }
+    this.host.state.dictionary.push({
+      word: clean,
+      ipa: ipa.trim(),
+      ipaUs: ipaUs.trim(),
+      pos: base.pos,
+      meaning: base.meaning,
+      meaningCn: base.meaningCn,
+      example: '',
+      builtin: false
+    });
+    this.host.markDictionaryDirty();
+    await this.host.persist();
+    return true;
+  }
+
+  // 导出全部词条（含内置与自建），CSV 带表头与 BOM
+  exportDictionaryCsv(): string {
+    return toCsv(this.host.state.dictionary);
+  }
+
+  // 导入 CSV：内置词条不可改，已存在的拼写跳过，只新增自建词条
+  async importDictionaryCsv(text: string): Promise<DictionaryImportResult> {
+    const rows = parseCsv(text);
+    let added = 0;
+    let skipped = 0;
+    let invalid = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.length === 0 || (row.length === 1 && row[0].trim().length === 0)) {
+        continue;
+      }
+      if (i === 0 && isHeaderRow(row)) {
+        continue;
+      }
+      const word = cellValue(row, 0);
+      if (word.length === 0) {
+        invalid += 1;
+        continue;
+      }
+      if (findEntry(this.host.state, word)) {
+        skipped += 1;
+        continue;
+      }
+      this.host.state.dictionary.push({
+        word: word,
+        ipa: cellValue(row, 1),
+        ipaUs: cellValue(row, 2),
+        pos: cellValue(row, 3),
+        meaning: cellValue(row, 4),
+        meaningCn: cellValue(row, 5),
+        example: cellValue(row, 6),
+        builtin: false
+      });
+      added += 1;
+    }
+    if (added > 0) {
+      this.host.markDictionaryDirty();
+      await this.host.persist();
+    }
+    return { added: added, skipped: skipped, invalid: invalid };
+  }
+
+  canEditEntry(word: string): boolean {
+    return findEntry(this.host.state, word) !== undefined;
+  }
+
+  async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string,
+    meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
+    const entry = findEntry(this.host.state, original);
+    if (!entry) {
+      return false;
+    }
+    const clean = word.trim();
+    if (clean.length === 0) {
+      return false;
+    }
+    const oldKey = normWord(entry.word);
+    const newKey = normWord(clean);
+    const clash = findEntry(this.host.state, clean);
+    if (clash && normWord(clash.word) !== oldKey) {
+      return false;
+    }
+    if (entry.builtin || (entry.origin !== undefined && entry.origin.length > 0)) {
+      // 内置词条及其副本：只改副本，系统原词条保留在 bundledDictionary 中
+      const origin = entry.origin !== undefined && entry.origin.length > 0 ? normWord(entry.origin) : oldKey;
+      if (oldKey !== newKey) {
+        this.renameWordEverywhere(oldKey, clean);
+      }
+      const copy: DictEntry = {
+        word: clean,
+        ipa: ipa.trim(),
+        ipaUs: ipaUs.trim().length > 0 ? ipaUs.trim() : entry.ipaUs,
+        pos: pos.trim(),
+        meaning: meaning.trim(),
+        meaningCn: meaningCn.trim().length > 0 ? meaningCn.trim() : entry.meaningCn,
+        example: example.trim(),
+        builtin: false,
+        origin: origin
+      };
+      this.upsertDictionaryEdit(copy);
+      this.mergeBundledDictionary();
+      await this.host.persist();
+      return true;
+    }
+    if (oldKey !== newKey) {
+      this.renameWordEverywhere(oldKey, clean);
+    }
+    entry.word = clean;
+    entry.ipa = ipa.trim();
+    if (ipaUs.trim().length > 0) {
+      entry.ipaUs = ipaUs.trim();
+    }
+    entry.pos = pos.trim();
+    entry.meaning = meaning.trim();
+    if (meaningCn.trim().length > 0) {
+      entry.meaningCn = meaningCn.trim();
+    }
+    entry.example = example.trim();
+    // 词条对象原地改写（拼写可能变化），索引需重建
+    markDictionaryIndexDirty();
+    this.host.markDictionaryDirty();
+    await this.host.persist();
+    return true;
+  }
+
+  private upsertDictionaryEdit(copy: DictEntry): void {
+    const origin = this.editOrigin(copy);
+    for (let i = 0; i < this.host.state.dictionaryEdits.length; i++) {
+      if (this.editOrigin(this.host.state.dictionaryEdits[i]) === origin) {
+        this.host.state.dictionaryEdits[i] = copy;
+        return;
+      }
+    }
+    this.host.state.dictionaryEdits.push(copy);
+  }
+
+  // 拼写变化时同步词库单元和复习记录，避免指向不存在的词条
+  private renameWordEverywhere(oldKey: string, displayWord: string): void {
+    const newKey = normWord(displayWord);
+    this.host.markReviewsDirty();
+    for (const review of this.host.state.reviews) {
+      if (review.kind === ItemKind.WORD && review.key === oldKey) {
+        review.key = newKey;
+      }
+    }
+    for (const library of this.host.state.libraries) {
+      for (const unit of library.units) {
+        for (let i = 0; i < unit.words.length; i++) {
+          if (normWord(unit.words[i]) === oldKey) {
+            unit.words[i] = displayWord;
+          }
+        }
+      }
+    }
+  }
+
+  async markCleanupDone(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    for (const done of this.host.state.cleanupDone) {
+      if (normWord(done) === key) {
+        return;
+      }
+    }
+    this.host.state.cleanupDone.push(key);
+    await this.host.persist();
+  }
+
+  async deleteWord(word: string): Promise<boolean> {
+    const entry = findEntry(this.host.state, word);
+    if (!entry) {
+      return false;
+    }
+    if (entry.origin !== undefined && entry.origin.length > 0) {
+      // 删除副本：撤掉修改记录，恢复被覆盖的系统词条
+      const origin = normWord(entry.origin);
+      const currentKey = normWord(entry.word);
+      if (currentKey !== origin) {
+        const original = this.bundledEntries().find((e: DictEntry) => normWord(e.word) === origin);
+        this.renameWordEverywhere(currentKey, original ? original.word : origin);
+      }
+      this.host.state.dictionaryEdits = this.host.state.dictionaryEdits.filter((e: DictEntry) =>
+        this.editOrigin(e) !== origin);
+      this.mergeBundledDictionary();
+      await this.host.persist();
+      return true;
+    }
+    if (entry.builtin) {
+      return false;
+    }
+    this.host.state.dictionary = this.host.state.dictionary.filter((e: DictEntry) =>
+      normWord(e.word) !== normWord(entry.word));
+    this.host.markDictionaryDirty();
+    await this.host.persist();
+    return true;
+  }
+}
