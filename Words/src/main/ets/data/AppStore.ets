@@ -34,7 +34,7 @@ import {
   ttsPersonOf,
   ttsRateOf
 } from '../model/Models';
-import { SEED_UNITS, seedDictionary } from '../data/SeedData';
+import { seedDictionary } from '../data/SeedData';
 import { AppDatabase } from './AppDatabase';
 import { DirtyFlags, allDirty, copyDirty, emptyDirty, mergeDirty } from './DirtyFlags';
 import {
@@ -75,6 +75,7 @@ import {
 } from './StateFiles';
 import { CardService } from '../service/CardService';
 import { DictionaryStore } from './store/DictionaryStore';
+import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
 import { StoreHost } from './store/StoreHost';
 import {
   advanceIfComplete,
@@ -119,16 +120,7 @@ const STATE_FILE = 'memorize-state.json';
 // 状态变化先合并，避免答题时每个操作都同步全量写盘
 const SAVE_DEBOUNCE_MS: number = 400;
 
-export interface ImportReport {
-  libraryId: string;
-  libraryName: string;
-  unitCount: number;
-  wordCount: number;
-  duplicates: number;
-  missing: string[];
-  skipped: number;
-  empty: boolean;
-}
+export type ImportReport = LibraryImportReport;
 
 export interface BackupPreview {
   children: number;
@@ -151,35 +143,9 @@ function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
   return copy;
 }
 
-function isSpellingLine(line: string): boolean {
-  if (line.length === 0 || line.length > 60) {
-    return false;
-  }
-  const first = line.charCodeAt(0);
-  const firstIsLetter = (first >= 65 && first <= 90) || (first >= 97 && first <= 122);
-  if (!firstIsLetter) {
-    return false;
-  }
-  for (let i = 0; i < line.length; i++) {
-    const char = line.charAt(i);
-    const code = line.charCodeAt(i);
-    const isLetter = (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-    if (!isLetter && char !== '\'' && char !== '-' && char !== ' ') {
-      return false;
-    }
-  }
-  return true;
-}
-
 function sanitizeName(raw: string): string {
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : 'User';
-}
-
-function fileBaseName(name: string): string {
-  const dot = name.lastIndexOf('.');
-  const base = dot > 0 ? name.substring(0, dot) : name;
-  return base.length > 0 ? base : 'Imported';
 }
 
 export class AppStore implements StoreHost {
@@ -207,6 +173,7 @@ export class AppStore implements StoreHost {
   // 卡片文案随语言变化，切换语言后需要重新推送
   private publishedLanguage: string = '';
   private dictionaryStore: DictionaryStore = new DictionaryStore(this);
+  private libraryStore: LibraryStore = new LibraryStore(this);
   // 卡片快照只在这些数据变化后需要推送，避免每次写盘都重建
   private cardDirty: boolean = false;
   // 上次推送卡片时的日期：跨零点后到期数会变化，退后台时需重算一次
@@ -379,7 +346,7 @@ export class AppStore implements StoreHost {
 
   // 迁移完成后把旧 JSON 存档改名保留，避免下次启动重复迁移
   // 把当前进度同步给桌面卡片；每张卡按绑定孩子取快照，未绑定时跟随当前孩子
-  private publishCard(): void {
+  publishCard(): void {
     const context = this.context;
     if (context === null) {
       return;
@@ -892,229 +859,56 @@ export class AppStore implements StoreHost {
   }
 
   createStarterLibrary(childId: string): string {
-    const libraryId = newId('lib');
-    const units: Unit[] = [];
-    for (const seedUnit of SEED_UNITS) {
-      const words: string[] = [];
-      for (const item of seedUnit.words) {
-        words.push(item.word);
-      }
-      units.push({ id: newId('unit'), title: seedUnit.title, words: words });
-    }
-    let existing = 0;
-    for (const library of this.state.libraries) {
-      if (library.childId === childId && library.name.startsWith('Starter Library')) {
-        existing += 1;
-      }
-    }
-    this.state.libraries.push({
-      id: libraryId,
-      childId: childId,
-      name: existing === 0 ? 'Starter Library' : `Starter Library ${existing + 1}`,
-      units: units
-    });
-    this.markCardDirty();
-    return libraryId;
+    return this.libraryStore.createStarterLibrary(childId);
   }
 
   async addStarterLibrary(childId: string): Promise<void> {
-    this.createStarterLibrary(childId);
-    await this.persist();
+    return this.libraryStore.addStarterLibrary(childId);
   }
 
   async deleteLibrary(libraryId: string): Promise<void> {
-    this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== libraryId);
-    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== libraryId);
-    this.markCardDirty();
-    await this.persist();
+    return this.libraryStore.deleteLibrary(libraryId);
   }
 
   async renameLibrary(libraryId: string, name: string): Promise<void> {
-    const library = this.state.libraries.find((l: Library) => l.id === libraryId);
-    if (library) {
-      library.name = name.trim().length > 0 ? name.trim() : 'Library';
-      this.markCardDirty();
-      await this.persist();
-    }
-  }
-
-  private findLibrary(libraryId: string): Library | undefined {
-    return this.state.libraries.find((l: Library) => l.id === libraryId);
+    return this.libraryStore.renameLibrary(libraryId, name);
   }
 
   async addUnit(libraryId: string, title: string): Promise<void> {
-    const library = this.findLibrary(libraryId);
-    if (!library) {
-      return;
-    }
-    const clean = title.trim();
-    library.units.push({
-      id: newId('unit'),
-      title: clean.length > 0 ? clean : 'Unit',
-      words: []
-    });
-    this.markCardDirty();
-    await this.persist();
+    return this.libraryStore.addUnit(libraryId, title);
   }
 
   async renameUnit(libraryId: string, unitId: string, title: string): Promise<void> {
-    const library = this.findLibrary(libraryId);
-    if (!library) {
-      return;
-    }
-    const unit = library.units.find((u: Unit) => u.id === unitId);
-    if (unit) {
-      const clean = title.trim();
-      unit.title = clean.length > 0 ? clean : 'Unit';
-      this.markCardDirty();
-      await this.persist();
-    }
+    return this.libraryStore.renameUnit(libraryId, unitId, title);
   }
 
   async deleteUnit(libraryId: string, unitId: string): Promise<void> {
-    const library = this.findLibrary(libraryId);
-    if (!library) {
-      return;
-    }
-    library.units = library.units.filter((u: Unit) => u.id !== unitId);
-    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.unitId !== unitId);
-    this.markCardDirty();
-    await this.persist();
+    return this.libraryStore.deleteUnit(libraryId, unitId);
   }
 
   async addWordsToUnit(libraryId: string, unitId: string, words: string[]): Promise<number> {
-    const library = this.findLibrary(libraryId);
-    if (!library) {
-      return 0;
-    }
-    const unit = library.units.find((u: Unit) => u.id === unitId);
-    if (!unit) {
-      return 0;
-    }
-    let added = 0;
-    for (const raw of words) {
-      const clean = raw.trim();
-      if (clean.length === 0) {
-        continue;
-      }
-      const key = normWord(clean);
-      if (unit.words.some((w: string) => normWord(w) === key)) {
-        continue;
-      }
-      unit.words.push(clean);
-      added += 1;
-    }
-    if (added > 0) {
-      this.markCardDirty();
-      await this.persist();
-    }
-    return added;
+    return this.libraryStore.addWordsToUnit(libraryId, unitId, words);
   }
 
   async removeWordFromUnit(libraryId: string, unitId: string, spelling: string): Promise<void> {
-    const library = this.findLibrary(libraryId);
-    if (!library) {
-      return;
-    }
-    const unit = library.units.find((u: Unit) => u.id === unitId);
-    if (!unit) {
-      return;
-    }
-    const key = normWord(spelling);
-    unit.words = unit.words.filter((w: string) => normWord(w) !== key);
-    this.markCardDirty();
-    await this.persist();
+    return this.libraryStore.removeWordFromUnit(libraryId, unitId, spelling);
   }
 
   async copyLibrary(libraryId: string): Promise<void> {
-    const library = this.findLibrary(libraryId);
-    if (!library) {
-      return;
-    }
-    const units: Unit[] = [];
-    for (const unit of library.units) {
-      units.push({ id: newId('unit'), title: unit.title, words: unit.words.slice() });
-    }
-    this.state.libraries.push({
-      id: newId('lib'),
-      childId: library.childId,
-      name: `${library.name} Copy`,
-      units: units
-    });
-    this.markCardDirty();
-    await this.persist();
+    return this.libraryStore.copyLibrary(libraryId);
   }
 
   async mergeLibrary(sourceId: string, targetId: string): Promise<void> {
-    if (sourceId === targetId) {
-      return;
-    }
-    const source = this.findLibrary(sourceId);
-    const target = this.findLibrary(targetId);
-    if (!source || !target || source.childId !== target.childId) {
-      return;
-    }
-    for (const unit of source.units) {
-      const existing = target.units.find((u: Unit) => u.title === unit.title);
-      if (existing) {
-        for (const word of unit.words) {
-          const key = normWord(word);
-          if (!existing.words.some((w: string) => normWord(w) === key)) {
-            existing.words.push(word);
-          }
-        }
-      } else {
-        target.units.push({ id: newId('unit'), title: unit.title, words: unit.words.slice() });
-      }
-    }
-    this.state.libraries = this.state.libraries.filter((l: Library) => l.id !== sourceId);
-    this.state.cursors = this.state.cursors.filter((c: Cursor) => c.libraryId !== sourceId);
-    this.markCardDirty();
-    await this.persist();
+    return this.libraryStore.mergeLibrary(sourceId, targetId);
   }
 
   missingWordsFor(libraryId: string): string[] {
-    const library = this.findLibrary(libraryId);
-    if (!library) {
-      return [];
-    }
-    const missing: string[] = [];
-    const seen = new Set<string>();
-    for (const unit of library.units) {
-      for (const spelling of unit.words) {
-        const key = normWord(spelling);
-        if (seen.has(key)) {
-          continue;
-        }
-        seen.add(key);
-        if (!findEntry(this.state, spelling)) {
-          missing.push(spelling);
-        }
-      }
-    }
-    return missing;
+    return this.libraryStore.missingWordsFor(libraryId);
   }
 
   // 所有用户词库中出现、但词典还没收录的词和短语，跨词库与跨用户去重
   missingWordsForAllLibraries(): string[] {
-    const missing: string[] = [];
-    const seen = new Set<string>();
-    for (const library of this.state.libraries) {
-      for (const unit of library.units) {
-        for (const spelling of unit.words) {
-          const key = normWord(spelling);
-          if (seen.has(key)) {
-            continue;
-          }
-          seen.add(key);
-          if (!findEntry(this.state, spelling)) {
-            missing.push(spelling);
-          }
-        }
-      }
-    }
-    missing.sort((a: string, b: string) => a.localeCompare(b));
-    return missing;
+    return this.libraryStore.missingWordsForAllLibraries();
   }
 
   focusUnit(childId: string, libraryId: string, unitId: string): void {
@@ -2086,118 +1880,11 @@ export class AppStore implements StoreHost {
   }
 
   parseImport(text: string, fileName: string, childId: string, appendLibraryId: string): ImportReport {
-    const lines = text.replace(/\r/g, '').split('\n');
-    const unitTitles: string[] = [];
-    const unitWords: string[][] = [];
-    let currentTitle = 'Imported';
-    let currentWords: string[] = [];
-    let skipped = 0;
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (line.length === 0) {
-        continue;
-      }
-      if (line.startsWith('###')) {
-        if (currentWords.length > 0) {
-          unitTitles.push(currentTitle);
-          unitWords.push(currentWords);
-        }
-        currentTitle = line.substring(3).trim();
-        if (currentTitle.length === 0) {
-          currentTitle = 'Unit';
-        }
-        currentWords = [];
-      } else if (isSpellingLine(line)) {
-        currentWords.push(line);
-      } else {
-        skipped += 1;
-      }
-    }
-    if (currentWords.length > 0) {
-      unitTitles.push(currentTitle);
-      unitWords.push(currentWords);
-    }
-
-    const existingKeys: string[] = [];
-    for (const library of childLibraries(this.state, childId)) {
-      for (const unit of library.units) {
-        for (const spelling of unit.words) {
-          const key = normWord(spelling);
-          if (!existingKeys.includes(key)) {
-            existingKeys.push(key);
-          }
-        }
-      }
-    }
-
-    let duplicates = 0;
-    const missing: string[] = [];
-    const newUnits: Unit[] = [];
-    let wordCount = 0;
-    for (let i = 0; i < unitTitles.length; i++) {
-      const words: string[] = [];
-      for (const spelling of unitWords[i]) {
-        const key = normWord(spelling);
-        if (existingKeys.includes(key) || words.some((s: string) => normWord(s) === key)) {
-          duplicates += 1;
-          continue;
-        }
-        words.push(spelling);
-        wordCount += 1;
-        if (!findEntry(this.state, spelling) && !missing.includes(spelling)) {
-          missing.push(spelling);
-        }
-      }
-      if (words.length > 0) {
-        newUnits.push({ id: newId('unit'), title: unitTitles[i], words: words });
-      }
-    }
-
-    if (newUnits.length === 0) {
-      return {
-        libraryId: '',
-        libraryName: '',
-        unitCount: 0,
-        wordCount: 0,
-        duplicates: duplicates,
-        missing: missing,
-        skipped: skipped,
-        empty: true
-      };
-    }
-
-    let library = this.state.libraries.find((l: Library) => l.id === appendLibraryId && l.childId === childId);
-    if (!library) {
-      const libraryId = newId('lib');
-      library = {
-        id: libraryId,
-        childId: childId,
-        name: fileBaseName(fileName),
-        units: []
-      };
-      this.state.libraries.push(library);
-    }
-    for (const unit of newUnits) {
-      library.units.push(unit);
-    }
-    return {
-      libraryId: library.id,
-      libraryName: library.name,
-      unitCount: newUnits.length,
-      wordCount: wordCount,
-      duplicates: duplicates,
-      missing: missing,
-      skipped: skipped,
-      empty: false
-    };
+    return this.libraryStore.parseImport(text, fileName, childId, appendLibraryId);
   }
 
   async applyImport(report: ImportReport): Promise<void> {
-    if (!report.empty) {
-      this.state.dirtySinceBackup = true;
-      await this.persist();
-      this.publishCard();
-    }
+    return this.libraryStore.applyImport(report);
   }
 
   previewBackup(json: string): BackupPreview | null {

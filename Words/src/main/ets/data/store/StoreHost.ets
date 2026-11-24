@@ -6,6 +6,8 @@ export interface StoreHost {
   state: AppState;
   context: common.Context | null;
   persist(): Promise<boolean>;
+  publishCard(): void;
+  markCardDirty(): void;
   markDictionaryDirty(): void;
   markDictionaryEditsDirty(): void;
   markReviewsDirty(): void;
