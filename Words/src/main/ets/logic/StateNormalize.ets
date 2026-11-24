@@ -1,0 +1,171 @@
+import { AppState, defaultSettings, normWord } from '../model/Models';
+
+export const STATE_VERSION: number = 2;
+
+// 兼容旧版本存档：补齐缺失字段与默认值，保证后续逻辑不必到处判空
+export function normalizeState(raw: AppState): AppState {
+  const state = raw;
+  if (!state.version) {
+    state.version = 1;
+  }
+  state.version = STATE_VERSION;
+  if (!state.children) {
+    state.children = [];
+  }
+  if (!state.dictionary) {
+    state.dictionary = [];
+  }
+  if (!state.dictionaryEdits) {
+    state.dictionaryEdits = [];
+  }
+  if (!state.cleanupDone) {
+    state.cleanupDone = [];
+  }
+  if (!state.libraries) {
+    state.libraries = [];
+  }
+  if (!state.reviews) {
+    state.reviews = [];
+  }
+  if (!state.days) {
+    state.days = [];
+  }
+  if (!state.cursors) {
+    state.cursors = [];
+  }
+  if (!state.settings) {
+    state.settings = defaultSettings();
+  } else {
+    if (!state.settings.wordsPerSession) {
+      state.settings.wordsPerSession = 12;
+    }
+    if (!state.settings.maxSessionsPerDay) {
+      state.settings.maxSessionsPerDay = 10;
+    }
+    if (!state.settings.pauseNewRatio) {
+      state.settings.pauseNewRatio = 0.5;
+    }
+    if (!state.settings.reviewBumpRatio) {
+      state.settings.reviewBumpRatio = 0.3;
+    }
+    if (!state.settings.uiLanguage) {
+      state.settings.uiLanguage = 'en';
+    }
+    if (!state.settings.studyMode) {
+      state.settings.studyMode = 'mixed';
+    }
+    if (!state.settings.ipaAccent) {
+      state.settings.ipaAccent = 'uk';
+    }
+    if (state.settings.reminderEnabled === undefined) {
+      state.settings.reminderEnabled = false;
+    }
+    if (state.settings.showMeaningCn === undefined) {
+      state.settings.showMeaningCn = false;
+    }
+    if (state.settings.reminderHour === undefined) {
+      state.settings.reminderHour = 19;
+    }
+    if (state.settings.reminderMinute === undefined) {
+      state.settings.reminderMinute = 0;
+    }
+    if (state.settings.reminderId === undefined) {
+      state.settings.reminderId = 0;
+    }
+    if (state.settings.pinSettings === undefined) {
+      state.settings.pinSettings = true;
+    }
+    if (state.settings.pinDelete === undefined) {
+      state.settings.pinDelete = true;
+    }
+    if (state.settings.pinReset === undefined) {
+      state.settings.pinReset = true;
+    }
+    if (!state.settings.lookupUrl) {
+      state.settings.lookupUrl = 'https://dict.youdao.com/jsonapi?q={word}';
+    }
+    if (state.settings.lookupHosts === undefined) {
+      state.settings.lookupHosts = '';
+    }
+  }
+  if (!state.parentPin) {
+    state.parentPin = '1234';
+  }
+  if (!state.lastBackupAt) {
+    state.lastBackupAt = 0;
+  }
+  if (!state.dirtySinceBackup) {
+    state.dirtySinceBackup = false;
+  }
+  if (!state.lastSavedAt) {
+    state.lastSavedAt = 0;
+  }
+  if (!state.dictionaryFingerprint) {
+    state.dictionaryFingerprint = '';
+  }
+  if (!state.milestones) {
+    state.milestones = [];
+  }
+  if (!state.messages) {
+    state.messages = [];
+  }
+  if (!state.sessionSnapshot) {
+    state.sessionSnapshot = '';
+  }
+  if (!state.quizSnapshot) {
+    state.quizSnapshot = '';
+  }
+  if (!state.practiceSnapshot) {
+    state.practiceSnapshot = '';
+  }
+  if (!state.activeChildId && state.children.length > 0) {
+    state.activeChildId = state.children[0].id;
+  }
+  for (const entry of state.dictionary) {
+    if (!entry.example) {
+      entry.example = '';
+    }
+    if (!entry.meaningCn) {
+      entry.meaningCn = '';
+    }
+    if (!entry.ipaUs) {
+      entry.ipaUs = '';
+    }
+  }
+  for (const entry of state.dictionaryEdits) {
+    if (!entry.example) {
+      entry.example = '';
+    }
+    if (!entry.meaningCn) {
+      entry.meaningCn = '';
+    }
+    if (!entry.ipaUs) {
+      entry.ipaUs = '';
+    }
+    // 旧数据里的修改记录没有 origin，按原拼写补齐；副本本身不是内置词条
+    if (!entry.origin) {
+      entry.origin = normWord(entry.word);
+    }
+    entry.builtin = false;
+  }
+  for (const entry of state.dictionary) {
+    if (entry.origin) {
+      entry.builtin = false;
+    }
+  }
+  for (const review of state.reviews) {
+    if (!review.lapses) {
+      review.lapses = 0;
+    }
+    if (review.weakScore === undefined) {
+      review.weakScore = Math.min(6, review.lapses * 2);
+    }
+  }
+  // 旧数据只在日状态里记 sessions（学完 + 练完各加一次），按两倍折算成完整轮次
+  for (const day of state.days) {
+    if (day.rounds === undefined) {
+      day.rounds = Math.floor(day.sessions / 2);
+    }
+  }
+  return state;
+}

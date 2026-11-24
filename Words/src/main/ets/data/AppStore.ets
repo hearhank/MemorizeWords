@@ -24,7 +24,6 @@ import {
   Settings,
   Unit,
   createEmptyState,
-  defaultSettings,
   clampTtsRate,
   ipaFor,
   meaningFor,
@@ -67,6 +66,16 @@ import { setErrorSink } from '../common/ErrorReporter';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../data/PhonemeData';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../logic/CardData';
 import { markDictionaryIndexDirty } from '../logic/DictionaryIndex';
+import { normalizeState } from '../logic/StateNormalize';
+import {
+  archiveLegacyState,
+  clearPendingMerge,
+  discardStateFile,
+  hasPendingMerge,
+  markPendingMerge,
+  readLegacyState,
+  readStateFile
+} from './StateFiles';
 import { CardService } from '../service/CardService';
 import {
   advanceIfComplete,
@@ -108,11 +117,8 @@ import {
 } from '../logic/Scheduler';
 
 const STATE_FILE = 'memorize-state.json';
-const LEGACY_STATE_FILE = 'memorize-state.migrated.json';
-const STATE_VERSION = 2;
 // 状态变化先合并，避免答题时每个操作都同步全量写盘
 const SAVE_DEBOUNCE_MS: number = 400;
-const PENDING_MERGE_SUFFIX = '.pending-merge';
 const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
 
 export interface ImportReport {
@@ -165,173 +171,6 @@ function isSpellingLine(line: string): boolean {
     }
   }
   return true;
-}
-
-function normalizeState(raw: AppState): AppState {
-  const state = raw;
-  if (!state.version) {
-    state.version = 1;
-  }
-  state.version = STATE_VERSION;
-  if (!state.children) {
-    state.children = [];
-  }
-  if (!state.dictionary) {
-    state.dictionary = [];
-  }
-  if (!state.dictionaryEdits) {
-    state.dictionaryEdits = [];
-  }
-  if (!state.cleanupDone) {
-    state.cleanupDone = [];
-  }
-  if (!state.libraries) {
-    state.libraries = [];
-  }
-  if (!state.reviews) {
-    state.reviews = [];
-  }
-  if (!state.days) {
-    state.days = [];
-  }
-  if (!state.cursors) {
-    state.cursors = [];
-  }
-  if (!state.settings) {
-    state.settings = defaultSettings();
-  } else {
-    if (!state.settings.wordsPerSession) {
-      state.settings.wordsPerSession = 12;
-    }
-    if (!state.settings.maxSessionsPerDay) {
-      state.settings.maxSessionsPerDay = 10;
-    }
-    if (!state.settings.pauseNewRatio) {
-      state.settings.pauseNewRatio = 0.5;
-    }
-    if (!state.settings.reviewBumpRatio) {
-      state.settings.reviewBumpRatio = 0.3;
-    }
-    if (!state.settings.uiLanguage) {
-      state.settings.uiLanguage = 'en';
-    }
-    if (!state.settings.studyMode) {
-      state.settings.studyMode = 'mixed';
-    }
-    if (!state.settings.ipaAccent) {
-      state.settings.ipaAccent = 'uk';
-    }
-    if (state.settings.reminderEnabled === undefined) {
-      state.settings.reminderEnabled = false;
-    }
-    if (state.settings.showMeaningCn === undefined) {
-      state.settings.showMeaningCn = false;
-    }
-    if (state.settings.reminderHour === undefined) {
-      state.settings.reminderHour = 19;
-    }
-    if (state.settings.reminderMinute === undefined) {
-      state.settings.reminderMinute = 0;
-    }
-    if (state.settings.reminderId === undefined) {
-      state.settings.reminderId = 0;
-    }
-    if (state.settings.pinSettings === undefined) {
-      state.settings.pinSettings = true;
-    }
-    if (state.settings.pinDelete === undefined) {
-      state.settings.pinDelete = true;
-    }
-    if (state.settings.pinReset === undefined) {
-      state.settings.pinReset = true;
-    }
-    if (!state.settings.lookupUrl) {
-      state.settings.lookupUrl = 'https://dict.youdao.com/jsonapi?q={word}';
-    }
-    if (state.settings.lookupHosts === undefined) {
-      state.settings.lookupHosts = '';
-    }
-  }
-  if (!state.parentPin) {
-    state.parentPin = '1234';
-  }
-  if (!state.lastBackupAt) {
-    state.lastBackupAt = 0;
-  }
-  if (!state.dirtySinceBackup) {
-    state.dirtySinceBackup = false;
-  }
-  if (!state.lastSavedAt) {
-    state.lastSavedAt = 0;
-  }
-  if (!state.dictionaryFingerprint) {
-    state.dictionaryFingerprint = '';
-  }
-  if (!state.milestones) {
-    state.milestones = [];
-  }
-  if (!state.messages) {
-    state.messages = [];
-  }
-  if (!state.sessionSnapshot) {
-    state.sessionSnapshot = '';
-  }
-  if (!state.quizSnapshot) {
-    state.quizSnapshot = '';
-  }
-  if (!state.practiceSnapshot) {
-    state.practiceSnapshot = '';
-  }
-  if (!state.activeChildId && state.children.length > 0) {
-    state.activeChildId = state.children[0].id;
-  }
-  for (const entry of state.dictionary) {
-    if (!entry.example) {
-      entry.example = '';
-    }
-    if (!entry.meaningCn) {
-      entry.meaningCn = '';
-    }
-    if (!entry.ipaUs) {
-      entry.ipaUs = '';
-    }
-  }
-  for (const entry of state.dictionaryEdits) {
-    if (!entry.example) {
-      entry.example = '';
-    }
-    if (!entry.meaningCn) {
-      entry.meaningCn = '';
-    }
-    if (!entry.ipaUs) {
-      entry.ipaUs = '';
-    }
-    // 旧数据里的修改记录没有 origin，按原拼写补齐；副本本身不是内置词条
-    if (!entry.origin) {
-      entry.origin = normWord(entry.word);
-    }
-    entry.builtin = false;
-  }
-  for (const entry of state.dictionary) {
-    if (entry.origin) {
-      entry.builtin = false;
-    }
-  }
-  for (const review of state.reviews) {
-    if (!review.lapses) {
-      review.lapses = 0;
-    }
-    if (review.weakScore === undefined) {
-      review.weakScore = Math.min(6, review.lapses * 2);
-    }
-  }
-  // 旧数据只在日状态里记 sessions（学完 + 练完各加一次），按两倍折算成完整轮次
-  for (const day of state.days) {
-    if (day.rounds === undefined) {
-      day.rounds = Math.floor(day.sessions / 2);
-    }
-  }
-  return state;
 }
 
 function sanitizeName(raw: string): string {
@@ -405,23 +244,23 @@ export class AppStore {
         this.state = normalizeState(merged);
         // 数据库已是最新时清掉残留 JSON；合并失败时 JSON 仍是最新数据，必须保留
         if (!this.degradedToFile) {
-          this.discardStateFile();
+          discardStateFile(this.statePath);
         }
         this.stateMergeable = true;
       } else if (this.db.hadLoadError()) {
         // 读取失败时不要用空状态覆盖数据库，退回旧存档并停用本次会话写库
         this.db.close();
-        const fallback = this.readLegacyState();
+        const fallback = readLegacyState(this.statePath);
         if (fallback !== null) {
           this.state = fallback;
           // 保留已有标记：该文件可能正是上次降级会话写下的最新副本；
           // 本次状态不可信，不推进 lastSavedAt，下次启动仍按原时间戳比较
         } else {
           // 没有可用存档：清掉指向丢失文件的标记，避免空状态覆盖数据库
-          this.clearPendingMerge();
+          clearPendingMerge(this.statePath);
         }
       } else {
-        const legacy = this.readLegacyState();
+        const legacy = readLegacyState(this.statePath);
         if (legacy !== null) {
           this.state = legacy;
           this.stateMergeable = true;
@@ -431,17 +270,17 @@ export class AppStore {
       }
     } else {
       // 数据库不可用时退回旧的单文件存档；状态不可信，本次不再新增标记
-      const primary = this.readStateFile(this.statePath);
+      const primary = readStateFile(this.statePath);
       if (primary) {
         this.state = primary;
       } else {
-        const backup = this.readStateFile(`${this.statePath}.bak`);
+        const backup = readStateFile(`${this.statePath}.bak`);
         if (backup) {
           this.state = backup;
           await this.persist();
         } else {
           // 既无数据库也无存档：清掉指向丢失文件的标记
-          this.clearPendingMerge();
+          clearPendingMerge(this.statePath);
         }
       }
     }
@@ -466,8 +305,9 @@ export class AppStore {
           await this.db.importAll(this.state);
           this.pendingImportAll = false;
           this.stateMergeable = true;
-          this.clearPendingMerge();
-          this.archiveLegacyState();
+          clearPendingMerge(this.statePath);
+          const filesDir = context.filesDir;
+          archiveLegacyState(this.statePath, filesDir);
         } catch (error) {
           // 建库失败时保留待导入标记，下次 flush 仍走旧存档兜底
         }
@@ -517,81 +357,20 @@ export class AppStore {
       zh ? `发生未知错误（${code}）：${detail}` : `Unexpected error (${code}): ${detail}`);
   }
 
-  private readLegacyState(): AppState | null {
-    const primary = this.readStateFile(this.statePath);
-    if (primary !== null) {
-      return primary;
-    }
-    return this.readStateFile(`${this.statePath}.bak`);
-  }
-
-  private pendingMergePath(): string {
-    return `${this.statePath}${PENDING_MERGE_SUFFIX}`;
-  }
-
-  private hasPendingMerge(): boolean {
-    if (this.statePath.length === 0) {
-      return false;
-    }
-    try {
-      return fs.accessSync(this.pendingMergePath());
-    } catch (error) {
-      return false;
-    }
-  }
-
-  // JSON 存档可能比数据库新：留标记，下次启动按时间戳决定用哪份
-  private markPendingMerge(): void {
-    try {
-      const file = fs.openSync(this.pendingMergePath(), fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY |
-        fs.OpenMode.TRUNC);
-      try {
-        fs.writeSync(file.fd, `${Date.now()}`);
-      } finally {
-        fs.closeSync(file);
-      }
-    } catch (error) {
-    }
-  }
-
-  private clearPendingMerge(): void {
-    if (this.statePath.length === 0) {
-      return;
-    }
-    try {
-      if (fs.accessSync(this.pendingMergePath())) {
-        fs.unlinkSync(this.pendingMergePath());
-      }
-    } catch (error) {
-    }
-  }
-
-  // 数据库已是最新时删掉 JSON 存档，避免以后读库失败又从过期文件恢复
-  private discardStateFile(): void {
-    for (const path of [this.statePath, `${this.statePath}.bak`]) {
-      try {
-        if (path.length > 0 && fs.accessSync(path)) {
-          fs.unlinkSync(path);
-        }
-      } catch (error) {
-      }
-    }
-  }
-
   // 启动时合并降级会话：JSON 比数据库新则整库覆盖，否则丢弃过期 JSON
   private async applyPendingMerge(loaded: AppState | null): Promise<AppState | null> {
-    if (!this.hasPendingMerge()) {
+    if (!hasPendingMerge(this.statePath)) {
       return loaded;
     }
     if (loaded === null) {
       // 读库失败（保留标记等下次）或空库（随后走 pendingImportAll 建库并清标记）
       return null;
     }
-    const fallback = this.readLegacyState();
+    const fallback = readLegacyState(this.statePath);
     if (fallback !== null && fallback.lastSavedAt > loaded.lastSavedAt) {
       try {
         await this.db.importAll(fallback);
-        this.clearPendingMerge();
+        clearPendingMerge(this.statePath);
         return fallback;
       } catch (error) {
         // 覆盖失败：保留标记与 JSON，本次改用文件存档，下次启动再合并
@@ -599,33 +378,11 @@ export class AppStore {
         return fallback;
       }
     }
-    this.clearPendingMerge();
+    clearPendingMerge(this.statePath);
     return loaded;
   }
 
   // 迁移完成后把旧 JSON 存档改名保留，避免下次启动重复迁移
-  private archiveLegacyState(): void {
-    const context = this.context;
-    if (context === null) {
-      return;
-    }
-    try {
-      if (!fs.accessSync(this.statePath)) {
-        return;
-      }
-      const target = `${context.filesDir}/${LEGACY_STATE_FILE}`;
-      if (fs.accessSync(target)) {
-        fs.unlinkSync(target);
-      }
-      fs.renameSync(this.statePath, target);
-      const backupPath = `${this.statePath}.bak`;
-      if (fs.accessSync(backupPath)) {
-        fs.unlinkSync(backupPath);
-      }
-    } catch (error) {
-    }
-  }
-
   // 把当前进度同步给桌面卡片；每张卡按绑定孩子取快照，未绑定时跟随当前孩子
   private publishCard(): void {
     const context = this.context;
@@ -761,21 +518,6 @@ export class AppStore {
     this.markCardDirty();
     this.dirty.dictionary = true;
     this.dirty.dictionaryEdits = true;
-  }
-
-  private readStateFile(path: string): AppState | null {
-    try {
-      if (!fs.accessSync(path)) {
-        return null;
-      }
-      const raw = fs.readTextSync(path);
-      if (raw.length === 0) {
-        return null;
-      }
-      return normalizeState(JSON.parse(raw) as AppState);
-    } catch (error) {
-      return null;
-    }
   }
 
   // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
@@ -1086,7 +828,7 @@ export class AppStore {
         this.lastFlushFailed = false;
         // 数据库已是最新，之前可能残留的 JSON 降级标记可以作废
         this.stateMergeable = true;
-        this.clearPendingMerge();
+        clearPendingMerge(this.statePath);
         if (this.pendingFlush) {
           // 事务期间又有修改：立即补写，不等下一次节流
           if (this.saveTimer >= 0) {
@@ -1147,7 +889,7 @@ export class AppStore {
       this.pendingFlush = false;
       // 只有完整可信的状态才留下合并标记，避免空状态在下次启动覆盖完好数据库
       if (this.stateMergeable) {
-        this.markPendingMerge();
+        markPendingMerge(this.statePath);
       }
       return true;
     } catch (error) {
@@ -2867,7 +2609,7 @@ export class AppStore {
       this.flushFailures = 0;
       this.degradedToFile = false;
       this.stateMergeable = true;
-      this.clearPendingMerge();
+      clearPendingMerge(this.statePath);
       if (this.pendingFlush) {
         // 导入期间的新修改：立即补写，避免只留在内存
         if (this.saveTimer >= 0) {
