@@ -59,8 +59,6 @@ struct Index {
   @State settingsBackTick: number = 0;
   // 页面栈与回退目标；route 仍以 @State 镜像供 build 使用
   private nav: NavState = new NavState();
-  // 主界面重建计数器：返回主界面时 +1，重建 Today/Chart 等子树；切换用户不再使用
-  @State mainKey: number = 0;
   // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
   @State themeKey: number = 0;
   @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
@@ -272,8 +270,6 @@ struct Index {
     this.settingsSection = '';
     this.nav.reset(this.store.state.users.length === 0 ? 'onboarding' : 'main', tabIndex);
     this.route = this.nav.route();
-    // 返回主界面时重建一次，确保今天页读取到最新的轮次状态
-    this.mainKey += 1;
     this.bump();
   }
 
@@ -1024,9 +1020,7 @@ struct Index {
 
   @Builder
   mainView() {
-    ForEach([this.mainKey], (key: number) => {
-      this.mainBody()
-    }, (key: number) => `${key}`)
+    this.mainBody()
   }
 
   @Builder

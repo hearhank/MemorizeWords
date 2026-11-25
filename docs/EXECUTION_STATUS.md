@@ -49,6 +49,7 @@
 | D15.2 路由接线 | M5 | 代码完成，待真机 | - | - | 8 个 backRoute 字段收敛为页面栈；需 17 条返回路径回归 |
 | D15.3 设置分区逐层返回 | M5 | 代码完成，待真机 | - | - | `initialSection` 恢复分区；改 1 个视图 + Index 4 处 |
 | D15.4 词条管理中间层 | M5 | 代码完成，待真机 | - | - | 词条管理升为 L2 分区（浏览/规范两入口）；词条规范页去掉“返回全部词条” |
+| D15.5 移除 mainKey 重建 | M5 | 代码完成，待真机 | - | - | 去掉同帧二次重建；Tabs 常驻化未做 |
 
 ## 执行日志
 
@@ -602,6 +603,14 @@
   - `pages/Index.ets`：接 `onOpenDictionarySpec`（`dictSpecMode = true` 后进词典）。
 - 层级：设置列表 → 词条管理 → 词条规范；返回逐层回退。
 - 标题：词典页标题改为跟随进入它的菜单项（`titleText`）：浏览词条 → 「浏览词条」，规范 → 「词条规范」，从卡片/词库补词进入仍为「词条管理」。
+- 验证：`run-tests.ps1` 168/168；`check-i18n.ps1` 通过；改动文件无诊断错误。
+
+#### D15.5 移除 mainKey 全子树重建（代码完成，待真机）
+
+- 背景：`D11` 遗留建议已指出 `mainKey` 在多数 `goMain` 场景页面本就重建，可评估移除。
+- 核对：`TodayView`/`ChartView` 均以 `@Prop @Watch('revision')` 刷新本地镜像（pinned/待练/消息条），其余数字在 `build` 中现算；`SoundsView` 数据静态。因此去掉重建不会读到旧数据。
+- 改动：`pages/Index.ets` 删除 `@State mainKey` 与 `goMain` 中的 `mainKey += 1`；`mainView()` 不再用 `ForEach([mainKey])` 包一层。
+- 效果边界：路由从子页回 `main` 时 `pageView` 分支切换本身就会重建 Tabs，`mainKey` 只额外造成同帧二次重建、以及“已在 main 时再重建一次”；真正的 3 个 Tab 重建成本仍在，需改成 main 常驻 + 显隐切换才能消除。
 - 验证：`run-tests.ps1` 168/168；`check-i18n.ps1` 通过；改动文件无诊断错误。
 
 ## 遗留待办
