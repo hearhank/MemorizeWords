@@ -59,6 +59,8 @@ struct Index {
   @State settingsBackTick: number = 0;
   // 页面栈与回退目标；route 仍以 @State 镜像供 build 使用
   private nav: NavState = new NavState();
+  // 主界面常驻后，返回主界面时用控制器切回指定 tab
+  private tabsController: TabsController = new TabsController();
   // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
   @State themeKey: number = 0;
   @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
@@ -149,7 +151,7 @@ struct Index {
       AppStorage.setOrCreate('cardRoute', '');
       AppStorage.setOrCreate('cardWord', '');
       // 单词卡片点开显示本轮的一组单词，而不是单个词
-      this.tab = 1;
+      this.selectTab(1);
       this.nav.enter('round-words', 'main');
       this.route = 'round-words';
       this.bump();
@@ -183,7 +185,7 @@ struct Index {
       return;
     }
     AppStorage.setOrCreate('cardRoute', '');
-    this.tab = 1;
+    this.selectTab(1);
     this.nav.reset('main', 1);
     this.route = 'main';
     this.startStudy();
@@ -213,6 +215,12 @@ struct Index {
 
   private bump(): void {
     this.revision += 1;
+  }
+
+  // tab 与导航栈保持同步：手动切标签后返回主界面才能回到原标签
+  private selectTab(index: number): void {
+    this.tab = index;
+    this.nav.setTab(index);
   }
 
   private createFirstLearner(): void {
@@ -255,7 +263,7 @@ struct Index {
     this.syncTts();
     // 提醒跳过今天的判断依赖当前用户，切换后重新发布
     ReminderService.reschedule(this.store).catch(() => {});
-    this.tab = 1;
+    this.selectTab(1);
     // 只通过 revision 让依赖当前用户的子树刷新，避免整页 Tabs 重建导致闪动
     this.bump();
   }
@@ -267,6 +275,11 @@ struct Index {
 
   private goMain(tabIndex: number): void {
     this.tab = tabIndex;
+    try {
+      this.tabsController.changeIndex(tabIndex);
+    } catch (error) {
+      // Tabs 尚未挂载时忽略，index 参数仍会生效
+    }
     this.settingsSection = '';
     this.nav.reset(this.store.state.users.length === 0 ? 'onboarding' : 'main', tabIndex);
     this.route = this.nav.route();
@@ -717,10 +730,13 @@ struct Index {
         .height('100%')
         .justifyContent(FlexAlign.Center)
         .backgroundColor(Palette.bg)
-      } else if (this.route === 'onboarding') {
-        this.onboardingView()
-      } else if (this.route === 'main') {
+      }
+      // 主界面常驻挂载：有用户时始终存在，非 main 路由只做显隐切换，避免每次返回重建 3 个 Tab
+      if (this.ready && this.store.state.users.length > 0 && this.route !== 'onboarding') {
         this.mainView()
+      }
+      if (this.ready && this.route === 'onboarding') {
+        this.onboardingView()
       } else if (this.route === 'study') {
         StudyView({
           onChange: () => this.bump(),
@@ -1020,7 +1036,12 @@ struct Index {
 
   @Builder
   mainView() {
-    this.mainBody()
+    Column() {
+      this.mainBody()
+    }
+    .width('100%')
+    .height('100%')
+    .visibility(this.route === 'main' ? Visibility.Visible : Visibility.None)
   }
 
   @Builder
@@ -1066,16 +1087,16 @@ struct Index {
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 8 })
 
-      Tabs({ barPosition: BarPosition.End, index: this.tab }) {
+      Tabs({ barPosition: BarPosition.End, index: this.tab, controller: this.tabsController }) {
         TabContent() {
           SoundsView({
             revision: this.revision,
             onOpenSound: (symbol: string) => {
-              this.tab = 0;
+              this.selectTab(0);
               this.startCard(ItemKind.PHONEME, symbol, 'main');
             },
             onOpenLetter: (letter: string) => {
-              this.tab = 0;
+              this.selectTab(0);
               this.startCard(ItemKind.LETTER, letter, 'main');
             }
           })
@@ -1092,7 +1113,7 @@ struct Index {
               this.bump();
             },
             onOpenChart: () => {
-              this.tab = 2;
+              this.selectTab(2);
               this.bump();
             },
             onExportBackup: () => {
@@ -1124,7 +1145,7 @@ struct Index {
       .layoutWeight(1)
       .barHeight(58)
       .onChange((index: number) => {
-        this.tab = index;
+        this.selectTab(index);
       })
     }
     .width('100%')

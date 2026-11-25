@@ -50,6 +50,8 @@
 | D15.3 设置分区逐层返回 | M5 | 代码完成，待真机 | - | - | `initialSection` 恢复分区；改 1 个视图 + Index 4 处 |
 | D15.4 词条管理中间层 | M5 | 代码完成，待真机 | - | - | 词条管理升为 L2 分区（浏览/规范两入口）；词条规范页去掉“返回全部词条” |
 | D15.5 移除 mainKey 重建 | M5 | 代码完成，待真机 | - | - | 去掉同帧二次重建；Tabs 常驻化未做 |
+| D15.6 主界面常驻挂载 | M5 | 代码完成，待真机 | - | - | main 常驻 + 显隐切换；TabsController 保证返回页签 |
+| D15.7 返回后标签错位 | M5 | 代码完成，待真机 | - | - | `selectTab` 同步 tab 与导航栈；副带保住音标列表滚动位置 |
 
 ## 执行日志
 
@@ -612,6 +614,24 @@
 - 改动：`pages/Index.ets` 删除 `@State mainKey` 与 `goMain` 中的 `mainKey += 1`；`mainView()` 不再用 `ForEach([mainKey])` 包一层。
 - 效果边界：路由从子页回 `main` 时 `pageView` 分支切换本身就会重建 Tabs，`mainKey` 只额外造成同帧二次重建、以及“已在 main 时再重建一次”；真正的 3 个 Tab 重建成本仍在，需改成 main 常驻 + 显隐切换才能消除。
 - 验证：`run-tests.ps1` 168/168；`check-i18n.ps1` 通过；改动文件无诊断错误。
+
+#### D15.6 主界面常驻挂载（代码完成，待真机）
+
+- 目标：消除“回主界面必然重建 3 个 Tab”的成本（P2.5）。
+- 改动：`pages/Index.ets`
+  - `pageView` 去掉 `route === 'main'` 分支：`ready && 有用户 && 非 onboarding` 时常驻 `mainView()`，用 `Visibility` 切换。
+  - `mainView` 外层加 `Column` 承载 `visibility`（`@Builder` 调用不能直接挂属性）。
+  - 新增 `TabsController`，`goMain(tab)` 调 `changeIndex`，避免常驻后 `index` 参数不驱动页签切换。
+- 收益与代价：返回主界面不再销毁重建 Sounds/Today/Chart，滚动位置与内部状态（如图表周期）保留；代价是子页期间主界面保持挂载，TodayView 的 60 s 待练定时器全程运行（原本在 main 时也在跑）。
+- 约束：覆盖层必须全屏不透明（各视图根节点已设 100% + `Palette.bg`），否则会透出主界面。
+- 验证：`run-tests.ps1` 168/168；`check-i18n.ps1` 通过；诊断无错误；真机见 `TODO.md` 第 22–25 项。
+
+#### D15.7 返回后标签错位（代码完成，待真机）
+
+- 问题：音标/字母卡返回后落在 Today。原因：`nav` 的 main 条目只在 `goMain`/`reset` 时写入 tab，用户手动切标签不会写栈，`popOr` 按旧值恢复到 1。
+- 改动：`logic/NavState.ets` 新增 `setTab`；`pages/Index.ets` 新增 `selectTab(index)`（`tab` 与导航栈同步），用于 Tabs `onChange`、音标/字母卡入口、图表快捷入口、卡片快捷路由、切换用户。
+- 副带效果：返回时标签未变，`Tabs` 不会切走并销毁 `SoundsView`，音标列表的滚动位置随之保留。
+- 验证：`run-tests.ps1` 169/169（新增 NavState 标签跟踪用例）；改动文件无诊断错误。
 
 ## 遗留待办
 

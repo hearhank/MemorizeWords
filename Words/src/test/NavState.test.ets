@@ -24,6 +24,18 @@ export default function navStateTest() {
       expect(nav.pop()).assertFalse();
     });
 
+    it('tracks_the_tab_the_user_picked', 0, () => {
+      const nav = new NavState();
+      nav.reset('main', 1);
+      nav.setTab(0);
+      expect(nav.tab()).assertEqual(0);
+      // 进入卡片再返回，标签应回到用户当时所在的那个
+      nav.enter('card', 'main');
+      expect(nav.pop()).assertTrue();
+      expect(nav.route()).assertEqual('main');
+      expect(nav.tab()).assertEqual(0);
+    });
+
     it('does_not_stack_same_route_and_reset_clears', 0, () => {
       const nav = new NavState();
       nav.reset('main', 1);

@@ -130,6 +130,11 @@ export class NavState {
     this.entry = { route: route, backTo: backTo, tab: tab };
   }
 
+  // 跟踪手动切换的 tab，返回时才能回到当初那个标签
+  setTab(tab: number): void {
+    this.entry.tab = tab;
+  }
+
   // 回到主界面：清空回退链
   reset(route: string, tab: number = -1): void {
     this.stack = [];
