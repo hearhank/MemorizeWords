@@ -1,7 +1,8 @@
 import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import {
-  AppMessage, AppState, UserProfile, Cursor, DayState, DictEntry, ItemKind, Library, ReviewState, Settings, Unit
+  AppMessage, AppState, UserProfile, CardTarget, Cursor, DayState, DictEntry, ItemKind, Library, ReviewState,
+  RoundLog, Settings, Unit
 } from '../model/Models';
 import { defaultSettings, DEFAULT_RECALL_SECONDS, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
@@ -13,7 +14,7 @@ const DB_NAME: string = 'memorize.db';
 
 const TABLES: string[] = [
   'app_meta', 'user', 'pinned', 'dict_entry', 'dict_edit', 'library', 'unit', 'unit_word',
-  'review', 'day', 'cursor', 'cleanup_done', 'milestone', 'message'
+  'review', 'day', 'round_log', 'cursor', 'cleanup_done', 'milestone', 'message'
 ];
 
 const SCHEMA: string[] = [
@@ -39,6 +40,8 @@ const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS day (
     user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, new_introduced INTEGER,
     last_unmastered_ratio REAL, PRIMARY KEY (user_id, date))`,
+  `CREATE TABLE IF NOT EXISTS round_log (
+    id TEXT PRIMARY KEY, user_id TEXT, started_at INTEGER, items TEXT)`,
   `CREATE TABLE IF NOT EXISTS cursor (
     user_id TEXT PRIMARY KEY, library_id TEXT, unit_id TEXT, updated_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS cleanup_done (word_key TEXT PRIMARY KEY)`,
@@ -50,7 +53,8 @@ const SCHEMA: string[] = [
 // 查询与级联删除依赖的索引；IF NOT EXISTS 让旧库升级时直接补建，无需重建表
 // review 的主键是 (user_id, kind, item_key)，按 user_id 查询已能走主键前缀，无需再建索引
 const INDEXES: string[] = [
-  'CREATE INDEX IF NOT EXISTS idx_unit_library ON unit(library_id)'
+  'CREATE INDEX IF NOT EXISTS idx_unit_library ON unit(library_id)',
+  'CREATE INDEX IF NOT EXISTS idx_round_user ON round_log(user_id)'
 ];
 
 // 旧版本使用 child 表与 child_id 列；CREATE TABLE IF NOT EXISTS 不会改写旧表，
@@ -149,6 +153,7 @@ export class AppDatabase {
   private snapPinned: Map<string, string> = new Map();
   private snapReview: Map<string, string> = new Map();
   private snapDay: Map<string, string> = new Map();
+  private snapRound: Map<string, string> = new Map();
   private snapCursor: Map<string, string> = new Map();
   private snapMessage: Map<string, string> = new Map();
   private snapMeta: Map<string, string> = new Map();
@@ -306,6 +311,7 @@ export class AppDatabase {
       libraries: await this.loadLibraries(),
       reviews: await this.loadReviews(),
       days: await this.loadDays(),
+      roundLogs: await this.loadRounds(),
       cursors: await this.loadCursors(),
       settings: this.parseSettings(meta.get('settings')),
       activeUserId: text(meta.get('active_user_id')),
@@ -341,6 +347,7 @@ export class AppDatabase {
       await this.insertLibraries(state.libraries);
       await this.insertReviews(state.reviews);
       await this.insertDays(state.days);
+      await this.insertRounds(state.roundLogs);
       await this.insertCursors(state.cursors);
       await this.insertCleanup(state.cleanupDone);
       await this.insertMilestones(state.milestones);
@@ -387,6 +394,9 @@ export class AppDatabase {
       if (dirty.days) {
         await this.syncDays(state);
       }
+      if (dirty.rounds) {
+        await this.syncRounds(state);
+      }
       if (dirty.cursors) {
         await this.syncCursors(state);
       }
@@ -420,6 +430,7 @@ export class AppDatabase {
     this.snapPinned.clear();
     this.snapReview.clear();
     this.snapDay.clear();
+    this.snapRound.clear();
     this.snapCursor.clear();
     this.snapMessage.clear();
     this.snapMeta.clear();
@@ -435,6 +446,7 @@ export class AppDatabase {
     this.snapPinned = this.snapshotPinned(state.users);
     this.snapReview = this.snapshotReviews(state.reviews);
     this.snapDay = this.snapshotDays(state.days);
+    this.snapRound = this.snapshotRounds(state.roundLogs);
     this.snapCursor = this.snapshotCursors(state.cursors);
     this.snapMessage = this.snapshotMessages(state.messages);
     this.snapMeta = this.metaOf(state);
@@ -880,6 +892,7 @@ export class AppDatabase {
     await this.deleteWhere('pinned', 'user_id', userId);
     await this.deleteWhere('review', 'user_id', userId);
     await this.deleteWhere('day', 'user_id', userId);
+    await this.deleteWhere('round_log', 'user_id', userId);
     await this.deleteWhere('cursor', 'user_id', userId);
   }
 
@@ -1319,6 +1332,99 @@ export class AppDatabase {
     } catch (error) {
       return fallback;
     }
+  }
+
+  // ---------- 轮次记录 ----------
+
+  private roundSignature(round: RoundLog): string {
+    return [round.userId, `${round.startedAt}`, JSON.stringify(round.items)].join('|');
+  }
+
+  private snapshotRounds(rounds: RoundLog[]): Map<string, string> {
+    const map: Map<string, string> = new Map();
+    for (const round of rounds) {
+      map.set(round.id, this.roundSignature(round));
+    }
+    return map;
+  }
+
+  private async syncRounds(state: AppState): Promise<void> {
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    const next: Map<string, string> = this.snapshotRounds(state.roundLogs);
+    for (const round of state.roundLogs) {
+      if (this.snapRound.get(round.id) !== next.get(round.id)) {
+        await store.insert('round_log', {
+          id: round.id,
+          user_id: round.userId,
+          started_at: round.startedAt,
+          items: JSON.stringify(round.items)
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+    }
+    const stale: string[] = [];
+    this.snapRound.forEach((signature: string, id: string) => {
+      if (!next.has(id)) {
+        stale.push(id);
+      }
+    });
+    for (const id of stale) {
+      await this.deleteWhere('round_log', 'id', id);
+    }
+    this.snapRound = next;
+  }
+
+  private async loadRounds(): Promise<RoundLog[]> {
+    const store = this.store;
+    const list: RoundLog[] = [];
+    if (store === null) {
+      return list;
+    }
+    const rs = await store.querySql('SELECT id, user_id, started_at, items FROM round_log ORDER BY started_at DESC');
+    try {
+      const iId = rs.getColumnIndex('id');
+      const iUser = rs.getColumnIndex('user_id');
+      const iStart = rs.getColumnIndex('started_at');
+      const iItems = rs.getColumnIndex('items');
+      while (rs.goToNextRow()) {
+        list.push({
+          id: rs.getString(iId),
+          userId: rs.getString(iUser),
+          startedAt: rs.getLong(iStart),
+          items: this.parseItems(rs.getString(iItems))
+        });
+      }
+    } finally {
+      rs.close();
+    }
+    return list;
+  }
+
+  private parseItems(raw: string): CardTarget[] {
+    try {
+      return JSON.parse(raw) as CardTarget[];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  private async insertRounds(rounds: RoundLog[]): Promise<void> {
+    const store = this.store;
+    if (store === null || rounds.length === 0) {
+      return;
+    }
+    const buckets: relationalStore.ValuesBucket[] = [];
+    for (const round of rounds) {
+      buckets.push({
+        id: round.id,
+        user_id: round.userId,
+        started_at: round.startedAt,
+        items: JSON.stringify(round.items)
+      });
+    }
+    await store.batchInsert('round_log', buckets);
   }
 
   // ---------- 全量插入 ----------

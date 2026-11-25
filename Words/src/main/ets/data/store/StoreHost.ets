@@ -23,4 +23,5 @@ export interface StoreHost {
   markDictionaryDirty(): void;
   markDictionaryEditsDirty(): void;
   markReviewsDirty(): void;
+  markRoundsDirty(): void;
 }

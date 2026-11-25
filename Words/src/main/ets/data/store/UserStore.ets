@@ -4,6 +4,7 @@ import {
   DayState,
   Library,
   ReviewState,
+  RoundLog,
   Settings,
   clampTtsRate,
   newId,
@@ -78,12 +79,14 @@ export class UserStore {
     this.host.state.libraries = this.host.state.libraries.filter((l: Library) => l.userId !== userId);
     this.host.state.reviews = this.host.state.reviews.filter((r: ReviewState) => r.userId !== userId);
     this.host.state.days = this.host.state.days.filter((d: DayState) => d.userId !== userId);
+    this.host.state.roundLogs = this.host.state.roundLogs.filter((r: RoundLog) => r.userId !== userId);
     this.host.state.cursors = this.host.state.cursors.filter((c: Cursor) => c.userId !== userId);
     if (this.host.state.activeUserId === userId) {
       this.host.state.activeUserId = this.host.state.users.length > 0 ? this.host.state.users[0].id : '';
     }
     this.host.dropSnapshotsOf(userId);
     this.host.markCardDirty();
+    this.host.markRoundsDirty();
     await this.host.persist();
     this.host.publishCard();
   }
@@ -158,8 +161,10 @@ export class UserStore {
   async resetUserProgress(userId: string): Promise<void> {
     this.host.state.reviews = this.host.state.reviews.filter((r: ReviewState) => r.userId !== userId);
     this.host.state.days = this.host.state.days.filter((d: DayState) => d.userId !== userId);
+    this.host.state.roundLogs = this.host.state.roundLogs.filter((r: RoundLog) => r.userId !== userId);
     this.host.state.cursors = this.host.state.cursors.filter((c: Cursor) => c.userId !== userId);
     this.host.markReviewsDirty();
+    this.host.markRoundsDirty();
     if (this.host.session && this.host.session.userId === userId) {
       this.host.session = null;
     }
@@ -175,9 +180,11 @@ export class UserStore {
     this.host.state.libraries = [];
     this.host.state.reviews = [];
     this.host.state.days = [];
+    this.host.state.roundLogs = [];
     this.host.state.cursors = [];
     this.host.state.activeUserId = '';
     this.host.markReviewsDirty();
+    this.host.markRoundsDirty();
     this.host.session = null;
     this.host.quiz = null;
     this.host.state.sessionSnapshot = '';

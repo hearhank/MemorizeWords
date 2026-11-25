@@ -17,6 +17,8 @@ import messageCenterTest from './MessageCenter.test';
 import dictionaryMergeTest from './DictionaryMerge.test';
 import sessionResumeTest from './SessionResume.test';
 import navStateTest from './NavState.test';
+import recordsTest from './Records.test';
+import pinsTest from './Pins.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -38,4 +40,6 @@ export default function testsuite() {
   dictionaryMergeTest();
   sessionResumeTest();
   navStateTest();
+  recordsTest();
+  pinsTest();
 }

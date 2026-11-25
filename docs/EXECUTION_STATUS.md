@@ -52,6 +52,11 @@
 | D15.5 移除 mainKey 重建 | M5 | 代码完成，待真机 | - | - | 去掉同帧二次重建；Tabs 常驻化未做 |
 | D15.6 主界面常驻挂载 | M5 | 代码完成，待真机 | - | - | main 常驻 + 显隐切换；TabsController 保证返回页签 |
 | D15.7 返回后标签错位 | M5 | 代码完成，待真机 | - | - | `selectTab` 同步 tab 与导航栈；副带保住音标列表滚动位置 |
+| D16.1 记录页排序与去重纯函数 | M6 | 已通过 | - | - | `logic/Records.ets` + 8 条用例；列表与卡片组共用同一顺序 |
+| D16.2 round_log 建表与落库 | M6 | 代码完成，待真机 | - | - | 新增表/索引/快照/级联；结算时写入，每人上限 200 轮 |
+| D16.3 记录页与卡片滑动 | M6 | 代码完成，待真机 | - | - | `RecordsView` 三列表 + tab 替换；卡片左右滑；一键生成混合练习 |
+| D16.4 收藏支持音标 | M6 | 代码完成，待真机 | - | - | 收藏编码向后兼容，无需 schema 迁移；卡片页加收藏星标 |
+| D16.5 学习记录列表与分页 | M6 | 代码完成，待真机 | - | - | 扁平列表：值 + 音标/例词 + 发声；每页 50 条 |
 
 ## 执行日志
 
@@ -632,6 +637,88 @@
 - 改动：`logic/NavState.ets` 新增 `setTab`；`pages/Index.ets` 新增 `selectTab(index)`（`tab` 与导航栈同步），用于 Tabs `onChange`、音标/字母卡入口、图表快捷入口、卡片快捷路由、切换用户。
 - 副带效果：返回时标签未变，`Tabs` 不会切走并销毁 `SoundsView`，音标列表的滚动位置随之保留。
 - 验证：`run-tests.ps1` 169/169（新增 NavState 标签跟踪用例）；改动文件无诊断错误。
+
+#### D16.1 记录页排序与去重纯函数（已通过）
+
+- 需求：图表标签页改为「记录」，含学习记录 / 弱项 / 收藏三个列表；点击任意项进卡组，卡片顺序与列表一致；弱项与收藏支持从指定卡片往后一键生成练习任务。
+- 本轮（S1）：新增 `logic/Records.ets`
+  - `orderRounds`：轮次时间倒排，同一项只保留最近一次（后覆盖前），被完全覆盖的轮次不展示；去重键含 kind，音标与同名单词不互相覆盖。
+  - `flattenRounds`：卡片组与列表共用同一顺序。
+  - `weakItems`：按 `weakScore` 降序、同分按 `lapses` 降序，含音标条目。
+  - `favoriteItems`：后收藏的在前。
+  - `sliceFrom`：从指定位置往后取 N 个，越界截断。
+  - `wordItemsOnly` / `phonemeItemsOnly`：练习生成按 kind 拆分。
+- 验证：`run-tests.ps1` 169 → 177，全绿；未改动任何现有文件（仅新增 2 个 + `List.test.ets` 注册）。
+- 后续：S2 建 `round_log` 表并落库；S3 `RecordsView` 与卡片左右滑动；S4 收藏加 kind、弱项含音标、练习生成串接音标练习。
+
+#### D16.2 round_log 建表与落库（代码完成，待真机）
+
+- 目标：记录页需按轮次回看“每一轮学了哪些条目”；现有库只有 `review.lastAt` 与 `day` 计数，无轮次条目。
+- 数据层：
+  - `model/Models.ets`：新增 `RoundLog{id,userId,startedAt,items:CardTarget[]}`、`AppState.roundLogs`，`createEmptyState` 初始化。
+  - `data/DirtyFlags.ets`：新增 `rounds` 域（空/全/复制/合并四处）。
+  - `data/AppDatabase.ets`：新增 `round_log` 表与 `idx_round_user` 索引；快照 `snapRound`、`roundSignature`、`syncRounds`、`loadRounds`、`insertRounds`、`parseItems`；接入 `loadStateInner`/`importAll`/`sync`/`invalidateSnapshots`/`rebuildSnapshots`；`deleteUserRows` 级联删除。
+  - `PersistenceStore`/`StoreHost`/`AppStore`：新增 `markRoundsDirty`（不触发卡片刷新）。
+  - `LearningStore.finalizeQuiz`：非临时轮次结算时写入一条 `RoundLog`（按 `kind|key` 去重、保留 quiz 顺序），每人最多保留 200 轮。
+  - `UserStore`：删用户 / 重置进度 / 清空数据时过滤 `roundLogs` 并标脏。
+  - `BackupStore`：合并导入按 `userId|startedAt` 去重补入轮次。
+  - `logic/StateNormalize.ets`：旧存档补 `roundLogs: []`，并过滤已删除用户的轮次。
+- 兼容：`round_log` 走 `CREATE TABLE IF NOT EXISTS`，旧库启动自动补建，无需迁移脚本；旧 JSON 存档经 `normalizeState` 补默认值。
+- 验证：`run-tests.ps1` 180/180；`check-i18n.ps1` 通过。
+- 待真机：写入 / 重启保留 / 删除用户级联三件事需 S3 界面才能目视验证。
+
+#### D16.3 记录页与卡片滑动（代码完成，待真机）
+
+- 目标：右侧图表标签改为「记录」，含学习记录 / 弱项 / 收藏三个列表；点击进卡组、可左右滑；弱项与收藏支持从指定卡片往后一键生成练习。
+- 改动：
+  - 新增 `view/RecordsView.ets`：三个标签、行点击、行内「练习」；列表在每次重绘时从 `store` 现算，不缓存。
+  - `pages/Index.ets`：tab 2 由 `ChartView` 换成 `RecordsView`；新增 `openCardList`（整份列表作为卡组，定位到点击位置）、`stepCard`、`practiceFromCards`；删除随图表页下线的 `reviewDay` / `startWeakStudy` 与 ChartView 引用。
+  - `view/CardView.ets`：新增 `onStep`，`PanGesture(Horizontal)` 左/右滑切上一张、下一张（越界不动）。
+  - `data/store/LearningStore.ets` + `AppStore`：新增 `startMixedPractice`，用 `buildMixedQuiz` 生成单词 + 音标混合队列，保留传入顺序，按临时队列处理（不计每日轮次）。
+- 决策：一键练习直接进练习队列，不再先插一轮学习卡（列表本身已提供卡片浏览）；若需“先学后练”，改一行即可。
+- 验证：`run-tests.ps1` 180/180；`check-i18n.ps1` 通过；三个改动文件诊断无错误。
+
+#### D16.4 收藏支持音标（代码完成，待真机）
+
+- 背景：`pinned` 表只有 `word` 列，`user.pinnedWords` 是纯拼写数组，音标无法收藏。
+- 取舍：不做 `ALTER TABLE` 迁移，改用向后兼容编码——单词仍存原拼写，音标存 `phoneme|符号`。旧数据零改动，同名字符串（如单词 `aɪ` 与音标 `aɪ`）不会互相覆盖。
+- 改动：
+  - 新增 `logic/Pins.ets`：`pinId` / `parsePin` / `canPin` / `pinTargets`（字母卡不可收藏）。
+  - `AppStore`：新增 `pinnedItems` / `isPinnedItem` / `togglePinnedItem`，原 `pinnedWords` / `isPinned` / `togglePinned` 保留供旧调用点。
+  - `view/CardView.ets`：标题栏加★/☆收藏按钮，单词卡与音标卡各自独立；字母卡不显示。
+  - `view/RecordsView.ets`：收藏标签改读 `pinnedItems`，音标条目可见。
+- 验证：`run-tests.ps1` 180 → 185（新增 5 条 Pins 用例）；`check-i18n.ps1` 通过。
+- 遗留：用户页的「收藏夹」（`FavoritesView`）仍只展示单词收藏，需下一轮适配。
+
+#### D16.5 学习记录列表与分页（代码完成，待真机）
+
+- 需求：学习记录改成列表——左侧值（单词/音标/短语），右侧发声按钮；单词后紧跟音标，音标给两个例词；超出数量分页。
+- 改动：`view/RecordsView.ets`
+  - 学习记录由“按轮次分组”改为**扁平列表**（数据仍是 `flattenRounds(orderRounds(...))`，与卡片组顺序一致）。
+  - 行内：单词后跟 IPA（按用户口音），音标卡显示两个 `fallback` 例词；右侧 `SpeakerButton`（单词走 TTS，音标走录音，`audioBusy` 时置灰）。
+  - 每页 50 条，底部 `‹ x / y ›` 分页；切换标签或 revision 变化时回到第一页。
+  - 弱项/收藏行同步补上音标与时值展示，卡片组顺序不变。
+- 验证：`run-tests.ps1` 185/185；`check-i18n.ps1` 通过；诊断无错误。
+
+#### D16.6 自动发声开关与练习结果层（代码完成，待真机）
+
+- 需求：自动发声做成设置开关（默认开）；练习结果层要显示正确项与所选项（含音标）并可打开对应学习卡。
+- 改动：
+  - `model/Models.ets` + `logic/StateNormalize.ets` + `logic/Scheduler.effectiveSettings`：新增 `Settings.autoSpeakOnCard`，默认 true，旧存档补默认值。
+  - `view/SettingsView.ets`：学习偏好新增「卡片自动发声」开关，写回设置。
+  - `view/CardView.ets`：`autoSpeak` 先检查开关；关闭后打开/切卡不自动发声。
+  - `view/PracticeView.ets`：新增 `qPicked`/`qTyped` 镜像；结果层失败时对照展示「正确 / 你的选择」（含音标），并分别提供「打开单词卡片」与「打开所选卡片」；拼写类题目展示用户输入内容。
+- 验证：`run-tests.ps1` 185/185；`check-i18n.ps1` 通过；诊断无错误。
+
+#### D16.7 每轮内容保留 1 天（代码完成，待真机）
+
+- 需求：每轮开始前生成内容，整轮完成后失效；中途退出后下次仍是同一批内容（顺序可不同），只有超过 1 天才重新生成。
+- 现状：内容快照（`sessionSnapshot`/`quizSnapshot`/`practiceSnapshot`）已有，但过期窗口为 `SESSION_RESUME_MS = 30 min`。
+- 改动：`logic/SessionResume.ets` 把窗口改为 `CONTENT_TTL_MS = 24 h`，`canResumeSnapshot` 同时拒绝 0 时间戳与超过 1 小时的时钟回拨；`SESSION_RESUME_MS` 删除。
+  - 失效时机：整轮完成结算、超过 1 天、从单元显式进入（`allowResume=false`）、切用户/删用户、导入备份。
+  - 副带：Today 的“去练习”入口同用该判定，学完退出后一天内仍可续练同一批词。
+- 单测：`SessionResume.test.ets` 用例改为“1 小时内/23 小时内/刚好 1 天可恢复，1 天零 1 毫秒不可恢复”。
+- 验证：`run-tests.ps1` 185/185。
 
 ## 遗留待办
 

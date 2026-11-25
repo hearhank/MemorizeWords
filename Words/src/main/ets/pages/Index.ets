@@ -7,7 +7,7 @@ import { ReminderService } from './../service/ReminderService';
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
-import { ChartView } from './../view/ChartView';
+import { RecordsView } from './../view/RecordsView';
 import { UserView } from './../view/UserView';
 import { FavoritesView } from './../view/FavoritesView';
 import { UserLibrariesView } from './../view/UserLibrariesView';
@@ -28,6 +28,7 @@ import { MessagesView } from './../view/MessagesView';
 import { tr } from './../common/I18n';
 import { serializeBackup } from './../logic/Scheduler';
 import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
+import { sliceFrom } from './../logic/Records';
 
 const CARD_STACK_LIMIT = 50;
 
@@ -57,6 +58,8 @@ struct Index {
   @State pinnedStudyKeys: string[] = [];
   @State settingsSection: string = '';
   @State settingsBackTick: number = 0;
+  // 回到主界面时重建 Today 子树：常驻挂载下 revision 变化不足以保证重算轮次状态
+  @State todayKey: number = 0;
   // 页面栈与回退目标；route 仍以 @State 镜像供 build 使用
   private nav: NavState = new NavState();
   // 主界面常驻后，返回主界面时用控制器切回指定 tab
@@ -281,6 +284,7 @@ struct Index {
       // Tabs 尚未挂载时忽略，index 参数仍会生效
     }
     this.settingsSection = '';
+    this.todayKey += 1;
     this.nav.reset(this.store.state.users.length === 0 ? 'onboarding' : 'main', tabIndex);
     this.route = this.nav.route();
     this.bump();
@@ -440,6 +444,8 @@ struct Index {
   }
 
   private leavePractice(): void {
+    // 兜底结算：所有题已处理完但没走到小结页就直接退出时，也要计入今日轮次
+    this.store.ensureRoundCompleted().catch((): void => {});
     const back = this.nav.backTo();
     if (back === 'unit' || back === 'user') {
       this.popOr(back);
@@ -449,14 +455,37 @@ struct Index {
     this.goMain(tab >= 0 ? tab : 1);
   }
 
-  // 图表页选中某一天后直接复习该天到期的词，不计入每日轮次
-  private reviewDay(keys: string[]): void {
+  // 记录页：整份列表作为卡组，从点击的位置开始滑
+  private openCardList(items: CardTarget[], index: number): void {
+    if (items.length === 0) {
+      return;
+    }
+    this.cardStack = items.slice();
+    this.cardIndex = Math.max(0, Math.min(items.length - 1, index));
+    this.nav.enter('card', 'main');
+    this.route = 'card';
+    this.bump();
+  }
+
+  private stepCard(delta: number): void {
+    const next = this.cardIndex + delta;
+    if (next < 0 || next >= this.cardStack.length) {
+      return;
+    }
+    this.cardIndex = next;
+    this.bump();
+  }
+
+  // 弱项/收藏的一键练习：从指定卡片往后取一轮的数量，单词与音标同一队列
+  private practiceFromCards(items: CardTarget[], index: number): void {
     const user = this.store.activeUser();
     if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    const reason = this.store.startQuickReview(user.id, keys);
+    const count = Math.max(1, this.store.settingsFor(user.id).wordsPerSession);
+    const picked = sliceFrom(items, index, count);
+    const reason = this.store.startMixedPractice(user.id, picked);
     if (reason.length > 0) {
       this.toast(this.reasonText(reason));
       this.bump();
@@ -488,25 +517,6 @@ struct Index {
     }
     this.nav.enter('practice', 'main', 1);
     this.route = 'practice';
-    this.bump();
-  }
-
-  // 弱项学习入口：最多取 10 个弱项词，可反复学习，不消耗每日轮次
-  private startWeakStudy(): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    const count = this.store.startWeakStudy(user.id);
-    if (count === 0) {
-      this.toast(this.t('No weak words yet', '暂无弱项词'));
-      this.bump();
-      return;
-    }
-    this.nav.enter('weak-study', 'main');
-    this.weakPracticeAfter = false;
-    this.route = 'weak-study';
     this.bump();
   }
 
@@ -835,7 +845,8 @@ struct Index {
             this.bump();
           },
           onToast: (message: string) => this.toast(message),
-          onChanged: () => this.bump()
+          onChanged: () => this.bump(),
+          onStep: (delta: number) => this.stepCard(delta)
         })
       } else if (this.route === 'sound-practice') {
         SoundPracticeView({
@@ -1104,43 +1115,47 @@ struct Index {
         .tabBar(this.t('Sounds', '音标'))
 
         TabContent() {
-          TodayView({
-            revision: this.revision,
-            onStudy: () => this.startStudy(),
-            onOpenReport: () => {
-              this.nav.enter('report', 'main');
-              this.route = 'report';
-              this.bump();
-            },
-            onOpenChart: () => {
-              this.selectTab(2);
-              this.bump();
-            },
-            onExportBackup: () => {
-              this.exportBackup();
-            },
-            onReviewPinned: () => this.startPinnedReview(),
-            onReviewDue: () => this.startReview(),
-            onPractice: () => this.startPractice(),
-            onOpenMessages: () => {
-              this.nav.enter('messages', 'main');
-              this.route = 'messages';
-              this.bump();
-            }
-          })
+          Column() {
+            ForEach([this.todayKey], (key: number) => {
+              TodayView({
+              revision: this.revision,
+              onStudy: () => this.startStudy(),
+              onOpenReport: () => {
+                this.nav.enter('report', 'main');
+                this.route = 'report';
+                this.bump();
+              },
+              onOpenChart: () => {
+                this.selectTab(2);
+                this.bump();
+              },
+              onExportBackup: () => {
+                this.exportBackup();
+              },
+              onReviewPinned: () => this.startPinnedReview(),
+              onReviewDue: () => this.startReview(),
+              onPractice: () => this.startPractice(),
+              onOpenMessages: () => {
+                this.nav.enter('messages', 'main');
+                this.route = 'messages';
+                this.bump();
+              }
+              })
+            }, (key: number) => `${key}`)
+          }
+          .width('100%')
+          .height('100%')
         }
         .tabBar(this.t('Today', '今天'))
 
         TabContent() {
-          ChartView({
+          RecordsView({
             revision: this.revision,
-            onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'main'),
-            onReviewWords: (keys: string[]) => this.reviewDay(keys),
-            onStartWeakStudy: () => this.startWeakStudy(),
-            onChange: () => this.bump()
+            onOpenCards: (items: CardTarget[], index: number) => this.openCardList(items, index),
+            onPracticeFrom: (items: CardTarget[], index: number) => this.practiceFromCards(items, index)
           })
         }
-        .tabBar(this.t('Chart', '图表'))
+        .tabBar(this.t('Records', '记录'))
       }
       .layoutWeight(1)
       .barHeight(58)

@@ -4,6 +4,7 @@ import {
   AppMessage,
   AppState,
   UserProfile,
+  CardTarget,
   DictEntry,
   DayState,
   Grade,
@@ -20,6 +21,7 @@ import {
   todayKey
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
+import { pinId, pinTargets } from '../logic/Pins';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
 import { normalizeState } from '../logic/StateNormalize';
@@ -253,6 +255,10 @@ export class AppStore implements StoreHost {
 
   markReviewsDirty(): void {
     this.persistenceStore.markReviewsDirty();
+  }
+
+  markRoundsDirty(): void {
+    this.persistenceStore.markRoundsDirty();
   }
 
   reportError(scope: string, code: string, detail: string): void {
@@ -494,6 +500,40 @@ export class AppStore implements StoreHost {
     return user && user.pinnedWords ? user.pinnedWords.slice() : [];
   }
 
+  // 收藏项（含音标）：记录页与卡片页共用
+  pinnedItems(userId: string): CardTarget[] {
+    return pinTargets(this.pinnedWords(userId));
+  }
+
+  isPinnedItem(userId: string, kind: ItemKind, key: string): boolean {
+    const user = this.state.users.find((c: UserProfile) => c.id === userId);
+    if (!user || !user.pinnedWords) {
+      return false;
+    }
+    return user.pinnedWords.indexOf(pinId(kind, key)) >= 0;
+  }
+
+  // 返回切换后的收藏状态；单词与音标可以分别收藏
+  togglePinnedItem(userId: string, kind: ItemKind, key: string): boolean {
+    const user = this.state.users.find((c: UserProfile) => c.id === userId);
+    if (!user) {
+      return false;
+    }
+    const id = pinId(kind, key);
+    const list: string[] = user.pinnedWords ? user.pinnedWords.slice() : [];
+    const at = list.indexOf(id);
+    if (at >= 0) {
+      list.splice(at, 1);
+      user.pinnedWords = list;
+      this.save();
+      return false;
+    }
+    list.push(id);
+    user.pinnedWords = list;
+    this.save();
+    return true;
+  }
+
   isPinned(userId: string, key: string): boolean {
     const user = this.state.users.find((c: UserProfile) => c.id === userId);
     return user !== undefined && user.pinnedWords !== undefined && user.pinnedWords.includes(key);
@@ -618,6 +658,11 @@ export class AppStore implements StoreHost {
   // 图表页的快捷复习：只练习选中日期到期的词，临时队列，不计入今日轮次
   startQuickReview(userId: string, keys: string[]): string {
     return this.learningStore.startQuickReview(userId, keys);
+  }
+
+  // 记录页一键生成练习：从指定卡片往后的一段条目，单词与音标混在同一队列，不计轮次
+  startMixedPractice(userId: string, items: CardTarget[]): string {
+    return this.learningStore.startMixedPractice(userId, items);
   }
 
   weekSessions(userId: string): number[] {

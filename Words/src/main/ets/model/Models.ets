@@ -166,6 +166,8 @@ export interface Settings {
   ipaAccent: string;
   // 卡片释义是否显示中文；关闭时全部显示英文
   showMeaningCn: boolean;
+  // 打开学习卡时自动发声
+  autoSpeakOnCard: boolean;
   // 每日学习提醒
   reminderEnabled: boolean;
   reminderHour: number;
@@ -204,6 +206,8 @@ export interface AppState {
   libraries: Library[];
   reviews: ReviewState[];
   days: DayState[];
+  // 每轮学过的条目，按轮次回看用
+  roundLogs: RoundLog[];
   cursors: Cursor[];
   settings: Settings;
   activeUserId: string;
@@ -300,6 +304,16 @@ export interface CardTarget {
   key: string;
 }
 
+// 一轮学习/练习的条目快照：记录页按时间倒排展示，并作为卡片组的顺序
+// 同时存进数据库供重启后回看；纯内存字段
+
+export interface RoundLog {
+  id: string;
+  userId: string;
+  startedAt: number;
+  items: CardTarget[];
+}
+
 export const REASON_NONE = '';
 export const REASON_NO_USER = 'no-user';
 export const REASON_NO_LIBRARY = 'no-library';
@@ -318,6 +332,7 @@ export function defaultSettings(): Settings {
     studyMode: 'mixed',
     ipaAccent: 'uk',
     showMeaningCn: false,
+    autoSpeakOnCard: true,
     reminderEnabled: false,
     reminderHour: 19,
     reminderMinute: 0,
@@ -340,6 +355,7 @@ export function createEmptyState(): AppState {
     libraries: [],
     reviews: [],
     days: [],
+    roundLogs: [],
     cursors: [],
     settings: defaultSettings(),
     activeUserId: '',

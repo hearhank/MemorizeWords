@@ -23,6 +23,9 @@ export struct PracticeView {
   @State qOptions: string[] = [];
   @State qAnswered: boolean = false;
   @State qCorrectIndex: number = -1;
+  // 用户的选择与拼写输入，用于结果层展示错选项
+  @State qPicked: number = -1;
+  @State qTyped: string = '';
   @State qMasked: string = '';
   @State fillChars: string[] = [];
   @State fillCharSlot: number[] = [];
@@ -38,6 +41,16 @@ export struct PracticeView {
   @State quick: boolean = false;
   @State showResult: boolean = false;
   @State resultCorrect: boolean = false;
+  // 答错时的中性对照层：不标示成功/失败，只列正确项与所选项
+  @State showWrongPair: boolean = false;
+  // 回答瞬间的题目快照：错题会被重新插回队列，弹层不能读 sync 后的字段
+  @State ansKind: string = 'word';
+  @State ansType: string = '';
+  @State ansKey: string = '';
+  @State ansOptions: string[] = [];
+  @State ansCorrectIndex: number = -1;
+  @State ansPicked: number = -1;
+  @State ansTyped: string = '';
   @State reviewIsSound: boolean = false;
   @State reviewKey: string = '';
   @State reviewWord: string = '';
@@ -121,6 +134,14 @@ export struct PracticeView {
       this.reviewing = true;
       this.reviewIsSound = item.question.kind === ItemKind.PHONEME;
       this.reviewKey = item.question.key;
+      // 复习分支也要同步题目字段，否则对照层会用上一题的内容
+      this.qKind = item.question.kind === ItemKind.PHONEME ? 'phoneme' : 'word';
+      this.qType = item.question.type;
+      this.qKey = item.question.key;
+      this.qOptions = item.question.options;
+      this.qCorrectIndex = item.question.correctIndex;
+      this.qPicked = quiz.picked;
+      this.qTyped = quiz.typed;
       this.reviewWord = card ? card.word : item.question.key;
       this.reviewIpa = card ? card.ipa : '';
       this.reviewPos = card ? card.pos : '';
@@ -154,6 +175,8 @@ export struct PracticeView {
     this.qOptions = question.options;
     this.qAnswered = quiz.answered;
     this.qCorrectIndex = question.correctIndex;
+    this.qPicked = quiz.picked;
+    this.qTyped = quiz.typed;
     this.qMasked = question.maskedWord !== undefined ? question.maskedWord : '';
     this.syncFill();
   }
@@ -268,17 +291,25 @@ export struct PracticeView {
     return out;
   }
 
+  private snapshotAnswer(picked: number, typed: string): void {
+    this.ansKind = this.qKind;
+    this.ansType = this.qType;
+    this.ansKey = this.qKey;
+    this.ansOptions = this.qOptions.slice();
+    this.ansCorrectIndex = this.qCorrectIndex;
+    this.ansPicked = picked;
+    this.ansTyped = typed;
+  }
+
   private checkFill(): void {
     if (this.qAnswered || this.reviewing) {
       return;
     }
+    this.snapshotAnswer(-1, this.assembledWord());
     this.store.answerSpelling(this.assembledWord());
     this.sync();
     this.onChange();
-    if (this.qAnswered && !this.reviewing) {
-      this.showResult = true;
-      this.resultCorrect = true;
-    }
+    this.showAnswerLayer();
   }
 
   // 单词题读单词，音标题播放音标录音
@@ -318,26 +349,42 @@ export struct PracticeView {
     if (this.qAnswered || this.reviewing) {
       return;
     }
+    this.snapshotAnswer(index, '');
     this.store.answerChoice(index);
     this.sync();
     this.onChange();
-    if (this.qAnswered && !this.reviewing) {
+    this.showAnswerLayer();
+  }
+
+  // 答对进成功层；答错进中性对照层，不再自动跳学习卡
+  private showAnswerLayer(): void {
+    if (!this.qAnswered) {
+      return;
+    }
+    if (this.answerWasCorrect()) {
       this.showResult = true;
       this.resultCorrect = true;
+      return;
     }
+    this.showWrongPair = true;
+  }
+
+  private answerWasCorrect(): boolean {
+    if (this.ansType === 'spelling' || this.ansType === 'listen-spell') {
+      return normWord(this.ansTyped) === normWord(this.ansKey);
+    }
+    return this.ansPicked >= 0 && this.ansPicked === this.ansCorrectIndex;
   }
 
   private checkSpelling(): void {
     if (this.qAnswered || this.reviewing) {
       return;
     }
+    this.snapshotAnswer(-1, this.typed);
     this.store.answerSpelling(this.typed);
     this.sync();
     this.onChange();
-    if (this.qAnswered && !this.reviewing) {
-      this.showResult = true;
-      this.resultCorrect = true;
-    }
+    this.showAnswerLayer();
   }
 
   private next(speak: boolean = true): void {
@@ -390,17 +437,8 @@ export struct PracticeView {
     if (this.audioBusy) {
       return;
     }
-    const wasCorrect = this.resultCorrect;
     this.showResult = false;
-    if (wasCorrect) {
-      this.next(speak);
-      return;
-    }
-    this.sync();
-    this.onChange();
-    if (speak && !this.qDone && !this.reviewing) {
-      this.speakPrompt();
-    }
+    this.next(speak);
   }
 
   private finish(): void {
@@ -435,6 +473,9 @@ export struct PracticeView {
 
       if (this.showResult) {
         this.resultOverlay()
+      }
+      if (this.showWrongPair) {
+        this.wrongPairOverlay()
       }
     }
     .width('100%')
@@ -765,27 +806,145 @@ export struct PracticeView {
   }
 
   // 答对或错误次数用满时，用弹层覆盖练习卡片：信息在上，按钮在下
+  // 答错后的中性对照层：不标成功/失败图标，只列正确项与所选项，可分别打开学习卡
+  @Builder
+  wrongPairOverlay() {
+    Column() {
+      Column() {
+        Column({ space: 12 }) {
+        // 与成功弹层对齐：保留图标的位置与尺寸，不绘制任何图标
+        Text('')
+          .width(46)
+          .height(46)
+        this.pairRow(this.pairCorrectWord(), this.pairCorrectIpa())
+        if (this.pairWrongText().length > 0) {
+          this.pairRow(this.pairWrongText(), this.pairWrongIpa())
+        }
+        }
+        .width('100%')
+        AppButton({
+          label: this.t('Next', '下一个'),
+          onTap: () => {
+            this.showWrongPair = false;
+            this.next(true);
+          }
+        })
+      }
+      .width('86%')
+      .constraintSize({ minHeight: 320 })
+      .justifyContent(FlexAlign.SpaceBetween)
+      .padding(24)
+      .backgroundColor(Palette.surface)
+      .borderRadius(22)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor('#66000000')
+    .onClick(() => {})
+  }
+
+  @Builder
+  pairRow(text: string, ipa: string) {
+    Row({ space: 8 }) {
+      Text(text)
+        .fontSize(18)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.pairOpenable(text) ? Palette.primary : Palette.ink)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .onClick(() => {
+          this.openPairCard(text);
+        })
+      if (ipa.length > 0) {
+        Text(ipa)
+          .fontSize(13)
+          .fontColor(Palette.sub)
+      }
+    }
+    .width('100%')
+    .justifyContent(FlexAlign.Center)
+  }
+
+  private pairCorrectWord(): string {
+    if (this.ansKind === 'phoneme') {
+      if (this.ansCorrectIndex >= 0 && this.ansCorrectIndex < this.ansOptions.length) {
+        return this.ansOptions[this.ansCorrectIndex];
+      }
+      return displayPhoneme(this.ansKey);
+    }
+    return this.ansKey;
+  }
+
+  private pairIpa(word: string): string {
+    const entry = findEntry(this.store.state, normWord(word));
+    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
+  private pairCorrectIpa(): string {
+    return this.pairIpa(this.pairCorrectWord());
+  }
+
+  private pairWrongText(): string {
+    if (this.ansType === 'spelling' || this.ansType === 'listen-spell') {
+      const typed = this.ansTyped.trim();
+      return typed === normWord(this.ansKey) ? '' : typed;
+    }
+    if (this.ansPicked < 0 || this.ansPicked >= this.ansOptions.length ||
+      this.ansPicked === this.ansCorrectIndex) {
+      return '';
+    }
+    return this.ansOptions[this.ansPicked];
+  }
+
+  private pairWrongIpa(): string {
+    return this.pairIpa(this.pairWrongText());
+  }
+
+  // 只有能查到词条的才给打开卡片入口
+  private pairOpenable(text: string): boolean {
+    return text.length > 0 && findEntry(this.store.state, normWord(text)) !== undefined;
+  }
+
+  // 单词本身即链接：能查到词条才打开对应学习卡，否则不跳转
+  private openPairCard(text: string): void {
+    if (!this.pairOpenable(text)) {
+      return;
+    }
+    const key = normWord(text);
+    this.showWrongPair = false;
+    // 先推进到下一题，避免从学习卡返回后停在已答状态
+    if (!this.audioBusy) {
+      this.next(false);
+    }
+    this.onOpenWord(key);
+  }
+
   @Builder
   resultOverlay() {
     Column() {
-      Column({ space: 16 }) {
-        // 对错用 ic_answer 图标表示
-        Image(this.resultCorrect ? $r('app.media.ic_answer_correct') : $r('app.media.ic_answer_wrong'))
-          .width(46)
-          .height(46)
+      Column() {
+        Column({ space: 16 }) {
+        // 只有答对才显示成功图标；失败时结果层不作对错标记
+        if (this.resultCorrect) {
+          Image($r('app.media.ic_answer_correct'))
+            .width(46)
+            .height(46)
+        } else {
+          // 失败不画图标，但保留与成功图标相同的位置与尺寸
+          Text('')
+            .width(46)
+            .height(46)
+        }
         Row({ space: 8 }) {
           Text(this.resultInfo())
             .fontSize(this.qKind === 'phoneme' ? 28 : 26)
             .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.ink)
+            .fontColor(this.pairOpenable(this.resultInfo()) ? Palette.primary : Palette.ink)
             .textAlign(TextAlign.Center)
-          // 答对后可在单词旁直接听发音
-          if (this.qKind !== 'phoneme') {
-            SpeakerButton({
-              canPlay: !this.audioBusy,
-              onTap: () => this.speakResultWord()
+            .onClick(() => {
+              this.openResultCard();
             })
-          }
         }
         .width('100%')
         .justifyContent(FlexAlign.Center)
@@ -797,18 +956,7 @@ export struct PracticeView {
             .textAlign(TextAlign.Center)
             .width('100%')
         }
-        if (this.resultCorrect) {
-          // 答对后给出学习页链接
-          Text(this.qKind === 'phoneme'
-            ? this.t('Open phoneme card', '打开音标卡片')
-            : this.t('Open word card', '打开单词卡片'))
-            .fontSize(13)
-            .fontColor(Palette.primary)
-            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(10)
-            .onClick(() => this.openResultCard())
-        } else {
+        if (!this.resultCorrect) {
           Text(this.t('You have used all three tries for this card. It will come back in review.',
             '这张卡的三次机会已用完，稍后会在复习中再次出现。'))
             .fontSize(13)
@@ -817,9 +965,13 @@ export struct PracticeView {
             .lineHeight(20)
             .width('100%')
         }
+        }
+        .width('100%')
         AppButton({ label: this.t('Next', '下一步'), isEnabled: !this.audioBusy, onTap: () => this.resultNext() })
       }
       .width('86%')
+      .constraintSize({ minHeight: 320 })
+      .justifyContent(FlexAlign.SpaceBetween)
       .padding(24)
       .backgroundColor(Palette.surface)
       .borderRadius(22)
@@ -930,7 +1082,59 @@ export struct PracticeView {
   }
 
   private resultInfo(): string {
-    return this.qKind === 'phoneme' ? displayPhoneme(this.qKey) : this.qKey;
+    if (this.ansKind === 'phoneme') {
+      // 音标题展示应选的单词，而不是音标符号
+      const correct = this.ansCorrectIndex >= 0 && this.ansCorrectIndex < this.ansOptions.length
+        ? this.ansOptions[this.ansCorrectIndex] : '';
+      return correct.length > 0 ? correct : displayPhoneme(this.ansKey);
+    }
+    return this.ansKey;
+  }
+
+  // 选择题取选中的选项；拼写题取用户输入
+  private wrongText(): string {
+    if (this.resultCorrect) {
+      return '';
+    }
+    if (this.qType === 'spelling' || this.qType === 'listen-spell') {
+      const typed = this.qTyped.trim();
+      return typed === normWord(this.qKey) ? '' : typed;
+    }
+    if (this.qPicked < 0 || this.qPicked >= this.qOptions.length) {
+      return '';
+    }
+    if (this.qPicked === this.qCorrectIndex) {
+      return '';
+    }
+    return this.qOptions[this.qPicked];
+  }
+
+  private wrongIpa(): string {
+    const text = this.wrongText();
+    if (text.length === 0) {
+      return '';
+    }
+    const entry = findEntry(this.store.state, normWord(text));
+    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
+  // 错选项本身是词典词条时，才能打开它的学习卡
+  private wrongCardWord(): string {
+    const text = this.wrongText();
+    if (text.length === 0) {
+      return '';
+    }
+    const key = normWord(text);
+    return findEntry(this.store.state, key) ? key : '';
+  }
+
+  private openWrongCard(): void {
+    const key = this.wrongCardWord();
+    if (key.length === 0) {
+      return;
+    }
+    this.resultNext(false);
+    this.onOpenWord(key);
   }
 
   // 答对弹层里朗读当前单词
@@ -939,22 +1143,25 @@ export struct PracticeView {
   }
 
   private resultIpa(): string {
-    if (this.qKind === 'phoneme') {
+    const word = this.resultInfo();
+    if (word.length === 0) {
       return '';
     }
-    const entry = findEntry(this.store.state, this.qKey);
+    const entry = findEntry(this.store.state, normWord(word));
     return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
   }
 
   private openResultCard(): void {
-    const kind = this.qKind;
-    const key = this.qKey;
+    const word = this.resultInfo();
     // 先推进练习，避免从学习卡返回后停留在已答但无 Next 的状态
     this.resultNext(false);
-    if (kind === 'phoneme') {
-      this.onOpenPhoneme(key);
-    } else {
-      this.onOpenWord(normWord(key));
+    if (this.qKind === 'phoneme') {
+      // 结果层展示的是单词，打开它的单词卡
+      if (findEntry(this.store.state, normWord(word)) !== undefined) {
+        this.onOpenWord(normWord(word));
+      }
+      return;
     }
+    this.onOpenWord(normWord(this.qKey));
   }
 }

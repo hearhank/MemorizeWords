@@ -1,4 +1,4 @@
-import { AppState, defaultSettings, normWord } from '../model/Models';
+import { AppState, RoundLog, defaultSettings, normWord } from '../model/Models';
 
 export const STATE_VERSION: number = 2;
 
@@ -30,6 +30,15 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.days) {
     state.days = [];
   }
+  if (!state.roundLogs) {
+    state.roundLogs = [];
+  }
+  // 只保留仍存在用户的历史轮次，避免删档后残留
+  const knownUsers: Set<string> = new Set<string>();
+  for (const user of state.users) {
+    knownUsers.add(user.id);
+  }
+  state.roundLogs = state.roundLogs.filter((round: RoundLog) => knownUsers.has(round.userId));
   if (!state.cursors) {
     state.cursors = [];
   }
@@ -62,6 +71,9 @@ export function normalizeState(raw: AppState): AppState {
     }
     if (state.settings.showMeaningCn === undefined) {
       state.settings.showMeaningCn = false;
+    }
+    if (state.settings.autoSpeakOnCard === undefined) {
+      state.settings.autoSpeakOnCard = true;
     }
     if (state.settings.reminderHour === undefined) {
       state.settings.reminderHour = 19;

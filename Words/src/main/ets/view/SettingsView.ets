@@ -44,6 +44,7 @@ export struct SettingsView {
   @State studyMode: string = 'mixed';
   @State ipaAccent: string = 'uk';
   @State showMeaningCn: boolean = false;
+  @State autoSpeak: boolean = true;
   @State resetUserConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
   @State resetAllText: string = '';
@@ -131,6 +132,7 @@ export struct SettingsView {
     this.studyMode = this.store.settings().studyMode;
     this.ipaAccent = this.store.settings().ipaAccent;
     this.showMeaningCn = this.store.settings().showMeaningCn;
+    this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.syncRoundSettings();
   }
 
@@ -153,6 +155,14 @@ export struct SettingsView {
     this.showMeaningCn = enabled;
     const next = this.store.settings();
     next.showMeaningCn = enabled;
+    this.saveSettings(next);
+  }
+
+  // 打开学习卡时是否自动发声
+  private setAutoSpeak(enabled: boolean): void {
+    this.autoSpeak = enabled;
+    const next = this.store.settings();
+    next.autoSpeakOnCard = enabled;
     this.saveSettings(next);
   }
 
@@ -1003,6 +1013,29 @@ export struct SettingsView {
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
+          }
+          .width('100%')
+          .visibility(this.shown('study'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Card autoplay', '卡片自动发声') })
+            Row() {
+              Column({ space: 3 }) {
+                Text(this.t('Speak when a card opens', '打开学习卡时自动发声'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Swiping to the next card speaks it too.', '左右滑动到下一张也会朗读。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.autoSpeak })
+                .onChange((isOn: boolean) => {
+                  this.setAutoSpeak(isOn);
+                })
+            }
+            .width('100%')
           }
           .width('100%')
           .visibility(this.shown('study'))

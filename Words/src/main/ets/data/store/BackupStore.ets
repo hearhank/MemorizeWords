@@ -1,4 +1,4 @@
-import { AppState, UserProfile, DayState, Library, Unit, normWord } from '../../model/Models';
+import { AppState, UserProfile, DayState, Library, RoundLog, Unit, normWord } from '../../model/Models';
 import { normalizeState } from '../../logic/StateNormalize';
 import { seedDictionary } from '../../data/SeedData';
 import { findEntry, findReview } from '../../logic/Scheduler';
@@ -137,6 +137,22 @@ export class BackupStore {
         day.userId = targetUserId;
         day.key = key;
         this.host.state.days.push(day);
+      }
+    }
+    // 轮次记录按 userId|startedAt 去重后补入，重复导入不会产生双份
+    for (const round of parsed.roundLogs) {
+      const targetUserId = userMap.get(round.userId);
+      if (!targetUserId) {
+        continue;
+      }
+      const id = `${targetUserId}|${round.startedAt}`;
+      if (!this.host.state.roundLogs.some((r: RoundLog) => r.id === id)) {
+        this.host.state.roundLogs.push({
+          id: id,
+          userId: targetUserId,
+          startedAt: round.startedAt,
+          items: round.items
+        });
       }
     }
     if (!this.host.state.activeUserId && this.host.state.users.length > 0) {

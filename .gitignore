@@ -13,3 +13,5 @@
 /.appanalyzer
 /.trae-html-share-packages
 .cache/
+.tmp-wordart/
+.codebase-memory/

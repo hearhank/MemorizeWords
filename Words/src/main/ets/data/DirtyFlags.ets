@@ -7,6 +7,7 @@ export interface DirtyFlags {
   users: boolean;
   reviews: boolean;
   days: boolean;
+  rounds: boolean;
   cursors: boolean;
   messages: boolean;
   meta: boolean;
@@ -22,6 +23,7 @@ export function emptyDirty(): DirtyFlags {
     users: false,
     reviews: false,
     days: false,
+    rounds: false,
     cursors: false,
     messages: false,
     meta: false,
@@ -38,6 +40,7 @@ export function allDirty(): DirtyFlags {
     users: true,
     reviews: true,
     days: true,
+    rounds: true,
     cursors: true,
     messages: true,
     meta: true,
@@ -55,6 +58,7 @@ export function copyDirty(source: DirtyFlags): DirtyFlags {
     users: source.users,
     reviews: source.reviews,
     days: source.days,
+    rounds: source.rounds,
     cursors: source.cursors,
     messages: source.messages,
     meta: source.meta,
@@ -71,6 +75,7 @@ export function mergeDirty(target: DirtyFlags, source: DirtyFlags): void {
   target.users = target.users || source.users;
   target.reviews = target.reviews || source.reviews;
   target.days = target.days || source.days;
+  target.rounds = target.rounds || source.rounds;
   target.cursors = target.cursors || source.cursors;
   target.messages = target.messages || source.messages;
   target.meta = target.meta || source.meta;

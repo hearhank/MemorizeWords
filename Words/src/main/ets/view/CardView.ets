@@ -5,6 +5,7 @@ import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaS
 import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
 import { userLibraries, findEntry, findReview } from '../logic/Scheduler';
+import { canPin } from '../logic/Pins';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { LookupService } from '../service/LookupService';
@@ -12,6 +13,9 @@ import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
+
+// 音标卡的示例单词最多展示几个
+const EXAMPLE_LIMIT: number = 4;
 
 @Component
 export struct CardView {
@@ -29,6 +33,10 @@ export struct CardView {
   @State lookupDone: boolean = false;
   @State lookupOk: boolean = false;
   @State lookupText: string = '';
+  // 当前卡的收藏状态；单词与音标各自独立
+  @State pinnedNow: boolean = false;
+  // 选中的常见拼写；单选，再点一下取消
+  @State activeSpelling: string = '';
   @State onlineIpa: string = '';
   @State onlineIpaUs: string = '';
   @State onlinePos: string = '';
@@ -45,6 +53,8 @@ export struct CardView {
   onToast: (message: string) => void = () => {};
   // 词条写入后通知外层刷新 revision，让本卡立刻显示新词条
   onChanged: () => void = () => {};
+  // 左右滑动切到上一张 / 下一张，-1 为上一张
+  onStep: (delta: number) => void = () => {};
 
   private isWord(): boolean {
     return this.cardKind === 'word';
@@ -64,22 +74,42 @@ export struct CardView {
 
   aboutToAppear(): void {
     TtsService.get().ensure();
+    this.refreshPinned();
     if (this.isSoundCard()) {
-      this.playSound();
+      this.autoSpeak();
     } else {
       this.startLookup();
+      this.autoSpeak();
     }
   }
 
   private onCardChanged(): void {
     this.ipaExpanded = false;
+    this.activeSpelling = '';
+    this.refreshPinned();
     this.resetLookup();
     if (this.isSoundCard()) {
-      TtsService.get().ensure();
-      this.playSound();
+      this.autoSpeak();
     } else {
       this.startLookup();
+      this.autoSpeak();
     }
+  }
+
+  // 打开或切卡时自动发声：音标走录音，单词/短语/字母走 TTS
+  private autoSpeak(): void {
+    if (this.store.settings().autoSpeakOnCard === false) {
+      return;
+    }
+    if (this.isSoundCard()) {
+      this.playSound();
+      return;
+    }
+    const word = this.cardKey.trim();
+    if (word.length === 0) {
+      return;
+    }
+    TtsService.get().speak(word);
   }
 
   private resetLookup(): void {
@@ -343,6 +373,52 @@ export struct CardView {
     TtsService.get().speak(entry ? entry.word : this.cardKey);
   }
 
+  // 示例单词：按选中的常见拼写过滤，最多 4 个
+  private filteredExamples(): SessionCard[] {
+    const all = this.examples();
+    const needle = this.activeSpelling.toLowerCase();
+    const picked: SessionCard[] = [];
+    for (const example of all) {
+      if (needle.length > 0 && example.word.toLowerCase().indexOf(needle) < 0) {
+        continue;
+      }
+      picked.push(example);
+      if (picked.length >= EXAMPLE_LIMIT) {
+        break;
+      }
+    }
+    return picked;
+  }
+
+  private cardTargetKind(): ItemKind {
+    if (this.isSoundCard()) {
+      return ItemKind.PHONEME;
+    }
+    if (this.isLetterCard()) {
+      return ItemKind.LETTER;
+    }
+    return ItemKind.WORD;
+  }
+
+  private refreshPinned(): void {
+    const user = this.store.activeUser();
+    const kind = this.cardTargetKind();
+    this.pinnedNow = user !== undefined && canPin(kind) && this.store.isPinnedItem(user.id, kind, this.cardKey);
+  }
+
+  private canPinCard(): boolean {
+    return canPin(this.cardTargetKind());
+  }
+
+  private togglePin(): void {
+    const user = this.store.activeUser();
+    if (!user) {
+      return;
+    }
+    this.pinnedNow = this.store.togglePinnedItem(user.id, this.cardTargetKind(), this.cardKey);
+    this.onChanged();
+  }
+
   build() {
     Column() {
       Row({ space: 12 }) {
@@ -380,6 +456,18 @@ export struct CardView {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+    .gesture(
+      PanGesture({ direction: PanDirection.Horizontal, distance: 20 })
+        .onActionEnd((event: GestureEvent) => {
+          if (event.offsetX <= -20) {
+            this.onStep(1);
+            return;
+          }
+          if (event.offsetX >= 20) {
+            this.onStep(-1);
+          }
+        })
+    )
   }
 
   @Builder
@@ -410,12 +498,19 @@ export struct CardView {
       }
       .width('100%')
 
-      Text(this.wordTitle())
-        .fontSize(42)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Palette.ink)
-        .textAlign(TextAlign.Center)
-        .width('100%')
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Text(this.wordTitle())
+          .fontSize(42)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.ink)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+
+        if (this.canPinCard()) {
+          this.pinBadge()
+        }
+      }
+      .width('100%')
 
       if (this.wordIpa().length > 0) {
         Row({ space: 8 }) {
@@ -623,6 +718,23 @@ export struct CardView {
   }
 
   @Builder
+  pinBadge() {
+    // 44×44 标准触控区：字形只有 20 左右，直接点字形命中率低；
+    // 响应区向左下扩展，不向上扩以免抢到上方的喇叭按钮
+    Row() {
+      Text(this.pinnedNow ? '★' : '☆')
+        .fontSize(20)
+        .fontColor(this.pinnedNow ? Palette.primary : Palette.sub)
+    }
+    .width(44)
+    .height(44)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .responseRegion({ x: -12, y: 0, width: 56, height: 56 })
+    .onClick(() => this.togglePin())
+  }
+
+  @Builder
   soundCard() {
     Column({ space: 14 }) {
       Row({ space: 8 }) {
@@ -641,24 +753,31 @@ export struct CardView {
       }
       .width('100%')
 
-      Row({ space: 8 }) {
-        Text(displayPhoneme(this.cardKey))
-          .fontSize(64)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.typeColor())
-          .onClick(() => this.listenSound())
-        // 音标与字母同音时，字母贴在音标右下角
-        if (this.letterName().length > 0) {
-          Text(`${this.letterName()} ${this.letterName().toLowerCase()}`)
-            .fontSize(16)
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Row({ space: 8 }) {
+          Text(displayPhoneme(this.cardKey))
+            .fontSize(64)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.typeColor())
-            .margin({ bottom: 12 })
+            .onClick(() => this.listenSound())
+          // 音标与字母同音时，字母贴在音标右下角
+          if (this.letterName().length > 0) {
+            Text(`${this.letterName()} ${this.letterName().toLowerCase()}`)
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.typeColor())
+              .margin({ bottom: 12 })
+          }
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Bottom)
+
+        if (this.canPinCard()) {
+          this.pinBadge()
         }
       }
       .width('100%')
-      .justifyContent(FlexAlign.Center)
-      .alignItems(VerticalAlign.Bottom)
 
       Text(this.descriptionText())
         .fontSize(14)
@@ -686,11 +805,15 @@ export struct CardView {
             ForEach(this.spellings(), (spelling: string) => {
               Text(spelling)
                 .fontSize(13)
-                .fontColor(this.typeColor())
+                .fontColor(this.activeSpelling === spelling ? Palette.onPrimary : this.typeColor())
                 .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-                .backgroundColor(Palette.surface)
+                .backgroundColor(this.activeSpelling === spelling ? this.typeColor() : Palette.surface)
                 .borderRadius(8)
                 .margin({ right: 6, bottom: 6 })
+                .onClick(() => {
+                  // 单选，再点一下取消
+                  this.activeSpelling = this.activeSpelling === spelling ? '' : spelling;
+                })
             }, (spelling: string) => spelling)
           }
           .width('100%')
@@ -707,9 +830,15 @@ export struct CardView {
         .width('100%')
 
       Column({ space: 8 }) {
-        ForEach(this.examples(), (example: SessionCard) => {
+        ForEach(this.filteredExamples(), (example: SessionCard) => {
           this.exampleRow(example)
         }, (example: SessionCard, index: number) => `${index}_${example.word}`)
+        if (this.filteredExamples().length === 0) {
+          Text(this.t('No example with this spelling', '没有符合该拼写的示例单词'))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .width('100%')
+        }
       }
       .width('100%')
 

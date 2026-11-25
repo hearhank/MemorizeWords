@@ -1,7 +1,9 @@
 import { ItemKind, QuizItem, Session, SessionCard } from '../model/Models';
 
-// 退出学习/练习后，这个时间窗口内重新进入沿用同一批内容（进度从头开始）
-export const SESSION_RESUME_MS: number = 30 * 60 * 1000;
+// 每轮开始时生成内容，整轮完成后失效；未完成的内容最多保留 1 天，超过则重新生成
+const CONTENT_TTL_MS: number = 24 * 60 * 60 * 1000;
+// 允许轻微时钟回拨
+const CLOCK_SKEW_MS: number = 60 * 60 * 1000;
 
 // 快照只存“内容”，不存 index/results/作答记录等进度
 export interface StudyContent {
@@ -61,7 +63,14 @@ interface RawPracticeSnapshot {
 }
 
 export function canResumeSnapshot(savedAt: number, now: number): boolean {
-  return savedAt > 0 && now >= savedAt && now - savedAt <= SESSION_RESUME_MS;
+  if (savedAt <= 0) {
+    return false;
+  }
+  // 明显来自未来的时间戳（时钟回拨）视为无效
+  if (savedAt > now + CLOCK_SKEW_MS) {
+    return false;
+  }
+  return now - savedAt <= CONTENT_TTL_MS;
 }
 
 // 恢复内容时统一重建学习会话：卡片顺序沿用快照，进度全部归零

@@ -3,7 +3,6 @@ import { ItemKind, QuizItem, SessionCard } from '../main/ets/model/Models';
 import {
   PracticeSeed,
   QuizContent,
-  SESSION_RESUME_MS,
   StudyContent,
   allQuizItemsResolved,
   canResumeSnapshot,
@@ -66,12 +65,18 @@ export default function sessionResumeTest() {
       }
     });
 
-    it('resume_window_is_thirty_minutes', 0, () => {
+    it('keeps_unfinished_content_for_one_day', 0, () => {
       const savedAt = 1000;
-      expect(canResumeSnapshot(savedAt, savedAt + SESSION_RESUME_MS)).assertTrue();
-      expect(canResumeSnapshot(savedAt, savedAt + SESSION_RESUME_MS + 1)).assertFalse();
-      expect(canResumeSnapshot(savedAt, savedAt - 1)).assertFalse();
+      const day = 24 * 60 * 60 * 1000;
+      // 中途退出后一天内回来仍是同一批内容
+      expect(canResumeSnapshot(savedAt, savedAt + 60 * 1000)).assertTrue();
+      expect(canResumeSnapshot(savedAt, savedAt + 23 * 60 * 60 * 1000)).assertTrue();
+      expect(canResumeSnapshot(savedAt, savedAt + day)).assertTrue();
+      // 超过一天重新生成
+      expect(canResumeSnapshot(savedAt, savedAt + day + 1)).assertFalse();
+      // 时间戳缺失或明显在未来（时钟回拨过多）时丢弃
       expect(canResumeSnapshot(0, savedAt)).assertFalse();
+      expect(canResumeSnapshot(savedAt + 2 * 60 * 60 * 1000, savedAt)).assertFalse();
     });
 
     it('broken_study_snapshot_is_rejected', 0, () => {

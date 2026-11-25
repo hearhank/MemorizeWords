@@ -141,6 +141,11 @@ export class PersistenceStore {
     this.host.markCardDirty();
   }
 
+  // 记录页数据只写 round_log，不影响卡片快照
+  markRoundsDirty(): void {
+    this.dirty.rounds = true;
+  }
+
   flushState(): void {
     if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
       this.lastFlushFailed = !this.flushStateFile();

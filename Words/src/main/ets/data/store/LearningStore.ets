@@ -1,4 +1,5 @@
 import {
+  CardTarget,
   DictEntry,
   Grade,
   ItemKind,
@@ -9,6 +10,7 @@ import {
   REASON_NONE,
   REASON_NO_LEARNED,
   ReviewState,
+  RoundLog,
   Session,
   SessionCard,
   cardShowsChinese,
@@ -18,6 +20,7 @@ import {
   todayKey
 } from '../../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../../data/PhonemeData';
+import { buildMixedQuiz } from '../../logic/Records';
 import {
   advanceIfComplete,
   applyGrade,
@@ -419,8 +422,7 @@ export class LearningStore {
     session.revealed = false;
     const done = session.index >= session.cards.length;
     if (done) {
-      // 整轮已学完，学习内容快照不再需要；但保留待练内容供练习使用
-      this.host.state.sessionSnapshot = '';
+      // 学习完成不等于整轮完成：学习内容快照保留到练习结束，避免中途退出后换词
       this.savePracticeSeed(session);
       this.host.state.quizSnapshot = '';
       // 弱项学习和到期复习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
@@ -441,7 +443,6 @@ export class LearningStore {
     if (!session) {
       return;
     }
-    this.host.state.sessionSnapshot = '';
     const day = getDayState(this.host.state, session.userId, todayKey());
     let bad = 0;
     for (const result of session.results) {
@@ -550,6 +551,17 @@ export class LearningStore {
     return REASON_NONE;
   }
 
+  // 记录页一键生成练习：从指定卡片往后的一段条目，单词与音标混在同一队列，不计入今日轮次
+  startMixedPractice(userId: string, items: CardTarget[]): string {
+    const built = buildMixedQuiz(this.host.state, userId, items);
+    if (built.questions.length === 0) {
+      return built.reason;
+    }
+    // 保留传入顺序：用户期望“从这张卡往后”依次练习
+    this.host.quiz = this.newQuizSession(userId, built.questions, true);
+    return REASON_NONE;
+  }
+
   private newQuizSession(userId: string, questions: QuizQuestion[], noRound: boolean = false): QuizSession {
     const items: QuizItem[] = [];
     for (const question of questions) {
@@ -607,8 +619,8 @@ export class LearningStore {
       await this.ensureRoundCompleted();
       return;
     }
-    quiz.reviewing = item;
-    quiz.answered = false;
+    // 答错不自动跳学习卡：由结果层对照展示，卡链接由用户自己点
+    quiz.answered = true;
     if (item.attempts >= 3) {
       // 第三次答错：不再入队，但保留在列表里用于最后的小结统计
       item.resolved = true;
@@ -673,6 +685,43 @@ export class LearningStore {
     }
   }
 
+  // 记录本轮学过的条目，供记录页按轮次回看；同一用户只保留最近若干轮
+  private recordRound(quiz: QuizSession): void {
+    const items: CardTarget[] = [];
+    const seen: Set<string> = new Set<string>();
+    for (const item of quiz.items) {
+      const id = `${item.question.kind}|${item.question.key}`;
+      if (seen.has(id)) {
+        continue;
+      }
+      seen.add(id);
+      items.push({ kind: item.question.kind, key: item.question.key });
+    }
+    if (items.length === 0) {
+      return;
+    }
+    const startedAt = quiz.startedAt > 0 ? quiz.startedAt : Date.now();
+    this.host.state.roundLogs.push({
+      id: `${quiz.userId}|${startedAt}`,
+      userId: quiz.userId,
+      startedAt: startedAt,
+      items: items
+    });
+    const mine: RoundLog[] = this.host.state.roundLogs.filter((r: RoundLog) => r.userId === quiz.userId);
+    // 每人只保留最近 200 轮，避免记录无限增长
+    const limit = 200;
+    if (mine.length > limit) {
+      mine.sort((a: RoundLog, b: RoundLog) => b.startedAt - a.startedAt);
+      const keep: Set<string> = new Set<string>();
+      for (let i = 0; i < limit; i++) {
+        keep.add(mine[i].id);
+      }
+      this.host.state.roundLogs = this.host.state.roundLogs.filter(
+        (r: RoundLog) => r.userId !== quiz.userId || keep.has(r.id));
+    }
+    this.host.markRoundsDirty();
+  }
+
   private async finalizeQuiz(quiz: QuizSession): Promise<void> {
     // 小结与“最后一题即时结算”都会调用，结算过就不再重复写盘/推卡片
     if (quiz.roundDone) {
@@ -682,6 +731,8 @@ export class LearningStore {
     // 只有主练习消费待练内容；弱项/快捷复习不应删掉刚学完那一批的种子
     if (quiz.resumable === true) {
       this.host.state.practiceSnapshot = '';
+      // 学习 + 练习都结束才算整轮完成：学习内容快照此时才失效
+      this.host.state.sessionSnapshot = '';
     }
     if (quiz.noRound) {
       // 快捷复习是临时队列，不写入今日轮次；结算一次后刷新卡片到期数
@@ -693,6 +744,7 @@ export class LearningStore {
     }
     completeRound(this.host.state, quiz.userId, todayKey());
     quiz.roundDone = true;
+    this.recordRound(quiz);
     this.logProgress(quiz.userId);
     advanceIfComplete(this.host.state, quiz.userId, Date.now());
     this.host.syncNotices();
