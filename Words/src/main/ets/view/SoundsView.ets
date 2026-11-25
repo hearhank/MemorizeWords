@@ -98,36 +98,6 @@ export struct SoundsView {
         .width('100%')
         .padding({ top: 8 })
 
-        Column({ space: 10 }) {
-          SectionTitle({ title: this.t('Letters', '字母') })
-          Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(ALPHABET, (item: LetterInfo) => {
-              Column({ space: 2 }) {
-                Text(item.letter)
-                  .fontSize(20)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(Palette.ink)
-                if (this.letterIpaText(item.letter).length > 0) {
-                  Text(this.letterIpaText(item.letter))
-                    .fontSize(9)
-                    .fontColor(Palette.sub)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                }
-              }
-              .width(54)
-              .height(56)
-              .justifyContent(FlexAlign.Center)
-              .backgroundColor(Palette.chipBg)
-              .borderRadius(14)
-              .margin({ right: 6, bottom: 6 })
-              .onClick(() => this.onOpenLetter(item.letter))
-            }, (item: LetterInfo) => item.letter)
-          }
-          .width('100%')
-        }
-        .width('100%')
-
         ForEach(PHONEME_GROUPS, (group: string) => {
           Column({ space: 10 }) {
             SectionTitle({ title: this.groupLabel(group) })
@@ -157,6 +127,36 @@ export struct SoundsView {
           }
           .width('100%')
         })
+
+        Column({ space: 10 }) {
+          SectionTitle({ title: this.t('Letters', '字母') })
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(ALPHABET, (item: LetterInfo) => {
+              Column({ space: 2 }) {
+                Text(item.letter)
+                  .fontSize(20)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Palette.ink)
+                if (this.letterIpaText(item.letter).length > 0) {
+                  Text(this.letterIpaText(item.letter))
+                    .fontSize(9)
+                    .fontColor(Palette.sub)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+              }
+              .width(54)
+              .height(56)
+              .justifyContent(FlexAlign.Center)
+              .backgroundColor(Palette.chipBg)
+              .borderRadius(14)
+              .margin({ right: 6, bottom: 6 })
+              .onClick(() => this.onOpenLetter(item.letter))
+            }, (item: LetterInfo) => item.letter)
+          }
+          .width('100%')
+        }
+        .width('100%')
 
         Text(this.t('Sounds are shared content. Progress is saved for the current user.',
           '音标是共享内容，学习进度按当前用户保存。'))
