@@ -44,6 +44,11 @@
 | D14.5 遗留 P1 修复 | M4 | 已通过 | 2/3 | 9de2026 | 提醒失败保留旧提醒；结算/续学纯函数与单测；消除重复结算 |
 | D14.6 桌面卡片本地化 | M3 | 已通过 | 2/3 | 2892542 | 快照携带 uiLanguage；4 张卡片文案双语；i18n 自检覆盖 widget |
 | D14.7 P3 小问题修复 | M3 | 已通过 | 1/3 | 5d1c597 | 查词字符提示；同类提醒去重；去掉冗余索引；读取失败文案；allDone 注释 |
+| D1.4 音频兜底收口 | M1 | 已通过 | - | - | 157 项单测 + 11 项真机验证全部通过 |
+| D15.1 路由纯函数抽取 | M5 | 已通过 | - | - | `NavState`/`resolveBack` + 11 条用例；Index 未动 |
+| D15.2 路由接线 | M5 | 代码完成，待真机 | - | - | 8 个 backRoute 字段收敛为页面栈；需 17 条返回路径回归 |
+| D15.3 设置分区逐层返回 | M5 | 代码完成，待真机 | - | - | `initialSection` 恢复分区；改 1 个视图 + Index 4 处 |
+| D15.4 词条管理中间层 | M5 | 代码完成，待真机 | - | - | 词条管理升为 L2 分区（浏览/规范两入口）；词条规范页去掉“返回全部词条” |
 
 ## 执行日志
 
@@ -551,10 +556,59 @@
 - 验证：`run-tests.ps1` BUILD SUCCESSFUL；149/149；`check-i18n.ps1` 通过；AppStore 987→760 行，外部视图/入口文件零改动。
 - 评审：第 1 轮 PASS（init 分支、flushState/失败回调、rebuildDatabase、persist 等待语义均 token 级等价；db 引用一致；无残留字段/import）。
 
+#### D1.4 音频兜底收口（已通过，自动化）
+
+- 目标：关闭音标播放无超时（B1 残留路径）、TTS 首启丢音、引擎不可用静默、watchdog 被续命与旧引擎残留。
+- 改动：
+  - `service/PhonemeAudio.ets`：新增 `armGuard/clearGuard`，创建 3 s、播放 15 s 上限；超时按 seq 判定后释放会话与持有者，`abort` 统一清计时。
+  - `service/TtsService.ets`：新增 `suspended`，创建引擎/下载语音包期间暂停 watchdog（由 8 s 创建定时器与 15 s 下载超时兜底），就绪后 `resumeWatchdog` 按当前时刻重新起算；`unavailable` 首次上报消息中心；`autoTried` 随 `markAvailable` 复位；watchdog 停引擎后置空引擎并清 `submitted`；`englishVoices` 失败上报。
+  - `common/DeadlineQueue.ets`：`add` 只追加，不再重算已有请求的截止时间。
+  - `wordsability/WordsAbility.ets`：`onDestroy` 调用 `resetAudioBusy()`，接入此前的死代码作为进程退出兜底。
+- 验证：`run-tests.ps1` BUILD SUCCESSFUL；157/157（新增 DeadlineQueue 追加语义用例）；改动文件无新增告警。
+- 待办：`PhonemeAudio` 超时依赖 MediaKit，无法进本地单测。
+- 真机（2026-11-25）：`TODO.md` 音频清单 11 项全部通过；终态回调能正常写 `AppStorage`，watchdog 的主线程假设成立，无需改 `runScopedTask`。
+
+#### D15.1 路由纯函数抽取（已通过）
+
+- 目标：把返回规则从 Index 的手写 if 链搬到可单测的纯函数。
+- 改动：新增 `logic/NavState.ets`（`BackKind`/`resolveBack`/`NavState` 页面栈）与 `src/test/NavState.test.ets`（11 条用例）；`List.test.ets` 注册。
+- 验证：`run-tests.ps1` BUILD SUCCESSFUL；168/168。`pages/Index.ets` 零改动。
+
+#### D15.2 路由接线（代码完成，待真机回归）
+
+- 目标：把 8 个并行的 backRoute 字段收敛为单一页面栈，返回规则只保留一份。
+- 改动：`pages/Index.ets`：
+  - 移除 `libraryBackRoute`/`dictBackRoute`/`reportBackRoute`/`studyBackRoute`/`practiceBackRoute`/`practiceReturnTab`/`weakBackRoute`/`cardReturnRoute`，改由 `NavState` 记录回退目标与返回 tab。
+  - `onBackPress` 改为 `resolveBack` + `applyBack`；新增 `popOr`（弹栈校验 + 脱节落位）与 `back()`（页面返回按钮复用同一规则）。
+  - 视图 `onBack` 统一走返回规则；学习页直接进练习用 `replace`，不叠返回记录。
+  - `route` 仍为 `@State` 镜像，`pageView` 渲染分支与全部子视图 props 不变。
+- 影响面：仅 `Index.ets`；`view/*`、`data/*`、`service/*` 零改动。
+- 验证：`run-tests.ps1` 168/168；改动文件无诊断错误；17 条返回路径待真机（见 `TODO.md`）。
+
+#### D15.3 设置分区逐层返回（代码完成，待真机）
+
+- 问题：设置分区（L2）进入子页（L3）后返回，`SettingsView` 重建时 `aboutToAppear` 强制 `section = ''`，落回一级列表。
+- 归属：D15.2 之前即存在，不是路由重构引入。
+- 改动：`view/SettingsView.ets` 新增 `initialSection` 并用它初始化 `section`，挂载时不再通知清空；`pages/Index.ets` 在进入设置的三处（主界面设置按钮、卡片快捷、PIN 解锁完成）与 `goMain` 中清空 `settingsSection`。
+- 层级规则：L3 → L2 恢复分区，L2 → L1 收回列表，L1 → 主界面；系统返回与页面返回按钮一致。
+- 验证：`run-tests.ps1` 168/168；改动文件无诊断错误；真机待验（见 `TODO.md` 第 3、18 项）。
+
+#### D15.4 词条管理中间层（代码完成，待真机）
+
+- 问题：`词条管理` 原为一级入口行，直接进词典，没有 L2 层，返回会跳过一层落回设置列表。
+- 改动：
+  - `view/SettingsView.ets`：删除 `entryManageRow`，改用 `menuRow(..., 'terms')` 升为分区；新增 `terms` 分区页（浏览词条 / 词条规范）与 `actionRow` 通用行；`sectionTitle` 补 `terms`；新增 `onOpenDictionarySpec` 回调。
+  - `view/DictionaryView.ets`：去掉“返回全部词条”切换，规范模式内该行改为不可点的状态标签；普通模式仍保留进入规范模式的入口。
+  - `pages/Index.ets`：接 `onOpenDictionarySpec`（`dictSpecMode = true` 后进词典）。
+- 层级：设置列表 → 词条管理 → 词条规范；返回逐层回退。
+- 标题：词典页标题改为跟随进入它的菜单项（`titleText`）：浏览词条 → 「浏览词条」，规范 → 「词条规范」，从卡片/词库补词进入仍为「词条管理」。
+- 验证：`run-tests.ps1` 168/168；`check-i18n.ps1` 通过；改动文件无诊断错误。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）
-2. **D14 手工回归与性能实测**：见上节 7 条清单，需真机；本轮再次确认 `hdc list targets` 为空，冷启动、词典搜索、答题写盘等性能项均无法实测，待有设备后补测。
+2. **D14 手工回归与性能实测**：见上节 7 条清单，仍需真机执行（2026-11-25 已有可用设备，音频与路由两轮已验；冷启动、词典搜索、答题写盘等性能项尚未实测）。
 3. **单测执行方式**：`hvigorw ... test` 即使有用例失败也返回 BUILD SUCCESSFUL，后续以 `test_result.txt` 的 `Tests run` 行为准。
 4. **测试补充建议**：可补“新词满额不混入旧词”反例（当前只有“名额不足用旧词补足”的用例）。
 5. **既有遗留**（来自 D9/D10/D12/D6 的评审建议）：24 小时消息去重保留最早一条的时间戳；旧库不会主动删除已移除的冗余索引。
+6. **D1.4 回调线程**（已关闭，2026-11-25）：真机清单第 11 项通过，TTS 终态回调在主线程可正常写 `AppStorage`，无需改成 `runScopedTask`。

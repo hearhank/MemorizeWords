@@ -2,6 +2,7 @@ import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want 
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { AppStore } from '../data/AppStore';
+import { resetAudioBusy } from '../common/AudioState';
 
 const DOMAIN = 0x0000;
 
@@ -55,6 +56,8 @@ export default class WordsAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    // 进程退出前强制解锁，避免播放异常遗留下的 audioBusy 影响下次启动
+    resetAudioBusy();
     AppStore.get().flushNow().catch((): void => {});
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
   }

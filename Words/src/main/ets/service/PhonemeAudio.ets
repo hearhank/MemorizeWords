@@ -9,6 +9,9 @@ import { reportError } from '../common/ErrorReporter';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizePhonemeAudio';
+// 创建播放器/取 fd 无回调时按超时释放；播放中途卡住按固定上限兜底，避免音频锁永久占用
+const CREATE_TIMEOUT_MS = 3000;
+const PLAY_TIMEOUT_MS = 15000;
 
 // 一次播放请求持有的全部资源；released 保证释放幂等（完成/出错/被新请求抢占可能重复触发）
 interface PlaySession {
@@ -33,6 +36,7 @@ export class PhonemeAudio {
   private session: PlaySession | null = null;
   // 播放序号：并发 play() 时只有最新的请求负责持有忙碌状态与最终解锁
   private seq: number = 0;
+  private guard: number = -1;
 
   play(context: common.Context, symbol: string): void {
     const file = phonemeAudioFile(symbol);
@@ -42,6 +46,7 @@ export class PhonemeAudio {
     this.seq += 1;
     const seq = this.seq;
     markAudioBusy(AUDIO_OWNER_PHONEME, true);
+    this.armGuard(seq, CREATE_TIMEOUT_MS);
     this.playFile(context.resourceManager, file, seq).catch((error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'phoneme audio failed %{public}s', `${error.code}`);
       this.abort(seq);
@@ -105,7 +110,13 @@ export class PhonemeAudio {
           this.finish(session);
         });
       } else if (state === 'prepared') {
-        player.play().catch((error: BusinessError) => {
+        player.play().then(() => {
+          // 真正出声后换成播放上限，覆盖“开始播了但一直不结束”的场景
+          // 被抢占的旧会话不能覆盖新请求的计时
+          if (session.seq === this.seq) {
+            this.armGuard(session.seq, PLAY_TIMEOUT_MS);
+          }
+        }).catch((error: BusinessError) => {
           hilog.warn(DOMAIN, TAG, 'play failed %{public}d', error.code);
           this.finish(session);
         });
@@ -132,7 +143,34 @@ export class PhonemeAudio {
 
   private abort(seq: number): void {
     if (seq === this.seq) {
+      this.clearGuard();
       markAudioBusy(AUDIO_OWNER_PHONEME, false);
+    }
+  }
+
+  // 兜底计时：只对最新一次请求生效，被抢占的请求不改锁也不碰新请求的计时
+  private armGuard(seq: number, ms: number): void {
+    this.clearGuard();
+    this.guard = setTimeout(() => {
+      this.guard = -1;
+      if (seq !== this.seq) {
+        return;
+      }
+      hilog.warn(DOMAIN, TAG, 'phoneme audio timeout %{public}d', ms);
+      reportError('media', 'phoneme-timeout', `playback timeout ${ms}ms`);
+      const session = this.session;
+      this.session = null;
+      this.abort(seq);
+      // 推进序号：让仍在创建中的迟到结果被后面的 seq 复检判为过期，不会在解锁后又突然出声
+      this.seq += 1;
+      this.releaseSession(session).catch((): void => {});
+    }, ms);
+  }
+
+  private clearGuard(): void {
+    if (this.guard !== -1) {
+      clearTimeout(this.guard);
+      this.guard = -1;
     }
   }
 

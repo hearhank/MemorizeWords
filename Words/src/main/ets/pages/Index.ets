@@ -27,6 +27,7 @@ import { CardConfigView } from './../view/CardConfigView';
 import { MessagesView } from './../view/MessagesView';
 import { tr } from './../common/I18n';
 import { serializeBackup } from './../logic/Scheduler';
+import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
 
 const CARD_STACK_LIMIT = 50;
 
@@ -43,25 +44,21 @@ struct Index {
   @State soundSymbols: string[] = [];
   @State routeLibraryId: string = '';
   @State routeUnitId: string = '';
-  @State libraryBackRoute: string = 'main';
-  @State dictBackRoute: string = 'main';
   @State dictSpecMode: boolean = false;
   @State dictAddWord: string = '';
-  @State reportBackRoute: string = 'settings';
+  // 词典页标题跟着进入它的菜单项走
+  @State dictTitle: string = '';
   @State newUserName: string = '';
   @State cardStack: CardTarget[] = [];
   @State cardIndex: number = 0;
-  @State cardReturnRoute: string = 'main';
   @State cardFormId: string = '';
-  @State practiceReturnTab: number = 1;
-  @State studyBackRoute: string = 'main';
-  @State practiceBackRoute: string = 'main';
-  // 弱项/收藏学习从哪来回哪去；收藏学习结束后接一轮练习
-  @State weakBackRoute: string = 'main';
+  // 收藏学习结束后接一轮练习；弱项/收藏学习的去向由 nav 记录
   @State weakPracticeAfter: boolean = false;
   @State pinnedStudyKeys: string[] = [];
   @State settingsSection: string = '';
   @State settingsBackTick: number = 0;
+  // 页面栈与回退目标；route 仍以 @State 镜像供 build 使用
+  private nav: NavState = new NavState();
   // 主界面重建计数器：返回主界面时 +1，重建 Today/Chart 等子树；切换用户不再使用
   @State mainKey: number = 0;
   // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
@@ -74,86 +71,71 @@ struct Index {
     this.boot();
   }
 
-  // 按进入顺序支持系统返回：设置/词库/词条等回到各自进入它的页面
+  // 返回规则集中在 logic/NavState.resolveBack，这里只负责执行副作用
   onBackPress(): boolean {
-    if (this.route === 'messages') {
-      this.route = 'main';
-      this.tab = 1;
+    const command = resolveBack(this.nav.route(), this.nav.backTo(),
+      { cardDepth: this.cardStack.length, sectionOpen: this.settingsSection.length > 0 });
+    return this.applyBack(command);
+  }
+
+  private applyBack(command: BackCommand): boolean {
+    if (command.kind === BackKind.POP) {
+      this.popOr(command.route);
+      return true;
+    }
+    if (command.kind === BackKind.ROUTE) {
+      this.route = command.route;
       this.bump();
       return true;
     }
-    if (this.route === 'sound-practice') {
-      this.route = this.cardStack.length > 0 ? 'card' : 'main';
-      this.bump();
+    if (command.kind === BackKind.EXIT_MAIN) {
+      this.goMain(command.tab);
       return true;
     }
-    if (this.route === 'card') {
+    if (command.kind === BackKind.CLOSE_CARD) {
       this.closeCard();
       return true;
     }
-    if (this.route === 'study') {
+    if (command.kind === BackKind.LEAVE_STUDY) {
       this.leaveStudy();
       return true;
     }
-    if (this.route === 'weak-study') {
+    if (command.kind === BackKind.LEAVE_WEAK) {
       this.leaveWeakStudy();
       return true;
     }
-    if (this.route === 'practice') {
+    if (command.kind === BackKind.LEAVE_PRACTICE) {
       this.leavePractice();
       return true;
     }
-    if (this.route === 'user') {
-      this.goMain(1);
-      return true;
-    }
-    if (this.route === 'round-words') {
-      this.goMain(1);
-      return true;
-    }
-    if (this.route === 'favorites' || this.route === 'user-libraries') {
-      this.route = 'user';
-      this.bump();
-      return true;
-    }
-    if (this.route === 'library') {
-      this.closeLibrary();
-      return true;
-    }
-    if (this.route === 'library-manage') {
-      this.route = 'settings';
-      this.bump();
-      return true;
-    }
-    if (this.route === 'unit') {
-      this.route = 'library';
-      this.bump();
-      return true;
-    }
-    if (this.route === 'dictionary') {
-      this.route = this.dictBackRoute;
-      this.bump();
-      return true;
-    }
-    if (this.route === 'report') {
-      this.route = this.reportBackRoute;
-      this.bump();
-      return true;
-    }
-    if (this.route === 'settings') {
-      // 设置二级页先回到设置列表，再退出设置
-      if (this.settingsSection.length > 0) {
-        this.settingsBackTick += 1;
-        return true;
-      }
-      this.goMain(1);
-      return true;
-    }
-    if (this.route === 'pin' || this.route === 'card-config') {
-      this.goMain(1);
+    if (command.kind === BackKind.SECTION_BACK) {
+      this.settingsBackTick += 1;
       return true;
     }
     return false;
+  }
+
+  // 页面上的返回按钮与系统返回一致，避免两套规则分叉
+  private back(): void {
+    this.onBackPress();
+  }
+
+  // 弹回上一页；栈里不是预期页面时按预期路由落位，避免卡在原页
+  private popOr(expected: string): void {
+    const prev = this.nav.backEntry();
+    if (prev !== null && prev.route === expected && this.nav.pop()) {
+      this.route = this.nav.route();
+      const tab = this.nav.tab();
+      if (tab >= 0) {
+        this.tab = tab;
+      }
+      this.bump();
+      return;
+    }
+    // 栈与当前路由脱节时按预期路由落位，并同步 nav，避免后续返回读到脏条目
+    this.nav.replace(expected, this.nav.backTo());
+    this.route = expected;
+    this.bump();
   }
 
   onCardRoute(): void {
@@ -170,6 +152,7 @@ struct Index {
       AppStorage.setOrCreate('cardWord', '');
       // 单词卡片点开显示本轮的一组单词，而不是单个词
       this.tab = 1;
+      this.nav.enter('round-words', 'main');
       this.route = 'round-words';
       this.bump();
       return;
@@ -181,7 +164,10 @@ struct Index {
     }
     if (route === 'settings') {
       AppStorage.setOrCreate('cardRoute', '');
-      this.route = this.store.settings().pinSettings ? 'pin' : 'settings';
+      const target = this.store.settings().pinSettings ? 'pin' : 'settings';
+      this.settingsSection = '';
+      this.nav.enter(target, 'main');
+      this.route = target;
       this.bump();
       return;
     }
@@ -190,6 +176,7 @@ struct Index {
       AppStorage.setOrCreate('cardRoute', '');
       AppStorage.setOrCreate('cardFormId', '');
       this.cardFormId = formId === undefined ? '' : formId;
+      this.nav.enter('card-config', 'main');
       this.route = 'card-config';
       this.bump();
       return;
@@ -199,6 +186,7 @@ struct Index {
     }
     AppStorage.setOrCreate('cardRoute', '');
     this.tab = 1;
+    this.nav.reset('main', 1);
     this.route = 'main';
     this.startStudy();
   }
@@ -216,7 +204,8 @@ struct Index {
       this.toast(this.t('Failed to load local data', '本地数据加载失败'));
     }
     this.ready = true;
-    this.route = this.store.state.users.length > 0 ? 'main' : 'onboarding';
+    this.nav.reset(this.store.state.users.length > 0 ? 'main' : 'onboarding', 1);
+    this.route = this.nav.route();
     this.bump();
     this.syncTts();
     this.consumeCardRoute();
@@ -233,6 +222,7 @@ struct Index {
     this.newUserName = '';
     this.store.createUser(name);
     this.syncTts();
+    this.nav.reset('main', 1);
     this.route = 'main';
     this.bump();
   }
@@ -279,21 +269,18 @@ struct Index {
 
   private goMain(tabIndex: number): void {
     this.tab = tabIndex;
-    this.route = this.store.state.users.length === 0 ? 'onboarding' : 'main';
+    this.settingsSection = '';
+    this.nav.reset(this.store.state.users.length === 0 ? 'onboarding' : 'main', tabIndex);
+    this.route = this.nav.route();
     // 返回主界面时重建一次，确保今天页读取到最新的轮次状态
     this.mainKey += 1;
     this.bump();
   }
 
   private closeLibrary(): void {
-    if (this.libraryBackRoute === 'user') {
-      this.route = 'user';
-      this.bump();
-      return;
-    }
-    if (this.libraryBackRoute === 'user-libraries') {
-      this.route = 'user-libraries';
-      this.bump();
+    const back = this.nav.backTo();
+    if (back === 'user' || back === 'user-libraries') {
+      this.popOr(back);
       return;
     }
     this.goMain(1);
@@ -302,7 +289,7 @@ struct Index {
   private startCard(kind: ItemKind, key: string, returnRoute: string): void {
     this.cardStack = [{ kind: kind, key: key }];
     this.cardIndex = 0;
-    this.cardReturnRoute = returnRoute;
+    this.nav.enter('card', returnRoute);
     this.route = 'card';
     this.bump();
   }
@@ -323,8 +310,13 @@ struct Index {
   private closeCard(): void {
     this.cardStack = [];
     this.cardIndex = 0;
-    this.route = this.cardReturnRoute;
-    this.bump();
+    const back = this.nav.backTo();
+    if (back.length === 0) {
+      this.route = 'main';
+      this.bump();
+      return;
+    }
+    this.popOr(back);
   }
 
   private currentCardKind(): string {
@@ -384,15 +376,14 @@ struct Index {
       this.bump();
       return;
     }
-    this.studyBackRoute = backRoute;
+    this.nav.enter('study', backRoute);
     this.route = 'study';
     this.bump();
   }
 
   private leaveStudy(): void {
-    if (this.studyBackRoute === 'unit') {
-      this.route = 'unit';
-      this.bump();
+    if (this.nav.backTo() === 'unit') {
+      this.popOr('unit');
       return;
     }
     this.goMain(1);
@@ -411,7 +402,7 @@ struct Index {
       this.bump();
       return;
     }
-    this.studyBackRoute = 'main';
+    this.nav.enter('study', 'main');
     this.route = 'study';
     this.bump();
   }
@@ -429,24 +420,24 @@ struct Index {
       this.bump();
       return;
     }
-    this.practiceBackRoute = backRoute;
-    this.practiceReturnTab = 1;
+    // 学完直接进练习是同一段流程内的切换，不叠返回记录
+    if (this.nav.route() === 'study') {
+      this.nav.replace('practice', backRoute, 1);
+    } else {
+      this.nav.enter('practice', backRoute, 1);
+    }
     this.route = 'practice';
     this.bump();
   }
 
   private leavePractice(): void {
-    if (this.practiceBackRoute === 'unit') {
-      this.route = 'unit';
-      this.bump();
+    const back = this.nav.backTo();
+    if (back === 'unit' || back === 'user') {
+      this.popOr(back);
       return;
     }
-    if (this.practiceBackRoute === 'user') {
-      this.route = 'user';
-      this.bump();
-      return;
-    }
-    this.goMain(this.practiceReturnTab);
+    const tab = this.nav.tab();
+    this.goMain(tab >= 0 ? tab : 1);
   }
 
   // 图表页选中某一天后直接复习该天到期的词，不计入每日轮次
@@ -462,8 +453,7 @@ struct Index {
       this.bump();
       return;
     }
-    this.practiceBackRoute = 'main';
-    this.practiceReturnTab = 2;
+    this.nav.enter('practice', 'main', 2);
     this.route = 'practice';
     this.bump();
   }
@@ -487,8 +477,7 @@ struct Index {
       this.bump();
       return;
     }
-    this.practiceBackRoute = 'main';
-    this.practiceReturnTab = 1;
+    this.nav.enter('practice', 'main', 1);
     this.route = 'practice';
     this.bump();
   }
@@ -506,16 +495,15 @@ struct Index {
       this.bump();
       return;
     }
-    this.weakBackRoute = 'main';
+    this.nav.enter('weak-study', 'main');
     this.weakPracticeAfter = false;
     this.route = 'weak-study';
     this.bump();
   }
 
   private leaveWeakStudy(): void {
-    if (this.weakBackRoute === 'user') {
-      this.route = 'user';
-      this.bump();
+    if (this.nav.backTo() === 'user') {
+      this.popOr('user');
       return;
     }
     this.goMain(2);
@@ -525,7 +513,8 @@ struct Index {
   private openDictionaryAdd(word: string, backRoute: string): void {
     this.dictAddWord = word;
     this.dictSpecMode = false;
-    this.dictBackRoute = backRoute;
+    this.dictTitle = this.t('Entry management', '词条管理');
+    this.nav.enter('dictionary', backRoute);
     this.route = 'dictionary';
     this.bump();
   }
@@ -544,7 +533,7 @@ struct Index {
       return;
     }
     this.pinnedStudyKeys = keys;
-    this.weakBackRoute = backRoute;
+    this.nav.enter('weak-study', backRoute);
     this.weakPracticeAfter = true;
     this.route = 'weak-study';
     this.bump();
@@ -562,8 +551,7 @@ struct Index {
       this.leaveWeakStudy();
       return;
     }
-    this.practiceBackRoute = 'user';
-    this.practiceReturnTab = 1;
+    this.nav.enter('practice', 'user', 1);
     this.route = 'practice';
     this.bump();
   }
@@ -741,7 +729,7 @@ struct Index {
         StudyView({
           onChange: () => this.bump(),
           onExit: () => this.leaveStudy(),
-          onDone: () => this.startPractice(this.studyBackRoute),
+          onDone: () => this.startPractice(this.nav.backTo()),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'study'),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'study'),
           onToast: (message: string) => this.toast(message)
@@ -754,10 +742,12 @@ struct Index {
             this.switchUser(userId);
           },
           onOpenFavorites: () => {
+            this.nav.enter('favorites', 'user');
             this.route = 'favorites';
             this.bump();
           },
           onOpenLibraries: () => {
+            this.nav.enter('user-libraries', 'user');
             this.route = 'user-libraries';
             this.bump();
           },
@@ -772,23 +762,17 @@ struct Index {
       } else if (this.route === 'favorites') {
         FavoritesView({
           revision: this.revision,
-          onBack: () => {
-            this.route = 'user';
-            this.bump();
-          },
+          onBack: () => this.back(),
           onStartPinnedStudy: (keys: string[]) => this.startPinnedStudy(keys, 'favorites'),
           onChange: () => this.bump()
         })
       } else if (this.route === 'user-libraries') {
         UserLibrariesView({
           revision: this.revision,
-          onBack: () => {
-            this.route = 'user';
-            this.bump();
-          },
+          onBack: () => this.back(),
           onOpenLibrary: (libraryId: string) => {
-            this.libraryBackRoute = 'user-libraries';
             this.routeLibraryId = libraryId;
+            this.nav.enter('library', 'user-libraries');
             this.route = 'library';
             this.bump();
           }
@@ -834,6 +818,7 @@ struct Index {
           onPracticeSound: (symbol: string) => {
             this.routeSymbol = symbol;
             this.soundSymbols = [];
+            this.nav.enter('sound-practice', 'card');
             this.route = 'sound-practice';
             this.bump();
           },
@@ -845,10 +830,7 @@ struct Index {
           revision: this.revision,
           symbol: this.routeSymbol,
           symbols: this.soundSymbols,
-          onBack: () => {
-            this.route = this.cardStack.length > 0 ? 'card' : 'main';
-            this.bump();
-          },
+          onBack: () => this.back(),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
@@ -856,6 +838,8 @@ struct Index {
         PinView({
           revision: this.revision,
           onSuccess: () => {
+            this.settingsSection = '';
+            this.nav.replace('settings', this.nav.backTo());
             this.route = 'settings';
             this.bump();
           },
@@ -873,6 +857,7 @@ struct Index {
             }
             this.routeLibraryId = libraryId;
             this.routeUnitId = unitId;
+            this.nav.enter('unit', 'library');
             this.route = 'unit';
             this.bump();
           },
@@ -884,28 +869,23 @@ struct Index {
       } else if (this.route === 'report') {
         ReportView({
           revision: this.revision,
-          onBack: () => {
-            this.route = this.reportBackRoute;
-            this.bump();
-          },
+          onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'report')
         })
       } else if (this.route === 'library-manage') {
         LibraryManageView({
           revision: this.revision,
           libraryId: this.routeLibraryId,
-          onBack: () => {
-            this.route = 'settings';
-            this.bump();
-          },
+          onBack: () => this.back(),
           onImportUnits: (libraryId: string) => this.importWords(libraryId),
           onPasteImportUnits: (libraryId: string, text: string) => this.importPastedWords(text, libraryId),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message),
           onOpenDictionarySpec: () => {
-            this.dictBackRoute = 'library-manage';
             this.dictSpecMode = true;
             this.dictAddWord = '';
+            this.dictTitle = this.t('Normalize entries', '词条规范');
+            this.nav.enter('dictionary', 'library-manage');
             this.route = 'dictionary';
             this.bump();
           }
@@ -915,10 +895,7 @@ struct Index {
           revision: this.revision,
           libraryId: this.routeLibraryId,
           unitId: this.routeUnitId,
-          onBack: () => {
-            this.route = 'library';
-            this.bump();
-          },
+          onBack: () => this.back(),
           onStudy: () => this.startStudy('unit'),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'unit'),
           onAddWord: (word: string) => this.openDictionaryAdd(word, 'unit'),
@@ -930,10 +907,8 @@ struct Index {
           revision: this.revision,
           startSpec: this.dictSpecMode,
           prefillWord: this.dictAddWord,
-          onBack: () => {
-            this.route = this.dictBackRoute;
-            this.bump();
-          },
+          titleText: this.dictTitle,
+          onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'dictionary'),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
@@ -949,6 +924,7 @@ struct Index {
         SettingsView({
           revision: this.revision,
           backTick: this.settingsBackTick,
+          initialSection: this.settingsSection,
           onSectionChange: (section: string) => {
             this.settingsSection = section;
           },
@@ -960,6 +936,7 @@ struct Index {
           onImportBackup: () => this.importBackup(),
           onManageLibrary: (libraryId: string) => {
             this.routeLibraryId = libraryId;
+            this.nav.enter('library-manage', 'settings');
             this.route = 'library-manage';
             this.bump();
           },
@@ -967,14 +944,23 @@ struct Index {
             this.exportBackup();
           },
           onOpenDictionary: () => {
-            this.dictBackRoute = 'settings';
             this.dictSpecMode = false;
             this.dictAddWord = '';
+            this.dictTitle = this.t('Browse entries', '浏览词条');
+            this.nav.enter('dictionary', 'settings');
+            this.route = 'dictionary';
+            this.bump();
+          },
+          onOpenDictionarySpec: () => {
+            this.dictSpecMode = true;
+            this.dictAddWord = '';
+            this.dictTitle = this.t('Normalize entries', '词条规范');
+            this.nav.enter('dictionary', 'settings');
             this.route = 'dictionary';
             this.bump();
           },
           onOpenReport: () => {
-            this.reportBackRoute = 'settings';
+            this.nav.enter('report', 'settings');
             this.route = 'report';
             this.bump();
           }
@@ -982,11 +968,7 @@ struct Index {
       } else if (this.route === 'messages') {
         MessagesView({
           revision: this.revision,
-          onBack: () => {
-            this.route = 'main';
-            this.tab = 1;
-            this.bump();
-          }
+          onBack: () => this.back()
         })
       }
     }
@@ -1063,7 +1045,10 @@ struct Index {
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
             .onClick(() => {
-              this.route = this.store.settings().pinSettings ? 'pin' : 'settings';
+              const target = this.store.settings().pinSettings ? 'pin' : 'settings';
+              this.settingsSection = '';
+              this.nav.enter(target, 'main');
+              this.route = target;
               this.bump();
             })
           Blank()
@@ -1077,6 +1062,7 @@ struct Index {
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
             .onClick(() => {
+              this.nav.enter('user', 'main');
               this.route = 'user';
               this.bump();
             })
@@ -1107,7 +1093,7 @@ struct Index {
             revision: this.revision,
             onStudy: () => this.startStudy(),
             onOpenReport: () => {
-              this.reportBackRoute = 'main';
+              this.nav.enter('report', 'main');
               this.route = 'report';
               this.bump();
             },
@@ -1122,6 +1108,7 @@ struct Index {
             onReviewDue: () => this.startReview(),
             onPractice: () => this.startPractice(),
             onOpenMessages: () => {
+              this.nav.enter('messages', 'main');
               this.route = 'messages';
               this.bump();
             }

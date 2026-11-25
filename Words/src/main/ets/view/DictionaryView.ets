@@ -36,6 +36,8 @@ export struct DictionaryView {
   startSpec: boolean = false;
   // 从缺失单词处进入时预填并打开新增表单
   prefillWord: string = '';
+  // 页面标题跟进入它的菜单项走，空串时回退到词条管理
+  titleText: string = '';
   onBack: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
@@ -613,7 +615,7 @@ export struct DictionaryView {
           .fontColor(Palette.primary)
           .onClick(() => this.onBack())
         Blank()
-        Text(this.t('Entry management', '词条管理'))
+        Text(this.titleText.length > 0 ? this.titleText : this.t('Entry management', '词条管理'))
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
@@ -695,9 +697,7 @@ export struct DictionaryView {
       }
 
       Row({ space: 8 }) {
-        Text(this.specMode
-          ? this.t('Back to all words', '返回全部词条')
-          : this.t(`Normalize entries (${this.specTotal})`, `词条规范 (${this.specTotal})`))
+        Text(this.t(`Normalize entries (${this.specTotal})`, `词条规范 (${this.specTotal})`))
           .fontSize(12)
           .fontColor(this.specMode ? Palette.onPrimary : Palette.primary)
           .textAlign(TextAlign.Center)
@@ -706,7 +706,11 @@ export struct DictionaryView {
           .backgroundColor(this.specMode ? Palette.primary : Palette.primarySoft)
           .borderRadius(10)
           .onClick(() => {
-            this.specMode = !this.specMode;
+            if (this.specMode) {
+              // 词条规范是独立一层，不能在这里切回全部词条；返回键直接回词条管理
+              return;
+            }
+            this.specMode = true;
             this.specKind = SPEC_KIND_ALL;
             this.cancelSearch();
             this.query = '';

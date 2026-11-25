@@ -32,6 +32,16 @@ export default function deadlineQueueTest() {
       expect(queue.deadlineOf('b')).assertEqual(15000);
     });
 
+    it('queues_new_request_without_extending_earlier_deadlines', 0, () => {
+      const queue = new DeadlineQueue(3000);
+      queue.add('a', 5000, 0);
+      expect(queue.firstDeadline()).assertEqual(8000);
+      // 队列里已有请求时再加一句：已有截止时间不变，新请求排在它后面
+      queue.add('b', 1000, 1000);
+      expect(queue.deadlineOf('a')).assertEqual(8000);
+      expect(queue.deadlineOf('b')).assertEqual(9000);
+    });
+
     it('ignores_unknown_and_clears', 0, () => {
       const queue = new DeadlineQueue(3000);
       expect(queue.remove('x', 0)).assertFalse();

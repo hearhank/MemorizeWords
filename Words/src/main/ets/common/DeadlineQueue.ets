@@ -15,7 +15,10 @@ export class DeadlineQueue {
   add(id: string, estimate: number, now: number): void {
     this.ids.push(id);
     this.estimates.push(estimate);
-    this.recalc(now);
+    // 只排在队尾，不重算已有请求：否则每次新请求都会把前序截止时间整体顺延，真卡死时 watchdog 迟迟不触发
+    const last = this.deadlines.length > 0 ? this.deadlines[this.deadlines.length - 1] : 0;
+    const base = last > 0 ? Math.max(now, last - this.margin) : now;
+    this.deadlines.push(base + estimate + this.margin);
   }
 
   remove(id: string, now: number): boolean {

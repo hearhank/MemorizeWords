@@ -15,6 +15,8 @@ export struct SettingsView {
   onSectionChange: (section: string) => void = () => {};
   onBack: () => void = () => {};
   onChange: () => void = () => {};
+  // 从深层返回时恢复上次所在的分区；进入设置一级页时 Index 已置空
+  initialSection: string = '';
   onToast: (message: string) => void = () => {};
   onImportWords: () => Promise<void> = async () => {};
   onPasteImportWords: (text: string) => Promise<void> = async () => {};
@@ -22,6 +24,7 @@ export struct SettingsView {
   onManageLibrary: (libraryId: string) => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenDictionary: () => void = () => {};
+  onOpenDictionarySpec: () => void = () => {};
   onOpenReport: () => void = () => {};
 
   @State newUserName: string = '';
@@ -97,8 +100,7 @@ export struct SettingsView {
   });
 
   aboutToAppear(): void {
-    this.section = '';
-    this.onSectionChange('');
+    this.section = this.initialSection;
     const settings = this.store.settings();
     this.lang = settings.uiLanguage;
     this.reminderEnabled = settings.reminderEnabled;
@@ -196,6 +198,9 @@ export struct SettingsView {
     }
     if (this.section === 'data') {
       return this.t('Data & backup', '数据与备份');
+    }
+    if (this.section === 'terms') {
+      return this.t('Entry management', '词条管理');
     }
     if (this.section === 'pin') {
       return this.t('Parent PIN', '家长密码');
@@ -565,7 +570,9 @@ export struct SettingsView {
               this.menuRow(this.t('Data & backup', '数据与备份'),
                 this.t('Backup and reset', '备份与重置'),
                 'data')
-              this.entryManageRow()
+              this.menuRow(this.t('Entry management', '词条管理'),
+                this.t('Search, edit and normalize entries', '查询、编辑与规范词条'),
+                'terms')
               this.menuRow(this.t('Parent PIN', '家长密码'),
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
@@ -1251,6 +1258,17 @@ export struct SettingsView {
           .width('100%')
           .visibility(this.shown('pin'))
 
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Dictionary', '词典') })
+            this.actionRow(this.t('Browse entries', '浏览词条'),
+              this.t('Search, edit and add words', '查询、编辑与新增词条'), 'browse')
+            this.actionRow(this.t('Normalize entries', '词条规范'),
+              this.t('Empty English meaning, non-standard IPA, or missing words',
+                '英文释义缺失、音标不规范或缺词'), 'spec')
+          }
+          .width('100%')
+          .visibility(this.shown('terms'))
+
           Text(this.t('Memorize 1.0 · Local only · No account', 'Memorize 1.0 · 仅本地 · 无账号'))
             .fontSize(11)
             .fontColor(Palette.sub)
@@ -1273,14 +1291,14 @@ export struct SettingsView {
   }
 
   @Builder
-  entryManageRow() {
+  actionRow(title: string, subtitle: string, kind: string) {
     Row() {
       Column({ space: 3 }) {
-        Text(this.t('Entry management', '词条管理'))
+        Text(title)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
-        Text(this.t('Search, edit and normalize entries', '查询、编辑与规范词条'))
+        Text(subtitle)
           .fontSize(11)
           .fontColor(Palette.sub)
           .maxLines(1)
@@ -1297,7 +1315,11 @@ export struct SettingsView {
     .backgroundColor(Palette.surface)
     .borderRadius(12)
     .onClick(() => {
-      this.onOpenDictionary();
+      if (kind === 'browse') {
+        this.onOpenDictionary();
+        return;
+      }
+      this.onOpenDictionarySpec();
     })
   }
 

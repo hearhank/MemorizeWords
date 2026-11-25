@@ -14,6 +14,8 @@ const SPEECH_BASE_MS = 3000;
 const WATCHDOG_MARGIN_MS = 4000;
 // 列音色 + 创建引擎的总超时，超时按"引擎不可用"降级
 const ENGINE_CREATE_TIMEOUT_MS = 8000;
+// 语音包下载的总超时：下载卡住时按失败处理，避免排队请求的锁一直被占着
+const VOICE_INSTALL_TIMEOUT_MS = 15000;
 
 export interface TtsVoice {
   person: number;
@@ -47,7 +49,10 @@ export class TtsService {
   private createAttempt: number = 0;
   private createTimer: number = -1;
   private unavailable: boolean = false;
+  private unavailableReported: boolean = false;
   private autoTried: boolean = false;
+  // 创建引擎/下载语音包期间暂停 watchdog：这段耗时由创建定时器与下载超时兜底
+  private suspended: boolean = false;
   private sequence: number = 0;
   private pending: SpeechRequest[] = [];
   // 已持有 audioBusy、但还没收到 onComplete/onStop/onError 的请求
@@ -66,13 +71,34 @@ export class TtsService {
     return this.engine !== null;
   }
 
+  // 引擎恢复可用：顺带允许下一次不可用重新上报
+  private markAvailable(): void {
+    this.unavailable = false;
+    this.unavailableReported = false;
+  }
+
+  private suspendWatchdog(): void {
+    this.suspended = true;
+    this.cancelWatchdog();
+  }
+
+  // 创建结束后恢复计时：从当前时刻重新起算，避免创建耗时把排队请求判成超时
+  private resumeWatchdog(): void {
+    this.suspended = false;
+    const head = this.watch.firstId();
+    if (head.length > 0) {
+      this.watch.restartFrom(head, Date.now());
+    }
+    this.armWatchdog();
+  }
+
   // 切换用户或修改设置后调用：语速立即生效，音色变化时重建引擎
   configure(rate: number, person: number): void {
     this.rate = clampTtsRate(rate);
     const target = person > 0 ? person : 0;
     if (target === this.requestedPerson) {
       if (this.engine === null && !this.creating) {
-        this.unavailable = false;
+        this.markAvailable();
         this.ensure();
       }
       return;
@@ -82,7 +108,7 @@ export class TtsService {
     this.engine = null;
     this.activePerson = -1;
     this.creating = false;
-    this.unavailable = false;
+    this.markAvailable();
     // 换音色会打断旧引擎的朗读，旧请求收不到回调，直接放弃并解锁
     this.pending = [];
     this.releaseAll();
@@ -112,6 +138,7 @@ export class TtsService {
       }
       return result;
     } catch (error) {
+      reportError('media', 'tts-voices', `listVoices failed: ${error}`);
       return [];
     }
   }
@@ -121,6 +148,7 @@ export class TtsService {
       return;
     }
     this.creating = true;
+    this.suspendWatchdog();
     this.createAttempt += 1;
     const attempt = this.createAttempt;
     this.armCreateTimer(attempt);
@@ -197,7 +225,7 @@ export class TtsService {
         this.engineGen += 1;
         this.activePerson = person;
         this.creating = false;
-        this.unavailable = false;
+        this.markAvailable();
         try {
           engine.setListener(listener);
         } catch (error) {
@@ -208,6 +236,8 @@ export class TtsService {
           this.abandon();
           return;
         }
+        // 引擎就绪后重新计时：创建耗时不计入朗读超时，排队请求也不会在创建期被丢弃
+        this.resumeWatchdog();
         const queued = this.pending;
         this.pending = [];
         for (const item of queued) {
@@ -250,6 +280,11 @@ export class TtsService {
     }
     // 引擎确认不可用时直接放弃，避免界面一直停留在“播放中”
     if (this.unavailable) {
+      // 只上报一次，避免每次点击都刷消息中心
+      if (!this.unavailableReported) {
+        this.unavailableReported = true;
+        reportError('media', 'tts-unavailable', 'speech engine unavailable, playback skipped');
+      }
       this.releaseAll();
       return;
     }
@@ -341,6 +376,7 @@ export class TtsService {
   // 引擎确认不可用：放弃排队请求并释放全部持锁，避免按钮永久置灰
   private abandon(): void {
     this.unavailable = true;
+    this.suspended = false;
     this.pending = [];
     this.releaseAll();
   }
@@ -358,6 +394,10 @@ export class TtsService {
   // 只盯队首：队首超时视为卡死，释放它自己；后面排队的请求按各自截止时间处理
   private armWatchdog(): void {
     this.cancelWatchdog();
+    if (this.suspended) {
+      // 创建/下载期间不计时，恢复时按当前时刻重新起算
+      return;
+    }
     if (this.watch.size() === 0) {
       return;
     }
@@ -388,8 +428,10 @@ export class TtsService {
     const gen = this.submitted.get(head);
     const engine = this.engine;
     if (gen !== undefined && gen === this.engineGen && engine !== null) {
-      // 该请求确实卡在当前引擎上：停引擎；其后请求各自等到自己的截止时间
+      // 该请求确实卡在当前引擎上：停掉并丢弃旧引擎，下次朗读重新创建；其后请求各自等到自己的截止时间
       this.stopEngine(engine);
+      this.engine = null;
+      this.submitted.clear();
     }
     this.release(head);
   }
@@ -464,12 +506,30 @@ export class TtsService {
       }
       this.preferredPerson = target.person;
       if (target.status === 'INSTALLED') {
-        this.unavailable = false;
+        this.markAvailable();
         this.ensure();
         return true;
       }
       const voice = target;
       const installed = await new Promise<boolean>((resolve: (value: boolean) => void) => {
+        let timer: number = -1;
+        let settled: boolean = false;
+        const done = (ok: boolean): void => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          if (timer !== -1) {
+            clearTimeout(timer);
+            timer = -1;
+          }
+          resolve(ok);
+        };
+        // 下载卡住时按失败处理，否则排队请求的锁会一直占着
+        timer = setTimeout(() => {
+          hilog.warn(DOMAIN, TAG, 'voice download timeout');
+          done(false);
+        }, VOICE_INSTALL_TIMEOUT_MS);
         textToSpeech.downloadVoice({
           requestId: 'memorize-voice-download',
           language: voice.language,
@@ -477,19 +537,19 @@ export class TtsService {
           style: voice.style
         }, (err: BusinessError, data: textToSpeech.DownloadResponse) => {
           if (err) {
-            resolve(false);
+            done(false);
             return;
           }
-          data.on('complete', (voiceInfo: textToSpeech.VoiceInfo) => {
-            resolve(true);
+          data.on('complete', () => {
+            done(true);
           });
-          data.on('error', (downloadError: BusinessError) => {
-            resolve(false);
+          data.on('error', () => {
+            done(false);
           });
         });
       });
       if (installed) {
-        this.unavailable = false;
+        this.markAvailable();
         this.ensure();
       }
       return installed;
