@@ -13,6 +13,7 @@ import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
+import { wordArtOf } from '../common/WordArt';
 
 // 音标卡的示例单词最多展示几个
 const EXAMPLE_LIMIT: number = 4;
@@ -498,17 +499,35 @@ export struct CardView {
       }
       .width('100%')
 
-      Stack({ alignContent: Alignment.TopEnd }) {
-        Text(this.wordTitle())
-          .fontSize(42)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.ink)
-          .textAlign(TextAlign.Center)
-          .width('100%')
-
-        if (this.canPinCard()) {
-          this.pinBadge()
+      // 所有单词卡都保留图片位：有配图显示简笔画，没有配图留空，切卡时不跳动
+      Column({ space: 2 }) {
+        Row() {
+          if (this.art() !== undefined) {
+            Image(this.art() as Resource)
+              .width(72)
+              .height(72)
+              .objectFit(ImageFit.Contain)
+              .draggable(false)
+          }
         }
+        .width('100%')
+        .height(72)
+        .margin({ top: -6, bottom: -6 })
+        .justifyContent(FlexAlign.Center)
+
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Text(this.wordTitle())
+            .fontSize(42)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.ink)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+
+          if (this.canPinCard()) {
+            this.pinBadge()
+          }
+        }
+        .width('100%')
       }
       .width('100%')
 
@@ -905,6 +924,14 @@ export struct CardView {
   private wordTitle(): string {
     const entry = this.entry();
     return entry ? entry.word : this.cardKey;
+  }
+
+  // 只有配了简笔画的单词返回资源，字母卡和音标卡不显示
+  private art(): Resource | undefined {
+    if (!this.isWord() || this.isLetterCard()) {
+      return undefined;
+    }
+    return wordArtOf(normWord(this.wordTitle()));
   }
 
   private wordIpa(): string {

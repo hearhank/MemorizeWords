@@ -8,6 +8,7 @@ import { display } from '@kit.ArkUI';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
+import { wordArtOf } from '../common/WordArt';
 import { findEntry } from '../logic/Scheduler';
 
 @Component
@@ -44,6 +45,14 @@ export struct StudyView {
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
+  }
+
+  // 单词配图：只有配了简笔画的单词才显示，音标卡不显示
+  private art(): Resource | undefined {
+    if (!this.isWordCard) {
+      return undefined;
+    }
+    return wordArtOf(normWord(this.cardWord.length > 0 ? this.cardWord : this.cardKey));
   }
 
   // 变形词与原形的关系（如 plural of study）；不是变形词时为空
@@ -298,27 +307,45 @@ export struct StudyView {
               }
               .width('100%')
 
-              // 单词和音标的字形高度不同，标题行按最高字形固定高度
-              Row() {
-                Text(this.cardWord)
-                  .fontSize(42)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(Palette.ink)
-                  .height(60)
-                  .lineHeight(60)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .constraintSize({ maxWidth: '100%' })
-                  .decoration(this.isWordCard ? { type: TextDecorationType.None } :
-                    { type: TextDecorationType.Underline, color: Palette.primary })
-                  .onClick(() => {
-                    if (!this.isWordCard) {
-                      this.onOpenPhoneme(this.cardKey);
-                    }
-                  })
+              // 所有卡片都保留图片位：有配图显示简笔画，没有配图留空，切卡时不跳动
+              Column({ space: 2 }) {
+                Row() {
+                  if (this.art() !== undefined) {
+                    Image(this.art() as Resource)
+                      .width(72)
+                      .height(72)
+                      .objectFit(ImageFit.Contain)
+                      .draggable(false)
+                  }
+                }
+                .width('100%')
+                .height(72)
+                .margin({ top: -6, bottom: -6 })
+                .justifyContent(FlexAlign.Center)
+
+                // 单词和音标的字形高度不同，标题行按最高字形固定高度
+                Row() {
+                  Text(this.cardWord)
+                    .fontSize(42)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Palette.ink)
+                    .height(60)
+                    .lineHeight(60)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .constraintSize({ maxWidth: '100%' })
+                    .decoration(this.isWordCard ? { type: TextDecorationType.None } :
+                      { type: TextDecorationType.Underline, color: Palette.primary })
+                    .onClick(() => {
+                      if (!this.isWordCard) {
+                        this.onOpenPhoneme(this.cardKey);
+                      }
+                    })
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.Center)
               }
               .width('100%')
-              .justifyContent(FlexAlign.Center)
 
               // 音标卡没有音标行，固定占位，保证和单词卡的高度、位置一致
               if (this.cardIpa.length > 0) {
