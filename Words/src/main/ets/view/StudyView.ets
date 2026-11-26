@@ -185,8 +185,9 @@ export struct StudyView {
       return;
     }
     const session = this.store.session;
-    // 弱项学习和到期复习不做闭眼回想，直接进入练习
-    const skipRecall = session !== null && (session.mode === 'weak' || session.mode === 'review');
+    // 弱项学习、到期复习与卡片示例不做闭眼回想，直接进入练习
+    const skipRecall = session !== null &&
+      (session.mode === 'weak' || session.mode === 'review' || session.mode === 'demo');
     const done = await this.store.gradeStudy(Grade.GOOD);
     this.onChange();
     if (!done) {

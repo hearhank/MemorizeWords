@@ -9,6 +9,8 @@ export interface StoreHost {
   quiz: QuizSession | null;
   lastStudyWords: string[];
   lastStudySounds: string[];
+  // 卡片示例模式：置位时任何地方都不得写 state 或落盘
+  demo: boolean;
   save(): Promise<void>;
   persist(): Promise<boolean>;
   publishCard(): void;

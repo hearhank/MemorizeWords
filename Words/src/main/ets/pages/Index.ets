@@ -28,6 +28,19 @@ import { MessagesView } from './../view/MessagesView';
 import { tr } from './../common/I18n';
 import { serializeBackup } from './../logic/Scheduler';
 import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
+import {
+  DEMO_SOUND_CARD,
+  DEMO_STUDY_PHONEME,
+  DEMO_STUDY_WORD,
+  DEMO_WORD_CARD,
+  demoCardWords,
+  demoPhonemeSymbols,
+  demoQuiz,
+  demoQuizQuestions,
+  demoQuizType,
+  demoSession,
+  demoStudyCards
+} from './../logic/CardDemo';
 import { sliceFrom } from './../logic/Records';
 
 const CARD_STACK_LIMIT = 50;
@@ -58,6 +71,10 @@ struct Index {
   @State pinnedStudyKeys: string[] = [];
   @State settingsSection: string = '';
   @State settingsBackTick: number = 0;
+  // 卡片示例：当前示例类型，以及词卡示例的随机词表
+  @State demoType: string = '';
+  @State demoWordKeys: string[] = [];
+  @State demoCardIndex: number = 0;
   // 回到主界面时重建 Today 子树：常驻挂载下 revision 变化不足以保证重算轮次状态
   @State todayKey: number = 0;
   // 页面栈与回退目标；route 仍以 @State 镜像供 build 使用
@@ -83,6 +100,9 @@ struct Index {
 
   private applyBack(command: BackCommand): boolean {
     if (command.kind === BackKind.POP) {
+      if (this.route === 'card-demo') {
+        this.store.endDemo();
+      }
       this.popOr(command.route);
       return true;
     }
@@ -224,6 +244,10 @@ struct Index {
   private selectTab(index: number): void {
     this.tab = index;
     this.nav.setTab(index);
+    // 记录页在不可见期间收不到数据变化，切到该页时刷新一次
+    if (index === 2) {
+      this.bump();
+    }
   }
 
   private createFirstLearner(): void {
@@ -575,6 +599,51 @@ struct Index {
     this.bump();
   }
 
+  // 卡片示例：内容每次随机生成，全程不写 state、不落盘
+  private startCardDemo(demoId: string): void {
+    const user = this.store.activeUser();
+    const userId = user ? user.id : '';
+    this.demoType = demoId;
+    this.demoWordKeys = [];
+    this.demoCardIndex = 0;
+    this.routeSymbol = '';
+    this.soundSymbols = [];
+    if (demoId === DEMO_STUDY_WORD) {
+      this.store.startDemo(demoSession(userId, demoStudyCards(this.store.state, ItemKind.WORD)), null);
+    } else if (demoId === DEMO_STUDY_PHONEME) {
+      this.store.startDemo(demoSession(userId, demoStudyCards(this.store.state, ItemKind.PHONEME)), null);
+    } else if (demoId === DEMO_WORD_CARD) {
+      this.demoWordKeys = demoCardWords(this.store.state);
+      this.store.startDemo(null, null);
+    } else if (demoId === DEMO_SOUND_CARD) {
+      const symbols = demoPhonemeSymbols(1);
+      this.routeSymbol = symbols.length > 0 ? symbols[0] : '';
+      this.store.startDemo(null, null);
+    } else {
+      const type = demoQuizType(demoId);
+      this.store.startDemo(null, demoQuiz(userId, demoQuizQuestions(this.store.state, type, 5)));
+    }
+    this.nav.enter('card-demo', 'settings');
+    this.route = 'card-demo';
+    this.bump();
+  }
+
+  private demoCardKey(): string {
+    if (this.demoCardIndex < 0 || this.demoCardIndex >= this.demoWordKeys.length) {
+      return '';
+    }
+    return this.demoWordKeys[this.demoCardIndex];
+  }
+
+  private stepDemoCard(delta: number): void {
+    const next = this.demoCardIndex + delta;
+    if (next < 0 || next >= this.demoWordKeys.length) {
+      return;
+    }
+    this.demoCardIndex = next;
+    this.bump();
+  }
+
   private async importWords(targetLibraryId: string): Promise<void> {
     const user = this.store.activeUser();
     if (!user) {
@@ -822,6 +891,8 @@ struct Index {
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'practice'),
           onToast: (message: string) => this.toast(message)
         })
+      } else if (this.route === 'card-demo') {
+        this.cardDemoView()
       } else if (this.route === 'card') {
         CardView({
           revision: this.revision,
@@ -986,7 +1057,8 @@ struct Index {
             this.nav.enter('report', 'settings');
             this.route = 'report';
             this.bump();
-          }
+          },
+          onOpenCardDemo: (demoId: string) => this.startCardDemo(demoId)
         })
       } else if (this.route === 'messages') {
         MessagesView({
@@ -998,6 +1070,59 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+  }
+
+  // 卡片示例：与真实学习/练习完全同构，但不写任何数据
+  @Builder
+  cardDemoView() {
+    if (this.demoType === DEMO_WORD_CARD) {
+      CardView({
+        revision: this.revision,
+        cardKind: ItemKind.WORD,
+        cardKey: this.demoCardKey(),
+        cardIndex: this.demoCardIndex,
+        cardTotal: this.demoWordKeys.length,
+        onRoot: () => {
+          this.demoCardIndex = 0;
+          this.bump();
+        },
+        onClose: () => this.back(),
+        onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'card-demo'),
+        onAddWord: () => {},
+        onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'card-demo'),
+        onPracticeSound: () => {},
+        onToast: (message: string) => this.toast(message),
+        onChanged: () => this.bump(),
+        onStep: (delta: number) => this.stepDemoCard(delta)
+      })
+    } else if (this.demoType === DEMO_SOUND_CARD) {
+      SoundPracticeView({
+        revision: this.revision,
+        symbol: this.routeSymbol,
+        symbols: this.soundSymbols,
+        onBack: () => this.back(),
+        onChange: () => this.bump(),
+        onToast: (message: string) => this.toast(message)
+      })
+    } else if (this.store.session !== null) {
+      StudyView({
+        onChange: () => this.bump(),
+        onExit: () => this.back(),
+        onDone: () => this.back(),
+        onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'card-demo'),
+        onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'card-demo'),
+        onToast: (message: string) => this.toast(message)
+      })
+    } else {
+      PracticeView({
+        demo: true,
+        onChange: () => this.bump(),
+        onExit: () => this.back(),
+        onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, 'card-demo'),
+        onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'card-demo'),
+        onToast: (message: string) => this.toast(message)
+      })
+    }
   }
 
   @Builder

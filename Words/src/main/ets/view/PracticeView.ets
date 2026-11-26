@@ -2,7 +2,8 @@ import { AppStore } from '../data/AppStore';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { ReminderService } from '../service/ReminderService';
-import { canPlayPhoneme, displayPhoneme } from '../data/PhonemeData';
+import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeTypeBgFor,
+  phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { common } from '@kit.AbilityKit';
@@ -12,6 +13,8 @@ import { cardTr } from '../common/I18n';
 @Component
 export struct PracticeView {
   store: AppStore = AppStore.get();
+  // 卡片示例：只影响结果页文案，不参与判分与落库
+  demo: boolean = false;
   @State typed: string = '';
   @State qDone: boolean = false;
   @State qEmpty: boolean = false;
@@ -27,6 +30,8 @@ export struct PracticeView {
   @State qPicked: number = -1;
   @State qTyped: string = '';
   @State qMasked: string = '';
+  // 看音标题干的音标符号：按发音类型着色，并能播放录音
+  @State qPhoneme: string = '';
   @State fillChars: string[] = [];
   @State fillCharSlot: number[] = [];
   @State fillSlots: string[] = [];
@@ -178,6 +183,7 @@ export struct PracticeView {
     this.qPicked = quiz.picked;
     this.qTyped = quiz.typed;
     this.qMasked = question.maskedWord !== undefined ? question.maskedWord : '';
+    this.qPhoneme = question.phoneme !== undefined ? question.phoneme : '';
     this.syncFill();
   }
 
@@ -323,9 +329,32 @@ export struct PracticeView {
       }
       return;
     }
+    if (this.qType === 'sound') {
+      this.playPromptPhoneme();
+      return;
+    }
     if (this.qType === 'audio' || this.qType === 'listen-spell') {
       TtsService.get().speak(this.qPrompt);
     }
+  }
+
+  private playPromptPhoneme(): void {
+    if (this.qPhoneme.length === 0 || !canPlayPhoneme(this.qPhoneme)) {
+      return;
+    }
+    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.qPhoneme);
+  }
+
+  private promptPhonemeText(): string {
+    return this.qPhoneme.length > 0 ? displayPhoneme(this.qPhoneme) : this.qPrompt;
+  }
+
+  private promptPhonemeColor(): string {
+    return this.qPhoneme.length > 0 ? phonemeTypeColorFor(this.qPhoneme) : Palette.ink;
+  }
+
+  private promptPhonemeBg(): string {
+    return this.qPhoneme.length > 0 ? phonemeTypeBgFor(this.qPhoneme) : Palette.chipBg;
   }
 
   private canListenReview(): boolean {
@@ -364,9 +393,19 @@ export struct PracticeView {
     if (this.answerWasCorrect()) {
       this.showResult = true;
       this.resultCorrect = true;
+      this.speakPopupWord(this.resultInfo());
       return;
     }
     this.showWrongPair = true;
+    this.speakPopupWord(this.pairCorrectWord());
+  }
+
+  // 弹层出现时自动读一遍层上的单词
+  private speakPopupWord(word: string): void {
+    if (word.trim().length === 0) {
+      return;
+    }
+    TtsService.get().speak(word);
   }
 
   private answerWasCorrect(): boolean {
@@ -516,7 +555,11 @@ export struct PracticeView {
                 Text(displayPhoneme(this.qKey))
                   .fontSize(48)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(Palette.ink)
+                  .fontColor(phonemeTypeColorFor(this.qKey))
+                  .textAlign(TextAlign.Center)
+                  .padding({ left: 20, right: 20, top: 6, bottom: 6 })
+                  .backgroundColor(phonemeTypeBgFor(this.qKey))
+                  .borderRadius(16)
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qKey) && !this.audioBusy,
                   onTap: () => this.speakPrompt()
@@ -564,6 +607,23 @@ export struct PracticeView {
                     TtsService.get().speak(this.qPrompt);
                   }
                 })
+            } else if (this.qType === 'sound') {
+              Row({ space: 12 }) {
+                Text(this.promptPhonemeText())
+                  .fontSize(44)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.promptPhonemeColor())
+                  .textAlign(TextAlign.Center)
+                  .padding({ left: 20, right: 20, top: 6, bottom: 6 })
+                  .backgroundColor(this.promptPhonemeBg())
+                  .borderRadius(16)
+                SpeakerButton({
+                  canPlay: canPlayPhoneme(this.qPhoneme) && !this.audioBusy,
+                  onTap: () => this.playPromptPhoneme()
+                })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
             } else {
               Text(this.qPrompt)
                 .fontSize(24)
@@ -844,26 +904,54 @@ export struct PracticeView {
     .onClick(() => {})
   }
 
+  // 弹层音标与学习卡一致：逐个音标按发音类型着色
+  @Builder
+  ipaLine(ipa: string, size: number) {
+    Text() {
+      ForEach(ipaSegments(ipa), (segment: IpaSegment, index: number) => {
+        if (segment.symbol.length > 0) {
+          Span(segment.text)
+            .fontColor(phonemeColorFor(segment.symbol))
+        } else {
+          Span(segment.text)
+            .fontColor(Palette.sub)
+        }
+      }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+    }
+    .fontSize(size)
+    .textAlign(TextAlign.Center)
+    .maxLines(1)
+  }
+
   @Builder
   pairRow(text: string, ipa: string) {
-    Row({ space: 8 }) {
+    if (ipa.length > 0) {
+      Row({ space: 8 }) {
+        Text(text)
+          .fontSize(18)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.pairOpenable(text) ? Palette.primary : Palette.ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .onClick(() => {
+            this.openPairCard(text);
+          })
+        this.ipaLine(ipa, 13)
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+    } else {
+      // 没有音标时多为长释义，整行居中并允许换行，避免只显示一行加省略号
       Text(text)
         .fontSize(18)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.pairOpenable(text) ? Palette.primary : Palette.ink)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .textAlign(TextAlign.Center)
+        .width('100%')
         .onClick(() => {
           this.openPairCard(text);
         })
-      if (ipa.length > 0) {
-        Text(ipa)
-          .fontSize(13)
-          .fontColor(Palette.sub)
-      }
     }
-    .width('100%')
-    .justifyContent(FlexAlign.Center)
   }
 
   private pairCorrectWord(): string {
@@ -950,11 +1038,11 @@ export struct PracticeView {
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
         if (this.resultIpa().length > 0) {
-          Text(this.resultIpa())
-            .fontSize(15)
-            .fontColor(Palette.sub)
-            .textAlign(TextAlign.Center)
-            .width('100%')
+          Row() {
+            this.ipaLine(this.resultIpa(), 15)
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.Center)
         }
         if (!this.resultCorrect) {
           Text(this.t('You have used all three tries for this card. It will come back in review.',
@@ -987,15 +1075,17 @@ export struct PracticeView {
   resultView() {
     Column({ space: 14 }) {
       Blank()
-      Text(this.quick ? this.t('Review complete', '复习完成') : this.t('Round complete', '本轮完成'))
+      Text(this.demo ? this.t('Demo complete', '示例结束')
+        : this.quick ? this.t('Review complete', '复习完成') : this.t('Round complete', '本轮完成'))
         .fontSize(26)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
-      Text(this.quick
-        ? this.t('Quick review · not counted in today\'s rounds', '快捷复习 · 不计入今日轮次')
-        : this.roundText())
+      Text(this.demo ? this.t('This demo records nothing', '示例不记录任何数据')
+        : this.quick
+          ? this.t('Quick review · not counted in today\'s rounds', '快捷复习 · 不计入今日轮次')
+          : this.roundText())
         .fontSize(13)
-        .fontColor(this.quick ? Palette.sub : Palette.success)
+        .fontColor(this.demo || this.quick ? Palette.sub : Palette.success)
       Text(this.t(`${this.qFirstTry} / ${this.qTotal} correct on first try`,
         `${this.qFirstTry} / ${this.qTotal} 首次答对`))
         .fontSize(15)
@@ -1027,7 +1117,8 @@ export struct PracticeView {
       }
       Blank()
       AppButton({
-        label: this.quick ? this.t('Back to chart', '返回图表') : this.t('Back to Today', '返回今天'),
+        label: this.demo ? this.t('Back to settings', '返回设置')
+          : this.quick ? this.t('Back to chart', '返回图表') : this.t('Back to Today', '返回今天'),
         onTap: () => this.finish()
       })
     }
@@ -1153,15 +1244,17 @@ export struct PracticeView {
 
   private openResultCard(): void {
     const word = this.resultInfo();
+    // 推进下一题会改写 qKey/qKind，分支和单词都要先定下来
+    const kind = this.qKind;
     // 先推进练习，避免从学习卡返回后停留在已答但无 Next 的状态
     this.resultNext(false);
-    if (this.qKind === 'phoneme') {
+    if (kind === 'phoneme') {
       // 结果层展示的是单词，打开它的单词卡
       if (findEntry(this.store.state, normWord(word)) !== undefined) {
         this.onOpenWord(normWord(word));
       }
       return;
     }
-    this.onOpenWord(normWord(this.qKey));
+    this.onOpenWord(normWord(word));
   }
 }

@@ -116,6 +116,28 @@ export struct SpeakerButton {
 }
 
 @Component
+export struct PinButton {
+  @Prop pinned: boolean = false;
+  @Prop diameter: number = 46;
+  onTap: () => void = () => {};
+
+  build() {
+    Row() {
+      Image($r('app.media.ic_star'))
+        .width(this.diameter * 0.48)
+        .height(this.diameter * 0.48)
+        .fillColor(this.pinned ? Palette.primary : Palette.sub)
+    }
+    .width(this.diameter)
+    .height(this.diameter)
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(this.pinned ? Palette.primarySoft : Palette.chipBg)
+    .borderRadius(this.diameter / 2)
+    .onClick(() => this.onTap())
+  }
+}
+
+@Component
 export struct Chip {
   @Prop label: string = '';
   @Prop active: boolean = false;

@@ -79,6 +79,13 @@ export class AppStore implements StoreHost {
   state: AppState = createEmptyState();
   session: Session | null = null;
   quiz: QuizSession | null = null;
+  // 卡片示例：进入时暂存真实的会话与练习，退出时原样还原
+  demo: boolean = false;
+  private savedSession: Session | null = null;
+  private savedQuiz: QuizSession | null = null;
+  private savedStudyWords: string[] = [];
+  private savedStudySounds: string[] = [];
+  private demoPins: string[] = [];
   context: common.Context | null = null;
   lastStudyWords: string[] = [];
   lastStudySounds: string[] = [];
@@ -212,17 +219,23 @@ export class AppStore implements StoreHost {
 
   // 合并写入：400ms 内的多次状态变化只落盘一次，界面立即使用内存状态
   async save(): Promise<void> {
+    if (this.demo) {
+      return;
+    }
     return this.persistenceStore.save();
   }
 
   // 立即落盘：回合结束、切换用户、设置变更等关键节点
   saveNow(): void {
+    if (this.demo) {
+      return;
+    }
     this.persistenceStore.saveNow();
   }
 
   // 退到后台或退出时：有未落盘修改才写入并同步卡片，避免 onBackground 与 onDestroy 重复写
   async flushNow(): Promise<void> {
-    if (!this.initialized) {
+    if (!this.initialized || this.demo) {
       return;
     }
     if (this.persistenceStore.hasPendingWork()) {
@@ -238,7 +251,43 @@ export class AppStore implements StoreHost {
 
   // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功
   async persist(): Promise<boolean> {
+    if (this.demo) {
+      return true;
+    }
     return this.persistenceStore.persist();
+  }
+
+  // 进入卡片示例：把演示数据挂在 session/quiz 上，视图不用改任何读取路径
+  startDemo(session: Session | null, quiz: QuizSession | null): void {
+    if (!this.demo) {
+      this.savedSession = this.session;
+      this.savedQuiz = this.quiz;
+      this.savedStudyWords = this.lastStudyWords;
+      this.savedStudySounds = this.lastStudySounds;
+      this.demoPins = [];
+    }
+    this.demo = true;
+    this.session = session;
+    this.quiz = quiz;
+    this.lastStudyWords = [];
+    this.lastStudySounds = [];
+  }
+
+  // 退出示例：还原真实会话，演示期间产生的内存改动全部丢弃
+  endDemo(): void {
+    if (!this.demo) {
+      return;
+    }
+    this.demo = false;
+    this.session = this.savedSession;
+    this.quiz = this.savedQuiz;
+    this.lastStudyWords = this.savedStudyWords;
+    this.lastStudySounds = this.savedStudySounds;
+    this.savedSession = null;
+    this.savedQuiz = null;
+    this.savedStudyWords = [];
+    this.savedStudySounds = [];
+    this.demoPins = [];
   }
 
   markCardDirty(): void {
@@ -506,6 +555,9 @@ export class AppStore implements StoreHost {
   }
 
   isPinnedItem(userId: string, kind: ItemKind, key: string): boolean {
+    if (this.demo) {
+      return this.demoPins.indexOf(pinId(kind, key)) >= 0;
+    }
     const user = this.state.users.find((c: UserProfile) => c.id === userId);
     if (!user || !user.pinnedWords) {
       return false;
@@ -513,8 +565,18 @@ export class AppStore implements StoreHost {
     return user.pinnedWords.indexOf(pinId(kind, key)) >= 0;
   }
 
-  // 返回切换后的收藏状态；单词与音标可以分别收藏
+  // 返回切换后的收藏状态；单词与音标可以分别收藏。示例模式下只改内存
   togglePinnedItem(userId: string, kind: ItemKind, key: string): boolean {
+    if (this.demo) {
+      const demoId = pinId(kind, key);
+      const demoAt = this.demoPins.indexOf(demoId);
+      if (demoAt >= 0) {
+        this.demoPins.splice(demoAt, 1);
+        return false;
+      }
+      this.demoPins.push(demoId);
+      return true;
+    }
     const user = this.state.users.find((c: UserProfile) => c.id === userId);
     if (!user) {
       return false;
@@ -582,6 +644,9 @@ export class AppStore implements StoreHost {
 
   // 取一次新达到的里程碑并记为已提示，同一档不会重复弹
   takeMilestones(userId: string): Milestone[] {
+    if (this.demo) {
+      return [];
+    }
     const fresh = freshMilestones(this.state, userId);
     for (const milestone of fresh) {
       this.state.milestones.push(milestoneKey(userId, milestone));

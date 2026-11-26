@@ -260,6 +260,8 @@ export interface QuizQuestion {
   correctIndex: number;
   // 字母填空：'_' 表示待填位置，其余字符（含空格、连字符、撇号）原样显示
   maskedWord?: string;
+  // 看音标选词：题干里的那个音标符号，用于着色与播放录音
+  phoneme?: string;
 }
 
 // 一道练习题；答错后按原题型重新入队，最多出现三次

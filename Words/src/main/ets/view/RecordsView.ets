@@ -4,7 +4,8 @@ import { CardTarget, DictEntry, ItemKind, RoundLog, ipaFor } from '../model/Mode
 import { canPlayPhoneme, displayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { findEntry } from '../logic/Scheduler';
 import { favoriteItems, flattenRounds, orderRounds, RoundRecord, weakItems } from '../logic/Records';
-import { Palette, SpeakerButton } from '../common/Ui';
+import { canPin } from '../logic/Pins';
+import { Palette, PinButton, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
@@ -25,6 +26,8 @@ export struct RecordsView {
 
   @State tab: string = TAB_HISTORY;
   @State page: number = 0;
+  // 收藏开关后的重绘计数器：拼进行 key，避免整页刷新把页码打回第一页
+  @State pinTick: number = 0;
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -41,6 +44,24 @@ export struct RecordsView {
   private userId(): string {
     const user = this.store.activeUser();
     return user ? user.id : '';
+  }
+
+  private canPinItem(item: CardTarget): boolean {
+    return canPin(item.kind);
+  }
+
+  private isPinned(item: CardTarget): boolean {
+    const id = this.userId();
+    return id.length > 0 && this.store.isPinnedItem(id, item.kind, item.key);
+  }
+
+  private togglePin(item: CardTarget): void {
+    const id = this.userId();
+    if (id.length === 0) {
+      return;
+    }
+    this.store.togglePinnedItem(id, item.kind, item.key);
+    this.pinTick += 1;
   }
 
   private accent(): string {
@@ -211,7 +232,7 @@ export struct RecordsView {
     } else {
       ForEach(this.historyPageItems(), (item: CardTarget, index: number) => {
         this.historyRow(item, this.page * PAGE_SIZE + index)
-      }, (item: CardTarget) => `${item.kind}|${item.key}`)
+      }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
       this.pager()
     }
   }
@@ -251,6 +272,13 @@ export struct RecordsView {
         this.onOpenCards(this.historyItems(), index);
       })
 
+      if (this.canPinItem(item)) {
+        PinButton({
+          pinned: this.isPinned(item),
+          diameter: 30,
+          onTap: () => this.togglePin(item)
+        })
+      }
       SpeakerButton({
         canPlay: this.canSpeak(item),
         diameter: 30,
@@ -302,7 +330,7 @@ export struct RecordsView {
     } else {
       ForEach(items, (item: CardTarget, index: number) => {
         this.itemRow(items, item, index, canPractice)
-      }, (item: CardTarget) => `${item.kind}|${item.key}`)
+      }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
     }
   }
 
@@ -331,6 +359,20 @@ export struct RecordsView {
       .layoutWeight(1)
       .onClick(() => {
         this.onOpenCards(items, index);
+      })
+
+      if (this.canPinItem(item)) {
+        PinButton({
+          pinned: this.isPinned(item),
+          diameter: 30,
+          onTap: () => this.togglePin(item)
+        })
+      }
+
+      SpeakerButton({
+        canPlay: this.canSpeak(item),
+        diameter: 30,
+        onTap: () => this.speak(item)
       })
 
       if (canPractice) {

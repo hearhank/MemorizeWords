@@ -19,6 +19,7 @@ import sessionResumeTest from './SessionResume.test';
 import navStateTest from './NavState.test';
 import recordsTest from './Records.test';
 import pinsTest from './Pins.test';
+import cardDemoTest from './CardDemo.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -42,4 +43,5 @@ export default function testsuite() {
   navStateTest();
   recordsTest();
   pinsTest();
+  cardDemoTest();
 }

@@ -3,6 +3,7 @@ import { UserProfile, Library, Settings } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { ReminderService } from '../service/ReminderService';
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
+import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { PasteImportDialog } from './PasteImportDialog';
 import { WordLookupDialog } from './WordLookupDialog';
@@ -26,6 +27,7 @@ export struct SettingsView {
   onOpenDictionary: () => void = () => {};
   onOpenDictionarySpec: () => void = () => {};
   onOpenReport: () => void = () => {};
+  onOpenCardDemo: (demoId: string) => void = () => {};
 
   @State newUserName: string = '';
   @State renamingId: string = '';
@@ -211,6 +213,9 @@ export struct SettingsView {
     }
     if (this.section === 'terms') {
       return this.t('Entry management', '词条管理');
+    }
+    if (this.section === 'cards') {
+      return this.t('Card gallery', '卡片示例');
     }
     if (this.section === 'pin') {
       return this.t('Parent PIN', '家长密码');
@@ -580,6 +585,9 @@ export struct SettingsView {
               this.menuRow(this.t('Data & backup', '数据与备份'),
                 this.t('Backup and reset', '备份与重置'),
                 'data')
+              this.menuRow(this.t('Card gallery', '卡片示例'),
+                this.t('Try every card without recording anything', '查看各类卡片，不记录任何数据'),
+                'cards')
               this.menuRow(this.t('Entry management', '词条管理'),
                 this.t('Search, edit and normalize entries', '查询、编辑与规范词条'),
                 'terms')
@@ -1302,6 +1310,41 @@ export struct SettingsView {
           .width('100%')
           .visibility(this.shown('terms'))
 
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Learning cards', '学习卡') })
+            ForEach(DEMO_CARDS.slice(0, 2), (item: DemoCardInfo) => {
+              this.demoRow(this.zh() ? item.labelZh : item.labelEn,
+                this.zh() ? item.noteZh : item.noteEn, item.id)
+            }, (item: DemoCardInfo) => item.id)
+          }
+          .width('100%')
+          .visibility(this.shown('cards'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Practice cards', '练习卡') })
+            ForEach(DEMO_CARDS.slice(2, 7), (item: DemoCardInfo) => {
+              this.demoRow(this.zh() ? item.labelZh : item.labelEn,
+                this.zh() ? item.noteZh : item.noteEn, item.id)
+            }, (item: DemoCardInfo) => item.id)
+          }
+          .width('100%')
+          .visibility(this.shown('cards'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Sound and card view', '音标与卡片') })
+            ForEach(DEMO_CARDS.slice(7), (item: DemoCardInfo) => {
+              this.demoRow(this.zh() ? item.labelZh : item.labelEn,
+                this.zh() ? item.noteZh : item.noteEn, item.id)
+            }, (item: DemoCardInfo) => item.id)
+            Text(this.t('Nothing you do here is saved. Close the card to return.',
+              '示例中的操作不会保存，收起卡片即返回。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+          }
+          .width('100%')
+          .visibility(this.shown('cards'))
+
           Text(this.t('Memorize 1.0 · Local only · No account', 'Memorize 1.0 · 仅本地 · 无账号'))
             .fontSize(11)
             .fontColor(Palette.sub)
@@ -1321,6 +1364,33 @@ export struct SettingsView {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+  }
+
+  @Builder
+  demoRow(title: string, note: string, demoId: string) {
+    Row() {
+      Column({ space: 3 }) {
+        Text(title)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Text(note)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('›')
+        .fontSize(20)
+        .fontColor(Palette.sub)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => this.onOpenCardDemo(demoId))
   }
 
   @Builder

@@ -81,6 +81,9 @@ export class LearningStore {
 
   // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新 30 分钟窗口起点
   private saveStudySnapshot(): void {
+    if (this.host.demo) {
+      return;
+    }
     const session = this.host.session;
     if (!session) {
       this.host.state.sessionSnapshot = '';
@@ -98,6 +101,9 @@ export class LearningStore {
 
   // 只有整轮学完才产生待练内容；学习途中退出不应出现“去练习”入口
   private savePracticeSeed(session: Session): void {
+    if (this.host.demo) {
+      return;
+    }
     // 只有学习/复习轮次会进入练习；弱项学习不覆盖已有的待练内容
     if (session.mode !== 'study' && session.mode !== 'review') {
       return;
@@ -111,6 +117,9 @@ export class LearningStore {
   }
 
   private saveQuizSnapshot(): void {
+    if (this.host.demo) {
+      return;
+    }
     const quiz = this.host.quiz;
     if (!quiz || quiz.resumable !== true) {
       return;
@@ -414,9 +423,11 @@ export class LearningStore {
       return true;
     }
     const card = session.cards[session.index];
-    const review = ensureReview(this.host.state, session.userId, card.kind, card.key, Date.now());
-    applyGrade(review, grade, Date.now());
-    this.host.markReviewsDirty();
+    if (!this.host.demo) {
+      const review = ensureReview(this.host.state, session.userId, card.kind, card.key, Date.now());
+      applyGrade(review, grade, Date.now());
+      this.host.markReviewsDirty();
+    }
     session.results.push(grade);
     session.index += 1;
     session.revealed = false;
@@ -424,7 +435,13 @@ export class LearningStore {
     if (done) {
       // 学习完成不等于整轮完成：学习内容快照保留到练习结束，避免中途退出后换词
       this.savePracticeSeed(session);
-      this.host.state.quizSnapshot = '';
+      if (!this.host.demo) {
+        this.host.state.quizSnapshot = '';
+        // 弱项学习不产生待练内容，不提示练习
+        if (session.mode !== 'weak') {
+          this.logPracticeReady();
+        }
+      }
       // 弱项学习和到期复习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
       if (session.mode === 'weak' || session.mode === 'review') {
         await this.host.persist();
@@ -438,7 +455,19 @@ export class LearningStore {
     return done;
   }
 
+  // 学完一轮后提示可以在 30 分钟内练习同一批单词，并记入消息中心
+  private logPracticeReady(): void {
+    const zh = this.host.state.settings.uiLanguage === 'zh';
+    this.host.logMessage('progress',
+      zh ? '学完一轮，可以练习了' : 'Round learned, ready to practice',
+      zh ? '刚学完，30 分钟内可以练习同一批单词。' :
+        'Just finished learning. Practice the same words within 30 minutes.');
+  }
+
   private async finalizeStudy(): Promise<void> {
+    if (this.host.demo) {
+      return;
+    }
     const session = this.host.session;
     if (!session) {
       return;
@@ -606,9 +635,11 @@ export class LearningStore {
     item.attempts += 1;
     if (item.attempts === 1) {
       item.firstTry = correct ? 1 : 0;
-      const review = ensureReview(this.host.state, quiz.userId, item.question.kind, item.question.key, Date.now());
-      applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
-      this.host.markReviewsDirty();
+      if (!this.host.demo) {
+        const review = ensureReview(this.host.state, quiz.userId, item.question.kind, item.question.key, Date.now());
+        applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
+        this.host.markReviewsDirty();
+      }
     }
     if (correct) {
       item.resolved = true;
@@ -723,6 +754,10 @@ export class LearningStore {
   }
 
   private async finalizeQuiz(quiz: QuizSession): Promise<void> {
+    if (this.host.demo) {
+      quiz.roundDone = true;
+      return;
+    }
     // 小结与“最后一题即时结算”都会调用，结算过就不再重复写盘/推卡片
     if (quiz.roundDone) {
       return;
@@ -823,6 +858,9 @@ export class LearningStore {
   }
 
   clearQuiz(): void {
+    if (this.host.demo) {
+      return;
+    }
     this.host.quiz = null;
   }
 
@@ -831,6 +869,9 @@ export class LearningStore {
   }
 
   gradePhoneme(userId: string, symbol: string, correct: boolean): void {
+    if (this.host.demo) {
+      return;
+    }
     const review = ensureReview(this.host.state, userId, ItemKind.PHONEME, symbol, Date.now());
     applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
     this.host.markReviewsDirty();

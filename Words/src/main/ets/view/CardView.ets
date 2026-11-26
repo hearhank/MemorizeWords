@@ -5,7 +5,6 @@ import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaS
 import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
 import { userLibraries, findEntry, findReview } from '../logic/Scheduler';
-import { canPin } from '../logic/Pins';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { LookupService } from '../service/LookupService';
@@ -34,8 +33,6 @@ export struct CardView {
   @State lookupDone: boolean = false;
   @State lookupOk: boolean = false;
   @State lookupText: string = '';
-  // 当前卡的收藏状态；单词与音标各自独立
-  @State pinnedNow: boolean = false;
   // 选中的常见拼写；单选，再点一下取消
   @State activeSpelling: string = '';
   @State onlineIpa: string = '';
@@ -75,7 +72,6 @@ export struct CardView {
 
   aboutToAppear(): void {
     TtsService.get().ensure();
-    this.refreshPinned();
     if (this.isSoundCard()) {
       this.autoSpeak();
     } else {
@@ -87,7 +83,6 @@ export struct CardView {
   private onCardChanged(): void {
     this.ipaExpanded = false;
     this.activeSpelling = '';
-    this.refreshPinned();
     this.resetLookup();
     if (this.isSoundCard()) {
       this.autoSpeak();
@@ -391,35 +386,6 @@ export struct CardView {
     return picked;
   }
 
-  private cardTargetKind(): ItemKind {
-    if (this.isSoundCard()) {
-      return ItemKind.PHONEME;
-    }
-    if (this.isLetterCard()) {
-      return ItemKind.LETTER;
-    }
-    return ItemKind.WORD;
-  }
-
-  private refreshPinned(): void {
-    const user = this.store.activeUser();
-    const kind = this.cardTargetKind();
-    this.pinnedNow = user !== undefined && canPin(kind) && this.store.isPinnedItem(user.id, kind, this.cardKey);
-  }
-
-  private canPinCard(): boolean {
-    return canPin(this.cardTargetKind());
-  }
-
-  private togglePin(): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      return;
-    }
-    this.pinnedNow = this.store.togglePinnedItem(user.id, this.cardTargetKind(), this.cardKey);
-    this.onChanged();
-  }
-
   build() {
     Column() {
       Row({ space: 12 }) {
@@ -515,19 +481,12 @@ export struct CardView {
         .margin({ top: -6, bottom: -6 })
         .justifyContent(FlexAlign.Center)
 
-        Stack({ alignContent: Alignment.TopEnd }) {
-          Text(this.wordTitle())
-            .fontSize(42)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.ink)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-
-          if (this.canPinCard()) {
-            this.pinBadge()
-          }
-        }
-        .width('100%')
+        Text(this.wordTitle())
+          .fontSize(42)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.ink)
+          .textAlign(TextAlign.Center)
+          .width('100%')
       }
       .width('100%')
 
@@ -737,23 +696,6 @@ export struct CardView {
   }
 
   @Builder
-  pinBadge() {
-    // 44×44 标准触控区：字形只有 20 左右，直接点字形命中率低；
-    // 响应区向左下扩展，不向上扩以免抢到上方的喇叭按钮
-    Row() {
-      Text(this.pinnedNow ? '★' : '☆')
-        .fontSize(20)
-        .fontColor(this.pinnedNow ? Palette.primary : Palette.sub)
-    }
-    .width(44)
-    .height(44)
-    .justifyContent(FlexAlign.Center)
-    .alignItems(VerticalAlign.Center)
-    .responseRegion({ x: -12, y: 0, width: 56, height: 56 })
-    .onClick(() => this.togglePin())
-  }
-
-  @Builder
   soundCard() {
     Column({ space: 14 }) {
       Row({ space: 8 }) {
@@ -791,10 +733,6 @@ export struct CardView {
         .width('100%')
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Bottom)
-
-        if (this.canPinCard()) {
-          this.pinBadge()
-        }
       }
       .width('100%')
 

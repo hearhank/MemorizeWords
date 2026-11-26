@@ -1381,7 +1381,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
           prompt: displayPhoneme(symbols[0]),
           hint: '',
           options: options,
-          correctIndex: correct
+          correctIndex: correct,
+          phoneme: symbols[0]
         };
       }
     }
@@ -1445,6 +1446,11 @@ export function buildWordQuestion(state: AppState, key: string, typeIndex: numbe
   const size = WORD_QUIZ_TYPES.length;
   const offset = ((typeIndex % size) + size) % size;
   return wordQuestionOfType(state, entry, WORD_QUIZ_TYPES[offset]);
+}
+
+// 指定题型的单题生成：返回的 question.type 可能与请求的不同（缺数据时会降级）
+export function buildWordQuestionOfType(state: AppState, entry: DictEntry, type: string): QuizQuestion {
+  return wordQuestionOfType(state, entry, type);
 }
 
 // 音标练习：播放音标，从选项中选出含有该音标的单词

@@ -34,6 +34,9 @@ export function resolveBack(route: string, backTo: string, ctx: BackContext): Ba
     // 音标练习只从卡片进入；卡片栈为空时退回主界面
     return ctx.cardDepth > 0 ? command(BackKind.POP, 'card') : command(BackKind.ROUTE, 'main');
   }
+  if (route === 'card-demo') {
+    return command(BackKind.POP, 'settings');
+  }
   if (route === 'card') {
     return command(BackKind.CLOSE_CARD);
   }
