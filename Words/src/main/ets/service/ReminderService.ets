@@ -25,20 +25,20 @@ export class ReminderService {
       await store.setReminderId(0);
       return;
     }
-    // 消息条内容带上当前到期数量，让用户知道有多少词和音标需要复习
-    const dueWords = user ? store.reviewWordCount(user.id) : 0;
-    const dueSounds = user ? store.duePhonemeCount(user.id) : 0;
-    const dueTotal = dueWords + dueSounds;
+    // 消息条内容带上未毕业与待抽查数量，不再使用“到期”语义
+    const learning = user ? store.ungraduatedTotal(user.id) : 0;
+    const spotDue = user ? store.spotDueTotal(user.id) : 0;
+    const pending = learning + spotDue;
     const zh = settings.uiLanguage === 'zh';
     const request: reminderAgentManager.ReminderRequestAlarm = {
       reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_ALARM,
       hour: settings.reminderHour,
       minute: settings.reminderMinute,
       daysOfWeek: days,
-      title: zh ? '该复习单词啦' : 'Time to review your words',
-      content: dueTotal > 0
-        ? (zh ? `${dueWords} 个单词、${dueSounds} 个音标到期，点开复习吧。`
-          : `${dueWords} words and ${dueSounds} sounds are due. Tap to review.`)
+      title: zh ? '该学单词啦' : 'Time to learn your words',
+      content: pending > 0
+        ? (zh ? `还有 ${learning} 个词在学、${spotDue} 个待抽查，点开继续吧。`
+          : `${learning} words still learning and ${spotDue} due for a spot check. Tap to continue.`)
         : (zh ? '完成今天的学习轮次，坚持一点就会记住。'
           : 'Finish today\'s rounds to keep your words.'),
       notificationId: NOTIFICATION_ID,

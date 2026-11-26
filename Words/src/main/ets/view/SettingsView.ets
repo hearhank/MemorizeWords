@@ -3,6 +3,8 @@ import { UserProfile, Library, Settings } from '../model/Models';
 import { TtsService } from '../service/TtsService';
 import { ReminderService } from '../service/ReminderService';
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
+import { dailySettings } from '../logic/Scheduler';
+import { WORD_QUIZ_TYPES } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { PasteImportDialog } from './PasteImportDialog';
@@ -11,7 +13,7 @@ import { WordLookupDialog } from './WordLookupDialog';
 @Component
 export struct SettingsView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @Prop @Watch('onRevisionChanged') revision: number = 0;
   @Prop @Watch('onBackTick') backTick: number = 0;
   onSectionChange: (section: string) => void = () => {};
   onBack: () => void = () => {};
@@ -42,7 +44,10 @@ export struct SettingsView {
   @State lang: string = 'en';
   @State wordsPerSession: number = 12;
   @State roundsPerDay: number = 10;
-  @State pauseRatio: number = 0.5;
+  @State newWordsPerDay: number = 6;
+  @State phonemeEnabled: boolean = true;
+  @State phonemesPerDay: number = 3;
+  @State disabledTypes: string[] = [];
   @State studyMode: string = 'mixed';
   @State ipaAccent: string = 'uk';
   @State showMeaningCn: boolean = false;
@@ -126,6 +131,11 @@ export struct SettingsView {
     }
   }
 
+  // 数据版本变化时重新同步本地显示，避免设置改完仍显示旧值
+  onRevisionChanged(): void {
+    this.refreshLists();
+  }
+
   private refreshLists(): void {
     this.libraryTick += 1;
     this.learnerList = this.store.state.users.slice();
@@ -170,10 +180,13 @@ export struct SettingsView {
 
   private syncRoundSettings(): void {
     const user = this.store.activeUser();
-    const cfg = user ? this.store.settingsFor(user.id) : this.store.settings();
+    const cfg = dailySettings(this.store.state, user ? user.id : '');
     this.wordsPerSession = cfg.wordsPerSession;
     this.roundsPerDay = cfg.maxSessionsPerDay;
-    this.pauseRatio = cfg.pauseNewRatio;
+    this.newWordsPerDay = cfg.newWordsPerDay;
+    this.phonemeEnabled = cfg.phonemeEnabled;
+    this.phonemesPerDay = cfg.phonemesPerDay;
+    this.disabledTypes = this.store.state.disabledQuizTypes.slice();
   }
 
   private activeLearnerName(): string {
@@ -205,6 +218,9 @@ export struct SettingsView {
     if (this.section === 'study') {
       return this.t('Study preferences', '学习偏好');
     }
+    if (this.section === 'quizzes') {
+      return this.t('Practice types', '练习题型');
+    }
     if (this.section === 'voice') {
       return this.t('Lookup & voice', '查词与发音');
     }
@@ -221,6 +237,38 @@ export struct SettingsView {
       return this.t('Parent PIN', '家长密码');
     }
     return this.t('Settings', '设置');
+  }
+
+  private enabledTypeCount(): number {
+    let count = 0;
+    for (const type of WORD_QUIZ_TYPES) {
+      if (!this.disabledTypes.includes(type)) {
+        count += 1;
+      }
+    }
+    if (this.phonemeEnabled) {
+      count += 1;
+    }
+    return count;
+  }
+
+  private typeLabel(type: string): string {
+    if (type === 'audio') {
+      return this.t('Listen and choose the meaning', '听音选义');
+    }
+    if (type === 'meaning') {
+      return this.t('Choose the word for a meaning', '看义选词');
+    }
+    if (type === 'spelling') {
+      return this.t('Spell the word', '拼写单词');
+    }
+    if (type === 'sound') {
+      return this.t('Choose the word with a sound', '音标辨词');
+    }
+    if (type === 'listen-word') {
+      return this.t('Listen and choose the word', '听音选词');
+    }
+    return this.t('Sound-by-sound spelling', '音标分块拼写');
   }
 
   private async saveSettings(next: Settings): Promise<void> {
@@ -337,25 +385,81 @@ export struct SettingsView {
     this.pinGateError = '';
   }
 
-  private changeWords(delta: number): void {
-    const value = this.wordsPerSession + delta;
-    if (value >= 4 && value <= 30) {
-      this.wordsPerSession = value;
-      this.saveRoundSettings();
+  private stepText(kind: string): string {
+    if (kind === 'words') {
+      return `${this.wordsPerSession}`;
+    }
+    if (kind === 'rounds') {
+      return `${this.roundsPerDay}`;
+    }
+    if (kind === 'newWords') {
+      return `${this.newWordsPerDay}`;
+    }
+    return `${this.phonemesPerDay}`;
+  }
+
+  private stepValue(kind: string, delta: number): void {
+    if (kind === 'words') {
+      const value = this.wordsPerSession + delta;
+      if (value >= 8 && value <= 16) {
+        this.wordsPerSession = value;
+        this.saveRoundSettings();
+      }
+      return;
+    }
+    if (kind === 'rounds') {
+      const value = this.roundsPerDay + delta;
+      if (value >= 1 && value <= 20) {
+        this.roundsPerDay = value;
+        this.saveRoundSettings();
+      }
+      return;
+    }
+    if (kind === 'newWords') {
+      const value = this.newWordsPerDay + delta;
+      if (value >= 0 && value <= 12) {
+        this.newWordsPerDay = value;
+        this.saveRoundSettings();
+      }
+      return;
+    }
+    if (kind === 'phonemes') {
+      const value = this.phonemesPerDay + delta;
+      if (value >= 0 && value <= 6) {
+        this.phonemesPerDay = value;
+        this.saveRoundSettings();
+      }
     }
   }
 
-  private changeRounds(delta: number): void {
-    const value = this.roundsPerDay + delta;
-    if (value >= 1 && value <= 20) {
-      this.roundsPerDay = value;
-      this.saveRoundSettings();
-    }
-  }
-
-  private changePause(value: number): void {
-    this.pauseRatio = value;
+  private togglePhoneme(enabled: boolean): void {
+    this.phonemeEnabled = enabled;
     this.saveRoundSettings();
+  }
+
+  // 至少保留一个词题型；全部关闭时直接回退
+  private toggleQuizType(type: string, enabled: boolean): void {
+    const next = this.store.state.disabledQuizTypes.slice();
+    const at = next.indexOf(type);
+    if (enabled && at >= 0) {
+      next.splice(at, 1);
+    }
+    if (!enabled && at < 0) {
+      next.push(type);
+    }
+    let enabledCount = 0;
+    for (const item of WORD_QUIZ_TYPES) {
+      if (!next.includes(item)) {
+        enabledCount += 1;
+      }
+    }
+    if (enabledCount === 0) {
+      this.onToast(this.t('Keep at least one word question type', '至少保留一个词题型'));
+      return;
+    }
+    this.disabledTypes = next;
+    this.store.updateDisabledQuizTypes(next);
+    this.onChange();
   }
 
   private saveRoundSettings(): void {
@@ -363,7 +467,8 @@ export struct SettingsView {
     if (!user) {
       return;
     }
-    this.store.updateUserSettings(user.id, this.wordsPerSession, this.roundsPerDay, this.pauseRatio);
+    this.store.updateUserSettings(user.id, this.wordsPerSession, this.roundsPerDay,
+      this.newWordsPerDay, this.phonemeEnabled ? 1 : 0, this.phonemesPerDay);
     this.onChange();
   }
 
@@ -578,6 +683,10 @@ export struct SettingsView {
                 this.t(`${this.wordsPerSession} words/round · ${this.roundsPerDay} rounds/day`,
                   `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`),
                 'study')
+              this.menuRow(this.t('Practice types', '练习题型'),
+                this.t(`${this.enabledTypeCount()} of 6 question types on`,
+                  `已开启 ${this.enabledTypeCount()} / 6 种题型`),
+                'quizzes')
               this.menuRow(this.t('Lookup & voice', '查词与发音'),
                 this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Online lookup`,
                   `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 在线查词`),
@@ -892,28 +1001,30 @@ export struct SettingsView {
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
-            this.stepper(this.t('Words per round', '每轮词数'), `${this.wordsPerSession}`, -1, 1)
-            this.stepper(this.t('Rounds per day', '每天轮数'), `${this.roundsPerDay}`, -2, 2)
-            Column({ space: 6 }) {
-              Text(this.t('Pause new words when too many are unmastered', '未掌握比例过高时暂停加新词'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-                .width('100%')
-              Row({ space: 8 }) {
-                this.pauseChip('40%', 0.4)
-                this.pauseChip('50%', 0.5)
-                this.pauseChip('60%', 0.6)
+            this.stepper(this.t('Words per round', '每轮词数'), 'words')
+            this.stepper(this.t('Rounds per day', '每天轮数'), 'rounds')
+            this.stepper(this.t('New words per day', '每天新词'), 'newWords')
+            this.stepper(this.t('Phonemes per day', '每天音标'), 'phonemes')
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Learn phonemes', '学习音标'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off: every slot goes to words.', '关闭时本轮名额全部给单词。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
               }
-              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.phonemeEnabled })
+                .onChange((isOn: boolean) => {
+                  this.togglePhoneme(isOn);
+                })
             }
             .width('100%')
             .padding(14)
             .backgroundColor(Palette.surface)
             .borderRadius(14)
-            Text(this.t('When review load is high, the round may grow by up to 30%.', '复习量较大时，单轮最多增加 30%。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
             Row({ space: 12 }) {
               Column({ space: 3 }) {
                 Text(this.t('Chinese meanings on cards', '卡片显示中文意思'))
@@ -935,6 +1046,54 @@ export struct SettingsView {
           }
           .width('100%')
           .visibility(this.shown('study'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Practice types', '练习题型') })
+            Text(this.t('Hidden types are not asked, scored, or counted for graduation. At least one word type stays on.',
+              '隐藏的题型不出题、不计分、不计入毕业；至少保留一个词题型。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(17)
+              .width('100%')
+            ForEach(WORD_QUIZ_TYPES, (type: string) => {
+              Row({ space: 12 }) {
+                Text(this.typeLabel(type))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                  .layoutWeight(1)
+                Toggle({ type: ToggleType.Switch, isOn: !this.disabledTypes.includes(type) })
+                  .onChange((isOn: boolean) => {
+                    this.toggleQuizType(type, isOn);
+                  })
+              }
+              .width('100%')
+              .padding(14)
+              .backgroundColor(Palette.surface)
+              .borderRadius(14)
+            }, (type: string) => type)
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Phoneme questions', '音标辨词'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Applies to the current learner.', '仅对当前学习者生效。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.phonemeEnabled })
+                .onChange((isOn: boolean) => {
+                  this.togglePhoneme(isOn);
+                })
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+          }
+          .width('100%')
+          .visibility(this.shown('quizzes'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Daily reminder', '每日提醒') })
@@ -973,33 +1132,6 @@ export struct SettingsView {
           }
           .width('100%')
           .visibility(this.shownInline())
-
-          Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Study mode', '学习模式') })
-            Row({ space: 8 }) {
-              Chip({
-                label: this.t('Sounds first', '音标优先'),
-                active: this.studyMode === 'sounds',
-                onTap: () => this.changeStudyMode('sounds')
-              })
-              Chip({
-                label: this.t('Mixed learning', '混合学习'),
-                active: this.studyMode === 'mixed',
-                onTap: () => this.changeStudyMode('mixed')
-              })
-            }
-            .width('100%')
-            Text(this.studyMode === 'sounds'
-              ? this.t('Finish all 48 sounds first, then words begin.',
-                '先把 48 个音标学完，再开始学单词。')
-              : this.t('Words with sounds, about 7 : 3 per round.',
-                '单词为主、音标为辅，每轮比例约 7 : 3。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
-          }
-          .width('100%')
-          .visibility(this.shown('study'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('IPA accent', '音标口音') })
@@ -1147,7 +1279,7 @@ export struct SettingsView {
                   })
               } else {
                 Row({ space: 8 }) {
-                  Text(this.t('Reset reviews and history for this user?', '重置这个用户的复习记录与历史？'))
+                  Text(this.t('Reset learning progress and history for this user?', '重置这个用户的学习记录与历史？'))
                     .fontSize(11)
                     .fontColor(Palette.danger)
                     .layoutWeight(1)
@@ -1434,7 +1566,7 @@ export struct SettingsView {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
-        Text(subtitle)
+        Text(this.menuSubtitle(key, subtitle))
           .fontSize(11)
           .fontColor(Palette.sub)
           .maxLines(1)
@@ -1456,8 +1588,29 @@ export struct SettingsView {
     })
   }
 
+  // 摘要文字直接读组件状态，确保修改设置后立即刷新
+  private menuSubtitle(key: string, fallback: string): string {
+    if (key === 'users') {
+      return this.t(`${this.learnerList.length} learners · ${this.libraryList.length} libraries`,
+        `${this.learnerList.length} 位学习者 · ${this.libraryList.length} 个词库`);
+    }
+    if (key === 'study') {
+      return this.t(`${this.wordsPerSession} words/round · ${this.roundsPerDay} rounds/day`,
+        `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`);
+    }
+    if (key === 'quizzes') {
+      return this.t(`${this.enabledTypeCount()} of 6 question types on`,
+        `已开启 ${this.enabledTypeCount()} / 6 种题型`);
+    }
+    if (key === 'voice') {
+      return this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Online lookup`,
+        `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 在线查词`);
+    }
+    return fallback;
+  }
+
   @Builder
-  stepper(label: string, value: string, minusKind: number, plusKind: number) {
+  stepper(label: string, kind: string) {
     Row() {
       Text(label)
         .fontSize(14)
@@ -1472,13 +1625,10 @@ export struct SettingsView {
         .backgroundColor(Palette.primarySoft)
         .borderRadius(8)
         .onClick(() => {
-          if (minusKind === -1) {
-            this.changeWords(-2);
-          } else {
-            this.changeRounds(-1);
-          }
+          this.stepValue(kind, -1);
         })
-      Text(value)
+      // 直接读组件状态，避免 @Builder 按值传参导致的显示不刷新
+      Text(this.stepText(kind))
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.ink)
@@ -1493,28 +1643,13 @@ export struct SettingsView {
         .backgroundColor(Palette.primarySoft)
         .borderRadius(8)
         .onClick(() => {
-          if (plusKind === 1) {
-            this.changeWords(2);
-          } else {
-            this.changeRounds(1);
-          }
+          this.stepValue(kind, 1);
         })
     }
     .width('100%')
     .padding(14)
     .backgroundColor(Palette.surface)
     .borderRadius(14)
-  }
-
-  @Builder
-  pauseChip(label: string, value: number) {
-    Text(label)
-      .fontSize(13)
-      .fontColor(this.pauseRatio === value ? Palette.onPrimary : Palette.ink)
-      .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-      .backgroundColor(this.pauseRatio === value ? Palette.primary : Palette.primarySoft)
-      .borderRadius(10)
-      .onClick(() => this.changePause(value))
   }
 
   @Builder

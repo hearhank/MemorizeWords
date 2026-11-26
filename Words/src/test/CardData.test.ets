@@ -3,9 +3,8 @@ import {
   AppState,
   UserProfile,
   DictEntry,
-  ItemKind,
+  ItemState,
   Library,
-  ReviewState,
   Unit,
   createEmptyState,
   todayKey
@@ -66,8 +65,8 @@ export default function cardDataTest() {
         date: todayKey(),
         sessions: 3,
         rounds: 3,
-        newIntroduced: 0,
-        lastUnmasteredRatio: 0
+        studyRounds: 3,
+        newIntroduced: 0
       });
       const snapshot = buildCardSnapshot(state, 0);
       expect(snapshot.status).assertEqual('ready');
@@ -83,8 +82,8 @@ export default function cardDataTest() {
         date: todayKey(),
         sessions: 10,
         rounds: 10,
-        newIntroduced: 0,
-        lastUnmasteredRatio: 0
+        studyRounds: 10,
+        newIntroduced: 0
       });
       const snapshot = buildCardSnapshot(state, 0);
       expect(snapshot.status).assertEqual('done');
@@ -100,27 +99,23 @@ export default function cardDataTest() {
       expect(snapshot.meaning).assertEqual('a round fruit');
     });
 
-    it('builds 16 due buckets for the chart card', 0, () => {
+    it('builds three progress buckets for the chart card', 0, () => {
       const state = stateWithWord();
-      const review: ReviewState = {
+      const item: ItemState = {
         userId: 'c1',
-        kind: ItemKind.WORD,
-        key: 'apple',
-        ease: 2.5,
-        intervalDays: 1,
-        reps: 1,
-        dueAt: Date.now() - 86400000,
-        lastGrade: 2,
-        goodStreak: 0,
-        mastered: false,
-        lastAt: 0,
-        lapses: 0,
-        weakScore: 0
+        wordKey: 'apple',
+        passDays: 1,
+        lastPassDay: '',
+        showCount: 2,
+        lastAt: 1,
+        createdDay: '2026-11-20'
       };
-      state.reviews.push(review);
+      state.itemStates.push(item);
       const parts = buildCardSnapshot(state).buckets.split(',');
-      expect(parts.length).assertEqual(16);
+      expect(parts.length).assertEqual(3);
       expect(parts[0]).assertEqual('1');
+      expect(parts[1]).assertEqual('0');
+      expect(parts[2]).assertEqual('0');
       expect(buildCardSnapshot(state).libraryName).assertEqual('Basics');
     });
 

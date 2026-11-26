@@ -119,7 +119,7 @@ export struct UserLibrariesView {
                   .height(6)
                   .width('100%')
 
-                Text(this.t(`${this.mastered(library)} mastered`, `已掌握 ${this.mastered(library)} 个`))
+                Text(this.t(`${this.mastered(library)} graduated`, `已毕业 ${this.mastered(library)} 个`))
                   .fontSize(11)
                   .fontColor(Palette.sub)
                   .width('100%')

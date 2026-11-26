@@ -61,12 +61,12 @@ struct DueChartCard {
   build() {
     Column() {
       Row() {
-        Text(this.tr('DUE WORDS', '到期单词'))
+        Text(this.tr('WORD PROGRESS', '单词进度'))
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.card_sub'))
         Blank()
-        Text(this.tr(`${this.total()} due`, `${this.total()} 个到期`))
+        Text(this.tr(`${this.total()} words`, `${this.total()} 个词`))
           .fontSize(11)
           .fontColor($r('app.color.card_sub'))
       }
@@ -103,15 +103,15 @@ struct DueChartCard {
         .margin({ top: 12 })
 
         Row() {
-          Text(this.tr('Overdue', '逾期'))
+          Text(this.tr('Learning', '学习中'))
             .fontSize(10)
             .fontColor($r('app.color.card_sub'))
           Blank()
-          Text(this.tr('Today', '今天'))
+          Text(this.tr('Waiting', '待满日'))
             .fontSize(10)
             .fontColor($r('app.color.card_sub'))
           Blank()
-          Text('+14')
+          Text(this.tr('Graduated', '已毕业'))
             .fontSize(10)
             .fontColor($r('app.color.card_sub'))
         }
@@ -123,7 +123,7 @@ struct DueChartCard {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.card_ink'))
-          Text(this.tr('Due dates will show here.', '到期日期会显示在这里。'))
+          Text(this.tr('Word progress will show here.', '单词进度会显示在这里。'))
             .fontSize(11)
             .fontColor($r('app.color.card_sub'))
         }

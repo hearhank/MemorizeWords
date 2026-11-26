@@ -41,16 +41,16 @@
 - [x] 更长期趋势与日历热力图：报告页新增「This month」月度热力图与当月活跃天数 / 轮次统计
 - [x] 弱项词的自动衰减与毕业规则细化：改为弱点分（Again +2、Hard −1、Good −2，上限 6，归零毕业）；该规则已被题型积分与毕业抽查取代，见 `docs/score-graduation-plan.md`
 
-### 题型积分与毕业（进行中）
+### 每日学习流程（进行中）
 
-方案：[`docs/score-graduation-plan.md`](score-graduation-plan.md)　决策：[`docs/adr/0004-word-score-graduation.md`](adr/0004-word-score-graduation.md)
+方案：[`docs/daily-learning-plan.md`](daily-learning-plan.md)　决策：[`docs/adr/0005-daily-rounds-and-appearance-review.md`](adr/0005-daily-rounds-and-appearance-review.md)
 
-- [ ] P1 数据模型：`item_state` / `type_score` / `day_score` 三张新表，废弃 `review`
-- [ ] P2 纯逻辑：结算、题型通过、抽查阶梯、重学与降级（单测先行）
-- [ ] P3 排程重写：重学 → 待满日 → 抽查 → 未毕业 → 新词，音标日配额
-- [ ] P4 接线：学习卡不再推进记忆曲线，练习写 `day_score`，日终结算
-- [ ] P5 视图：待结算态、题型通过格、毕业与抽查进度、报告页口径
-- [ ] P6 清理：删 `pauseNewRatio` 开关、`ChartView` 换口径、i18n 文案
+- [x] P1 数据模型：`item_state` / `type_score` / `graduated_word` / `phoneme_state` / `day_score` 五张新表，废弃 `review`
+- [x] P2 纯逻辑：结算、队列、毕业、无阶段抽查、短时巩固、音标计划（单测先行）
+- [x] P3 排程重写：补考 → 今日新词复现（第 2 轮）→ 待满日 → 抽查 → 旧词（难度优先、次数兜底）→ 新词（仅第 1 轮）
+- [x] P4 接线：练习写 `day_score`、日终结算、毕业表、抽查与降级、巩固链
+- [x] P5 视图：每日节奏设置、音标开关、题型隐藏、巩固提示、报告与图表口径
+- [x] P6 清理：删 `pauseNewRatio`、旧抽查字段、`ChartView` 换口径、i18n 文案
 
 ## 设置与管理
 
@@ -63,7 +63,7 @@
 - [x] 学习模式：后台可切换「只学音标」或「音标 + 单词」，只学音标时每日计划只发音标卡
 - [x] 音标口音：设置页可切换英式 / 美式，学习卡、卡片浏览、词库列表、单元详情、练习提示同步生效
 - [x] 首页顶部可切换当前用户，切换后首页与各标签数据整体刷新
-- [x] 按用户独立设置：每轮词数、每天轮数、暂停加新词比例按用户保存并生效
+- [x] 按用户独立设置：每轮词数、每天轮数按用户保存并生效
 - [x] 数据重置：可重置当前用户的复习进度，或输入 DELETE 清空全部数据
 - [x] 设置 > 卡片示例：列全 9 类卡片（单词/音标学习卡、五种单词题型、音标练习卡、词卡），点开即用真实卡片，内容从系统词库随机生成，全程不写任何数据
 - [x] 词库内搜索：词库详情页可按拼写搜索词条，词库内单词可点开词卡

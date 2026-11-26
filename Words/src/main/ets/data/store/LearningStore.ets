@@ -1,15 +1,17 @@
 import {
+  AppState,
   CardTarget,
   DictEntry,
-  Grade,
   ItemKind,
   PlanResult,
   QuizItem,
   QuizQuestion,
   QuizSession,
+  REASON_ALL_DONE,
+  REASON_DAILY_LIMIT,
   REASON_NONE,
+  REASON_NO_CARDS,
   REASON_NO_LEARNED,
-  ReviewState,
   RoundLog,
   Session,
   SessionCard,
@@ -20,29 +22,55 @@ import {
   todayKey
 } from '../../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme } from '../../data/PhonemeData';
-import { buildMixedQuiz } from '../../logic/Records';
+import { buildMixedQuiz, weakItems } from '../../logic/Records';
 import {
-  advanceIfComplete,
-  applyGrade,
+  advanceCursorIfGraduated,
+  allUnitsGraduated,
   buildQuiz,
   buildQuizForKeys,
-  buildReviewPlan,
+  buildRoundPlan,
   buildSoundQuestion,
-  buildStudyPlan,
-  buildWordQuestion,
-  userLibraries,
-  completeRound,
-  effectiveSettings,
-  ensureReview,
+  buildWordQuestionOfType,
+  claimRoundCount,
+  dailySettings,
+  dayKeyOf,
   findEntry,
-  findReview,
   getDayState,
+  newWordCandidates,
+  nextRoundIndex,
   phonemeCard,
+  questionTypeFor,
   rebuildQuestion,
-  weakWordCards,
-  withWeakWords,
-  WORD_QUIZ_TYPES
+  settleAndGraduate,
+  startConsolidationAfterRound,
+  userLibraries
 } from '../../logic/Scheduler';
+import {
+  WORD_QUIZ_TYPES,
+  enabledTypes,
+  ensureTypeScore,
+  graduatedOf,
+  isNA,
+  materializeWord,
+  recordFallback,
+  resetFallback,
+  tallyAttempt,
+  typeScoreOf
+} from '../../logic/Score';
+import { markWordShown } from '../../logic/Queue';
+import { applyRecheckResult, applySpotResult } from '../../logic/Graduation';
+import {
+  STAGE_WAITING30,
+  STAGE_WAITING5,
+  chainOf,
+  completeFirst,
+  completeSecond,
+  expireIfStaleDay,
+  firstPromptDue,
+  refreshStage,
+  secondPromptDue
+} from '../../logic/Consolidation';
+import { applyPhonemeResult, markPhonemeShown } from '../../logic/PhonemePlan';
 import {
   PracticeSeed,
   QuizContent,
@@ -74,9 +102,76 @@ function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
 // 学习与练习域：会话/题目状态机、快照恢复、结算
 export class LearningStore {
   private host: StoreHost;
+  // 当前轮次信息随学习/练习快照一起冻结，恢复时不再重新随机题型
+  private roundIndex: number = 1;
+  private roundKind: string = 'normal';
+  private wordTypes: string[] = [];
 
   constructor(host: StoreHost) {
     this.host = host;
+  }
+
+  private disabledTypes(): string[] {
+    return this.host.state.disabledQuizTypes;
+  }
+
+  // 取冻结题型：补考沿用 last_check_type，其余取最低分的未通过题型
+  // 按轮换顺序挑题型，跳过已记 N/A 的题型
+  private pickRotatingType(state: AppState, userId: string, key: string, allowed: string[],
+    start: number): string {
+    for (let k = 0; k < allowed.length; k++) {
+      const type = allowed[(start + k) % allowed.length];
+      const score = typeScoreOf(state, userId, key, type);
+      if (!score || !isNA(score)) {
+        return type;
+      }
+    }
+    return allowed[start % allowed.length];
+  }
+
+  // 练习题型：优先用本轮冻结题型；不可用时按可用题型轮换，保证整轮题型分散
+  private practiceType(userId: string, key: string, index: number, allowed: string[]): string {
+    const frozen = index < this.wordTypes.length ? this.wordTypes[index] : '';
+    if (frozen.length > 0 && !this.disabledTypes().includes(frozen)) {
+      return frozen;
+    }
+    if (allowed.length === 0) {
+      return this.typeFor(userId, key);
+    }
+    return this.pickRotatingType(this.host.state, userId, key, allowed, index);
+  }
+
+  private typeFor(userId: string, key: string): string {
+    const disabled = this.disabledTypes();
+    // 补齐题型行：新增题型对旧词也可立即参与出题
+    for (const type of WORD_QUIZ_TYPES) {
+      ensureTypeScore(this.host.state, userId, key, type);
+    }
+    const type = questionTypeFor(this.host.state, userId, key, disabled);
+    if (type.length > 0) {
+      return type;
+    }
+    // 全部可用题型都 N/A 时退回第一个已启用题型，绝不再出已关闭的题型
+    const allowed = enabledTypes(disabled);
+    return allowed.length > 0 ? allowed[0] : 'audio';
+  }
+
+  // 按冻结题型生成题目；素材不足触发降级时累计 fallback_count
+  private wordQuestionFor(userId: string, key: string, target: string): QuizQuestion | null {
+    const entry = findEntry(this.host.state, key);
+    if (!entry) {
+      return null;
+    }
+    const question = buildWordQuestionOfType(this.host.state, entry, target);
+    const score = typeScoreOf(this.host.state, userId, key, target);
+    if (score) {
+      if (question.type === target) {
+        resetFallback(score);
+      } else {
+        recordFallback(score);
+      }
+    }
+    return question;
   }
 
   // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新 30 分钟窗口起点
@@ -94,7 +189,10 @@ export class LearningStore {
       mode: session.mode,
       cards: session.cards,
       words: this.host.lastStudyWords.slice(),
-      sounds: this.host.lastStudySounds.slice()
+      sounds: this.host.lastStudySounds.slice(),
+      roundIndex: this.roundIndex,
+      roundKind: this.roundKind,
+      wordTypes: this.wordTypes.slice()
     };
     this.host.state.sessionSnapshot = studySnapshotText(content, Date.now());
   }
@@ -104,14 +202,17 @@ export class LearningStore {
     if (this.host.demo) {
       return;
     }
-    // 只有学习/复习轮次会进入练习；弱项学习不覆盖已有的待练内容
+    // 只有学习轮次会进入练习；弱项学习不覆盖已有的待练内容
     if (session.mode !== 'study' && session.mode !== 'review') {
       return;
     }
     const seed: PracticeSeed = {
       userId: session.userId,
       words: this.host.lastStudyWords.slice(),
-      sounds: this.host.lastStudySounds.slice()
+      sounds: this.host.lastStudySounds.slice(),
+      roundIndex: this.roundIndex,
+      roundKind: this.roundKind,
+      wordTypes: this.wordTypes.slice()
     };
     this.host.state.practiceSnapshot = practiceSnapshotText(seed, Date.now());
   }
@@ -126,9 +227,15 @@ export class LearningStore {
     }
     const items: QuizItemSeed[] = [];
     for (const item of quiz.items) {
-      items.push({ kind: item.question.kind, key: item.question.key });
+      items.push({ kind: item.question.kind, key: item.question.key, type: item.question.type });
     }
-    const content: QuizContent = { userId: quiz.userId, noRound: quiz.noRound, items: items };
+    const content: QuizContent = {
+      userId: quiz.userId,
+      noRound: quiz.noRound,
+      items: items,
+      roundIndex: quiz.roundIndex,
+      roundKind: quiz.roundKind
+    };
     this.host.state.quizSnapshot = quizSnapshotText(content, Date.now());
     // 练习也算“刚学完”的延续：同步续期待练内容，避免中途退出后 Today 入口提前消失
     this.touchPracticeSeed(quiz.userId);
@@ -178,10 +285,28 @@ export class LearningStore {
     this.host.session = sessionFromContent(content, Date.now());
     this.host.lastStudyWords = content.words.slice();
     this.host.lastStudySounds = content.sounds.slice();
+    this.roundKind = content.roundKind !== undefined && content.roundKind.length > 0
+      ? content.roundKind
+      : 'normal';
+    this.roundIndex = content.roundIndex !== undefined && content.roundIndex > 0
+      ? content.roundIndex
+      : nextRoundIndex(this.host.state, userId, todayKey());
+    const types: string[] = [];
+    const frozen = content.wordTypes;
+    if (frozen !== undefined && frozen.length === content.words.length) {
+      for (const type of frozen) {
+        types.push(type);
+      }
+    } else {
+      for (const key of content.words) {
+        types.push(this.typeFor(userId, key));
+      }
+    }
+    this.wordTypes = types;
     return true;
   }
 
-  // 只恢复题目内容（单词/音标），题型与选项按当前词典重新生成，作答进度清零
+  // 恢复题目内容时沿用冻结题型，作答进度清零
   private resumeQuiz(userId: string): boolean {
     const snapshot = parseQuizSnapshot(this.host.state.quizSnapshot);
     if (snapshot === null) {
@@ -198,9 +323,16 @@ export class LearningStore {
     }
     const questions: QuizQuestion[] = [];
     for (const seed of content.items) {
-      const question = seed.kind === ItemKind.PHONEME
-        ? buildSoundQuestion(this.host.state, userId, seed.key)
-        : buildWordQuestion(this.host.state, seed.key, Math.floor(Math.random() * WORD_QUIZ_TYPES.length));
+      if (seed.kind === ItemKind.PHONEME) {
+        const question = buildSoundQuestion(this.host.state, userId, seed.key);
+        if (question) {
+          questions.push(question);
+        }
+        continue;
+      }
+      const frozen = seed.type === undefined ? '' : seed.type;
+      const target = frozen.length > 0 ? frozen : this.typeFor(userId, seed.key);
+      const question = this.wordQuestionFor(userId, seed.key, target);
       if (question) {
         questions.push(question);
       }
@@ -210,7 +342,13 @@ export class LearningStore {
       this.host.state.quizSnapshot = '';
       return false;
     }
-    this.host.quiz = this.newQuizSession(userId, questions, content.noRound);
+    const index = content.roundIndex !== undefined && content.roundIndex > 0
+      ? content.roundIndex
+      : this.roundIndex;
+    const kind = content.roundKind !== undefined && content.roundKind.length > 0
+      ? content.roundKind
+      : 'normal';
+    this.host.quiz = this.newQuizSession(userId, questions, content.noRound, index, kind);
     this.host.quiz.resumable = true;
     return true;
   }
@@ -249,9 +387,22 @@ export class LearningStore {
   private startPracticeFromSeed(userId: string, seed: PracticeSeed): string {
     this.host.lastStudyWords = seed.words.slice();
     this.host.lastStudySounds = seed.sounds.slice();
+    this.roundKind = seed.roundKind !== undefined && seed.roundKind.length > 0 ? seed.roundKind : 'normal';
+    this.roundIndex = seed.roundIndex !== undefined && seed.roundIndex > 0 ? seed.roundIndex : this.roundIndex;
     const questions: QuizQuestion[] = [];
+    const frozenTypes = seed.wordTypes;
+    const allowed = enabledTypes(this.disabledTypes());
     for (let i = 0; i < seed.words.length; i++) {
-      const question = buildWordQuestion(this.host.state, seed.words[i], i % WORD_QUIZ_TYPES.length);
+      const frozen = frozenTypes !== undefined && frozenTypes.length === seed.words.length
+        ? frozenTypes[i]
+        : '';
+      const usable = frozen.length > 0 && !this.disabledTypes().includes(frozen);
+      const target = usable
+        ? frozen
+        : (allowed.length > 0
+          ? this.pickRotatingType(this.host.state, userId, seed.words[i], allowed, i)
+          : this.typeFor(userId, seed.words[i]));
+      const question = this.wordQuestionFor(userId, seed.words[i], target);
       if (question) {
         questions.push(question);
       }
@@ -265,19 +416,41 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions));
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
+      this.roundIndex, this.roundKind);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();
     return REASON_NONE;
   }
 
-  // 弱项学习：按弱项分排序取前 10 个，不限制学习次数，也不消耗每日轮次
+  // 负分（词条，题型）按绝对值排序，取仍能查到词条的单词
+  private weakWordKeysOf(userId: string, limit: number): string[] {
+    const keys: string[] = [];
+    for (const item of weakItems(this.host.state.typeScores, userId)) {
+      if (item.kind !== ItemKind.WORD || !findEntry(this.host.state, item.key)) {
+        continue;
+      }
+      keys.push(item.key);
+      if (keys.length >= limit) {
+        break;
+      }
+    }
+    return keys;
+  }
+
+  // 弱项学习：按负分排序取前 10 个，不限制学习次数，也不消耗每日轮次
   startWeakStudy(userId: string): number {
     if (this.resumeStudy(userId, 'weak') && this.host.session !== null) {
       return this.host.session.cards.length;
     }
-    const cards = weakWordCards(this.host.state, userId, 10);
+    const cards: SessionCard[] = [];
+    for (const key of this.weakWordKeysOf(userId, 10)) {
+      const card = this.cardFor(ItemKind.WORD, key);
+      if (card) {
+        cards.push(card);
+      }
+    }
     if (cards.length === 0) {
       return 0;
     }
@@ -333,6 +506,85 @@ export class LearningStore {
     return cards.length;
   }
 
+  // 一轮学习：按当前轮次生成内容并冻结题型，同时完成 show_count 与音标计数
+  private startRound(userId: string, mode: string, includeNew: boolean): PlanResult {
+    const now = Date.now();
+    const state = this.host.state;
+    const day = todayKey();
+    const dayState = getDayState(state, userId, day);
+    const cfg = dailySettings(state, userId);
+    if (dayState.studyRounds >= cfg.maxSessionsPerDay) {
+      return { cards: [], reason: REASON_DAILY_LIMIT };
+    }
+    const roundIndex = nextRoundIndex(state, userId, day);
+    const candidates: string[] = includeNew ? newWordCandidates(state, userId) : [];
+    const plan = buildRoundPlan(state, userId, now, roundIndex, candidates, this.disabledTypes());
+    if (plan.words.length === 0 && plan.phonemes.length === 0) {
+      return { cards: [], reason: allUnitsGraduated(state, userId) ? REASON_ALL_DONE : REASON_NO_CARDS };
+    }
+    // 同一轮内按可用题型轮换，避免整轮都是同一种题型；跨轮次继续轮换
+    const allowed = enabledTypes(this.disabledTypes());
+    const types: string[] = [];
+    for (let i = 0; i < plan.words.length; i++) {
+      const key = plan.words[i];
+      for (const type of WORD_QUIZ_TYPES) {
+        ensureTypeScore(state, userId, key, type);
+      }
+      if (allowed.length === 0) {
+        types.push('audio');
+        continue;
+      }
+      types.push(this.pickRotatingType(state, userId, key, allowed, i + roundIndex - 1));
+    }
+    // 出题计数只做一次：放弃后重开同一轮不会重复加 show_count
+    if (claimRoundCount(state, userId, day, roundIndex, 'normal', 'plan')) {
+      for (const key of plan.newWords) {
+        materializeWord(state, userId, key, day);
+      }
+      for (const key of plan.words) {
+        const word = graduatedOf(state, userId, key);
+        if (word && word.graduated === 1) {
+          continue;
+        }
+        markWordShown(state, userId, key, day, now);
+      }
+      markPhonemeShown(state, userId, plan.phonemes, now);
+    }
+    const cards: SessionCard[] = [];
+    for (const key of plan.words) {
+      const card = this.cardFor(ItemKind.WORD, key);
+      if (card) {
+        cards.push(card);
+      }
+    }
+    for (const symbol of plan.phonemes) {
+      const card = this.cardFor(ItemKind.PHONEME, symbol);
+      if (card) {
+        cards.push(card);
+      }
+    }
+    this.host.session = {
+      userId: userId,
+      mode: mode,
+      cards: cards,
+      index: 0,
+      revealed: false,
+      results: [],
+      startedAt: now
+    };
+    this.host.lastStudyWords = plan.words.slice();
+    this.host.lastStudySounds = plan.phonemes.slice();
+    this.roundIndex = roundIndex;
+    this.roundKind = 'normal';
+    this.wordTypes = types;
+    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
+    this.host.state.quizSnapshot = '';
+    this.host.state.practiceSnapshot = '';
+    this.saveStudySnapshot();
+    this.host.save();
+    return { cards: cards, reason: REASON_NONE };
+  }
+
   // allowResume=false 用于用户显式从某个单元进入：此时不应恢复上一轮的学习快照
   startStudy(userId: string, allowResume: boolean = true): PlanResult {
     if (!allowResume) {
@@ -343,72 +595,15 @@ export class LearningStore {
     if (allowResume && this.resumeStudy(userId, 'study') && this.host.session !== null) {
       return { cards: this.host.session.cards, reason: REASON_NONE };
     }
-    const now = Date.now();
-    const plan = buildStudyPlan(this.host.state, userId, now);
-    if (plan.cards.length === 0) {
-      return plan;
-    }
-    const session: Session = {
-      userId: userId,
-      mode: 'study',
-      cards: plan.cards,
-      index: 0,
-      revealed: false,
-      results: [],
-      startedAt: now
-    };
-    this.host.session = session;
-    this.host.lastStudyWords = [];
-    this.host.lastStudySounds = [];
-    for (const card of plan.cards) {
-      if (card.kind === ItemKind.WORD) {
-        this.host.lastStudyWords.push(card.key);
-      } else if (card.kind === ItemKind.PHONEME) {
-        this.host.lastStudySounds.push(card.key);
-      }
-    }
-    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
-    this.host.state.quizSnapshot = '';
-    this.host.state.practiceSnapshot = '';
-    this.saveStudySnapshot();
-    this.host.save();
-    return plan;
+    return this.startRound(userId, 'study', true);
   }
 
-  // 只复习到期内容：数量取用户设置的每轮学习个数，不引入新词
+  // 复习轮：只取旧词与抽查，不引入新词；与普通轮一样计入每日轮次
   startReview(userId: string): PlanResult {
-    if (this.resumeStudy(userId, 'review') && this.host.session !== null) {
+    if (this.resumeStudy(userId, 'study') && this.host.session !== null) {
       return { cards: this.host.session.cards, reason: REASON_NONE };
     }
-    const now = Date.now();
-    const plan = buildReviewPlan(this.host.state, userId, now);
-    if (plan.cards.length === 0) {
-      return plan;
-    }
-    this.host.session = {
-      userId: userId,
-      mode: 'review',
-      cards: plan.cards,
-      index: 0,
-      revealed: false,
-      results: [],
-      startedAt: now
-    };
-    this.host.lastStudyWords = [];
-    this.host.lastStudySounds = [];
-    for (const card of plan.cards) {
-      if (card.kind === ItemKind.WORD) {
-        this.host.lastStudyWords.push(card.key);
-      } else if (card.kind === ItemKind.PHONEME) {
-        this.host.lastStudySounds.push(card.key);
-      }
-    }
-    // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
-    this.host.state.quizSnapshot = '';
-    this.host.state.practiceSnapshot = '';
-    this.saveStudySnapshot();
-    this.host.save();
-    return plan;
+    return this.startRound(userId, 'study', false);
   }
 
   revealCard(): void {
@@ -417,18 +612,13 @@ export class LearningStore {
     }
   }
 
-  async gradeStudy(grade: Grade): Promise<boolean> {
+  // 答对/答完一张学习卡后推进到下一张；一轮学完时才结算
+  async advanceCard(): Promise<boolean> {
     const session = this.host.session;
     if (!session || session.index >= session.cards.length) {
       return true;
     }
-    const card = session.cards[session.index];
-    if (!this.host.demo) {
-      const review = ensureReview(this.host.state, session.userId, card.kind, card.key, Date.now());
-      applyGrade(review, grade, Date.now());
-      this.host.markReviewsDirty();
-    }
-    session.results.push(grade);
+    session.results.push(1);
     session.index += 1;
     session.revealed = false;
     const done = session.index >= session.cards.length;
@@ -442,8 +632,8 @@ export class LearningStore {
           this.logPracticeReady();
         }
       }
-      // 弱项学习和到期复习只更新记忆曲线，不写入当日学习统计，也不影响每日轮次
-      if (session.mode === 'weak' || session.mode === 'review') {
+      // 弱项学习只更新学习内容，不写入当日学习统计，也不影响每日轮次
+      if (session.mode === 'weak') {
         await this.host.persist();
       } else {
         await this.finalizeStudy();
@@ -472,16 +662,7 @@ export class LearningStore {
     if (!session) {
       return;
     }
-    const day = getDayState(this.host.state, session.userId, todayKey());
-    let bad = 0;
-    for (const result of session.results) {
-      if (result !== Grade.GOOD) {
-        bad += 1;
-      }
-    }
-    day.lastUnmasteredRatio = session.results.length > 0 ? bad / session.results.length : 0;
-    advanceIfComplete(this.host.state, session.userId, Date.now());
-    this.host.markReviewsDirty();
+    advanceCursorIfGraduated(this.host.state, session.userId, Date.now());
     this.host.syncNotices();
     await this.host.persist();
     this.host.publishCard();
@@ -505,15 +686,16 @@ export class LearningStore {
       // 待练词条已不可用：丢弃快照，退回正常出题
       this.host.state.practiceSnapshot = '';
     }
-    const weak = weakWordCards(this.host.state, userId, 5);
-    const words = withWeakWords(this.host.lastStudyWords.slice(), weak);
+    const words = this.host.lastStudyWords.slice();
     const sounds = this.host.lastStudySounds.slice();
     if (words.length === 0 && sounds.length === 0) {
       return this.startQuiz(userId);
     }
     const questions: QuizQuestion[] = [];
+    const allowed = enabledTypes(this.disabledTypes());
     for (let i = 0; i < words.length; i++) {
-      const question = buildWordQuestion(this.host.state, words[i], i % WORD_QUIZ_TYPES.length);
+      const question = this.wordQuestionFor(userId, words[i],
+        this.practiceType(userId, words[i], i, allowed));
       if (question) {
         questions.push(question);
       }
@@ -527,7 +709,8 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions));
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
+      this.roundIndex, this.roundKind);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();
@@ -539,15 +722,30 @@ export class LearningStore {
       return REASON_NONE;
     }
     const now = Date.now();
-    // 优先考察刚才学过的那一轮单词
+    // 优先考察刚才学过的那一轮单词，沿用冻结题型
     const recent = this.host.lastStudyWords.slice(0, 10);
-    const built = recent.length > 0
-      ? buildQuizForKeys(this.host.state, userId, recent)
-      : buildQuiz(this.host.state, userId, now);
-    if (built.questions.length === 0) {
-      return built.reason;
+    const questions: QuizQuestion[] = [];
+    const allowed = enabledTypes(this.disabledTypes());
+    for (let i = 0; i < recent.length; i++) {
+      const question = this.wordQuestionFor(userId, recent[i],
+        this.practiceType(userId, recent[i], i, allowed));
+      if (question) {
+        questions.push(question);
+      }
     }
-    this.host.quiz = this.newQuizSession(userId, built.questions);
+    if (questions.length === 0) {
+      const built = buildQuiz(this.host.state, userId, now, this.disabledTypes());
+      if (built.questions.length === 0) {
+        return built.reason;
+      }
+      for (const question of built.questions) {
+        questions.push(question);
+      }
+    }
+    this.roundIndex = nextRoundIndex(this.host.state, userId, todayKey());
+    this.roundKind = 'normal';
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
+      this.roundIndex, this.roundKind);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();
@@ -555,12 +753,8 @@ export class LearningStore {
   }
 
   startWeakQuiz(userId: string): string {
-    const cards = weakWordCards(this.host.state, userId, 8);
-    const keys: string[] = [];
-    for (const card of cards) {
-      keys.push(card.key);
-    }
-    const built = buildQuizForKeys(this.host.state, userId, keys);
+    const keys = this.weakWordKeysOf(userId, 8);
+    const built = buildQuizForKeys(this.host.state, userId, keys, this.disabledTypes());
     if (built.questions.length === 0) {
       return built.reason;
     }
@@ -571,7 +765,7 @@ export class LearningStore {
 
   // 图表页的快捷复习：只练习选中日期到期的词，临时队列，不计入今日轮次
   startQuickReview(userId: string, keys: string[]): string {
-    const built = buildQuizForKeys(this.host.state, userId, keys);
+    const built = buildQuizForKeys(this.host.state, userId, keys, this.disabledTypes());
     if (built.questions.length === 0) {
       return built.reason;
     }
@@ -582,7 +776,7 @@ export class LearningStore {
 
   // 记录页一键生成练习：从指定卡片往后的一段条目，单词与音标混在同一队列，不计入今日轮次
   startMixedPractice(userId: string, items: CardTarget[]): string {
-    const built = buildMixedQuiz(this.host.state, userId, items);
+    const built = buildMixedQuiz(this.host.state, userId, items, this.disabledTypes());
     if (built.questions.length === 0) {
       return built.reason;
     }
@@ -591,7 +785,8 @@ export class LearningStore {
     return REASON_NONE;
   }
 
-  private newQuizSession(userId: string, questions: QuizQuestion[], noRound: boolean = false): QuizSession {
+  private newQuizSession(userId: string, questions: QuizQuestion[], noRound: boolean = false,
+    roundIndex: number = 1, roundKind: string = 'normal'): QuizSession {
     const items: QuizItem[] = [];
     for (const question of questions) {
       items.push({ question: question, attempts: 0, firstTry: -1, resolved: false });
@@ -606,7 +801,9 @@ export class LearningStore {
       reviewing: null,
       roundDone: false,
       noRound: noRound,
-      startedAt: Date.now()
+      startedAt: Date.now(),
+      roundIndex: roundIndex,
+      roundKind: roundKind
     };
   }
 
@@ -630,20 +827,56 @@ export class LearningStore {
     await this.recordQuizAttempt(quiz, item, normWord(text) === item.question.key);
   }
 
-  // 只有首次作答计入记忆曲线；答错后进入学习卡复习，错题随机插回剩余题目中
+  // 逐次作答记入 day_score；音标即时计分，抽查/补考在题目处理完时更新毕业表
+  private tallyAnswer(userId: string, item: QuizItem, correct: boolean, now: number): void {
+    const state = this.host.state;
+    if (item.question.kind === ItemKind.PHONEME) {
+      applyPhonemeResult(state, userId, item.question.key, correct, now);
+      return;
+    }
+    const word = graduatedOf(state, userId, item.question.key);
+    if (word && word.graduated === 1) {
+      // 抽查与补考走毕业表，不进当日结算，避免重建 item_state
+      return;
+    }
+    tallyAttempt(state, userId, todayKey(), 'word', item.question.key, item.question.type, correct);
+  }
+
+  // 题目处理完（答对或三次答错）后应用抽查/补考结果，以首次作答判定对错
+  private applyCheckOutcome(quiz: QuizSession, item: QuizItem, now: number): void {
+    if (quiz.noRound || item.question.kind !== ItemKind.WORD) {
+      return;
+    }
+    const state = this.host.state;
+    const key = item.question.key;
+    const word = graduatedOf(state, quiz.userId, key);
+    if (!word || word.graduated !== 1) {
+      return;
+    }
+    const passed = item.firstTry === 1;
+    if (word.pendingRecheck === 1) {
+      applyRecheckResult(state, quiz.userId, key, passed, now);
+      return;
+    }
+    applySpotResult(state, quiz.userId, key, item.question.type, passed, now);
+  }
+
+  // 只有首次作答计入记忆；答错后进入学习卡复习，错题随机插回剩余题目中
   private async recordQuizAttempt(quiz: QuizSession, item: QuizItem, correct: boolean): Promise<void> {
+    const now = Date.now();
     item.attempts += 1;
     if (item.attempts === 1) {
       item.firstTry = correct ? 1 : 0;
-      if (!this.host.demo) {
-        const review = ensureReview(this.host.state, quiz.userId, item.question.kind, item.question.key, Date.now());
-        applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
-        this.host.markReviewsDirty();
-      }
+    }
+    if (!this.host.demo && !quiz.noRound) {
+      this.tallyAnswer(quiz.userId, item, correct, now);
     }
     if (correct) {
       item.resolved = true;
       quiz.answered = true;
+      if (!this.host.demo) {
+        this.applyCheckOutcome(quiz, item, now);
+      }
       this.saveQuizSnapshot();
       await this.host.persist();
       // 最后一题处理完立即结算并落盘：之后即使直接退出，本轮也算完成
@@ -655,6 +888,9 @@ export class LearningStore {
     if (item.attempts >= 3) {
       // 第三次答错：不再入队，但保留在列表里用于最后的小结统计
       item.resolved = true;
+      if (!this.host.demo) {
+        this.applyCheckOutcome(quiz, item, now);
+      }
       quiz.index += 1;
     } else {
       quiz.items.splice(quiz.index, 1);
@@ -753,6 +989,21 @@ export class LearningStore {
     this.host.markRoundsDirty();
   }
 
+  // 本轮条目去重后的卡片列表，用于第 1 轮结束后的巩固抽样
+  private roundCardsOf(quiz: QuizSession): CardTarget[] {
+    const cards: CardTarget[] = [];
+    const seen: Set<string> = new Set<string>();
+    for (const item of quiz.items) {
+      const id = `${item.question.kind}|${item.question.key}`;
+      if (seen.has(id)) {
+        continue;
+      }
+      seen.add(id);
+      cards.push({ kind: item.question.kind, key: item.question.key });
+    }
+    return cards;
+  }
+
   private async finalizeQuiz(quiz: QuizSession): Promise<void> {
     if (this.host.demo) {
       quiz.roundDone = true;
@@ -777,21 +1028,130 @@ export class LearningStore {
       this.host.publishCard();
       return;
     }
-    completeRound(this.host.state, quiz.userId, todayKey());
+    const now = Date.now();
+    const state = this.host.state;
+    const day = todayKey();
+    const dayState = getDayState(state, quiz.userId, day);
+    const kind = quiz.roundKind !== undefined && quiz.roundKind.length > 0 ? quiz.roundKind : 'normal';
+    if (kind === 'consolidation') {
+      const chain = chainOf(state, quiz.userId);
+      if (chain) {
+        const index = chain.stage === STAGE_WAITING30 ? 2 : 1;
+        // 巩固完成只加总轮次，不占当日普通轮上限
+        if (claimRoundCount(state, quiz.userId, day, index, 'consolidation', 'done')) {
+          dayState.rounds += 1;
+        }
+        if (index === 1) {
+          completeFirst(chain, now);
+        } else {
+          completeSecond(chain);
+        }
+      }
+    } else {
+      const index = quiz.roundIndex !== undefined && quiz.roundIndex > 0
+        ? quiz.roundIndex
+        : nextRoundIndex(state, quiz.userId, day);
+      if (claimRoundCount(state, quiz.userId, day, index, 'normal', 'done')) {
+        dayState.studyRounds += 1;
+        dayState.rounds += 1;
+        dayState.sessions += 1;
+      }
+      if (index === 1) {
+        const cfg = dailySettings(state, quiz.userId);
+        startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
+          cfg.maxSessionsPerDay === 1, this.disabledTypes());
+      }
+    }
     quiz.roundDone = true;
     this.recordRound(quiz);
+    this.settleToday(quiz.userId, now);
+    advanceCursorIfGraduated(state, quiz.userId, now);
     this.logProgress(quiz.userId);
-    advanceIfComplete(this.host.state, quiz.userId, Date.now());
     this.host.syncNotices();
     await this.host.persist();
     this.host.publishCard();
+  }
+
+  // 日终结算（幂等）：完成一轮、巩固、启动/切用户/跨日时调用
+  settleToday(userId: string, now: number = Date.now()): void {
+    if (this.host.demo || userId.length === 0) {
+      return;
+    }
+    settleAndGraduate(this.host.state, userId, dayKeyOf(now), now, this.disabledTypes());
+    this.host.save();
+  }
+
+  // 进入前台/切页/跨日时刷新巩固链：过期的第一条提示作废
+  refreshConsolidation(userId: string, now: number = Date.now()): void {
+    if (this.host.demo || userId.length === 0) {
+      return;
+    }
+    const chain = chainOf(this.host.state, userId);
+    if (!chain) {
+      return;
+    }
+    expireIfStaleDay(chain, dayKeyOf(now));
+    if (chain.stage === STAGE_WAITING5) {
+      refreshStage(chain, now);
+    }
+    this.host.save();
+  }
+
+  // 是否有需要展示的巩固提示（第一条或第二条）
+  consolidationPromptDue(userId: string, now: number = Date.now()): boolean {
+    const chain = chainOf(this.host.state, userId);
+    if (!chain) {
+      return false;
+    }
+    expireIfStaleDay(chain, dayKeyOf(now));
+    if (firstPromptDue(chain, now)) {
+      return true;
+    }
+    return secondPromptDue(chain, now);
+  }
+
+  // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值
+  startConsolidationQuiz(userId: string, now: number = Date.now()): string {
+    const state = this.host.state;
+    const chain = chainOf(state, userId);
+    if (!chain) {
+      return REASON_NO_CARDS;
+    }
+    expireIfStaleDay(chain, dayKeyOf(now));
+    refreshStage(chain, now);
+    if (chain.stage !== STAGE_WAITING5 && chain.stage !== STAGE_WAITING30) {
+      return REASON_NO_CARDS;
+    }
+    const questions: QuizQuestion[] = [];
+    for (const item of chain.pack) {
+      if (item.kind === ItemKind.PHONEME) {
+        const question = buildSoundQuestion(state, userId, item.key);
+        if (question) {
+          questions.push(question);
+        }
+        continue;
+      }
+      const target = item.type.length > 0 ? item.type : 'meaning';
+      const question = this.wordQuestionFor(userId, item.key, target);
+      if (question) {
+        questions.push(question);
+      }
+    }
+    if (questions.length === 0) {
+      return REASON_NO_CARDS;
+    }
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, 1, 'consolidation');
+    this.host.quiz.resumable = true;
+    this.saveQuizSnapshot();
+    this.host.save();
+    return REASON_NONE;
   }
 
   // 完成一轮练习后记录学习进度
   private logProgress(userId: string): void {
     const day = getDayState(this.host.state, userId, todayKey());
     const zh = this.host.state.settings.uiLanguage === 'zh';
-    const target = effectiveSettings(this.host.state, userId).maxSessionsPerDay;
+    const target = dailySettings(this.host.state, userId).maxSessionsPerDay;
     this.host.logMessage('progress',
       zh ? `完成第 ${day.rounds} 轮` : `Round ${day.rounds} complete`,
       day.rounds >= target
@@ -864,17 +1224,12 @@ export class LearningStore {
     this.host.quiz = null;
   }
 
-  phonemeReview(userId: string, symbol: string): ReviewState | undefined {
-    return findReview(this.host.state, userId, ItemKind.PHONEME, symbol);
-  }
-
+  // 音标答完即时计分，不进入日终结算
   gradePhoneme(userId: string, symbol: string, correct: boolean): void {
     if (this.host.demo) {
       return;
     }
-    const review = ensureReview(this.host.state, userId, ItemKind.PHONEME, symbol, Date.now());
-    applyGrade(review, correct ? Grade.GOOD : Grade.AGAIN, Date.now());
-    this.host.markReviewsDirty();
+    applyPhonemeResult(this.host.state, userId, symbol, correct, Date.now());
     this.host.save();
   }
 

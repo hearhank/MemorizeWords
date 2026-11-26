@@ -1,24 +1,18 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, CardTarget, DictEntry, ItemKind, Library, REASON_NO_LEARNED, ReviewState, Unit,
+import { AppState, CardTarget, DictEntry, ItemKind, Library, REASON_NO_LEARNED, TypeScore, Unit,
   UserProfile, createEmptyState, defaultSettings } from '../main/ets/model/Models';
 import { buildMixedQuiz, flattenRounds, favoriteItems, orderRounds, phonemeItemsOnly, RoundRecord,
   sliceFrom, weakItems, wordItemsOnly } from '../main/ets/logic/Records';
 
-function review(kind: string, key: string, weakScore: number, lapses: number, userId: string = 'u1'): ReviewState {
+function typeScore(wordKey: string, type: string, score: number, userId: string = 'u1'): TypeScore {
   return {
     userId: userId,
-    kind: kind as ItemKind,
-    key: key,
-    ease: 2.5,
-    intervalDays: 1,
-    reps: 1,
-    dueAt: 0,
-    lastGrade: 2,
-    goodStreak: 0,
-    mastered: false,
-    lastAt: 0,
-    lapses: lapses,
-    weakScore: weakScore
+    wordKey: wordKey,
+    type: type,
+    score: score,
+    passDay: '',
+    passCount: 0,
+    fallbackCount: 0
   };
 }
 
@@ -97,21 +91,20 @@ export default function recordsTest() {
       expect(flat[2].key).assertEqual('b');
     });
 
-    it('sorts_weak_items_by_score_then_lapses', 0, () => {
-      const reviews = [
-        review(ItemKind.WORD, 'low', 1, 9),
-        review(ItemKind.WORD, 'high', 5, 2),
-        review(ItemKind.PHONEME, 'aɪ', 5, 4),
-        review(ItemKind.WORD, 'healthy', 0, 0),
-        review(ItemKind.WORD, 'other', 3, 1, 'u2')
+    it('sorts_weak_items_by_negative_score', 0, () => {
+      const scores = [
+        typeScore('low', 'audio', -1),
+        typeScore('high', 'spelling', -5),
+        typeScore('high', 'audio', -2),
+        typeScore('healthy', 'audio', 3),
+        typeScore('other', 'audio', -6, 'u2')
       ];
-      const items = weakItems(reviews, 'u1');
-      expect(items.length).assertEqual(3);
-      // 同分 5 时失败次数多的音标在前
-      expect(items[0].key).assertEqual('aɪ');
-      expect(items[0].kind).assertEqual(ItemKind.PHONEME);
-      expect(items[1].key).assertEqual('high');
-      expect(items[2].key).assertEqual('low');
+      const items = weakItems(scores, 'u1');
+      expect(items.length).assertEqual(2);
+      // 负分越重越靠前；同一词只保留最差的一条
+      expect(items[0].key).assertEqual('high');
+      expect(items[0].kind).assertEqual(ItemKind.WORD);
+      expect(items[1].key).assertEqual('low');
     });
 
     it('shows_the_latest_favorites_first', 0, () => {

@@ -1,6 +1,6 @@
 import { UserProfile, todayKey } from '../../model/Models';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../../logic/CardData';
-import { effectiveSettings } from '../../logic/Scheduler';
+import { dailySettings, effectiveSettings } from '../../logic/Scheduler';
 import { CardService } from '../../service/CardService';
 import { StoreHost } from './StoreHost';
 
@@ -10,6 +10,10 @@ export class CardStore {
   private publishedMaxRounds: number = -1;
   private publishedAccent: string = '';
   private publishedLanguage: string = '';
+  private publishedNewWords: number = -2;
+  private publishedPhonemeEnabled: boolean = false;
+  private publishedPhonemesPerDay: number = -2;
+  private publishedDisabledTypes: string = '';
   private cardDirty: boolean = false;
   private publishedCardDay: string = '';
 
@@ -64,12 +68,21 @@ export class CardStore {
       this.publishedMaxRounds = -1;
       this.publishedAccent = '';
       this.publishedLanguage = this.host.state.settings.uiLanguage;
+      this.publishedNewWords = -2;
+      this.publishedPhonemeEnabled = false;
+      this.publishedPhonemesPerDay = -2;
+      this.publishedDisabledTypes = '';
       return;
     }
     const config = effectiveSettings(this.host.state, user.id);
-    this.publishedMaxRounds = config.maxSessionsPerDay;
+    const daily = dailySettings(this.host.state, user.id);
+    this.publishedMaxRounds = daily.maxSessionsPerDay;
     this.publishedAccent = config.ipaAccent;
     this.publishedLanguage = config.uiLanguage;
+    this.publishedNewWords = daily.newWordsPerDay;
+    this.publishedPhonemeEnabled = daily.phonemeEnabled;
+    this.publishedPhonemesPerDay = daily.phonemesPerDay;
+    this.publishedDisabledTypes = this.host.state.disabledQuizTypes.join(',');
   }
 
   // 只有影响卡片内容的设置变化才需要推送
@@ -79,9 +92,14 @@ export class CardStore {
       return this.host.state.settings.uiLanguage !== this.publishedLanguage;
     }
     const config = effectiveSettings(this.host.state, user.id);
-    return config.maxSessionsPerDay !== this.publishedMaxRounds ||
+    const daily = dailySettings(this.host.state, user.id);
+    return daily.maxSessionsPerDay !== this.publishedMaxRounds ||
       config.ipaAccent !== this.publishedAccent ||
-      config.uiLanguage !== this.publishedLanguage;
+      config.uiLanguage !== this.publishedLanguage ||
+      daily.newWordsPerDay !== this.publishedNewWords ||
+      daily.phonemeEnabled !== this.publishedPhonemeEnabled ||
+      daily.phonemesPerDay !== this.publishedPhonemesPerDay ||
+      this.host.state.disabledQuizTypes.join(',') !== this.publishedDisabledTypes;
   }
 
   async bindCardUser(formId: string, userId: string): Promise<void> {

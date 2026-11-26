@@ -1,0 +1,335 @@
+import { AppState, GraduatedWord, ItemState } from '../model/Models';
+import { graduatedOf, itemStateOf } from './Score';
+import {
+  SPOT_PER_ROUND,
+  checksToday,
+  dailySpotQuota,
+  sortSpotCandidates,
+  spotCandidates
+} from './Graduation';
+import { pickPhonemes } from './PhonemePlan';
+
+// 可用学习池总量：每轮词数的 10 倍
+export function learningPoolSize(wordsPerSession: number): number {
+  return Math.max(1, Math.floor(wordsPerSession)) * 10;
+}
+
+// 词语可用上限：总池的 10% 预留给音标；用户音标额度更少时，剩余名额由单词补足
+export function wordPoolCap(wordsPerSession: number, phonemesPerDay: number,
+  phonemeEnabled: boolean): number {
+  const total = learningPoolSize(wordsPerSession);
+  const reserved = Math.floor(total / 10);
+  const phonemePart = phonemeEnabled
+    ? Math.min(reserved, Math.max(0, Math.floor(phonemesPerDay)))
+    : 0;
+  return total - phonemePart;
+}
+
+// 一轮的输入：调用方负责日期边界、用户设置与候选新词
+export interface RoundContext {
+  state: AppState;
+  userId: string;
+  day: string;
+  dayStart: number;
+  dayEnd: number;
+  // 当天第几个普通轮，从 1 开始
+  roundIndex: number;
+  wordsPerSession: number;
+  maxSessionsPerDay: number;
+  newWordsPerDay: number;
+  phonemesPerDay: number;
+  phonemeEnabled: boolean;
+  disabledTypes: string[];
+  // 尚未学过的词，按课程顺序
+  newCandidates: string[];
+  now: number;
+  random?: () => number;
+}
+
+export interface RoundPlan {
+  words: string[];
+  // 补考词，题型固定为 GraduatedWord.lastCheckType
+  recheckWords: string[];
+  newWords: string[];
+  phonemes: string[];
+  phonemeQuota: number;
+  wordSlots: number;
+}
+
+// Fisher–Yates 洗牌；random 由调用方注入，便于测试
+function shuffled<T>(list: T[], random?: () => number): T[] {
+  const result = list.slice();
+  for (let i = result.length - 1; i > 0; i--) {
+    const r = random ? random() : Math.random();
+    const j = Math.floor(r * (i + 1));
+    const tmp = result[i];
+    result[i] = result[j];
+    result[j] = tmp;
+  }
+  return result;
+}
+
+// 当天已出过的音标个数：以 phoneme_state.last_at 是否落在当天为准
+export function phonemesShownToday(
+  state: AppState,
+  userId: string,
+  dayStart: number,
+  dayEnd: number
+): number {
+  let count = 0;
+  for (const item of state.phonemeStates) {
+    if (item.userId !== userId) {
+      continue;
+    }
+    if (item.lastAt >= dayStart && item.lastAt < dayEnd) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// 音标额度按剩余轮次均摊，单轮不超过 2
+export function roundPhonemeQuota(
+  roundIndex: number,
+  maxSessionsPerDay: number,
+  phonemesPerDay: number,
+  shownToday: number,
+  phonemeEnabled: boolean
+): number {
+  if (!phonemeEnabled || phonemesPerDay <= 0) {
+    return 0;
+  }
+  const remaining = Math.max(0, phonemesPerDay - shownToday);
+  if (remaining === 0) {
+    return 0;
+  }
+  const roundsLeft = Math.max(1, maxSessionsPerDay - (roundIndex - 1));
+  return Math.min(2, remaining, Math.ceil(remaining / roundsLeft));
+}
+
+// 词进入普通轮：show_count += 1，并刷新 last_at；一轮内学习与练习只记一次
+export function markWordShown(
+  state: AppState,
+  userId: string,
+  wordKey: string,
+  day: string,
+  now: number
+): void {
+  let item = itemStateOf(state, userId, wordKey);
+  if (!item) {
+    item = {
+      userId: userId,
+      wordKey: wordKey,
+      passDays: 0,
+      lastPassDay: '',
+      showCount: 0,
+      lastAt: 0,
+      createdDay: day
+    };
+    state.itemStates.push(item);
+  }
+  item.showCount += 1;
+  item.lastAt = now;
+}
+
+// 答错不加 show_count，只刷新 last_at，靠难度与分数往前排
+export function markWordMissed(state: AppState, userId: string, wordKey: string, now: number): void {
+  const item = itemStateOf(state, userId, wordKey);
+  if (item) {
+    item.lastAt = now;
+  }
+}
+
+function pushUnique(words: string[], key: string, limit: number): boolean {
+  if (words.length >= limit || words.includes(key)) {
+    return false;
+  }
+  words.push(key);
+  return true;
+}
+
+// 一轮构成：补考 → 抽查 → 未毕业词（随机）→ 新词 → 已毕业补位
+export function buildRound(ctx: RoundContext): RoundPlan {
+  const state = ctx.state;
+  const shown = phonemesShownToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd);
+  const phonemeQuota = roundPhonemeQuota(
+    ctx.roundIndex,
+    ctx.maxSessionsPerDay,
+    ctx.phonemesPerDay,
+    shown,
+    ctx.phonemeEnabled
+  );
+  const wordSlots = Math.max(0, ctx.wordsPerSession - phonemeQuota);
+  const words: string[] = [];
+  const recheckWords: string[] = [];
+  const newWords: string[] = [];
+
+  // 1. 补考：每轮优先，题型沿用冻结的 last_check_type
+  const rechecks: GraduatedWord[] = [];
+  for (const word of state.graduatedWords) {
+    if (word.userId === ctx.userId && word.pendingRecheck === 1) {
+      rechecks.push(word);
+    }
+  }
+  rechecks.sort((a: GraduatedWord, b: GraduatedWord) => {
+    if (a.lastCheckAt !== b.lastCheckAt) {
+      return a.lastCheckAt - b.lastCheckAt;
+    }
+    return a.wordKey.localeCompare(b.wordKey);
+  });
+  for (const word of rechecks) {
+    if (words.length >= wordSlots) {
+      break;
+    }
+    if (pushUnique(words, word.wordKey, wordSlots)) {
+      recheckWords.push(word.wordKey);
+    }
+  }
+
+  const items: ItemState[] = [];
+  for (const item of state.itemStates) {
+    if (item.userId === ctx.userId) {
+      items.push(item);
+    }
+  }
+
+  // 2. 抽查：每轮最多 2 个，受当天剩余额度约束
+  let spotRemaining = Math.max(
+    0,
+    dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay) -
+      checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd)
+  );
+  let spotCount = 0;
+  const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now));
+  for (const word of candidates) {
+    if (words.length >= wordSlots || spotCount >= SPOT_PER_ROUND || spotRemaining <= 0) {
+      break;
+    }
+    if (pushUnique(words, word.wordKey, wordSlots)) {
+      spotCount += 1;
+      spotRemaining -= 1;
+    }
+  }
+
+  // 3. 建立当天可用词列表：总量 = 每轮词数 × 10，音标占 10%，其余给单词
+  const wordCap = wordPoolCap(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
+  let newAllowance = Math.max(0, wordCap - items.length);
+  // 第一轮先按“每天新词”引入一批进入本轮
+  if (ctx.roundIndex === 1) {
+    let preferred = Math.max(0, Math.floor(ctx.newWordsPerDay));
+    for (const key of ctx.newCandidates) {
+      if (words.length >= wordSlots || preferred <= 0 || newAllowance <= 0) {
+        break;
+      }
+      if (words.includes(key)) {
+        continue;
+      }
+      if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
+        continue;
+      }
+      if (pushUnique(words, key, wordSlots)) {
+        newWords.push(key);
+        preferred -= 1;
+        newAllowance -= 1;
+      }
+    }
+  }
+
+  // 4. 未毕业词随机补位：包括今天第一轮与前几天学过、尚未毕业的词
+  const rest: ItemState[] = [];
+  for (const item of items) {
+    if (!words.includes(item.wordKey)) {
+      rest.push(item);
+    }
+  }
+  for (const item of shuffled(rest, ctx.random)) {
+    if (words.length >= wordSlots) {
+      break;
+    }
+    pushUnique(words, item.wordKey, wordSlots);
+  }
+
+  // 5. 仍不足时增加新词进入本轮（后面轮次同样适用）
+  for (const key of ctx.newCandidates) {
+    if (words.length >= wordSlots || newAllowance <= 0) {
+      break;
+    }
+    if (words.includes(key)) {
+      continue;
+    }
+    if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
+      continue;
+    }
+    if (pushUnique(words, key, wordSlots)) {
+      newWords.push(key);
+      newAllowance -= 1;
+    }
+  }
+
+  // 6. 补足当天可用词列表：第一轮建到上限；之后有词毕业腾出名额时补新词
+  for (const key of ctx.newCandidates) {
+    if (newAllowance <= 0) {
+      break;
+    }
+    if (words.includes(key) || newWords.includes(key)) {
+      continue;
+    }
+    if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
+      continue;
+    }
+    newWords.push(key);
+    newAllowance -= 1;
+  }
+
+  // 7. 已毕业词随机补位，保证每轮卡位数
+  if (words.length < wordSlots) {
+    const graduated: GraduatedWord[] = [];
+    for (const word of state.graduatedWords) {
+      if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey)) {
+        graduated.push(word);
+      }
+    }
+    for (const word of shuffled(graduated, ctx.random)) {
+      if (words.length >= wordSlots) {
+        break;
+      }
+      pushUnique(words, word.wordKey, wordSlots);
+    }
+  }
+
+  // 8. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
+  if (words.length < wordSlots) {
+    const pool: string[] = [];
+    for (const item of shuffled(items, ctx.random)) {
+      pool.push(item.wordKey);
+    }
+    for (const word of shuffled(state.graduatedWords, ctx.random)) {
+      if (word.userId === ctx.userId && word.graduated === 1) {
+        pool.push(word.wordKey);
+      }
+    }
+    for (const key of ctx.newCandidates) {
+      pool.push(key);
+    }
+    if (pool.length === 0) {
+      for (const key of words) {
+        pool.push(key);
+      }
+    }
+    let index = 0;
+    while (words.length < wordSlots && pool.length > 0) {
+      words.push(pool[index % pool.length]);
+      index += 1;
+    }
+  }
+
+  const phonemes = pickPhonemes(state, ctx.userId, phonemeQuota, ctx.random);
+  return {
+    words: words,
+    recheckWords: recheckWords,
+    newWords: newWords,
+    phonemes: phonemes,
+    phonemeQuota: phonemeQuota,
+    wordSlots: wordSlots
+  };
+}

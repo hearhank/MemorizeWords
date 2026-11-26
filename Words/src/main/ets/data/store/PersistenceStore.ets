@@ -136,11 +136,6 @@ export class PersistenceStore {
     this.host.markCardDirty();
   }
 
-  markReviewsDirty(): void {
-    this.dirty.reviews = true;
-    this.host.markCardDirty();
-  }
-
   // 记录页数据只写 round_log，不影响卡片快照
   markRoundsDirty(): void {
     this.dirty.rounds = true;
@@ -162,6 +157,11 @@ export class PersistenceStore {
     // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
     dirty.users = true;
     dirty.libraries = true;
+    dirty.itemStates = true;
+    dirty.typeScores = true;
+    dirty.graduatedWords = true;
+    dirty.phonemeStates = true;
+    dirty.dayScores = true;
     dirty.days = true;
     dirty.cursors = true;
     dirty.messages = true;

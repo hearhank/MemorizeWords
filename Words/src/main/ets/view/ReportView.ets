@@ -1,7 +1,8 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo } from '../data/PhonemeData';
-import { UserProfile, Library, ReviewState, SessionCard } from '../model/Models';
+import { PHONEMES } from '../data/PhonemeData';
+import { UserProfile, Library } from '../model/Models';
 import { userLibraries, masteredCount } from '../logic/Scheduler';
+import { WORD_QUIZ_TYPES } from '../logic/Score';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
@@ -60,17 +61,108 @@ export struct ReportView {
     }
     let count = 0;
     for (const info of PHONEMES) {
-      const review: ReviewState | undefined = this.store.phonemeReview(user.id, info.symbol);
-      if (review && review.mastered) {
+      if (this.store.phonemeScore(user.id, info.symbol) >= 5) {
         count += 1;
       }
     }
     return count;
   }
 
-  private weak(): SessionCard[] {
+  private graduatedTotal(): number {
     const user = this.user();
-    return user ? this.store.weakCards(user.id, 12) : [];
+    if (!user) {
+      return 0;
+    }
+    let count = 0;
+    for (const word of this.store.state.graduatedWords) {
+      if (word.userId === user.id && word.graduated === 1) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  // 抽查次数分布：0 次 / 1 次 / 2 次 / 3 次及以上
+  private spotBuckets(): number[] {    const user = this.user();
+    const result: number[] = [0, 0, 0, 0];
+    if (!user) {
+      return result;
+    }
+    for (const word of this.store.state.graduatedWords) {
+      if (word.userId !== user.id || word.graduated !== 1) {
+        continue;
+      }
+      const at = Math.min(3, word.checkCount);
+      result[at] += 1;
+    }
+    return result;
+  }
+
+  // 题型通过进度：该题型已有通过日的词数 / 已进入学习的词数
+  private typePassed(type: string): number {
+    const user = this.user();
+    if (!user) {
+      return 0;
+    }
+    let count = 0;
+    for (const score of this.store.state.typeScores) {
+      if (score.userId === user.id && score.type === type && score.passDay !== '') {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private taughtWords(): number {
+    const user = this.user();
+    if (!user) {
+      return 0;
+    }
+    const seen: string[] = [];
+    for (const item of this.store.state.itemStates) {
+      if (item.userId === user.id && !seen.includes(item.wordKey)) {
+        seen.push(item.wordKey);
+      }
+    }
+    for (const word of this.store.state.graduatedWords) {
+      if (word.userId === user.id && !seen.includes(word.wordKey)) {
+        seen.push(word.wordKey);
+      }
+    }
+    return seen.length;
+  }
+
+  private enabledTypes(): string[] {
+    const result: string[] = [];
+    for (const type of WORD_QUIZ_TYPES) {
+      if (!this.store.state.disabledQuizTypes.includes(type)) {
+        result.push(type);
+      }
+    }
+    return result;
+  }
+
+  private typeLabel(type: string): string {
+    if (type === 'audio') {
+      return this.t('Listening', '听音选义');
+    }
+    if (type === 'meaning') {
+      return this.t('Meaning', '看义选词');
+    }
+    if (type === 'spelling') {
+      return this.t('Spelling', '拼写');
+    }
+    if (type === 'sound') {
+      return this.t('Sound', '音标辨词');
+    }
+    return this.t('Sound spelling', '音标分块拼写');
+  }
+
+  private percent(value: number, total: number): number {
+    if (total <= 0) {
+      return 0;
+    }
+    return Math.min(100, Math.round(value / total * 100));
   }
 
   private week(): number[] {
@@ -178,9 +270,9 @@ export struct ReportView {
           .width('100%')
 
           Row() {
-            this.stat(`${this.masteredWords()}/${this.totalWords()}`, this.t('Words mastered', '已掌握单词'))
+            this.stat(`${this.masteredWords()}/${this.totalWords()}`, this.t('Words graduated', '已毕业单词'))
             Blank()
-            this.stat(`${this.masteredSounds()}/48`, this.t('Sounds mastered', '已掌握音标'))
+            this.stat(`${this.masteredSounds()}/48`, this.t('Sounds at full score', '音标满分'))
             Blank()
             this.stat(`${this.streak()}`, this.t('Day streak', '连续天数'))
           }
@@ -267,27 +359,65 @@ export struct ReportView {
           .borderRadius(16)
 
           Column({ space: 8 }) {
-            SectionTitle({ title: this.t('Words to revisit', '需要回顾的词') })
-            if (this.weak().length === 0) {
-              Text(this.t('No weak words yet. Words answered with Again will appear here.',
-                '暂时没有弱项词。评 Again 或答错的词会出现在这里。'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-                .width('100%')
-            }
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(this.weak(), (card: SessionCard) => {
-                Text(card.word)
-                  .fontSize(13)
-                  .fontColor(Palette.warning)
-                  .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-                  .backgroundColor(Palette.warningSoft)
-                  .borderRadius(9)
-                  .margin({ right: 6, bottom: 6 })
-                  .onClick(() => this.onOpenWord(card.word))
-              }, (card: SessionCard, index: number) => `${index}_${card.key}`)
-            }
-            .width('100%')
+            SectionTitle({ title: this.t('Spot checks', '抽查次数分布') })
+            ForEach(this.spotBuckets(), (count: number, index: number) => {
+              Row({ space: 10 }) {
+                Text(index >= 3 ? this.t('3+ times', '3 次及以上') : this.t(`${index} time(s)`, `${index} 次`))
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+                  .width(92)
+                Row() {
+                  Row()
+                    .width(`${this.percent(count, this.graduatedTotal())}%`)
+                    .height(10)
+                    .backgroundColor(count > 0 ? Palette.chartBar : Palette.chartTrack)
+                    .borderRadius(5)
+                }
+                .layoutWeight(1)
+                .height(10)
+                .backgroundColor(Palette.chartTrack)
+                .borderRadius(5)
+                Text(`${count}`)
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .width(26)
+                  .textAlign(TextAlign.End)
+              }
+              .width('100%')
+            }, (count: number, index: number) => `spot_${index}_${count}`)
+          }
+          .width('100%')
+          .padding(16)
+          .backgroundColor(Palette.surface)
+          .borderRadius(16)
+
+          Column({ space: 8 }) {
+            SectionTitle({ title: this.t('Question type progress', '题型通过进度') })
+            ForEach(this.enabledTypes(), (type: string) => {
+              Row({ space: 10 }) {
+                Text(this.typeLabel(type))
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+                  .width(92)
+                Row() {
+                  Row()
+                    .width(`${this.percent(this.typePassed(type), this.taughtWords())}%`)
+                    .height(10)
+                    .backgroundColor(this.typePassed(type) > 0 ? Palette.chartBar : Palette.chartTrack)
+                    .borderRadius(5)
+                }
+                .layoutWeight(1)
+                .height(10)
+                .backgroundColor(Palette.chartTrack)
+                .borderRadius(5)
+                Text(`${this.typePassed(type)}`)
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .width(26)
+                  .textAlign(TextAlign.End)
+              }
+              .width('100%')
+            }, (type: string) => type)
           }
           .width('100%')
           .padding(16)

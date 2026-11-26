@@ -1,0 +1,311 @@
+import { AppState, DayScore, GraduatedWord, ItemState, TypeScore } from '../model/Models';
+
+// 五个词题型及其固定顺序，分数并列时按此顺序取舍
+export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell', 'listen-word'];
+
+// 同一轮同一（词，题型）最多作答次数
+export const MAX_ATTEMPTS_PER_ROUND: number = 3;
+
+// 素材不足连续降级达到该次数后记为 N/A
+export const NA_FALLBACK_LIMIT: number = 3;
+
+// 分数排序用的哨兵，避免依赖 Number.MAX_SAFE_INTEGER
+const SCORE_SENTINEL: number = 1e9;
+
+export function typeOrder(type: string): number {
+  const index = WORD_QUIZ_TYPES.indexOf(type);
+  return index < 0 ? WORD_QUIZ_TYPES.length : index;
+}
+
+// 管理模式里关闭的题型不参与出题、进度与毕业判定
+export function enabledTypes(disabled: string[]): string[] {
+  const result: string[] = [];
+  for (const type of WORD_QUIZ_TYPES) {
+    if (!disabled.includes(type)) {
+      result.push(type);
+    }
+  }
+  return result;
+}
+
+export function isTypeEnabled(type: string, disabled: string[]): boolean {
+  return WORD_QUIZ_TYPES.includes(type) && !disabled.includes(type);
+}
+
+// 连续 3 次素材不足记 N/A，此后不再参与出题与毕业判定
+export function isNA(score: TypeScore): boolean {
+  return score.fallbackCount >= NA_FALLBACK_LIMIT;
+}
+
+export function itemStateOf(state: AppState, userId: string, wordKey: string): ItemState | undefined {
+  return state.itemStates.find((item: ItemState) => item.userId === userId && item.wordKey === wordKey);
+}
+
+export function typeScoresOf(state: AppState, userId: string, wordKey: string): TypeScore[] {
+  return state.typeScores.filter((score: TypeScore) => score.userId === userId && score.wordKey === wordKey);
+}
+
+export function typeScoreOf(state: AppState, userId: string, wordKey: string, type: string): TypeScore | undefined {
+  return state.typeScores.find(
+    (score: TypeScore) => score.userId === userId && score.wordKey === wordKey && score.type === type
+  );
+}
+
+export function graduatedOf(state: AppState, userId: string, wordKey: string): GraduatedWord | undefined {
+  return state.graduatedWords.find(
+    (word: GraduatedWord) => word.userId === userId && word.wordKey === wordKey
+  );
+}
+
+export function ensureItemState(state: AppState, userId: string, wordKey: string, createdDay: string = ''): ItemState {
+  const existing = itemStateOf(state, userId, wordKey);
+  if (existing) {
+    return existing;
+  }
+  const created: ItemState = {
+    userId: userId,
+    wordKey: wordKey,
+    passDays: 0,
+    lastPassDay: '',
+    showCount: 0,
+    lastAt: 0,
+    createdDay: createdDay
+  };
+  state.itemStates.push(created);
+  return created;
+}
+
+export function ensureTypeScore(state: AppState, userId: string, wordKey: string, type: string): TypeScore {
+  const existing = typeScoreOf(state, userId, wordKey, type);
+  if (existing) {
+    return existing;
+  }
+  const created: TypeScore = {
+    userId: userId,
+    wordKey: wordKey,
+    type: type,
+    score: 0,
+    passDay: '',
+    passCount: 0,
+    fallbackCount: 0
+  };
+  state.typeScores.push(created);
+  return created;
+}
+
+// 词首次被排进学习：写 item_state 与全部 5 个题型的 type_score（隐藏题型也写行）
+export function materializeWord(state: AppState, userId: string, wordKey: string, day: string): ItemState {
+  const existing = itemStateOf(state, userId, wordKey);
+  if (existing) {
+    for (const type of WORD_QUIZ_TYPES) {
+      ensureTypeScore(state, userId, wordKey, type);
+    }
+    return existing;
+  }
+  const item: ItemState = {
+    userId: userId,
+    wordKey: wordKey,
+    passDays: 0,
+    lastPassDay: '',
+    showCount: 0,
+    lastAt: 0,
+    createdDay: day
+  };
+  state.itemStates.push(item);
+  for (const type of WORD_QUIZ_TYPES) {
+    ensureTypeScore(state, userId, wordKey, type);
+  }
+  return item;
+}
+
+// 毕业判定只看已启用且非 N/A 的题型；缺行按"未通过"处理
+export function requiredTypes(scores: TypeScore[], disabled: string[]): string[] {
+  const required: string[] = [];
+  for (const type of enabledTypes(disabled)) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    if (!score || !isNA(score)) {
+      required.push(type);
+    }
+  }
+  return required;
+}
+
+export function allRequiredPassed(scores: TypeScore[], disabled: string[]): boolean {
+  const required = requiredTypes(scores, disabled);
+  if (required.length === 0) {
+    return false;
+  }
+  for (const type of required) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    if (!score || score.passDay === '') {
+      return false;
+    }
+  }
+  return true;
+}
+
+// 全部已启用题型都 N/A 时视为已通过，避免数据质量导致死锁
+export function allTypesNA(scores: TypeScore[], disabled: string[]): boolean {
+  const enabled = enabledTypes(disabled);
+  if (enabled.length === 0) {
+    return false;
+  }
+  for (const type of enabled) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    if (!score || !isNA(score)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// 出题题型：优先最低分的未通过题型；全部通过时取最低分；全部 N/A 时返回空串
+export function pickType(scores: TypeScore[], disabled: string[]): string {
+  const enabled = enabledTypes(disabled);
+  let best = '';
+  let bestScore = SCORE_SENTINEL;
+  let bestOrder = WORD_QUIZ_TYPES.length;
+  let foundUnpassed = false;
+  for (const type of enabled) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    if (!score || isNA(score) || score.passDay !== '') {
+      continue;
+    }
+    const order = typeOrder(type);
+    if (!foundUnpassed || score.score < bestScore || (score.score === bestScore && order < bestOrder)) {
+      foundUnpassed = true;
+      best = type;
+      bestScore = score.score;
+      bestOrder = order;
+    }
+  }
+  if (foundUnpassed) {
+    return best;
+  }
+  for (const type of enabled) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    if (!score || isNA(score)) {
+      continue;
+    }
+    const order = typeOrder(type);
+    if (best === '' || score.score < bestScore || (score.score === bestScore && order < bestOrder)) {
+      best = type;
+      bestScore = score.score;
+      bestOrder = order;
+    }
+  }
+  return best;
+}
+
+export function recordFallback(score: TypeScore): void {
+  score.fallbackCount += 1;
+}
+
+// 成功按目标题型出题后，连续降级计数归零
+export function resetFallback(score: TypeScore): void {
+  score.fallbackCount = 0;
+}
+
+export function netOf(row: DayScore): number {
+  return 2 * row.correct - row.wrong;
+}
+
+export function isPassRow(row: DayScore): boolean {
+  return netOf(row) >= 1;
+}
+
+// 逐次作答暂记；跨轮与巩固继续累计到同一行
+export function tallyAttempt(
+  state: AppState,
+  userId: string,
+  day: string,
+  kind: string,
+  itemKey: string,
+  type: string,
+  correct: boolean
+): DayScore {
+  let row = state.dayScores.find(
+    (item: DayScore) => item.userId === userId && item.day === day && item.kind === kind &&
+      item.itemKey === itemKey && item.type === type
+  );
+  if (!row) {
+    row = {
+      userId: userId,
+      day: day,
+      kind: kind,
+      itemKey: itemKey,
+      type: type,
+      correct: 0,
+      wrong: 0,
+      settled: 0
+    };
+    state.dayScores.push(row);
+  }
+  if (correct) {
+    row.correct += 1;
+  } else {
+    row.wrong += 1;
+  }
+  // 已结算行再次作答时重新打开，下一次结算只统计本轮新增的作答
+  row.settled = 0;
+  return row;
+}
+
+// 日终结算：以 day_score.settled 为唯一依据，重复调用不会重复计分
+export function settleDay(state: AppState, userId: string, day: string): number {
+  const rows = state.dayScores.filter(
+    (row: DayScore) => row.userId === userId && row.day === day && row.settled === 0
+  );
+  if (rows.length === 0) {
+    return 0;
+  }
+  const passedWords: string[] = [];
+  for (const row of rows) {
+    if (row.kind === 'word') {
+      const score = ensureTypeScore(state, userId, row.itemKey, row.type);
+      score.score += netOf(row);
+      if (isPassRow(row)) {
+        if (score.passDay === '') {
+          score.passDay = day;
+        }
+        score.passCount += 1;
+        if (!passedWords.includes(row.itemKey)) {
+          passedWords.push(row.itemKey);
+        }
+      }
+    }
+    row.settled = 1;
+    // 结算后清零计数：同一天下一轮再次作答时重新累计，避免重复计分
+    row.correct = 0;
+    row.wrong = 0;
+  }
+  // pass_days 每个自然日最多 +1，同一天多题型通过不重复加
+  for (const wordKey of passedWords) {
+    const item = ensureItemState(state, userId, wordKey);
+    if (item.lastPassDay !== day) {
+      item.passDays += 1;
+      item.lastPassDay = day;
+    }
+  }
+  return rows.length;
+}
+
+// 同一轮同一（词，题型）最多 3 次作答；新建实例即新的一轮
+export class RoundAttempts {
+  private counts: Map<string, number> = new Map<string, number>();
+
+  canAttempt(wordKey: string, type: string): boolean {
+    const used = this.counts.get(`${wordKey}|${type}`);
+    return used === undefined || used < MAX_ATTEMPTS_PER_ROUND;
+  }
+
+  record(wordKey: string, type: string): boolean {
+    if (!this.canAttempt(wordKey, type)) {
+      return false;
+    }
+    const key = `${wordKey}|${type}`;
+    const used = this.counts.get(key);
+    this.counts.set(key, used === undefined ? 1 : used + 1);
+    return true;
+  }
+}

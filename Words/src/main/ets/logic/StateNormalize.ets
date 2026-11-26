@@ -24,11 +24,26 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.libraries) {
     state.libraries = [];
   }
-  if (!state.reviews) {
-    state.reviews = [];
+  if (!state.itemStates) {
+    state.itemStates = [];
+  }
+  if (!state.typeScores) {
+    state.typeScores = [];
+  }
+  if (!state.graduatedWords) {
+    state.graduatedWords = [];
+  }
+  if (!state.phonemeStates) {
+    state.phonemeStates = [];
+  }
+  if (!state.dayScores) {
+    state.dayScores = [];
   }
   if (!state.days) {
     state.days = [];
+  }
+  if (!state.consolidation) {
+    state.consolidation = [];
   }
   if (!state.roundLogs) {
     state.roundLogs = [];
@@ -51,11 +66,8 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.maxSessionsPerDay) {
       state.settings.maxSessionsPerDay = 10;
     }
-    if (!state.settings.pauseNewRatio) {
-      state.settings.pauseNewRatio = 0.5;
-    }
-    if (!state.settings.reviewBumpRatio) {
-      state.settings.reviewBumpRatio = 0.3;
+    if (!state.settings.consolidationSize) {
+      state.settings.consolidationSize = 6;
     }
     if (!state.settings.uiLanguage) {
       state.settings.uiLanguage = 'en';
@@ -130,6 +142,12 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.practiceSnapshot) {
     state.practiceSnapshot = '';
   }
+  if (!state.disabledQuizTypes) {
+    state.disabledQuizTypes = [];
+  }
+  if (!state.countedRounds) {
+    state.countedRounds = [];
+  }
   if (!state.activeUserId && state.users.length > 0) {
     state.activeUserId = state.users[0].id;
   }
@@ -165,18 +183,14 @@ export function normalizeState(raw: AppState): AppState {
       entry.builtin = false;
     }
   }
-  for (const review of state.reviews) {
-    if (!review.lapses) {
-      review.lapses = 0;
-    }
-    if (review.weakScore === undefined) {
-      review.weakScore = Math.min(6, review.lapses * 2);
-    }
-  }
   // 旧数据只在日状态里记 sessions（学完 + 练完各加一次），按两倍折算成完整轮次
   for (const day of state.days) {
     if (day.rounds === undefined) {
       day.rounds = Math.floor(day.sessions / 2);
+    }
+    // 旧存档没有 studyRounds，按普通轮数补齐
+    if (day.studyRounds === undefined) {
+      day.studyRounds = day.rounds;
     }
   }
   return state;

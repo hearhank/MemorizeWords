@@ -1,5 +1,7 @@
 # 单词题型积分与毕业抽查 — 实施计划
 
+> **已被取代（2026-11-26）**：排程、抽查与音标部分按 [`daily-learning-plan.md`](./daily-learning-plan.md) 与 [ADR 0005](./adr/0005-daily-rounds-and-appearance-review.md) 实施。本文仅保留历史记录，勿按本文开工。
+
 配套 ADR：[`0004-word-score-graduation.md`](./adr/0004-word-score-graduation.md)
 术语基线：[`CONTEXT.md`](./CONTEXT.md)
 

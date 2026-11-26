@@ -2,7 +2,6 @@ import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor } from '../data/PhonemeData';
-import { ReviewState } from '../model/Models';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
@@ -40,8 +39,7 @@ export struct SoundsView {
     }
     let count = 0;
     for (const info of PHONEMES) {
-      const review = this.store.phonemeReview(user.id, info.symbol);
-      if (review && review.mastered) {
+      if (this.store.phonemeScore(user.id, info.symbol) >= 5) {
         count += 1;
       }
     }
@@ -61,8 +59,7 @@ export struct SoundsView {
     if (!user) {
       return false;
     }
-    const review: ReviewState | undefined = this.store.phonemeReview(user.id, symbol);
-    return review !== undefined && review.mastered;
+    return this.store.phonemeScore(user.id, symbol) >= 5;
   }
 
   private hasProgress(symbol: string): boolean {
@@ -70,7 +67,7 @@ export struct SoundsView {
     if (!user) {
       return false;
     }
-    return this.store.phonemeReview(user.id, symbol) !== undefined;
+    return this.store.phonemeSeen(user.id, symbol);
   }
 
   build() {

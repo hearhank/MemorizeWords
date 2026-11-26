@@ -1,105 +1,44 @@
 import {
   AppState,
   UserProfile,
+  CardTarget,
+  ConsolidationChain,
+  ConsolidationItem,
   Cursor,
   DayState,
   DictEntry,
-  Grade,
   ItemKind,
+  ItemState,
   Library,
-  PlanResult,
   QuizPlan,
   QuizQuestion,
-  REASON_ALL_DONE,
-  REASON_DAILY_LIMIT,
   REASON_NONE,
-  REASON_NO_CARDS,
   REASON_NO_USER,
   REASON_NO_LIBRARY,
   REASON_NO_LEARNED,
-  ReviewState,
   Settings,
   SessionCard,
   Unit,
   cardShowsChinese,
   ipaFor,
   meaningFor,
-  normWord,
-  todayKey
+  normWord
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
+import { RoundContext, RoundPlan, buildRound } from './Queue';
+import { enabledTypes, graduatedOf, itemStateOf, pickType, settleDay, typeScoresOf } from './Score';
+import {
+  checksToday,
+  dailySpotQuota,
+  recheckTypeOf,
+  spotCandidates,
+  syncGraduation
+} from './Graduation';
+import { startConsolidation } from './Consolidation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-export function findReview(state: AppState, userId: string, kind: ItemKind, key: string): ReviewState | undefined {
-  return state.reviews.find((r: ReviewState) => r.userId === userId && r.kind === kind && r.key === key);
-}
-
-export function ensureReview(state: AppState, userId: string, kind: ItemKind, key: string, now: number): ReviewState {
-  const existing = findReview(state, userId, kind, key);
-  if (existing) {
-    return existing;
-  }
-  const created: ReviewState = {
-    userId: userId,
-    kind: kind,
-    key: key,
-    ease: 2.5,
-    intervalDays: 0,
-    reps: 0,
-    dueAt: 0,
-    lastGrade: -1,
-    goodStreak: 0,
-    mastered: false,
-    lastAt: 0,
-    lapses: 0,
-    weakScore: 0
-  };
-  state.reviews.push(created);
-  return created;
-}
-
-export function applyGrade(review: ReviewState, grade: Grade, now: number): void {
-  review.lastAt = now;
-  review.lastGrade = grade;
-  const weak = review.weakScore === undefined ? 0 : review.weakScore;
-  if (grade === Grade.AGAIN) {
-    review.ease = Math.max(1.3, review.ease - 0.2);
-    review.reps = 0;
-    review.intervalDays = 0;
-    review.goodStreak = 0;
-    review.mastered = false;
-    review.lapses += 1;
-    review.weakScore = Math.min(6, weak + 2);
-    review.dueAt = now + 10 * 60 * 1000;
-    return;
-  }
-  review.reps += 1;
-  if (grade === Grade.HARD) {
-    review.ease = Math.max(1.3, review.ease - 0.15);
-    review.intervalDays = review.intervalDays <= 0 ? 1 : Math.max(1, Math.round(review.intervalDays * 1.2));
-    review.goodStreak = 0;
-    review.mastered = false;
-    review.weakScore = Math.max(0, weak - 1);
-  } else {
-    if (review.reps === 1) {
-      review.intervalDays = 1;
-    } else if (review.reps === 2) {
-      review.intervalDays = 3;
-    } else {
-      review.intervalDays = Math.max(1, Math.round(review.intervalDays * review.ease));
-    }
-    review.goodStreak += 1;
-    review.lapses = Math.max(0, review.lapses - 1);
-    review.weakScore = Math.max(0, weak - 2);
-    if (review.goodStreak >= 2 && review.intervalDays >= 1) {
-      review.mastered = true;
-    }
-  }
-  review.dueAt = now + review.intervalDays * DAY_MS;
-}
 
 export function getDayState(state: AppState, userId: string, date: string): DayState {
   const key = `${userId}|${date}`;
@@ -111,8 +50,8 @@ export function getDayState(state: AppState, userId: string, date: string): DayS
       date: date,
       sessions: 0,
       rounds: 0,
-      newIntroduced: 0,
-      lastUnmasteredRatio: 0
+      studyRounds: 0,
+      newIntroduced: 0
     };
     state.days.push(day);
   }
@@ -123,6 +62,7 @@ export function getDayState(state: AppState, userId: string, date: string): DayS
 export function completeRound(state: AppState, userId: string, date: string): DayState {
   const day = getDayState(state, userId, date);
   day.rounds += 1;
+  day.studyRounds += 1;
   // sessions 继续保留给连续天数与周/月统计
   day.sessions += 1;
   return day;
@@ -229,24 +169,15 @@ export function findEntry(state: AppState, spelling: string): DictEntry | undefi
   return base ? derivedEntryFor(base, spelling) : undefined;
 }
 
-export function isUnitMastered(state: AppState, userId: string, unit: Unit): boolean {
-  if (unit.words.length === 0) {
-    return true;
-  }
-  for (const spelling of unit.words) {
-    const review = findReview(state, userId, ItemKind.WORD, normWord(spelling));
-    if (!review || !review.mastered) {
-      return false;
-    }
-  }
-  return true;
-}
-
+// 毕业口径：单元内已毕业的词数（词典未收录的词不计入）
 export function masteredCount(state: AppState, userId: string, unit: Unit): number {
   let count = 0;
   for (const spelling of unit.words) {
-    const review = findReview(state, userId, ItemKind.WORD, normWord(spelling));
-    if (review && review.mastered) {
+    if (!findEntry(state, spelling)) {
+      continue;
+    }
+    const word = graduatedOf(state, userId, normWord(spelling));
+    if (word && word.graduated === 1) {
       count += 1;
     }
   }
@@ -272,53 +203,6 @@ function nextUnit(state: AppState, userId: string, libraryId: string, unitId: st
   return null;
 }
 
-// 判定标准是“所有单元都已掌握”，不是“全部学过且当前未到期”
-export function allDone(state: AppState, userId: string): boolean {
-  const libs = userLibraries(state, userId);
-  if (libs.length === 0) {
-    return false;
-  }
-  for (const library of libs) {
-    for (const unit of library.units) {
-      if (!isUnitMastered(state, userId, unit)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-export function advanceIfComplete(state: AppState, userId: string, now: number): void {
-  let cursor = ensureCursor(state, userId, now);
-  if (!cursor) {
-    return;
-  }
-  let guard = 0;
-  while (guard < 500) {
-    guard += 1;
-    const unit = findUnit(state, userId, cursor.libraryId, cursor.unitId);
-    if (!unit) {
-      const next = nextUnit(state, userId, cursor.libraryId, cursor.unitId);
-      if (!next) {
-        return;
-      }
-      cursor.libraryId = next.libraryId;
-      cursor.unitId = next.unitId;
-      continue;
-    }
-    if (!isUnitMastered(state, userId, unit)) {
-      return;
-    }
-    const next = nextUnit(state, userId, cursor.libraryId, cursor.unitId);
-    if (!next) {
-      return;
-    }
-    cursor.libraryId = next.libraryId;
-    cursor.unitId = next.unitId;
-    cursor.updatedAt = now;
-  }
-}
-
 export function setCursor(state: AppState, userId: string, libraryId: string, unitId: string, now: number): void {
   let cursor = getCursor(state, userId);
   if (!cursor) {
@@ -331,134 +215,6 @@ export function setCursor(state: AppState, userId: string, libraryId: string, un
   cursor.updatedAt = now;
 }
 
-export function dueWordKeys(state: AppState, userId: string, now: number): string[] {
-  const libs = userLibraries(state, userId);
-  const keys: string[] = [];
-  const due = state.reviews
-    .filter((r: ReviewState) =>
-      r.userId === userId && r.kind === ItemKind.WORD && r.dueAt > 0 && r.dueAt <= now)
-    .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt);
-  for (const review of due) {
-    let inLibrary = false;
-    for (const library of libs) {
-      for (const unit of library.units) {
-        for (const spelling of unit.words) {
-          if (normWord(spelling) === review.key) {
-            inLibrary = true;
-            break;
-          }
-        }
-        if (inLibrary) {
-          break;
-        }
-      }
-      if (inLibrary) {
-        break;
-      }
-    }
-    if (inLibrary && !keys.includes(review.key)) {
-      keys.push(review.key);
-    }
-  }
-  return keys;
-}
-
-export function dueWordCount(state: AppState, userId: string, now: number): number {
-  return dueWordKeys(state, userId, now).length;
-}
-
-// 待巩固的弱项词，按弱项程度从高到低
-export function weakWordKeys(state: AppState, userId: string): string[] {
-  const weak = state.reviews
-    .filter((r: ReviewState) => r.userId === userId && r.kind === ItemKind.WORD &&
-      (r.weakScore === undefined ? 0 : r.weakScore) > 0 && findEntry(state, r.key) !== undefined)
-    .sort((a: ReviewState, b: ReviewState) => {
-      const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
-      const scoreB = b.weakScore === undefined ? 0 : b.weakScore;
-      if (scoreB !== scoreA) {
-        return scoreB - scoreA;
-      }
-      return b.lapses - a.lapses;
-    });
-  const keys: string[] = [];
-  for (const review of weak) {
-    if (!keys.includes(review.key)) {
-      keys.push(review.key);
-    }
-  }
-  return keys;
-}
-
-// 复习统计：到期单词 + 待巩固的弱项词，去重
-export function reviewWordTotal(state: AppState, userId: string, now: number): number {
-  const keys = dueWordKeys(state, userId, now);
-  for (const key of weakWordKeys(state, userId)) {
-    if (!keys.includes(key)) {
-      keys.push(key);
-    }
-  }
-  return keys.length;
-}
-
-export function duePhonemeSymbols(state: AppState, userId: string, now: number): string[] {
-  return state.reviews
-    .filter((r: ReviewState) =>
-      r.userId === userId && r.kind === ItemKind.PHONEME && r.dueAt > 0 && r.dueAt <= now)
-    .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt)
-    .map((r: ReviewState) => r.key);
-}
-
-export function newPhonemeSymbol(state: AppState, userId: string): string {
-  for (const info of PHONEMES) {
-    if (!findReview(state, userId, ItemKind.PHONEME, info.symbol)) {
-      return info.symbol;
-    }
-  }
-  return '';
-}
-
-export const WORD_RATIO = 0.7;
-
-// 48 个音标是否都已掌握；音标优先模式下全部掌握后才解锁单词
-export function allPhonemesMastered(state: AppState, userId: string): boolean {
-  for (const info of PHONEMES) {
-    const review = findReview(state, userId, ItemKind.PHONEME, info.symbol);
-    if (!review || !review.mastered) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// 取最多 limit 个尚未引入过的音标，用于一轮内引入多个新音标
-export function newPhonemeSymbols(state: AppState, userId: string, limit: number): string[] {
-  const result: string[] = [];
-  for (const info of PHONEMES) {
-    if (result.length >= limit) {
-      break;
-    }
-    if (!findReview(state, userId, ItemKind.PHONEME, info.symbol)) {
-      result.push(info.symbol);
-    }
-  }
-  return result;
-}
-
-// 按名额收集音标卡：先到期复习，剩余名额用新音标补足
-function collectSoundCards(state: AppState, userId: string, now: number, quota: number): SessionCard[] {
-  const cards: SessionCard[] = [];
-  for (const symbol of duePhonemeSymbols(state, userId, now)) {
-    if (cards.length >= quota) {
-      break;
-    }
-    cards.push(phonemeCard(symbol));
-  }
-  for (const symbol of newPhonemeSymbols(state, userId, quota - cards.length)) {
-    cards.push(phonemeCard(symbol));
-  }
-  return cards;
-}
-
 export function phonemeCard(symbol: string): SessionCard {
   const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
   return {
@@ -469,138 +225,6 @@ export function phonemeCard(symbol: string): SessionCard {
     pos: 'sound',
     meaning: info ? info.description : 'Listen and say this sound.'
   };
-}
-
-export function weakWordCards(state: AppState, userId: string, limit: number): SessionCard[] {
-  const weak = state.reviews
-    .filter((r: ReviewState) => r.userId === userId && r.kind === ItemKind.WORD &&
-      (r.weakScore === undefined ? 0 : r.weakScore) > 0)
-    .sort((a: ReviewState, b: ReviewState) => {
-      const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
-      const scoreB = b.weakScore === undefined ? 0 : b.weakScore;
-      if (scoreB !== scoreA) {
-        return scoreB - scoreA;
-      }
-      return b.lapses - a.lapses;
-    });
-  const cards: SessionCard[] = [];
-  for (const review of weak) {
-    if (cards.length >= limit) {
-      break;
-    }
-    const entry = findEntry(state, review.key);
-    if (entry) {
-      cards.push(toCard(entry, state));
-    }
-  }
-  return cards;
-}
-
-// 把弱项词并入本轮练习的单词队列，已存在的词不重复添加
-export function withWeakWords(words: string[], weak: SessionCard[]): string[] {
-  const result = words.slice();
-  for (const card of weak) {
-    if (!result.includes(card.key)) {
-      result.push(card.key);
-    }
-  }
-  return result;
-}
-
-// 额外轮次没有新词/到期词时，从当前词库补足已学但不该复习的旧词：最久没碰过的优先
-export function oldLearnedWordCards(state: AppState, userId: string, libraryId: string,
-  exclude: string[], limit: number, now: number): SessionCard[] {
-  if (limit <= 0) {
-    return [];
-  }
-  const library = userLibraries(state, userId).find((l: Library) => l.id === libraryId);
-  if (!library) {
-    return [];
-  }
-  const learned: ReviewState[] = [];
-  for (const unit of library.units) {
-    for (const spelling of unit.words) {
-      const key = normWord(spelling);
-      const review = findReview(state, userId, ItemKind.WORD, key);
-      // 已学过、且现在不需要复习（到期时间在未来）
-      if (!review || review.dueAt <= 0 || review.dueAt <= now) {
-        continue;
-      }
-      if (exclude.includes(key)) {
-        continue;
-      }
-      if (learned.some((r: ReviewState) => r.key === key)) {
-        continue;
-      }
-      learned.push(review);
-    }
-  }
-  learned.sort((a: ReviewState, b: ReviewState) => {
-    if (a.lastAt !== b.lastAt) {
-      return a.lastAt - b.lastAt;
-    }
-    const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
-    const scoreB = b.weakScore === undefined ? 0 : b.weakScore;
-    return scoreB - scoreA;
-  });
-  const cards: SessionCard[] = [];
-  for (const review of learned) {
-    if (cards.length >= limit) {
-      break;
-    }
-    const entry = findEntry(state, review.key);
-    if (entry) {
-      cards.push(toCard(entry, state));
-    }
-  }
-  return cards;
-}
-
-// 图表分桶：0 已逾期，1 今天，2..15 对应未来 1..14 天；只统计选中词库里的单词
-export function dueWordBuckets(state: AppState, userId: string, libraryIds: string[], now: number,
-  days: number = 14): string[][] {
-  const total = days + 2;
-  const buckets: string[][] = [];
-  for (let i = 0; i < total; i++) {
-    buckets.push([]);
-  }
-  const allowed: string[] = [];
-  for (const library of state.libraries) {
-    if (library.userId !== userId) {
-      continue;
-    }
-    if (libraryIds.length > 0 && !libraryIds.includes(library.id)) {
-      continue;
-    }
-    for (const unit of library.units) {
-      for (const spelling of unit.words) {
-        const key = normWord(spelling);
-        if (!allowed.includes(key)) {
-          allowed.push(key);
-        }
-      }
-    }
-  }
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const startOfToday = start.getTime();
-  for (const review of state.reviews) {
-    if (review.userId !== userId || review.kind !== ItemKind.WORD || review.dueAt <= 0) {
-      continue;
-    }
-    if (!allowed.includes(review.key)) {
-      continue;
-    }
-    const offset = Math.floor((review.dueAt - startOfToday) / DAY_MS);
-    let bucket = offset < 0 ? 0 : offset + 1;
-    if (bucket > total - 1) {
-      continue;
-    }
-    if (!buckets[bucket].includes(review.key)) {
-      buckets[bucket].push(review.key);
-    }
-  }
-  return buckets;
 }
 
 function dateKeyOffset(days: number): string {
@@ -743,38 +367,12 @@ export function reminderDaysOfWeek(todayWeekday: number, skipToday: boolean): nu
   return days;
 }
 
-function toCard(entry: DictEntry, state: AppState): SessionCard {
-  return {
-    kind: ItemKind.WORD,
-    key: normWord(entry.word),
-    word: entry.word,
-    ipa: ipaFor(entry, state.settings.ipaAccent),
-    pos: entry.pos,
-    meaning: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage))
-  };
-}
-
-function interleave(a: string[], b: string[]): string[] {
-  const out: string[] = [];
-  const max = Math.max(a.length, b.length);
-  for (let i = 0; i < max; i++) {
-    if (i < a.length) {
-      out.push(a[i]);
-    }
-    if (i < b.length) {
-      out.push(b[i]);
-    }
-  }
-  return out;
-}
-
 export function effectiveSettings(state: AppState, userId: string): Settings {
   const base = state.settings;
   const result: Settings = {
     wordsPerSession: base.wordsPerSession,
     maxSessionsPerDay: base.maxSessionsPerDay,
-    pauseNewRatio: base.pauseNewRatio,
-    reviewBumpRatio: base.reviewBumpRatio,
+    consolidationSize: base.consolidationSize,
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,
@@ -798,193 +396,8 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     if (user.maxSessionsPerDay !== undefined) {
       result.maxSessionsPerDay = user.maxSessionsPerDay;
     }
-    if (user.pauseNewRatio !== undefined) {
-      result.pauseNewRatio = user.pauseNewRatio;
-    }
   }
   return result;
-}
-
-export function buildStudyPlan(state: AppState, userId: string, now: number): PlanResult {
-  if (!userId) {
-    return { cards: [], reason: REASON_NO_USER };
-  }
-  const cfg = effectiveSettings(state, userId);
-  const base = cfg.wordsPerSession;
-  const dueSoundCount = duePhonemeSymbols(state, userId, now).length;
-  // 复习量偏大时单轮最多增加 30%，多出的名额只给到期复习卡
-  const extraBudget = Math.floor(base * cfg.reviewBumpRatio);
-  // 音标优先：音标全部掌握之前只安排音标卡；每轮数量不小于用户设置
-  if (cfg.studyMode === 'sounds' && !allPhonemesMastered(state, userId)) {
-    const target = dueSoundCount > base ? Math.min(dueSoundCount, base + extraBudget) : base;
-    const cards = collectSoundCards(state, userId, now, target);
-    const soundDay = getDayState(state, userId, todayKey());
-    if (soundDay.rounds >= cfg.maxSessionsPerDay) {
-      return { cards: [], reason: REASON_DAILY_LIMIT };
-    }
-    return { cards: cards, reason: cards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
-  }
-  // 混合学习：单词 70%、音标 30%
-  const wordQuota = cfg.studyMode === 'sounds' ? base : Math.max(1, Math.round(base * WORD_RATIO));
-  const soundQuota = cfg.studyMode === 'sounds' ? base : Math.max(1, base - wordQuota);
-  let soundTarget = soundQuota;
-  if (dueSoundCount > soundQuota) {
-    soundTarget = soundQuota + Math.min(dueSoundCount - soundQuota, extraBudget);
-  }
-  // 多收集一些音标，单词不足时用来补足每轮数量
-  const soundPool = collectSoundCards(state, userId, now, Math.max(soundTarget, base));
-  const soundCards = soundPool.slice(0, soundTarget);
-  const libs = userLibraries(state, userId);
-  if (libs.length === 0) {
-    if (cfg.studyMode === 'sounds' && soundCards.length > 0) {
-      return { cards: soundCards, reason: REASON_NONE };
-    }
-    return { cards: [], reason: REASON_NO_LIBRARY };
-  }
-  advanceIfComplete(state, userId, now);
-  const day = getDayState(state, userId, todayKey());
-  if (allDone(state, userId) && soundCards.length === 0 && day.rounds === 0) {
-    return { cards: [], reason: REASON_ALL_DONE };
-  }
-  if (day.rounds >= cfg.maxSessionsPerDay) {
-    return { cards: [], reason: REASON_DAILY_LIMIT };
-  }
-  const cursor = ensureCursor(state, userId, now);
-  if (!cursor) {
-    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_NO_LIBRARY };
-  }
-  const unit = findUnit(state, userId, cursor.libraryId, cursor.unitId);
-  if (!unit && day.rounds === 0) {
-    return { cards: soundCards, reason: soundCards.length > 0 ? REASON_NONE : REASON_ALL_DONE };
-  }
-
-  const due = dueWordKeys(state, userId, now);
-  const newKeys: string[] = [];
-  if (unit) {
-    for (const spelling of unit.words) {
-      const key = normWord(spelling);
-      const review = findReview(state, userId, ItemKind.WORD, key);
-      const entry = findEntry(state, spelling);
-      if (!review && entry) {
-        newKeys.push(key);
-      }
-    }
-  }
-
-  // 单词名额 = 设置总数里单词应占的部分；音标卡不足的空位补给单词
-  const soundDeficit = cfg.studyMode === 'sounds' ? 0 : Math.max(0, soundTarget - soundCards.length);
-  let wordLimit = wordQuota + soundDeficit;
-  // 到期单词多时扩张，但不超过本轮剩余的扩展名额
-  if (due.length > wordQuota) {
-    const remainingBudget = Math.max(0, extraBudget - (soundTarget - soundQuota));
-    wordLimit += Math.min(due.length - wordQuota, remainingBudget);
-  }
-  wordLimit = Math.max(1, wordLimit);
-
-  let picked: string[] = [];
-  if (day.rounds === 0) {
-    picked = newKeys.slice(0, wordLimit);
-    if (picked.length < wordLimit) {
-      for (const key of due) {
-        if (picked.length >= wordLimit) {
-          break;
-        }
-        if (!picked.includes(key)) {
-          picked.push(key);
-        }
-      }
-    }
-  } else {
-    const allowNew = day.lastUnmasteredRatio <= cfg.pauseNewRatio;
-    const reviews = due.slice(0, wordLimit);
-    picked = reviews.slice();
-    if (allowNew && picked.length < wordLimit) {
-      const fresh = newKeys.slice(0, wordLimit - picked.length);
-      picked = interleave(picked, fresh);
-    }
-  }
-
-  const cards: SessionCard[] = [];
-  for (const key of picked) {
-    const entry = findEntry(state, key);
-    if (entry) {
-      cards.push(toCard(entry, state));
-    }
-  }
-  // 新词与到期词不足时，用最久未复习的旧词补足单词名额；
-  // 每天第 0 轮同样适用，避免当前单元没有新词、也没有到期词时没有内容可学
-  if (cards.length < wordLimit) {
-    const oldCards = oldLearnedWordCards(state, userId, cursor.libraryId, picked, wordLimit - cards.length, now);
-    for (const card of oldCards) {
-      cards.push(card);
-    }
-  }
-  // 单词不足时，用剩余音标卡补足到用户设置的每轮数量
-  if (soundCards.length + cards.length < base) {
-    const need = base - soundCards.length - cards.length;
-    const extra = soundPool.slice(soundCards.length, soundCards.length + need);
-    for (const card of extra) {
-      soundCards.push(card);
-    }
-  }
-  const all = soundCards.concat(cards);
-  return { cards: all, reason: all.length > 0 ? REASON_NONE : REASON_NO_CARDS };
-}
-
-// 只复习到期内容：按遗忘曲线的到期时间从早到晚取，数量不超过每轮学习个数，不引入新词/新音标
-export function buildReviewPlan(state: AppState, userId: string, now: number): PlanResult {
-  if (!userId) {
-    return { cards: [], reason: REASON_NO_USER };
-  }
-  const base = Math.max(1, effectiveSettings(state, userId).wordsPerSession);
-  const dueWords = dueWordKeys(state, userId, now);
-  const dueSounds = duePhonemeSymbols(state, userId, now);
-  const due = state.reviews
-    .filter((r: ReviewState) => r.userId === userId && r.dueAt > 0 && r.dueAt <= now)
-    .sort((a: ReviewState, b: ReviewState) => a.dueAt - b.dueAt);
-  const cards: SessionCard[] = [];
-  for (const review of due) {
-    if (cards.length >= base) {
-      break;
-    }
-    if (review.kind === ItemKind.WORD) {
-      if (!dueWords.includes(review.key)) {
-        continue;
-      }
-      const entry = findEntry(state, review.key);
-      if (entry) {
-        cards.push(toCard(entry, state));
-      }
-    } else if (review.kind === ItemKind.PHONEME) {
-      if (!dueSounds.includes(review.key)) {
-        continue;
-      }
-      cards.push(phonemeCard(review.key));
-    }
-  }
-  // 到期内容不足一轮时，用待巩固的弱项词补足，仍不引入新词
-  if (cards.length < base) {
-    const added: string[] = [];
-    for (const card of cards) {
-      if (card.kind === ItemKind.WORD) {
-        added.push(card.key);
-      }
-    }
-    for (const key of weakWordKeys(state, userId)) {
-      if (cards.length >= base) {
-        break;
-      }
-      if (added.includes(key)) {
-        continue;
-      }
-      const entry = findEntry(state, key);
-      if (entry) {
-        cards.push(toCard(entry, state));
-        added.push(key);
-      }
-    }
-  }
-  return { cards: cards, reason: cards.length > 0 ? REASON_NONE : REASON_NO_CARDS };
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -1197,42 +610,37 @@ export function buildFillPlan(word: string, random: () => number = Math.random):
   return { maskedWord: chars.join(''), options: shuffleWith(tiles, random) };
 }
 
-function practiceWordKeys(state: AppState, userId: string, now: number): string[] {
+function practiceWordKeys(state: AppState, userId: string): string[] {
+  // 已学过的词不限于当前单元：按最近出现时间取前 10 个
+  const learned = state.itemStates
+    .filter((item: ItemState) => item.userId === userId && item.showCount > 0)
+    .sort((a: ItemState, b: ItemState) => b.lastAt - a.lastAt);
   const keys: string[] = [];
-  const due = dueWordKeys(state, userId, now);
-  for (const key of due) {
-    if (!keys.includes(key)) {
-      keys.push(key);
+  for (const item of learned) {
+    if (!findEntry(state, item.wordKey) || keys.includes(item.wordKey)) {
+      continue;
     }
-  }
-  // 已学过的词不限于当前单元：换单元或刚学完一轮后也能直接练习
-  const learned = state.reviews
-    .filter((r: ReviewState) =>
-      r.userId === userId && r.kind === ItemKind.WORD && r.reps > 0)
-    .sort((a: ReviewState, b: ReviewState) => b.lastAt - a.lastAt);
-  for (const review of learned) {
-    if (!keys.includes(review.key)) {
-      keys.push(review.key);
-    }
+    keys.push(item.wordKey);
   }
   return keys.slice(0, 10);
 }
 
-export function buildQuiz(state: AppState, userId: string, now: number): QuizPlan {
+export function buildQuiz(state: AppState, userId: string, now: number,
+  disabledTypes: string[] = []): QuizPlan {
   if (!userId) {
     return { questions: [], reason: REASON_NO_USER };
   }
   if (userLibraries(state, userId).length === 0) {
     return { questions: [], reason: REASON_NO_LIBRARY };
   }
-  const keys = practiceWordKeys(state, userId, now);
+  const keys = practiceWordKeys(state, userId);
   if (keys.length === 0) {
     return { questions: [], reason: REASON_NO_LEARNED };
   }
-  return buildQuizForKeys(state, userId, keys);
+  return buildQuizForKeys(state, userId, keys, disabledTypes);
 }
 
-export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell'];
+export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell', 'listen-word'];
 
 const QUIZ_SAMPLE_TRIES = 240;
 
@@ -1388,6 +796,33 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     }
     return wordQuestionOfType(state, entry, 'spelling');
   }
+  if (type === 'listen-word') {
+    // 听单词发音，从单词选项中选出正确的那个
+    const others = sampleWordDistractors(state.dictionary, key, 3, '');
+    if (others.length >= 1) {
+      const words: string[] = [entry.word];
+      for (const word of others) {
+        words.push(word);
+      }
+      const options = shuffle(words);
+      let correct = 0;
+      for (let j = 0; j < options.length; j++) {
+        if (normWord(options[j]) === key) {
+          correct = j;
+        }
+      }
+      return {
+        kind: ItemKind.WORD,
+        type: 'listen-word',
+        key: key,
+        prompt: entry.word,
+        hint: '',
+        options: options,
+        correctIndex: correct
+      };
+    }
+    return wordQuestionOfType(state, entry, 'meaning');
+  }
   if (type === 'listen-spell') {
     // 先按音标切块做选项；对齐不可靠时退回字母填空，仍不再要求键盘输入
     const phonemePlan = buildPhonemeFillPlan(entry.word, ipaFor(entry, state.settings.ipaAccent));
@@ -1438,14 +873,17 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
   };
 }
 
-export function buildWordQuestion(state: AppState, key: string, typeIndex: number): QuizQuestion | null {
+export function buildWordQuestion(state: AppState, key: string, typeIndex: number,
+  disabledTypes: string[] = []): QuizQuestion | null {
   const entry = findEntry(state, key);
   if (!entry) {
     return null;
   }
-  const size = WORD_QUIZ_TYPES.length;
+  const allowed = enabledTypes(disabledTypes);
+  const pool = allowed.length > 0 ? allowed : WORD_QUIZ_TYPES;
+  const size = pool.length;
   const offset = ((typeIndex % size) + size) % size;
-  return wordQuestionOfType(state, entry, WORD_QUIZ_TYPES[offset]);
+  return wordQuestionOfType(state, entry, pool[offset]);
 }
 
 // 指定题型的单题生成：返回的 question.type 可能与请求的不同（缺数据时会降级）
@@ -1567,16 +1005,395 @@ export function rebuildQuestion(state: AppState, userId: string, question: QuizQ
   return wordQuestionOfType(state, entry, question.type);
 }
 
-export function buildQuizForKeys(state: AppState, userId: string, keys: string[]): QuizPlan {
+export function buildQuizForKeys(state: AppState, userId: string, keys: string[],
+  disabledTypes: string[] = []): QuizPlan {
   if (keys.length === 0) {
     return { questions: [], reason: REASON_NO_LEARNED };
   }
   const questions: QuizQuestion[] = [];
   for (let i = 0; i < keys.length; i++) {
-    const question = buildWordQuestion(state, keys[i], i);
+    const question = buildWordQuestion(state, keys[i], i, disabledTypes);
     if (question) {
       questions.push(question);
     }
   }
   return { questions: questions, reason: questions.length > 0 ? REASON_NONE : REASON_NO_LEARNED };
+}
+
+// ─────────────────────────────────────────────────────────────
+// 新排程层（P3）：按《每日学习流程》第 1 节组合五个纯逻辑模块。
+// ─────────────────────────────────────────────────────────────
+
+// 每日学习节奏：新字段按 >= 0 判断"已设置"，0 是合法值
+export interface DailySettings {
+  wordsPerSession: number;
+  maxSessionsPerDay: number;
+  newWordsPerDay: number;
+  phonemeEnabled: boolean;
+  phonemesPerDay: number;
+  consolidationSize: number;
+}
+
+export interface SettleOutcome {
+  settled: number;
+  graduated: string[];
+}
+
+export const DEFAULT_WORDS_PER_SESSION: number = 12;
+export const DEFAULT_SESSIONS_PER_DAY: number = 10;
+export const DEFAULT_NEW_WORDS_PER_DAY: number = 6;
+export const DEFAULT_PHONEMES_PER_DAY: number = 3;
+
+function clampSetting(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
+export function dailySettings(state: AppState, userId: string): DailySettings {
+  const user = state.users.find((item: UserProfile) => item.id === userId);
+  let words = DEFAULT_WORDS_PER_SESSION;
+  let rounds = DEFAULT_SESSIONS_PER_DAY;
+  let newWords = DEFAULT_NEW_WORDS_PER_DAY;
+  let phonemeEnabled = true;
+  let phonemes = DEFAULT_PHONEMES_PER_DAY;
+  if (user) {
+    // 旧语义里 0 表示未设置；这里按 0 回退默认值
+    if (user.wordsPerSession !== undefined && user.wordsPerSession > 0) {
+      words = clampSetting(user.wordsPerSession, 8, 16);
+    }
+    if (user.maxSessionsPerDay !== undefined && user.maxSessionsPerDay > 0) {
+      rounds = clampSetting(user.maxSessionsPerDay, 1, 20);
+    }
+    if (user.newWordsPerDay !== undefined && user.newWordsPerDay >= 0) {
+      newWords = clampSetting(user.newWordsPerDay, 0, 12);
+    }
+    if (user.phonemeEnabled !== undefined) {
+      phonemeEnabled = user.phonemeEnabled;
+    }
+    if (user.phonemesPerDay !== undefined && user.phonemesPerDay >= 0) {
+      phonemes = clampSetting(user.phonemesPerDay, 0, 6);
+    }
+  }
+  const size = clampSetting(state.settings.consolidationSize, 4, 12);
+  return {
+    wordsPerSession: words,
+    maxSessionsPerDay: rounds,
+    newWordsPerDay: newWords,
+    phonemeEnabled: phonemeEnabled,
+    phonemesPerDay: phonemes,
+    consolidationSize: size
+  };
+}
+
+export function dayKeyOf(now: number): string {
+  const d = new Date(now);
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const mm = m < 10 ? `0${m}` : `${m}`;
+  const dd = day < 10 ? `0${day}` : `${day}`;
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+export function dayStartOf(now: number): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+export function dayEndOf(now: number): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() + DAY_MS;
+}
+
+// 当天已完成的普通轮数 + 1
+export function nextRoundIndex(state: AppState, userId: string, day: string): number {
+  return getDayState(state, userId, day).studyRounds + 1;
+}
+
+// 尚未学过的词：当前单元优先，不足时再按词库顺序补其他单元
+export function newWordCandidates(state: AppState, userId: string): string[] {
+  const keys: string[] = [];
+  const collect = (unit: Unit | undefined): void => {
+    if (!unit) {
+      return;
+    }
+    for (const spelling of unit.words) {
+      const key = normWord(spelling);
+      if (keys.includes(key)) {
+        continue;
+      }
+      if (!findEntry(state, spelling)) {
+        continue;
+      }
+      if (itemStateOf(state, userId, key) || graduatedOf(state, userId, key)) {
+        continue;
+      }
+      keys.push(key);
+    }
+  };
+  const current = currentUnit(state, userId);
+  collect(current);
+  for (const library of userLibraries(state, userId)) {
+    for (const unit of library.units) {
+      if (current && unit.id === current.id) {
+        continue;
+      }
+      collect(unit);
+    }
+  }
+  return keys;
+}
+
+// 一轮构成：补考 → 今日新词复现 → 待满日 → 抽查 → 旧词 → 新词
+export function buildRoundPlan(
+  state: AppState,
+  userId: string,
+  now: number,
+  roundIndex: number,
+  newCandidates: string[],
+  disabledTypes: string[] = [],
+  random?: () => number
+): RoundPlan {
+  const cfg = dailySettings(state, userId);
+  const ctx: RoundContext = {
+    state: state,
+    userId: userId,
+    day: dayKeyOf(now),
+    dayStart: dayStartOf(now),
+    dayEnd: dayEndOf(now),
+    roundIndex: roundIndex,
+    wordsPerSession: cfg.wordsPerSession,
+    maxSessionsPerDay: cfg.maxSessionsPerDay,
+    newWordsPerDay: cfg.newWordsPerDay,
+    phonemesPerDay: cfg.phonemesPerDay,
+    phonemeEnabled: cfg.phonemeEnabled,
+    disabledTypes: disabledTypes,
+    newCandidates: newCandidates,
+    now: now,
+    random: random
+  };
+  return buildRound(ctx);
+}
+
+// 出题题型：补考沿用冻结题型；否则取最低分的未通过已启用题型
+export function questionTypeFor(
+  state: AppState,
+  userId: string,
+  wordKey: string,
+  disabledTypes: string[] = []
+): string {
+  const pending = recheckTypeOf(state, userId, wordKey);
+  if (pending !== '') {
+    return pending;
+  }
+  return pickType(typeScoresOf(state, userId, wordKey), disabledTypes);
+}
+
+// 结算当天未结算的作答，并对涉及的词执行毕业判定
+export function settleAndGraduate(
+  state: AppState,
+  userId: string,
+  day: string,
+  now: number,
+  disabledTypes: string[] = []
+): SettleOutcome {
+  const touched: string[] = [];
+  for (const row of state.dayScores) {
+    if (row.userId !== userId || row.day !== day || row.settled !== 0 || row.kind !== 'word') {
+      continue;
+    }
+    if (!touched.includes(row.itemKey)) {
+      touched.push(row.itemKey);
+    }
+  }
+  const settled = settleDay(state, userId, day);
+  const graduated: string[] = [];
+  for (const key of touched) {
+    if (syncGraduation(state, userId, key, disabledTypes, now)) {
+      graduated.push(key);
+    }
+  }
+  return { settled: settled, graduated: graduated };
+}
+
+// 第 1 轮结束后生成巩固链；题型在此冻结，恢复会话时不再随机重建
+export function startConsolidationAfterRound(
+  state: AppState,
+  userId: string,
+  roundIndex: number,
+  roundEndAt: number,
+  cards: CardTarget[],
+  singleRoundDay: boolean,
+  disabledTypes: string[] = [],
+  random?: () => number
+): ConsolidationChain | null {
+  const cfg = dailySettings(state, userId);
+  const day = dayKeyOf(roundEndAt);
+  const candidates: ConsolidationItem[] = [];
+  const newKeys: string[] = [];
+  for (const card of cards) {
+    if (card.kind === ItemKind.WORD) {
+      let type = questionTypeFor(state, userId, card.key, disabledTypes);
+      if (type === '') {
+        type = 'meaning';
+      }
+      candidates.push({ kind: ItemKind.WORD, key: card.key, type: type });
+      const item = itemStateOf(state, userId, card.key);
+      if (item && item.createdDay === day) {
+        newKeys.push(card.key);
+      }
+    } else if (card.kind === ItemKind.PHONEME) {
+      candidates.push({ kind: ItemKind.PHONEME, key: card.key, type: 'sound' });
+    }
+  }
+  return startConsolidation(
+    state,
+    userId,
+    day,
+    roundIndex,
+    roundEndAt,
+    candidates,
+    cfg.consolidationSize,
+    newKeys,
+    singleRoundDay,
+    random
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// 今日指标（视图用）
+// ─────────────────────────────────────────────────────────────
+
+// 已进入学习但尚未毕业的词数；item_state 在毕业时删除
+export function ungraduatedCount(state: AppState, userId: string): number {
+  let count = 0;
+  for (const item of state.itemStates) {
+    if (item.userId === userId) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// 待满日：required 题型已齐、但还没满 3 个自然日
+export function waitingFullDayCount(state: AppState, userId: string): number {
+  let count = 0;
+  for (const word of state.graduatedWords) {
+    if (word.userId === userId && word.graduated === 0) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// 今日待抽查：毕业满 7 天且距上次抽查满 7 天
+export function spotDueCount(state: AppState, userId: string, now: number): number {
+  return spotCandidates(state, userId, now).length;
+}
+
+// 当日抽查额度还剩多少
+export function spotQuotaLeft(state: AppState, userId: string, now: number): number {
+  const cfg = dailySettings(state, userId);
+  const quota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay);
+  return Math.max(0, quota - checksToday(state, userId, dayStartOf(now), dayEndOf(now)));
+}
+
+// 单元毕业推进与轮次计数（P4 接线用）
+// ─────────────────────────────────────────────────────────────
+
+// 单元内所有词典收录的单词都已毕业；空单元不算完成，避免游标空转
+export function isUnitGraduated(state: AppState, userId: string, unit: Unit): boolean {
+  let studied = 0;
+  for (const spelling of unit.words) {
+    if (!findEntry(state, spelling)) {
+      continue;
+    }
+    studied += 1;
+    const word = graduatedOf(state, userId, normWord(spelling));
+    if (!word || word.graduated !== 1) {
+      return false;
+    }
+  }
+  return studied > 0;
+}
+
+// 全部单元都已毕业
+export function allUnitsGraduated(state: AppState, userId: string): boolean {
+  const libs = userLibraries(state, userId);
+  if (libs.length === 0) {
+    return false;
+  }
+  for (const library of libs) {
+    for (const unit of library.units) {
+      if (unit.words.length === 0) {
+        continue;
+      }
+      if (!isUnitGraduated(state, userId, unit)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// 新模型下按毕业结果推进游标，取代旧的 review.mastered 判定
+export function advanceCursorIfGraduated(state: AppState, userId: string, now: number): void {
+  const cursor = ensureCursor(state, userId, now);
+  if (!cursor) {
+    return;
+  }
+  let guard = 0;
+  while (guard < 500) {
+    guard += 1;
+    const unit = findUnit(state, userId, cursor.libraryId, cursor.unitId);
+    if (!unit) {
+      const next = nextUnit(state, userId, cursor.libraryId, cursor.unitId);
+      if (!next) {
+        return;
+      }
+      cursor.libraryId = next.libraryId;
+      cursor.unitId = next.unitId;
+      continue;
+    }
+    if (!isUnitGraduated(state, userId, unit)) {
+      return;
+    }
+    const next = nextUnit(state, userId, cursor.libraryId, cursor.unitId);
+    if (!next) {
+      return;
+    }
+    cursor.libraryId = next.libraryId;
+    cursor.unitId = next.unitId;
+    cursor.updatedAt = now;
+  }
+}
+
+// 轮次计数键：用户|日期#轮次#类型#阶段；phase 区分“出题计数”与“完成计数”
+export function roundCountKey(userId: string, day: string, roundIndex: number, kind: string,
+  phase: string): string {
+  return `${userId}|${day}#${roundIndex}#${kind}#${phase}`;
+}
+
+function countKeyDayOf(key: string): string {
+  const bar = key.indexOf('|');
+  const rest = bar < 0 ? key : key.substring(bar + 1);
+  const hash = rest.indexOf('#');
+  return hash < 0 ? rest : rest.substring(0, hash);
+}
+
+// 同一个键只计一次，同时清掉非当天的键
+export function claimRoundCount(state: AppState, userId: string, day: string, roundIndex: number,
+  kind: string, phase: string): boolean {
+  state.countedRounds = state.countedRounds.filter((key: string) => countKeyDayOf(key) === day);
+  const key = roundCountKey(userId, day, roundIndex, kind, phase);
+  if (state.countedRounds.includes(key)) {
+    return false;
+  }
+  state.countedRounds.push(key);
+  return true;
+}
+
+// 删档/重置时清掉该用户的计数键
+export function dropCountedRoundsOf(state: AppState, userId: string): void {
+  state.countedRounds = state.countedRounds.filter((key: string) => !key.startsWith(`${userId}|`));
 }

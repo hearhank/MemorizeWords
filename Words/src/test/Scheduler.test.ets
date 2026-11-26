@@ -4,11 +4,10 @@ import {
   UserProfile,
   DayState,
   DictEntry,
-  Grade,
+  GraduatedWord,
   ItemKind,
+  ItemState,
   Library,
-  ReviewState,
-  SessionCard,
   Unit,
   DEFAULT_RECALL_SECONDS,
   MAX_TTS_RATE,
@@ -22,18 +21,13 @@ import {
   ttsRateOf
 } from '../main/ets/model/Models';
 import {
-  allPhonemesMastered,
   alignPhonemeChunks,
-  applyGrade,
   buildPhonemeFillPlan,
   buildQuiz,
   buildFillPlan,
   buildSoundQuestion,
-  buildStudyPlan,
   buildWordQuestion,
   completeRound,
-  dueWordBuckets,
-  dueWordKeys,
   effectiveSettings,
   freshMilestones,
   getDayState,
@@ -44,29 +38,8 @@ import {
   rebuildQuestion,
   reminderDaysOfWeek,
   roundsFinishedToday,
-  serializeBackup,
-  weakWordCards,
-  withWeakWords
+  serializeBackup
 } from '../main/ets/logic/Scheduler';
-import { PHONEMES, PhonemeInfo } from '../main/ets/data/PhonemeData';
-
-function reviewOf(key: string, userId: string): ReviewState {
-  return {
-    userId: userId,
-    kind: ItemKind.WORD,
-    key: key,
-    ease: 2.5,
-    intervalDays: 0,
-    reps: 0,
-    dueAt: 0,
-    lastGrade: Grade.GOOD,
-    goodStreak: 0,
-    mastered: false,
-    lastAt: 0,
-    lapses: 0,
-    weakScore: 0
-  };
-}
 
 function baseState(): AppState {
   const state = createEmptyState();
@@ -103,8 +76,8 @@ function addStreak(state: AppState, userId: string, days: number): void {
       date: date,
       sessions: 1,
       rounds: 1,
-      newIntroduced: 0,
-      lastUnmasteredRatio: 0
+      studyRounds: 1,
+      newIntroduced: 0
     };
     state.days.push(item);
   }
@@ -112,204 +85,34 @@ function addStreak(state: AppState, userId: string, days: number): void {
 
 export default function schedulerTest() {
   describe('scheduler', () => {
-    it('again_resets_and_delays_ten_minutes', 0, () => {
-      const review = reviewOf('cat', 'c1');
-      review.reps = 3;
-      review.intervalDays = 10;
-      review.mastered = true;
-      review.goodStreak = 3;
-      applyGrade(review, Grade.AGAIN, 100000);
-      expect(review.reps).assertEqual(0);
-      expect(review.intervalDays).assertEqual(0);
-      expect(review.mastered).assertFalse();
-      expect(review.lapses).assertEqual(1);
-      expect(review.weakScore).assertEqual(2);
-      expect(review.dueAt).assertEqual(100000 + 10 * 60 * 1000);
-    });
-
-    it('good_moves_through_intervals_and_mastery', 0, () => {
-      const review = reviewOf('cat', 'c1');
-      applyGrade(review, Grade.GOOD, 1000);
-      expect(review.reps).assertEqual(1);
-      expect(review.intervalDays).assertEqual(1);
-      expect(review.mastered).assertFalse();
-      applyGrade(review, Grade.GOOD, 2000);
-      expect(review.reps).assertEqual(2);
-      expect(review.intervalDays).assertEqual(3);
-      expect(review.mastered).assertTrue();
-    });
-
-    it('hard_softens_weak_score_without_mastery', 0, () => {
-      const review = reviewOf('cat', 'c1');
-      review.weakScore = 3;
-      applyGrade(review, Grade.HARD, 1000);
-      expect(review.weakScore).assertEqual(2);
-      expect(review.mastered).assertFalse();
-      expect(review.intervalDays).assertEqual(1);
-    });
-
     it('user_settings_override_global_defaults', 0, () => {
       const state = baseState();
       state.settings.wordsPerSession = 12;
       state.users[0].wordsPerSession = 6;
       state.users[0].maxSessionsPerDay = 2;
-      state.users[0].pauseNewRatio = 0.4;
       const cfg = effectiveSettings(state, 'c1');
       expect(cfg.wordsPerSession).assertEqual(6);
       expect(cfg.maxSessionsPerDay).assertEqual(2);
-      expect(cfg.pauseNewRatio).assertEqual(0.4);
       const globalCfg = effectiveSettings(state, 'missing');
       expect(globalCfg.wordsPerSession).assertEqual(12);
-    });
-
-    it('sounds_only_plan_returns_phoneme_cards_without_library', 0, () => {
-      const state = baseState();
-      state.settings.studyMode = 'sounds';
-      state.libraries = [];
-      const plan = buildStudyPlan(state, 'c1', Date.now());
-      // 音标优先每轮数量等于用户设置（默认 12），应一次引入 12 个新音标
-      expect(plan.cards.length).assertEqual(12);
-      const symbols = new Set<string>();
-      for (const card of plan.cards) {
-        expect(card.kind).assertEqual(ItemKind.PHONEME);
-        symbols.add(card.key);
-      }
-      expect(symbols.size).assertEqual(plan.cards.length);
-    });
-
-    it('sounds_first_unlocks_words_after_all_sounds', 0, () => {
-      const state = baseState();
-      state.settings.studyMode = 'sounds';
-      const future = Date.now() + 60 * 60 * 1000;
-      state.reviews = PHONEMES.map((p: PhonemeInfo) => {
-        const review = reviewOf(p.symbol, 'c1');
-        review.kind = ItemKind.PHONEME;
-        review.dueAt = future;
-        review.mastered = true;
-        return review;
-      });
-      expect(allPhonemesMastered(state, 'c1')).assertTrue();
-      const plan = buildStudyPlan(state, 'c1', Date.now());
-      expect(plan.cards.some((card: SessionCard) => card.kind === ItemKind.WORD)).assertTrue();
-    });
-
-    it('sounds_first_has_no_words_until_sounds_mastered', 0, () => {
-      const state = baseState();
-      state.settings.studyMode = 'sounds';
-      const now = Date.now();
-      state.reviews = PHONEMES.map((p: PhonemeInfo) => {
-        const review = reviewOf(p.symbol, 'c1');
-        review.kind = ItemKind.PHONEME;
-        review.dueAt = now - 1000;
-        return review;
-      });
-      expect(allPhonemesMastered(state, 'c1')).assertFalse();
-      const plan = buildStudyPlan(state, 'c1', now);
-      expect(plan.cards.length).assertLarger(0);
-      for (const card of plan.cards) {
-        expect(card.kind).assertEqual(ItemKind.PHONEME);
-      }
-    });
-
-    it('mixed_mode_keeps_word_majority_with_sounds', 0, () => {
-      const state = baseState();
-      state.settings.studyMode = 'mixed';
-      state.settings.wordsPerSession = 10;
-      const now = Date.now();
-      state.reviews = PHONEMES.slice(0, 10).map((p: PhonemeInfo) => {
-        const review = reviewOf(p.symbol, 'c1');
-        review.kind = ItemKind.PHONEME;
-        review.dueAt = now - 1000;
-        return review;
-      });
-      const plan = buildStudyPlan(state, 'c1', now);
-      const sounds = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.PHONEME).length;
-      const words = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.WORD).length;
-      // 单词只有 2 个，音标名额先扩张到 6，再由多出的音标补足到每轮 10 个
-      expect(plan.cards.length).assertEqual(10);
-      expect(sounds).assertEqual(8);
-      expect(words).assertEqual(2);
-    });
-
-    it('mixed_mode_includes_new_sounds_and_words', 0, () => {
-      const state = baseState();
-      state.settings.studyMode = 'mixed';
-      state.settings.wordsPerSession = 10;
-      const plan = buildStudyPlan(state, 'c1', Date.now());
-      const sounds = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.PHONEME).length;
-      const words = plan.cards.filter((card: SessionCard) => card.kind === ItemKind.WORD).length;
-      // 单词只有 2 个，其余名额用新音标补足，保证一轮不少于设置的数量
-      expect(plan.cards.length).assertEqual(10);
-      expect(sounds).assertEqual(8);
-      expect(words).assertEqual(2);
     });
 
     it('practice_available_after_learning_in_other_unit', 0, () => {
       const state = baseState();
       const now = Date.now();
-      const learned = reviewOf('cat', 'c1');
-      learned.reps = 1;
-      learned.lastAt = now - 1000;
-      learned.dueAt = now + 24 * 60 * 60 * 1000;
-      state.reviews = [learned];
+      const learned: ItemState = {
+        userId: 'c1',
+        wordKey: 'cat',
+        passDays: 0,
+        lastPassDay: '',
+        showCount: 1,
+        lastAt: now - 1000,
+        createdDay: todayKey()
+      };
+      state.itemStates = [learned];
       const plan = buildQuiz(state, 'c1', now);
       expect(plan.reason).assertEqual('');
       expect(plan.questions.length).assertLarger(0);
-    });
-
-    it('due_word_keys_respect_due_time', 0, () => {
-      const state = baseState();
-      const now = Date.now();
-      const due = reviewOf('cat', 'c1');
-      due.dueAt = now - 1000;
-      const later = reviewOf('dog', 'c1');
-      later.dueAt = now + 60 * 60 * 1000;
-      state.reviews = [due, later];
-      const keys = dueWordKeys(state, 'c1', now);
-      expect(keys.includes('cat')).assertTrue();
-      expect(keys.includes('dog')).assertFalse();
-    });
-
-    it('weak_words_sorted_by_weak_score', 0, () => {
-      const state = baseState();
-      const low = reviewOf('cat', 'c1');
-      low.weakScore = 2;
-      const high = reviewOf('dog', 'c1');
-      high.weakScore = 6;
-      state.reviews = [low, high];
-      const cards = weakWordCards(state, 'c1', 10);
-      expect(cards.length).assertEqual(2);
-      expect(cards[0].key).assertEqual('dog');
-      expect(cards[1].key).assertEqual('cat');
-    });
-
-    it('weak_word_leaves_after_graduation', 0, () => {
-      const state = baseState();
-      const weak = reviewOf('cat', 'c1');
-      weak.weakScore = 2;
-      state.reviews = [weak];
-      applyGrade(weak, Grade.GOOD, 1000);
-      expect(weak.weakScore).assertEqual(0);
-      expect(weakWordCards(state, 'c1', 10).length).assertEqual(0);
-    });
-
-    it('sounds_first_expansion_capped_at_thirty_percent', 0, () => {
-      const state = baseState();
-      state.settings.studyMode = 'sounds';
-      state.settings.wordsPerSession = 12;
-      const now = Date.now();
-      state.reviews = PHONEMES.map((p: PhonemeInfo) => {
-        const review = reviewOf(p.symbol, 'c1');
-        review.kind = ItemKind.PHONEME;
-        review.dueAt = now - 1000;
-        return review;
-      });
-      const plan = buildStudyPlan(state, 'c1', now);
-      // 到期音标超过设置值时最多增加 30%：12 + floor(12 * 0.3) = 15
-      expect(plan.cards.length).assertEqual(15);
-      for (const card of plan.cards) {
-        expect(card.kind).assertEqual(ItemKind.PHONEME);
-      }
     });
 
     it('word_question_keeps_kind_and_type', 0, () => {
@@ -334,92 +137,6 @@ export default function schedulerTest() {
         expect(question.options.includes('cat')).assertTrue();
         expect(question.options[question.correctIndex]).assertEqual('cat');
       }
-    });
-
-    it('extra_round_fills_with_old_learned_words', 0, () => {
-      const state = baseState();
-      const now = Date.now();
-      const cat = reviewOf('cat', 'c1');
-      cat.mastered = true;
-      cat.dueAt = now + 3 * 24 * 60 * 60 * 1000;
-      cat.lastAt = now - 3000;
-      const dog = reviewOf('dog', 'c1');
-      dog.mastered = true;
-      dog.dueAt = now + 5 * 24 * 60 * 60 * 1000;
-      dog.lastAt = now - 1000;
-      state.reviews = [cat, dog];
-      // 标签成今天已完成一轮，额外轮次没有新词也没有到期词
-      const day = getDayState(state, 'c1', todayKey());
-      day.rounds = 1;
-      const plan = buildStudyPlan(state, 'c1', now);
-      const words = plan.cards
-        .filter((card: SessionCard) => card.kind === ItemKind.WORD)
-        .map((card: SessionCard) => card.key);
-      // 用最久没碰过的旧词补足，且按 lastAt 从早到晚
-      expect(words.includes('cat')).assertTrue();
-      expect(words.includes('dog')).assertTrue();
-      expect(words[0]).assertEqual('cat');
-    });
-
-    it('first_round_fills_short_plan_with_old_words', 0, () => {
-      const state = baseState();
-      const now = Date.now();
-      const cat = reviewOf('cat', 'c1');
-      cat.mastered = true;
-      cat.dueAt = now + 3 * 24 * 60 * 60 * 1000;
-      state.reviews = [cat];
-      const plan = buildStudyPlan(state, 'c1', now);
-      const words = plan.cards
-        .filter((card: SessionCard) => card.kind === ItemKind.WORD)
-        .map((card: SessionCard) => card.key);
-      // 首轮只有 1 个新词，名额不足时用已学但未到期的旧词补足，且排在已选词之后
-      expect(words[0]).assertEqual('dog');
-      expect(words.includes('cat')).assertTrue();
-    });
-
-    it('due_buckets_group_words_by_day', 0, () => {
-      const state = baseState();
-      const now = new Date();
-      now.setHours(10, 0, 0, 0);
-      const today = now.getTime();
-      const overdue = reviewOf('cat', 'c1');
-      overdue.dueAt = today - 24 * 60 * 60 * 1000;
-      const later = reviewOf('dog', 'c1');
-      later.dueAt = today + 1000;
-      state.reviews = [overdue, later];
-      const buckets = dueWordBuckets(state, 'c1', [], today);
-      expect(buckets[0].includes('cat')).assertTrue();
-      expect(buckets[1].includes('dog')).assertTrue();
-      expect(buckets[2].length).assertEqual(0);
-    });
-
-    it('due_buckets_honour_period_days', 0, () => {
-      const state = baseState();
-      const now = new Date();
-      now.setHours(10, 0, 0, 0);
-      const today = now.getTime();
-      const day = 24 * 60 * 60 * 1000;
-      const near = reviewOf('cat', 'c1');
-      near.dueAt = today + 4 * day + 1000;
-      const far = reviewOf('dog', 'c1');
-      far.dueAt = today + 20 * day;
-      state.reviews = [near, far];
-      // 5 天周期：逾期 + 今天 + 5 天 = 7 个桶，20 天后的不统计
-      const buckets = dueWordBuckets(state, 'c1', [], today, 5);
-      expect(buckets.length).assertEqual(7);
-      expect(buckets[5].includes('cat')).assertTrue();
-      expect(buckets.some((bucket: string[]) => bucket.includes('dog'))).assertFalse();
-    });
-
-    it('weak_words_merge_without_duplicates', 0, () => {
-      const weak: SessionCard[] = [
-        { kind: ItemKind.WORD, key: 'cat', word: 'cat', ipa: '', pos: '', meaning: '' },
-        { kind: ItemKind.WORD, key: 'dog', word: 'dog', ipa: '', pos: '', meaning: '' }
-      ];
-      const merged = withWeakWords(['cat'], weak);
-      expect(merged.length).assertEqual(2);
-      expect(merged[0]).assertEqual('cat');
-      expect(merged[1]).assertEqual('dog');
     });
 
     it('complete_round_marks_today_done', 0, () => {
@@ -460,13 +177,18 @@ export default function schedulerTest() {
       }
       const unit: Unit = { id: 'u2', title: 'Big unit', words: words };
       state.libraries = [{ id: 'l1', userId: 'c1', name: 'Library', units: [unit] }];
-      const reviews: ReviewState[] = [];
+      const graduated: GraduatedWord[] = [];
       for (const word of words) {
-        const review = reviewOf(word, 'c1');
-        review.mastered = true;
-        reviews.push(review);
+        state.dictionary.push({
+          word: word, ipa: '', ipaUs: '', pos: 'n.', meaning: 'm', meaningCn: '义',
+          example: '', builtin: true
+        });
+        graduated.push({
+          userId: 'c1', wordKey: word, graduated: 1, fiveTypesDoneAt: 1, graduatedAt: 1,
+          checkCount: 0, lastCheckAt: 0, lastCheckType: '', pendingRecheck: 0, failCount: 0
+        });
       }
-      state.reviews = reviews;
+      state.graduatedWords = graduated;
       const reached = reachedMilestones(state, 'c1');
       let hasHundred = false;
       for (const milestone of reached) {

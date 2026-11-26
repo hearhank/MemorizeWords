@@ -111,7 +111,7 @@ struct TodayWideCard {
         Column({ space: 6 }) {
           if (this.isReady()) {
             Row({ space: 16 }) {
-              this.metric(this.due, this.tr('due', '到期'))
+              this.metric(this.due, this.tr('to learn', '待学'))
               this.metric(this.newCount, this.tr('new', '新词'))
             }
             .alignItems(VerticalAlign.Bottom)

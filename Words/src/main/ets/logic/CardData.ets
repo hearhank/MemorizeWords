@@ -2,26 +2,26 @@ import {
   AppState,
   UserProfile,
   DayState,
-  ItemKind,
   Library,
   Settings,
   Unit,
+  GraduatedWord,
   ipaFor,
   normWord,
   todayKey
 } from '../model/Models';
 import {
-  duePhonemeSymbols,
-  dueWordBuckets,
-  dueWordCount,
   currentLibrary,
   effectiveSettings,
   findEntry,
-  findReview,
   findUnit,
   getCursor,
-  streakDays
+  spotDueCount,
+  streakDays,
+  ungraduatedCount,
+  waitingFullDayCount
 } from './Scheduler';
+import { graduatedOf, itemStateOf } from './Score';
 
 export const CARD_STATUS_MISSING: string = 'missing';
 export const CARD_STATUS_EMPTY: string = 'empty';
@@ -55,7 +55,7 @@ export interface CardSnapshot {
   // 单词卡轮播：本轮单词列表与轮播标识（单元或每轮词数变化时从头开始）
   wordsJson: string;
   rotationKey: string;
-  // 图表卡：16 段到期数量，逗号分隔，依次为已逾期、今天、+1..+14 天
+  // 图表卡：三段进度，依次为未毕业、待满日、已毕业
   buckets: string;
   // 图表卡统计范围，与图表页默认的当前词库保持一致
   libraryName: string;
@@ -101,10 +101,11 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
   const date = todayKey();
   const day: DayState | undefined =
     state.days.find((d: DayState) => d.key === `${user.id}|${date}`);
-  const rounds = day ? day.rounds : 0;
+  // 每日上限只约束普通轮；rounds 还包含巩固轮，进度按 studyRounds 计算
+  const rounds = day ? day.studyRounds : 0;
   const maxRounds = config.maxSessionsPerDay;
   const hasLibrary = state.libraries.some((l: Library) => l.userId === user.id);
-  const due = dueWordCount(state, user.id, now) + duePhonemeSymbols(state, user.id, now).length;
+  const due = ungraduatedCount(state, user.id) + spotDueCount(state, user.id, now);
 
   // 当前单元里还没学过、且词库中有释义的词，作为卡片上的 new
   let newCount = 0;
@@ -114,7 +115,8 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
   if (unit) {
     for (const spelling of unit.words) {
       const key = normWord(spelling);
-      if (!findReview(state, user.id, ItemKind.WORD, key) && findEntry(state, spelling)) {
+      if (!itemStateOf(state, user.id, key) && !graduatedOf(state, user.id, key) &&
+        findEntry(state, spelling)) {
         newCount += 1;
       }
     }
@@ -131,12 +133,17 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
   const words = roundWordEntries(state, user.id, config);
   const first: CardWord | undefined = words.length > 0 ? words[0] : undefined;
   const library = currentLibrary(state, user.id);
-  const libraryIds: string[] = library ? [library.id] : [];
-  const buckets = dueWordBuckets(state, user.id, libraryIds, now);
-  const counts: number[] = [];
-  for (const bucket of buckets) {
-    counts.push(bucket.length);
+  let graduated = 0;
+  for (const word of state.graduatedWords) {
+    if (word.userId === user.id && word.graduated === 1) {
+      graduated += 1;
+    }
   }
+  const counts: number[] = [
+    ungraduatedCount(state, user.id),
+    waitingFullDayCount(state, user.id),
+    graduated
+  ];
 
   return {
     status: status,
@@ -208,8 +215,8 @@ function roundWordEntries(state: AppState, userId: string, config: Settings): Ca
   }
   let start = 0;
   for (let i = 0; i < entries.length; i++) {
-    const review = findReview(state, userId, ItemKind.WORD, normWord(entries[i].w));
-    if (!review || !review.mastered) {
+    const word: GraduatedWord | undefined = graduatedOf(state, userId, normWord(entries[i].w));
+    if (!word || word.graduated !== 1) {
       start = i;
       break;
     }

@@ -1,0 +1,257 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
+import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
+import {
+  GRADUATE_PASS_DAYS,
+  SPOT_INTERVAL_MS,
+  applyRecheckResult,
+  applySpotResult,
+  dailySpotQuota,
+  sortSpotCandidates,
+  spotCandidates,
+  syncGraduation
+} from '../main/ets/logic/Graduation';
+
+const USER = 'u1';
+const DAY = '2026-01-01';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function addItem(state: AppState, key: string, passDays: number, createdDay: string = DAY): ItemState {
+  const item: ItemState = {
+    userId: USER,
+    wordKey: key,
+    passDays: passDays,
+    lastPassDay: passDays > 0 ? DAY : '',
+    showCount: 0,
+    lastAt: 0,
+    createdDay: createdDay
+  };
+  state.itemStates.push(item);
+  return item;
+}
+
+function addScore(state: AppState, key: string, type: string, score: number, passDay: string, fallback: number = 0): TypeScore {
+  const row = ensureTypeScore(state, USER, key, type);
+  row.score = score;
+  row.passDay = passDay;
+  row.fallbackCount = fallback;
+  return row;
+}
+
+function passAllTypes(state: AppState, key: string, passDay: string): void {
+  for (const type of WORD_QUIZ_TYPES) {
+    addScore(state, key, type, 5, passDay);
+  }
+}
+
+function addGraduated(
+  state: AppState,
+  key: string,
+  graduated: number,
+  graduatedAt: number,
+  lastCheckAt: number = 0,
+  pendingRecheck: number = 0
+): GraduatedWord {
+  const word: GraduatedWord = {
+    userId: USER,
+    wordKey: key,
+    graduated: graduated,
+    fiveTypesDoneAt: graduatedAt,
+    graduatedAt: graduatedAt,
+    checkCount: 0,
+    lastCheckAt: lastCheckAt,
+    lastCheckType: '',
+    pendingRecheck: pendingRecheck,
+    failCount: 0
+  };
+  state.graduatedWords.push(word);
+  return word;
+}
+
+function mustGraduated(state: AppState, key: string): GraduatedWord {
+  const word = graduatedOf(state, USER, key);
+  if (!word) {
+    throw new Error(`missing graduated row ${key}`);
+  }
+  return word;
+}
+
+export default function graduationTest() {
+  describe('Graduation', () => {
+    it('required_done_but_two_days_is_not_graduated', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 2);
+      passAllTypes(state, 'cat', DAY);
+      const graduated = syncGraduation(state, USER, 'cat', [], 1000);
+      expect(graduated).assertFalse();
+      const row = mustGraduated(state, 'cat');
+      expect(row.graduated).assertEqual(0);
+      expect(row.fiveTypesDoneAt).assertEqual(1000);
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertFalse();
+      expect(item.passDays).assertEqual(2);
+    });
+
+    it('three_pass_days_graduates_and_removes_item_state', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'cat', GRADUATE_PASS_DAYS);
+      passAllTypes(state, 'cat', DAY);
+      const graduated = syncGraduation(state, USER, 'cat', [], 2000);
+      expect(graduated).assertTrue();
+      const row = mustGraduated(state, 'cat');
+      expect(row.graduated).assertEqual(1);
+      expect(row.graduatedAt).assertEqual(2000);
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    it('all_types_passed_day_one_graduates_without_deadlock', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'cat', 0);
+      const days = ['2026-01-01', '2026-01-02', '2026-01-03'];
+      let graduated = false;
+      for (let i = 0; i < days.length; i++) {
+        for (const type of WORD_QUIZ_TYPES) {
+          tallyAttempt(state, USER, days[i], 'word', 'cat', type, true);
+        }
+        settleDay(state, USER, days[i]);
+        graduated = syncGraduation(state, USER, 'cat', [], 1000 + i);
+        if (i < days.length - 1) {
+          expect(graduated).assertFalse();
+          expect(mustGraduated(state, 'cat').graduated).assertEqual(0);
+        }
+      }
+      expect(graduated).assertTrue();
+      expect(mustGraduated(state, 'cat').graduated).assertEqual(1);
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    it('all_types_na_is_allowed_to_graduate', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'cat', 0);
+      for (const type of WORD_QUIZ_TYPES) {
+        addScore(state, 'cat', type, 0, '', 3);
+      }
+      const graduated = syncGraduation(state, USER, 'cat', [], 3000);
+      expect(graduated).assertTrue();
+      expect(mustGraduated(state, 'cat').graduated).assertEqual(1);
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    it('graduation_keeps_type_scores', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'cat', GRADUATE_PASS_DAYS);
+      let index = 1;
+      for (const type of WORD_QUIZ_TYPES) {
+        addScore(state, 'cat', type, index, DAY);
+        index += 1;
+      }
+      syncGraduation(state, USER, 'cat', [], 4000);
+      const scores = typeScoresOf(state, USER, 'cat');
+      expect(scores.length).assertEqual(WORD_QUIZ_TYPES.length);
+      expect(scores[0].score).assertEqual(1);
+      expect(scores[4].score).assertEqual(5);
+    });
+
+    it('spot_needs_seven_days_since_graduation', 0, () => {
+      const state = createEmptyState();
+      const now = 30 * DAY_MS;
+      addGraduated(state, 'cat', 1, now - 6 * DAY_MS);
+      expect(spotCandidates(state, USER, now).length).assertEqual(0);
+      const row = mustGraduated(state, 'cat');
+      row.graduatedAt = now - SPOT_INTERVAL_MS;
+      expect(spotCandidates(state, USER, now).length).assertEqual(1);
+    });
+
+    it('spot_needs_seven_days_since_last_check', 0, () => {
+      const state = createEmptyState();
+      const now = 30 * DAY_MS;
+      addGraduated(state, 'cat', 1, now - 20 * DAY_MS, now - 6 * DAY_MS);
+      expect(spotCandidates(state, USER, now).length).assertEqual(0);
+      mustGraduated(state, 'cat').lastCheckAt = now - 7 * DAY_MS;
+      expect(spotCandidates(state, USER, now).length).assertEqual(1);
+    });
+
+    it('sorts_spot_candidates_by_count_then_dates', 0, () => {
+      const state = createEmptyState();
+      const a = addGraduated(state, 'ape', 1, 1000);
+      const b = addGraduated(state, 'bee', 1, 500);
+      const c = addGraduated(state, 'cow', 1, 500, 100);
+      const sorted = sortSpotCandidates([a, c, b]);
+      expect(sorted[0].wordKey).assertEqual('bee');
+      expect(sorted[1].wordKey).assertEqual('cow');
+      expect(sorted[2].wordKey).assertEqual('ape');
+    });
+
+    it('wrong_spot_answer_freezes_type_and_adds_recheck', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000);
+      applySpotResult(state, USER, 'cat', 'spelling', false, 5000);
+      expect(row.checkCount).assertEqual(1);
+      expect(row.failCount).assertEqual(1);
+      expect(row.pendingRecheck).assertEqual(1);
+      expect(row.lastCheckType).assertEqual('spelling');
+      expect(row.lastCheckAt).assertEqual(0);
+    });
+
+    it('recheck_correct_restores_without_new_check_count', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000, 0, 1);
+      row.checkCount = 4;
+      applyRecheckResult(state, USER, 'cat', true, 6000);
+      expect(row.pendingRecheck).assertEqual(0);
+      expect(row.checkCount).assertEqual(4);
+      expect(row.lastCheckAt).assertEqual(6000);
+    });
+
+    it('recheck_wrong_downgrades_word', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 3, '2025-12-01');
+      item.showCount = 9;
+      item.lastAt = 77;
+      const row = addGraduated(state, 'cat', 1, 1000, 0, 1);
+      row.checkCount = 5;
+      row.failCount = 2;
+      for (const type of WORD_QUIZ_TYPES) {
+        addScore(state, 'cat', type, 7, DAY, 3);
+      }
+      applyRecheckResult(state, USER, 'cat', false, 7000);
+      expect(row.graduated).assertEqual(0);
+      expect(row.graduatedAt).assertEqual(0);
+      expect(row.fiveTypesDoneAt).assertEqual(0);
+      expect(row.pendingRecheck).assertEqual(0);
+      expect(row.checkCount).assertEqual(5);
+      expect(row.failCount).assertEqual(2);
+      const scores = typeScoresOf(state, USER, 'cat');
+      for (const score of scores) {
+        expect(score.score).assertEqual(0);
+        expect(score.passDay).assertEqual('');
+        expect(score.fallbackCount).assertEqual(0);
+      }
+      const downgraded = itemStateOf(state, USER, 'cat');
+      expect(downgraded === undefined).assertFalse();
+      if (downgraded) {
+        expect(downgraded.passDays).assertEqual(0);
+        expect(downgraded.lastPassDay).assertEqual('');
+        expect(downgraded.showCount).assertEqual(0);
+        expect(downgraded.createdDay).assertEqual('2025-12-01');
+      }
+    });
+
+    it('downgraded_word_does_not_take_today_new_quota', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000, 0, 1);
+      addScore(state, 'cat', 'meaning', 3, DAY);
+      applyRecheckResult(state, USER, 'cat', false, 8000);
+      expect(row.graduated).assertEqual(0);
+      const item = itemStateOf(state, USER, 'cat');
+      expect(item === undefined).assertFalse();
+      if (item) {
+        expect(item.createdDay).assertEqual('');
+      }
+    });
+
+    it('daily_spot_quota_uses_ratio_and_round_cap', 0, () => {
+      expect(dailySpotQuota(12, 3)).assertEqual(6);
+      expect(dailySpotQuota(10, 2)).assertEqual(4);
+    });
+  });
+}

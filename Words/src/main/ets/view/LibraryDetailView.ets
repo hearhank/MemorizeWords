@@ -183,8 +183,8 @@ export struct LibraryDetailView {
                         Tag({ label: this.t('Current', '当前'), bg: Palette.primarySoft, fg: Palette.primary })
                       }
                     }
-                    Text(this.t(`${this.mastered(unit)} / ${unit.words.length} mastered`,
-                      `已掌握 ${this.mastered(unit)} / ${unit.words.length}`))
+                    Text(this.t(`${this.mastered(unit)} / ${unit.words.length} graduated`,
+                      `已毕业 ${this.mastered(unit)} / ${unit.words.length}`))
                       .fontSize(12)
                       .fontColor(Palette.sub)
                   }

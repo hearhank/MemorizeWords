@@ -12,6 +12,11 @@ export interface StudyContent {
   cards: SessionCard[];
   words: string[];
   sounds: string[];
+  // 本轮序号与类型：恢复时沿用同一轮的计数与出题口径
+  roundIndex?: number;
+  roundKind?: string;
+  // 与 words 对齐的冻结题型，恢复时不再随机重建
+  wordTypes?: string[];
 }
 
 export interface StudySnapshot {
@@ -22,12 +27,16 @@ export interface StudySnapshot {
 export interface QuizItemSeed {
   kind: ItemKind;
   key: string;
+  // 冻结的题型；音标固定为 phoneme
+  type?: string;
 }
 
 export interface QuizContent {
   userId: string;
   noRound: boolean;
   items: QuizItemSeed[];
+  roundIndex?: number;
+  roundKind?: string;
 }
 
 export interface QuizSnapshot {
@@ -40,6 +49,9 @@ export interface PracticeSeed {
   userId: string;
   words: string[];
   sounds: string[];
+  roundIndex?: number;
+  roundKind?: string;
+  wordTypes?: string[];
 }
 
 export interface PracticeSnapshot {
@@ -71,6 +83,21 @@ export function canResumeSnapshot(savedAt: number, now: number): boolean {
     return false;
   }
   return now - savedAt <= CONTENT_TTL_MS;
+}
+
+function isFrozenTypes(value: string[] | undefined, size: number): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (!Array.isArray(value) || value.length !== size) {
+    return false;
+  }
+  for (const type of value) {
+    if (typeof type !== 'string' || type.length === 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // 恢复内容时统一重建学习会话：卡片顺序沿用快照，进度全部归零
@@ -129,6 +156,9 @@ export function parseStudySnapshot(text: string): StudySnapshot | null {
     if (!Array.isArray(raw.content.words) || !Array.isArray(raw.content.sounds)) {
       return null;
     }
+    if (!isFrozenTypes(raw.content.wordTypes, raw.content.words.length)) {
+      return null;
+    }
     if (typeof raw.content.userId !== 'string' || raw.content.userId.length === 0) {
       return null;
     }
@@ -172,6 +202,9 @@ export function parseQuizSnapshot(text: string): QuizSnapshot | null {
       if (typeof item.key !== 'string' || item.key.length === 0) {
         return null;
       }
+      if (item.type !== undefined && (typeof item.type !== 'string' || item.type.length === 0)) {
+        return null;
+      }
     }
     return { savedAt: raw.savedAt, content: raw.content };
   } catch (error) {
@@ -192,6 +225,9 @@ export function parsePracticeSnapshot(text: string): PracticeSnapshot | null {
       return null;
     }
     if (typeof raw.seed.userId !== 'string' || raw.seed.userId.length === 0) {
+      return null;
+    }
+    if (!isFrozenTypes(raw.seed.wordTypes, raw.seed.words.length)) {
       return null;
     }
     for (const word of raw.seed.words) {

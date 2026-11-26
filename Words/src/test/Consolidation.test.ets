@@ -1,0 +1,169 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { AppState, ConsolidationChain, ConsolidationItem, DayState, ItemKind, createEmptyState } from '../main/ets/model/Models';
+import { itemStateOf, settleDay, tallyAttempt, typeScoreOf } from '../main/ets/logic/Score';
+import {
+  STAGE_DONE,
+  STAGE_EXPIRED,
+  STAGE_WAITING30,
+  STAGE_WAITING5,
+  chainOf,
+  completeFirst,
+  completeSecond,
+  consolidationRoundKey,
+  countConsolidationRound,
+  firstPromptDue,
+  expireIfStaleDay,
+  sampleConsolidation,
+  secondPromptAt,
+  secondPromptDue,
+  startConsolidation
+} from '../main/ets/logic/Consolidation';
+
+const USER = 'u1';
+const DAY = '2026-01-01';
+const MIN = 60 * 1000;
+
+function wordItem(key: string, type: string): ConsolidationItem {
+  return { kind: ItemKind.WORD, key: key, type: type };
+}
+
+function phonemeItem(key: string): ConsolidationItem {
+  return { kind: ItemKind.PHONEME, key: key, type: 'sound' };
+}
+
+function candidates(): ConsolidationItem[] {
+  return [wordItem('cat', 'meaning'), phonemeItem('æ'), wordItem('dog', 'spelling')];
+}
+
+function start(state: AppState, roundIndex: number = 1, roundEndAt: number = 0): ConsolidationChain | null {
+  return startConsolidation(state, USER, DAY, roundIndex, roundEndAt, candidates(), 2, [], false, () => 0.5);
+}
+
+function mustChain(chain: ConsolidationChain | null): ConsolidationChain {
+  if (!chain) {
+    throw new Error('missing consolidation chain');
+  }
+  return chain;
+}
+
+export default function consolidationTest() {
+  describe('Consolidation', () => {
+    it('first_round_creates_waiting5_chain', 0, () => {
+      const state = createEmptyState();
+      const chain = mustChain(start(state));
+      expect(chain.stage).assertEqual(STAGE_WAITING5);
+      expect(chain.pack.length).assertEqual(2);
+      expect(chain.firstDoneAt).assertEqual(0);
+      expect(chainOf(state, USER) === undefined).assertFalse();
+    });
+
+    it('later_rounds_do_not_create_chain', 0, () => {
+      expect(start(createEmptyState(), 2) === null).assertTrue();
+      expect(start(createEmptyState(), 3) === null).assertTrue();
+    });
+
+    it('expires_after_thirty_minutes', 0, () => {
+      const chain = mustChain(start(createEmptyState()));
+      expect(firstPromptDue(chain, 6 * MIN)).assertTrue();
+      expect(firstPromptDue(chain, 31 * MIN)).assertFalse();
+      expect(chain.stage).assertEqual(STAGE_EXPIRED);
+    });
+
+    it('second_prompt_waits_for_both_conditions', 0, () => {
+      const chain = mustChain(start(createEmptyState()));
+      completeFirst(chain, 10 * MIN);
+      expect(chain.stage).assertEqual(STAGE_WAITING30);
+      expect(secondPromptAt(chain)).assertEqual(30 * MIN);
+      expect(secondPromptDue(chain, 29 * MIN)).assertFalse();
+      expect(secondPromptDue(chain, 30 * MIN)).assertTrue();
+
+      const late = mustChain(start(createEmptyState()));
+      completeFirst(late, 25 * MIN);
+      expect(secondPromptAt(late)).assertEqual(35 * MIN);
+    });
+
+    it('late_first_completion_still_gets_second_prompt', 0, () => {
+      const chain = mustChain(start(createEmptyState()));
+      completeFirst(chain, 40 * MIN);
+      expect(chain.stage).assertEqual(STAGE_WAITING30);
+      expect(secondPromptAt(chain)).assertEqual(50 * MIN);
+      expect(secondPromptDue(chain, 50 * MIN)).assertTrue();
+    });
+
+    it('second_completion_finishes_chain', 0, () => {
+      const chain = mustChain(start(createEmptyState()));
+      completeFirst(chain, 10 * MIN);
+      completeSecond(chain);
+      expect(chain.stage).assertEqual(STAGE_DONE);
+    });
+
+    it('consolidation_does_not_touch_show_count', 0, () => {
+      const state = createEmptyState();
+      state.itemStates.push({
+        userId: USER,
+        wordKey: 'cat',
+        passDays: 1,
+        lastPassDay: DAY,
+        showCount: 3,
+        lastAt: 50,
+        createdDay: DAY
+      });
+      mustChain(start(state));
+      const item = itemStateOf(state, USER, 'cat');
+      if (item) {
+        expect(item.showCount).assertEqual(3);
+      }
+    });
+
+    it('consolidation_round_counts_once_and_keeps_study_rounds', 0, () => {
+      const day: DayState = {
+        key: `${USER}|${DAY}`,
+        userId: USER,
+        date: DAY,
+        sessions: 1,
+        rounds: 1,
+        studyRounds: 1,
+        newIntroduced: 0
+      };
+      const counted: string[] = [];
+      const key = consolidationRoundKey(DAY, 1);
+      expect(countConsolidationRound(day, key, counted)).assertTrue();
+      expect(day.rounds).assertEqual(2);
+      expect(day.studyRounds).assertEqual(1);
+      expect(day.sessions).assertEqual(1);
+      expect(countConsolidationRound(day, key, counted)).assertFalse();
+      expect(day.rounds).assertEqual(2);
+    });
+
+    it('consolidation_answers_join_daily_settlement', 0, () => {
+      const state = createEmptyState();
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true);
+      settleDay(state, USER, DAY);
+      const row = typeScoreOf(state, USER, 'cat', 'meaning');
+      expect(row === undefined).assertFalse();
+      if (row) {
+        expect(row.score).assertEqual(2);
+        expect(row.passDay).assertEqual(DAY);
+      }
+      const item = itemStateOf(state, USER, 'cat');
+      if (item) {
+        expect(item.passDays).assertEqual(1);
+      }
+    });
+
+    it('single_round_day_puts_new_words_in_pack_first', 0, () => {
+      const list = [wordItem('n1', 'audio'), wordItem('n2', 'meaning'), wordItem('old', 'spelling')];
+      const pack = sampleConsolidation(list, ['n1', 'n2'], 2, true, () => 0.5);
+      expect(pack.length).assertEqual(2);
+      expect(pack[0].key).assertEqual('n1');
+      expect(pack[1].key).assertEqual('n2');
+    });
+
+    it('expires_across_days', 0, () => {
+      const chain = mustChain(start(createEmptyState()));
+      expect(expireIfStaleDay(chain, '2026-01-02')).assertTrue();
+      expect(chain.stage).assertEqual(STAGE_EXPIRED);
+      expect(expireIfStaleDay(chain, DAY)).assertFalse();
+    });
+  });
+}

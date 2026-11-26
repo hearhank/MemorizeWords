@@ -97,7 +97,7 @@ export struct RecordsView {
   }
 
   private weakList(): CardTarget[] {
-    return weakItems(this.store.state.reviews, this.userId());
+    return weakItems(this.store.state.typeScores, this.userId());
   }
 
   private favoriteList(): CardTarget[] {

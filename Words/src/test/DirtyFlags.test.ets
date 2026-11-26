@@ -18,13 +18,13 @@ export default function dirtyFlagsTest() {
       const live = emptyDirty();
       const snapshot = emptyDirty();
       snapshot.dictionary = true;
-      snapshot.reviews = true;
+      snapshot.itemStates = true;
       // 模拟写库期间发生的修改
       live.days = true;
       mergeDirty(live, snapshot);
       expect(live.days).assertTrue();
       expect(live.dictionary).assertTrue();
-      expect(live.reviews).assertTrue();
+      expect(live.itemStates).assertTrue();
       expect(live.users).assertFalse();
       // 回填不得改写来源副本
       expect(snapshot.dictionary).assertTrue();
@@ -34,7 +34,7 @@ export default function dirtyFlagsTest() {
     it('all_dirty_marks_every_domain', 0, () => {
       const flags = allDirty();
       const covered = flags.dictionary && flags.dictionaryEdits && flags.libraries && flags.users &&
-        flags.reviews && flags.days && flags.cursors && flags.messages && flags.meta &&
+        flags.itemStates && flags.days && flags.cursors && flags.messages && flags.meta &&
         flags.cleanup && flags.milestones;
       expect(covered).assertTrue();
       expect(emptyDirty().dictionary).assertFalse();

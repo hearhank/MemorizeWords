@@ -5,7 +5,11 @@ export interface DirtyFlags {
   dictionaryEdits: boolean;
   libraries: boolean;
   users: boolean;
-  reviews: boolean;
+  itemStates: boolean;
+  typeScores: boolean;
+  graduatedWords: boolean;
+  phonemeStates: boolean;
+  dayScores: boolean;
   days: boolean;
   rounds: boolean;
   cursors: boolean;
@@ -21,7 +25,11 @@ export function emptyDirty(): DirtyFlags {
     dictionaryEdits: false,
     libraries: false,
     users: false,
-    reviews: false,
+    itemStates: false,
+    typeScores: false,
+    graduatedWords: false,
+    phonemeStates: false,
+    dayScores: false,
     days: false,
     rounds: false,
     cursors: false,
@@ -38,7 +46,11 @@ export function allDirty(): DirtyFlags {
     dictionaryEdits: true,
     libraries: true,
     users: true,
-    reviews: true,
+    itemStates: true,
+    typeScores: true,
+    graduatedWords: true,
+    phonemeStates: true,
+    dayScores: true,
     days: true,
     rounds: true,
     cursors: true,
@@ -56,7 +68,11 @@ export function copyDirty(source: DirtyFlags): DirtyFlags {
     dictionaryEdits: source.dictionaryEdits,
     libraries: source.libraries,
     users: source.users,
-    reviews: source.reviews,
+    itemStates: source.itemStates,
+    typeScores: source.typeScores,
+    graduatedWords: source.graduatedWords,
+    phonemeStates: source.phonemeStates,
+    dayScores: source.dayScores,
     days: source.days,
     rounds: source.rounds,
     cursors: source.cursors,
@@ -73,7 +89,11 @@ export function mergeDirty(target: DirtyFlags, source: DirtyFlags): void {
   target.dictionaryEdits = target.dictionaryEdits || source.dictionaryEdits;
   target.libraries = target.libraries || source.libraries;
   target.users = target.users || source.users;
-  target.reviews = target.reviews || source.reviews;
+  target.itemStates = target.itemStates || source.itemStates;
+  target.typeScores = target.typeScores || source.typeScores;
+  target.graduatedWords = target.graduatedWords || source.graduatedWords;
+  target.phonemeStates = target.phonemeStates || source.phonemeStates;
+  target.dayScores = target.dayScores || source.dayScores;
   target.days = target.days || source.days;
   target.rounds = target.rounds || source.rounds;
   target.cursors = target.cursors || source.cursors;

@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted（2026-11-26）
+superseded（2026-11-26）— 抽查阶梯、重学、永久态与每日排程部分被 [0005](0005-daily-rounds-and-appearance-review.md) 取代；"题型通过决定毕业、积分不决定毕业"继续有效。
 
 ## 背景
 

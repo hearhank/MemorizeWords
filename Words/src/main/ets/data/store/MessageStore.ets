@@ -6,7 +6,7 @@ import {
   unreadCount,
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
-import { duePhonemeSymbols, needsBackupReminder, reviewWordTotal } from '../../logic/Scheduler';
+import { spotDueCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
 import { StoreHost } from './StoreHost';
 
 // 应用内消息与持续提醒；统一异常上报也落在这里
@@ -67,14 +67,14 @@ export class MessageStore {
     if (!user) {
       return;
     }
-    const words = reviewWordTotal(this.host.state, user.id, now);
-    const sounds = duePhonemeSymbols(this.host.state, user.id, now).length;
-    if (this.upsertNotice('review', words + sounds > 0,
+    const words = ungraduatedCount(this.host.state, user.id);
+    const spots = spotDueCount(this.host.state, user.id, now);
+    if (this.upsertNotice('review', words + spots > 0,
       zh ? '该复习了' : 'Time to review',
-      zh ? `${words} 个单词、${sounds} 个音标已到期，点击开始复习。`
-        : `${words} words and ${sounds} sounds are due. Tap to review.`,
+      zh ? `${words} 个词未毕业、${spots} 个词待抽查，点击开始复习。`
+        : `${words} words in progress and ${spots} due for a check. Tap to review.`,
       zh ? '复习已完成' : 'Review done',
-      zh ? '当前没有到期的单词或音标。' : 'Nothing is due right now.')) {
+      zh ? '当前没有待学习的词。' : 'Nothing is waiting right now.')) {
       changed = true;
     }
     if (this.upsertNotice('backup', needsBackupReminder(this.host.state, now),

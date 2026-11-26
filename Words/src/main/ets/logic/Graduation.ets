@@ -1,0 +1,222 @@
+import { AppState, GraduatedWord, ItemState } from '../model/Models';
+import { allRequiredPassed, allTypesNA, graduatedOf, itemStateOf, typeScoresOf } from './Score';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 毕业需要 3 个不同自然日都有题型结算通过
+export const GRADUATE_PASS_DAYS: number = 3;
+
+// 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
+export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
+
+// 抽查占每轮卡位的比例与单轮上限
+export const SPOT_RATIO: number = 0.2;
+export const SPOT_PER_ROUND: number = 2;
+
+export function ensureGraduated(state: AppState, userId: string, wordKey: string): GraduatedWord {
+  const existing = graduatedOf(state, userId, wordKey);
+  if (existing) {
+    return existing;
+  }
+  const created: GraduatedWord = {
+    userId: userId,
+    wordKey: wordKey,
+    graduated: 0,
+    fiveTypesDoneAt: 0,
+    graduatedAt: 0,
+    checkCount: 0,
+    lastCheckAt: 0,
+    lastCheckType: '',
+    pendingRecheck: 0,
+    failCount: 0
+  };
+  state.graduatedWords.push(created);
+  return created;
+}
+
+function removeItemState(state: AppState, userId: string, wordKey: string): void {
+  for (let i = state.itemStates.length - 1; i >= 0; i--) {
+    const item: ItemState = state.itemStates[i];
+    if (item.userId === userId && item.wordKey === wordKey) {
+      state.itemStates.splice(i, 1);
+    }
+  }
+}
+
+// 日终结算后调用：required 题型齐 → 建/更新毕业行；pass_days 到 3 → 毕业并删 item_state
+// 返回本次是否"新毕业"
+export function syncGraduation(
+  state: AppState,
+  userId: string,
+  wordKey: string,
+  disabled: string[],
+  now: number
+): boolean {
+  const existing = graduatedOf(state, userId, wordKey);
+  // 已毕业的词不再回写，避免重复结算把状态改回未毕业
+  if (existing && existing.graduated === 1) {
+    return false;
+  }
+  const scores = typeScoresOf(state, userId, wordKey);
+  const complete = allRequiredPassed(scores, disabled);
+  const allNA = allTypesNA(scores, disabled);
+  if (!complete && !allNA) {
+    return false;
+  }
+  const item = itemStateOf(state, userId, wordKey);
+  const passDays = item ? item.passDays : 0;
+  const word = ensureGraduated(state, userId, wordKey);
+  if (word.fiveTypesDoneAt === 0) {
+    word.fiveTypesDoneAt = now;
+  }
+  // 全部题型 N/A 视为已通过，直接毕业；否则要满 3 个自然日
+  if (allNA || passDays >= GRADUATE_PASS_DAYS) {
+    word.graduated = 1;
+    word.graduatedAt = now;
+    word.pendingRecheck = 0;
+    removeItemState(state, userId, wordKey);
+    return true;
+  }
+  word.graduated = 0;
+  return false;
+}
+
+// 抽查候选：毕业满 7 天、距上次抽查满 7 天、且没有待补考
+export function spotCandidates(state: AppState, userId: string, now: number): GraduatedWord[] {
+  const result: GraduatedWord[] = [];
+  for (const word of state.graduatedWords) {
+    if (word.userId !== userId || word.graduated !== 1) {
+      continue;
+    }
+    if (word.pendingRecheck === 1) {
+      continue;
+    }
+    if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
+      continue;
+    }
+    if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+      continue;
+    }
+    result.push(word);
+  }
+  return result;
+}
+
+// 抽查排序：次数少 → 毕业早 → 上次抽查早
+export function sortSpotCandidates(words: GraduatedWord[]): GraduatedWord[] {
+  const sorted = words.slice();
+  sorted.sort((a: GraduatedWord, b: GraduatedWord) => {
+    if (a.checkCount !== b.checkCount) {
+      return a.checkCount - b.checkCount;
+    }
+    if (a.graduatedAt !== b.graduatedAt) {
+      return a.graduatedAt - b.graduatedAt;
+    }
+    if (a.lastCheckAt !== b.lastCheckAt) {
+      return a.lastCheckAt - b.lastCheckAt;
+    }
+    return a.wordKey.localeCompare(b.wordKey);
+  });
+  return sorted;
+}
+
+// 每天抽查额度 = min(2 × 普通轮数, ceil(20% × 每轮卡位 × 每天轮数))
+export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: number): number {
+  const ratioQuota = Math.ceil(SPOT_RATIO * wordsPerSession * maxSessionsPerDay);
+  const roundQuota = SPOT_PER_ROUND * maxSessionsPerDay;
+  return Math.min(roundQuota, ratioQuota);
+}
+
+// 当天已抽查个数：以 last_check_at 是否落在当天为准
+export function checksToday(state: AppState, userId: string, dayStart: number, dayEnd: number): number {
+  let count = 0;
+  for (const word of state.graduatedWords) {
+    if (word.userId !== userId) {
+      continue;
+    }
+    if (word.lastCheckAt >= dayStart && word.lastCheckAt < dayEnd) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// 抽查作答：答对只推进时间；答错挂补考并冻结题型
+export function applySpotResult(
+  state: AppState,
+  userId: string,
+  wordKey: string,
+  type: string,
+  correct: boolean,
+  now: number
+): void {
+  const word = graduatedOf(state, userId, wordKey);
+  if (!word || word.graduated !== 1) {
+    return;
+  }
+  word.checkCount += 1;
+  if (correct) {
+    word.lastCheckAt = now;
+    return;
+  }
+  word.failCount += 1;
+  word.pendingRecheck = 1;
+  word.lastCheckType = type;
+}
+
+// 补考作答：答对恢复；答错降级，清空分数与通过记录后重新走毕业流程
+export function applyRecheckResult(
+  state: AppState,
+  userId: string,
+  wordKey: string,
+  correct: boolean,
+  now: number
+): void {
+  const word = graduatedOf(state, userId, wordKey);
+  if (!word || word.pendingRecheck !== 1) {
+    return;
+  }
+  if (correct) {
+    word.pendingRecheck = 0;
+    word.lastCheckAt = now;
+    return;
+  }
+  const scores = typeScoresOf(state, userId, wordKey);
+  for (const score of scores) {
+    score.score = 0;
+    score.passDay = '';
+    score.fallbackCount = 0;
+  }
+  let item = itemStateOf(state, userId, wordKey);
+  // 毕业时 item_state 已删除，降级重建；created_day 留空，避免占用当天新词定额
+  if (!item) {
+    item = {
+      userId: userId,
+      wordKey: wordKey,
+      passDays: 0,
+      lastPassDay: '',
+      showCount: 0,
+      lastAt: 0,
+      createdDay: ''
+    };
+    state.itemStates.push(item);
+  }
+  item.passDays = 0;
+  item.lastPassDay = '';
+  item.showCount = 0;
+  item.lastAt = now;
+  word.graduated = 0;
+  word.graduatedAt = 0;
+  word.fiveTypesDoneAt = 0;
+  word.pendingRecheck = 0;
+  // check_count 与 fail_count 保留，便于统计抽查历史
+}
+
+// 补考冻结的题型；没有待补考时返回空串
+export function recheckTypeOf(state: AppState, userId: string, wordKey: string): string {
+  const word = graduatedOf(state, userId, wordKey);
+  if (word && word.pendingRecheck === 1) {
+    return word.lastCheckType;
+  }
+  return '';
+}

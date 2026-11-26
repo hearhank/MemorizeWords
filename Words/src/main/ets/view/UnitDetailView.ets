@@ -104,8 +104,8 @@ export struct UnitDetailView {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)
-            Text(this.t(`${this.mastered()} / ${this.words().length} mastered`,
-              `已掌握 ${this.mastered()} / ${this.words().length}`))
+            Text(this.t(`${this.mastered()} / ${this.words().length} graduated`,
+              `已毕业 ${this.mastered()} / ${this.words().length}`))
               .fontSize(13)
               .fontColor(Palette.sub)
             if (this.missingCount() > 0) {

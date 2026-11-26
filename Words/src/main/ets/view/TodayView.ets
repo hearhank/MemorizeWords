@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { AppMessage, Library, Unit } from '../model/Models';import { masteredCount } from '../logic/Scheduler';
+import { AppMessage, Library, Unit } from '../model/Models';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -14,6 +14,7 @@ export struct TodayView {
   onReviewPinned: () => void = () => {};
   onReviewDue: () => void = () => {};
   onPractice: () => void = () => {};
+  onConsolidation: () => void = () => {};
   onOpenMessages: () => void = () => {};
   @State tickerVisible: boolean = false;
   @State tickerIndex: number = 0;
@@ -21,6 +22,8 @@ export struct TodayView {
   @State pinnedList: string[] = [];
   // 30 分钟待练入口会过期，定时同步可见性，避免过期后仍显示
   @State practiceVisible: boolean = false;
+  // 短时巩固提示：第 1 轮后 +5 分钟出现，+30 分钟过期
+  @State consolidationDue: boolean = false;
   private practiceTimer: number = -1;
   private tickerTimer: number = -1;
   private tickerStartedAt: number = 0;
@@ -36,10 +39,15 @@ export struct TodayView {
       this.startTicker();
     }
     this.practiceVisible = this.pendingPractice();
+    this.consolidationDue = this.consolidationPrompt();
     this.practiceTimer = setInterval(() => {
       const visible = this.pendingPractice();
       if (visible !== this.practiceVisible) {
         this.practiceVisible = visible;
+      }
+      const due = this.consolidationPrompt();
+      if (due !== this.consolidationDue) {
+        this.consolidationDue = due;
       }
     }, 60000);
   }
@@ -61,6 +69,7 @@ export struct TodayView {
     this.lastMessageCount = count;
     this.pinnedList = this.pinned();
     this.practiceVisible = this.pendingPractice();
+    this.consolidationDue = this.consolidationPrompt();
   }
 
   private startTicker(): void {
@@ -175,7 +184,7 @@ export struct TodayView {
 
   private rounds(): number {
     const user = this.store.activeUser();
-    return user ? this.store.todayRounds(user.id) : 0;
+    return user ? this.store.todayStudyRounds(user.id) : 0;
   }
 
   private maxRounds(): number {
@@ -227,32 +236,30 @@ export struct TodayView {
     return user ? this.store.hasPracticeSeed(user.id) : false;
   }
 
-  private masteredTotal(): number {
+  // 短时巩固提示：先用当前时间刷新链，再判断是否到点
+  private consolidationPrompt(): boolean {
     const user = this.store.activeUser();
     if (!user) {
-      return 0;
+      return false;
     }
-    let count = 0;
-    for (const library of this.store.state.libraries) {
-      if (library.userId !== user.id) {
-        continue;
-      }
-      for (const unit of library.units) {
-        count += masteredCount(this.store.state, user.id, unit);
-      }
-    }
-    return count;
+    this.store.refreshConsolidation(user.id);
+    return this.store.consolidationPromptDue(user.id);
   }
 
-  // 复习词数：到期单词 + 待巩固的弱项词
-  private reviewWords(): number {
+  // 指标：未毕业 / 待满日 / 待抽查
+  private ungraduated(): number {
     const user = this.store.activeUser();
-    return user ? this.store.reviewWordCount(user.id) : 0;
+    return user ? this.store.ungraduatedTotal(user.id) : 0;
   }
 
-  private dueSounds(): number {
+  private waitingFullDay(): number {
     const user = this.store.activeUser();
-    return user ? this.store.duePhonemeCount(user.id) : 0;
+    return user ? this.store.waitingFullDayTotal(user.id) : 0;
+  }
+
+  private spotDue(): number {
+    const user = this.store.activeUser();
+    return user ? this.store.spotDueTotal(user.id) : 0;
   }
 
   // 复习数字颜色：绿 → 黄 → 红，随到期数量和逾期时间渐变
@@ -291,11 +298,6 @@ export struct TodayView {
   private hex2(value: number): string {
     const text = value.toString(16);
     return text.length === 1 ? `0${text}` : text;
-  }
-
-  private daysDone(): number {
-    const user = this.store.activeUser();
-    return user ? this.store.completedDays(user.id) : 0;
   }
 
   private backupDue(): boolean {
@@ -419,6 +421,28 @@ export struct TodayView {
         .borderRadius(14)
       }
 
+      // 短时巩固：第 1 轮后 5 分钟提醒，30 分钟内有效
+      if (this.consolidationDue) {
+        Row({ space: 10 }) {
+          Text(this.t('Quick review: go over a few cards from the last round.',
+            '短时巩固：把上一轮的几张卡再练一遍。'))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .layoutWeight(1)
+          Text(this.t('Start', '开始巩固'))
+            .fontSize(13)
+            .fontColor(Palette.onPrimary)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .backgroundColor(Palette.primary)
+            .borderRadius(10)
+            .onClick(() => this.onConsolidation())
+        }
+        .width('100%')
+        .padding(14)
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(14)
+      }
+
       if (!this.hasLibrary()) {
         EmptyState({
           title: this.t('No word library yet', '还没有词库'),
@@ -445,19 +469,20 @@ export struct TodayView {
         Column({ space: 12 }) {
           Column({ space: 2 }) {
             Row() {
-              this.metric(`${this.masteredTotal()}`, this.t('Mastered', '已掌握'), Palette.ink,
+              this.metric(`${this.ungraduated()}`, this.t('Learning', '未毕业'), Palette.ink,
                 () => this.onOpenReport())
               Divider().vertical(true).height(30).color(Palette.line)
-              this.metric(`${this.reviewWords() + this.dueSounds()}`, this.t('To review', '待复学'),
+              this.metric(`${this.waitingFullDay()}`, this.t('Waiting days', '待满日'),
+                Palette.ink, () => this.onOpenReport())
+              Divider().vertical(true).height(30).color(Palette.line)
+              this.metric(`${this.spotDue()}`, this.t('Spot check', '待抽查'),
                 this.reviewColor(), () => {
-                  if (this.reviewWords() + this.dueSounds() > 0) {
+                  if (this.spotDue() > 0) {
                     this.onReviewDue();
                   } else {
                     this.onOpenChart();
                   }
                 })
-              Divider().vertical(true).height(30).color(Palette.line)
-              this.metric(`${this.daysDone()}`, this.t('Days done', '完成天数'), Palette.ink, () => {})
             }
             .width('100%')
             .layoutWeight(1)

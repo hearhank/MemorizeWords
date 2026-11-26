@@ -1,9 +1,14 @@
 import {
   UserProfile,
+  ConsolidationChain,
   Cursor,
+  DayScore,
   DayState,
+  GraduatedWord,
+  ItemState,
   Library,
-  ReviewState,
+  PhonemeState,
+  TypeScore,
   RoundLog,
   Settings,
   clampTtsRate,
@@ -12,6 +17,8 @@ import {
   ttsPersonOf,
   ttsRateOf
 } from '../../model/Models';
+import { dropCountedRoundsOf } from '../../logic/Scheduler';
+import { WORD_QUIZ_TYPES } from '../../logic/Score';
 import { StoreHost } from './StoreHost';
 
 const USER_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
@@ -77,7 +84,8 @@ export class UserStore {
   async deleteUser(userId: string): Promise<void> {
     this.host.state.users = this.host.state.users.filter((c: UserProfile) => c.id !== userId);
     this.host.state.libraries = this.host.state.libraries.filter((l: Library) => l.userId !== userId);
-    this.host.state.reviews = this.host.state.reviews.filter((r: ReviewState) => r.userId !== userId);
+    this.clearLearningRows(userId);
+    dropCountedRoundsOf(this.host.state, userId);
     this.host.state.days = this.host.state.days.filter((d: DayState) => d.userId !== userId);
     this.host.state.roundLogs = this.host.state.roundLogs.filter((r: RoundLog) => r.userId !== userId);
     this.host.state.cursors = this.host.state.cursors.filter((c: Cursor) => c.userId !== userId);
@@ -110,18 +118,43 @@ export class UserStore {
   }
 
   async updateUserSettings(userId: string, wordsPerSession: number, maxSessionsPerDay: number,
-    pauseNewRatio: number): Promise<void> {
+    newWordsPerDay?: number, phonemeEnabled?: number, phonemesPerDay?: number): Promise<void> {
     const user = this.host.state.users.find((c: UserProfile) => c.id === userId);
     if (!user) {
       return;
     }
     user.wordsPerSession = wordsPerSession;
     user.maxSessionsPerDay = maxSessionsPerDay;
-    user.pauseNewRatio = pauseNewRatio;
+    // 新字段：undefined 表示不修改，-1 表示恢复未设置（读取时回退默认值）
+    if (newWordsPerDay !== undefined) {
+      user.newWordsPerDay = newWordsPerDay < 0 ? undefined : newWordsPerDay;
+    }
+    if (phonemeEnabled !== undefined) {
+      user.phonemeEnabled = phonemeEnabled < 0 ? undefined : phonemeEnabled !== 0;
+    }
+    if (phonemesPerDay !== undefined) {
+      user.phonemesPerDay = phonemesPerDay < 0 ? undefined : phonemesPerDay;
+    }
     this.host.markCardDirty();
     this.host.save();
     // 每轮最大轮次直接影响卡片进度，设置保存后同步一次
     this.host.publishCard();
+  }
+
+  // 管理模式隐藏/恢复题型；只接受合法题型，顺序固定
+  async updateDisabledQuizTypes(types: string[]): Promise<void> {
+    const clean: string[] = [];
+    for (const type of WORD_QUIZ_TYPES) {
+      if (types.includes(type)) {
+        clean.push(type);
+      }
+    }
+    this.host.state.disabledQuizTypes = clean;
+    this.host.markCardDirty();
+    this.host.save();
+    if (this.host.cardConfigChanged()) {
+      this.host.publishCard();
+    }
   }
 
   recallSecondsFor(userId: string): number {
@@ -158,12 +191,25 @@ export class UserStore {
     await this.host.persist();
   }
 
+  // 清掉某用户在五张新表与巩固链里的行，避免删档后同步时被重新写回
+  private clearLearningRows(userId: string): void {
+    this.host.state.itemStates = this.host.state.itemStates.filter((s: ItemState) => s.userId !== userId);
+    this.host.state.typeScores = this.host.state.typeScores.filter((s: TypeScore) => s.userId !== userId);
+    this.host.state.graduatedWords =
+      this.host.state.graduatedWords.filter((g: GraduatedWord) => g.userId !== userId);
+    this.host.state.phonemeStates =
+      this.host.state.phonemeStates.filter((s: PhonemeState) => s.userId !== userId);
+    this.host.state.dayScores = this.host.state.dayScores.filter((s: DayScore) => s.userId !== userId);
+    this.host.state.consolidation =
+      this.host.state.consolidation.filter((c: ConsolidationChain) => c.userId !== userId);
+  }
+
   async resetUserProgress(userId: string): Promise<void> {
-    this.host.state.reviews = this.host.state.reviews.filter((r: ReviewState) => r.userId !== userId);
+    this.clearLearningRows(userId);
+    dropCountedRoundsOf(this.host.state, userId);
     this.host.state.days = this.host.state.days.filter((d: DayState) => d.userId !== userId);
     this.host.state.roundLogs = this.host.state.roundLogs.filter((r: RoundLog) => r.userId !== userId);
     this.host.state.cursors = this.host.state.cursors.filter((c: Cursor) => c.userId !== userId);
-    this.host.markReviewsDirty();
     this.host.markRoundsDirty();
     if (this.host.session && this.host.session.userId === userId) {
       this.host.session = null;
@@ -178,12 +224,18 @@ export class UserStore {
   async resetAllData(): Promise<void> {
     this.host.state.users = [];
     this.host.state.libraries = [];
-    this.host.state.reviews = [];
+    this.host.state.itemStates = [];
+    this.host.state.typeScores = [];
+    this.host.state.graduatedWords = [];
+    this.host.state.phonemeStates = [];
+    this.host.state.dayScores = [];
+    this.host.state.consolidation = [];
     this.host.state.days = [];
     this.host.state.roundLogs = [];
     this.host.state.cursors = [];
     this.host.state.activeUserId = '';
-    this.host.markReviewsDirty();
+    this.host.state.countedRounds = [];
+    this.host.state.disabledQuizTypes = [];
     this.host.markRoundsDirty();
     this.host.session = null;
     this.host.quiz = null;

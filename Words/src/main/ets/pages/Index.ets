@@ -467,8 +467,34 @@ struct Index {
     this.bump();
   }
 
-  private leavePractice(): void {
-    // 兜底结算：所有题已处理完但没走到小结页就直接退出时，也要计入今日轮次
+  // 短时巩固：沿用第 1 轮冻结的抽样与题型，按普通练习流程进入
+  private startConsolidation(): void {
+    const user = this.store.activeUser();
+    if (!user) {
+      this.toast(this.t('Add a user first', '请先添加用户'));
+      return;
+    }
+    const reason = this.store.startConsolidationQuiz(user.id);
+    if (reason.length > 0) {
+      this.toast(this.reasonText(reason));
+      this.bump();
+      return;
+    }
+    this.nav.enter('practice', 'main', 1);
+    this.route = 'practice';
+    this.bump();
+  }
+
+  // 回到前台/切页时结算当天作答并刷新巩固链，再让 Today 重新计算提示
+  onPageShow(): void {
+    if (!this.ready) {
+      return;
+    }
+    this.store.onForeground();
+    this.bump();
+  }
+
+  private leavePractice(): void {    // 兜底结算：所有题已处理完但没走到小结页就直接退出时，也要计入今日轮次
     this.store.ensureRoundCompleted().catch((): void => {});
     const back = this.nav.backTo();
     if (back === 'unit' || back === 'user') {
@@ -1260,6 +1286,7 @@ struct Index {
               onReviewPinned: () => this.startPinnedReview(),
               onReviewDue: () => this.startReview(),
               onPractice: () => this.startPractice(),
+              onConsolidation: () => this.startConsolidation(),
               onOpenMessages: () => {
                 this.nav.enter('messages', 'main');
                 this.route = 'messages';

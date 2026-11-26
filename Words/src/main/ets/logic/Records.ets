@@ -1,4 +1,4 @@
-import { AppState, CardTarget, ItemKind, QuizPlan, QuizQuestion, REASON_NO_LEARNED, REASON_NONE, ReviewState } from '../model/Models';
+import { AppState, CardTarget, ItemKind, QuizPlan, QuizQuestion, REASON_NO_LEARNED, REASON_NONE, TypeScore } from '../model/Models';
 import { buildSoundQuestion, buildWordQuestion } from './Scheduler';
 
 // 记录页展示与卡片组共用的条目单位：直接复用 CardTarget，避免两套类型
@@ -46,28 +46,19 @@ export function flattenRounds(rounds: RoundRecord[]): CardTarget[] {
   return items;
 }
 
-// 弱项：weakScore 高的在前，同分看练习失败次数；只收紧当前用户且仍有弱项分的条目
-export function weakItems(reviews: ReviewState[], userId: string): CardTarget[] {
-  const weak = reviews
-    .filter((r: ReviewState) => r.userId === userId && (r.weakScore === undefined ? 0 : r.weakScore) > 0)
-    .sort((a: ReviewState, b: ReviewState) => {
-      const scoreA = a.weakScore === undefined ? 0 : a.weakScore;
-      const scoreB = b.weakScore === undefined ? 0 : b.weakScore;
-      if (scoreB !== scoreA) {
-        return scoreB - scoreA;
-      }
-      return b.lapses - a.lapses;
-    });
+// 弱项：负分（词条，题型）按绝对值排序，同一词只保留最差的一条
+export function weakItems(typeScores: TypeScore[], userId: string): CardTarget[] {
+  const negative = typeScores
+    .filter((s: TypeScore) => s.userId === userId && s.score < 0)
+    .sort((a: TypeScore, b: TypeScore) => a.score - b.score);
   const seen: Set<string> = new Set<string>();
   const items: CardTarget[] = [];
-  for (const review of weak) {
-    const item: CardTarget = { kind: review.kind, key: review.key };
-    const id = recordId(item);
-    if (seen.has(id)) {
+  for (const score of negative) {
+    if (seen.has(score.wordKey)) {
       continue;
     }
-    seen.add(id);
-    items.push(item);
+    seen.add(score.wordKey);
+    items.push({ kind: ItemKind.WORD, key: score.wordKey });
   }
   return items;
 }
@@ -104,7 +95,8 @@ export function phonemeItemsOnly(items: CardTarget[]): CardTarget[] {
 }
 
 // 混合练习：单词与短语走单词题，音标走音标题，题目顺序与卡片顺序一致；字母卡只浏览不生成题目
-export function buildMixedQuiz(state: AppState, userId: string, items: CardTarget[]): QuizPlan {
+export function buildMixedQuiz(state: AppState, userId: string, items: CardTarget[],
+  disabledTypes: string[] = []): QuizPlan {
   const questions: QuizQuestion[] = [];
   let wordIndex = 0;
   for (const item of items) {
@@ -118,7 +110,7 @@ export function buildMixedQuiz(state: AppState, userId: string, items: CardTarge
     if (item.kind !== ItemKind.WORD) {
       continue;
     }
-    const word = buildWordQuestion(state, item.key, wordIndex);
+    const word = buildWordQuestion(state, item.key, wordIndex, disabledTypes);
     wordIndex += 1;
     if (word) {
       questions.push(word);

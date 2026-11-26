@@ -2,9 +2,11 @@ import { AppStore } from '../data/AppStore';
 import { letterEntry, letterNameForPhoneme } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
   phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
-import { UserProfile, DictEntry, ItemKind, Library, ReviewState, SessionCard, Unit, cardShowsChinese,
+import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
-import { userLibraries, findEntry, findReview } from '../logic/Scheduler';
+import { userLibraries, findEntry } from '../logic/Scheduler';
+import { graduatedOf, itemStateOf } from '../logic/Score';
+import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 import { LookupService } from '../service/LookupService';
@@ -266,7 +268,8 @@ export struct CardView {
     return this.isSoundCard() ? letterNameForPhoneme(this.cardKey) : '';
   }
 
-  private wordReview(): ReviewState | undefined {
+  // 单词的毕业行：未学过时为空
+  private wordGraduated(): GraduatedWord | undefined {
     if (this.isLetterCard()) {
       return undefined;
     }
@@ -274,15 +277,36 @@ export struct CardView {
     if (!user) {
       return undefined;
     }
-    return findReview(this.store.state, user.id, ItemKind.WORD, normWord(this.cardKey));
+    return graduatedOf(this.store.state, user.id, normWord(this.cardKey));
   }
 
-  private phonemeReview(): ReviewState | undefined {
+  // 是否进入过学习（item_state 或毕业行）
+  private wordStarted(): boolean {
     const user = this.user();
     if (!user) {
-      return undefined;
+      return false;
     }
-    return this.store.phonemeReview(user.id, this.cardKey);
+    const key = normWord(this.cardKey);
+    return itemStateOf(this.store.state, user.id, key) !== undefined ||
+      graduatedOf(this.store.state, user.id, key) !== undefined;
+  }
+
+  private phonemeScore(): number {
+    const user = this.user();
+    if (!user) {
+      return 0;
+    }
+    const state = phonemeStateOf(this.store.state, user.id, this.cardKey);
+    return state ? state.score : 0;
+  }
+
+  private phonemeSeen(): boolean {
+    const user = this.user();
+    if (!user) {
+      return false;
+    }
+    const state = phonemeStateOf(this.store.state, user.id, this.cardKey);
+    return state !== undefined && state.showCount > 0;
   }
 
   private statusKind(): string {
@@ -290,17 +314,16 @@ export struct CardView {
       if (!this.entry()) {
         return 'missing';
       }
-      const review = this.wordReview();
-      if (review && review.mastered) {
+      const word = this.wordGraduated();
+      if (word && word.graduated === 1) {
         return 'mastered';
       }
-      return review ? 'learning' : 'new';
+      return this.wordStarted() ? 'learning' : 'new';
     }
-    const review = this.phonemeReview();
-    if (review && review.mastered) {
+    if (this.phonemeScore() >= PHONEME_MAX_SCORE) {
       return 'mastered';
     }
-    return review ? 'learning' : 'new';
+    return this.phonemeSeen() ? 'learning' : 'new';
   }
 
   private statusText(): string {
@@ -680,7 +703,7 @@ export struct CardView {
         .padding({ top: 12, bottom: 12 })
       }
 
-      if (this.wordReview()) {
+      if (this.isSoundCard() || this.wordStarted()) {
         Row() {
           Text(this.reviewLine())
             .fontSize(11)
@@ -915,15 +938,25 @@ export struct CardView {
   }
 
   private reviewLine(): string {
-    const review = this.wordReview();
-    if (!review) {
+    if (this.isSoundCard()) {
+      return this.t(`Score ${this.phonemeScore()} / ${PHONEME_MAX_SCORE}`, `得分 ${this.phonemeScore()} / ${PHONEME_MAX_SCORE}`);
+    }
+    const word = this.wordGraduated();
+    if (word && word.graduated === 1) {
+      return this.t('Graduated. Spot checks keep it fresh.', '已毕业，抽查会帮助巩固。');
+    }
+    if (word && word.pendingRecheck === 1) {
+      return this.t('Waiting for a recheck.', '等待补考。');
+    }
+    const user = this.user();
+    if (!user) {
       return '';
     }
-    if (review.mastered) {
-      return this.t('This word is mastered. It still comes back for review.',
-        '这个单词已掌握，仍会定期复习。');
+    const item = itemStateOf(this.store.state, user.id, normWord(this.cardKey));
+    if (!item) {
+      return '';
     }
-    return this.t(`Reviews: ${review.reps} · Next review in ${review.intervalDays} day(s)`,
-      `复习 ${review.reps} 次 · ${review.intervalDays} 天后复习`);
+    return this.t(`Passed days: ${item.passDays} / 3 · Shown ${item.showCount} times`,
+      `通过天数 ${item.passDays} / 3 · 出现 ${item.showCount} 次`);
   }
 }

@@ -263,13 +263,22 @@ export class DictionaryStore {
     this.host.state.dictionaryEdits.push(copy);
   }
 
-  // 拼写变化时同步词库单元和复习记录，避免指向不存在的词条
+  // 拼写变化时同步词库单元与学习记录，避免指向不存在的词条
   private renameWordEverywhere(oldKey: string, displayWord: string): void {
     const newKey = normWord(displayWord);
-    this.host.markReviewsDirty();
-    for (const review of this.host.state.reviews) {
-      if (review.kind === ItemKind.WORD && review.key === oldKey) {
-        review.key = newKey;
+    for (const item of this.host.state.itemStates) {
+      if (item.wordKey === oldKey) {
+        item.wordKey = newKey;
+      }
+    }
+    for (const score of this.host.state.typeScores) {
+      if (score.wordKey === oldKey) {
+        score.wordKey = newKey;
+      }
+    }
+    for (const word of this.host.state.graduatedWords) {
+      if (word.wordKey === oldKey) {
+        word.wordKey = newKey;
       }
     }
     for (const library of this.host.state.libraries) {

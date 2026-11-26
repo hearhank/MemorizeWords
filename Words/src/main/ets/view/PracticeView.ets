@@ -6,6 +6,7 @@ import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFo
   phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
+import { graduatedOf } from '../logic/Score';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr } from '../common/I18n';
@@ -80,10 +81,36 @@ export struct PracticeView {
     if (!user) {
       return '';
     }
-    const rounds = this.store.todayRounds(user.id);
+    const rounds = this.store.todayStudyRounds(user.id);
     const max = this.store.settingsFor(user.id).maxSessionsPerDay;
     return this.t(`Today is done · Round ${rounds}/${max}`,
       `任务已完成 · 第 ${rounds}/${max} 轮`);
+  }
+
+  // 当前题的来源标识：巩固 / 补考 / 抽查；普通练习返回空串
+  private roundBadge(): string {
+    const quiz = this.store.quiz;
+    if (!quiz) {
+      return '';
+    }
+    if (quiz.roundKind === 'consolidation') {
+      return this.t('Review pack', '巩固');
+    }
+    if (quiz.reviewing) {
+      return '';
+    }
+    const user = this.store.activeUser();
+    if (!user) {
+      return '';
+    }
+    const word = graduatedOf(this.store.state, user.id, this.qKey);
+    if (word && word.pendingRecheck === 1) {
+      return this.t('Recheck', '补考');
+    }
+    if (word && word.graduated === 1) {
+      return this.t('Spot check', '抽查');
+    }
+    return '';
   }
 
   // 正常轮次结束后提示新达到的里程碑；快捷复习不计入轮次，也不提示
@@ -105,7 +132,7 @@ export struct PracticeView {
     if (type === 'streak') {
       return this.t(`${value}-day streak! Keep it going.`, `连续 ${value} 天！继续保持。`);
     }
-    return this.t(`${value} words mastered!`, `已掌握 ${value} 个单词！`);
+    return this.t(`${value} words graduated!`, `已毕业 ${value} 个单词！`);
   }
 
   aboutToAppear(): void {
@@ -308,9 +335,14 @@ export struct PracticeView {
   }
 
   private checkFill(): void {
-    if (this.qAnswered || this.reviewing) {
+    if (this.qAnswered || this.reviewing || this.inputLocked()) {
       return;
     }
+    // 未填入任何字母时不判错
+    if (this.assembledWord().trim().length === 0) {
+      return;
+    }
+    this.lockInput();
     this.snapshotAnswer(-1, this.assembledWord());
     this.store.answerSpelling(this.assembledWord());
     this.sync();
@@ -333,7 +365,7 @@ export struct PracticeView {
       this.playPromptPhoneme();
       return;
     }
-    if (this.qType === 'audio' || this.qType === 'listen-spell') {
+    if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
       TtsService.get().speak(this.qPrompt);
     }
   }
@@ -374,10 +406,22 @@ export struct PracticeView {
     TtsService.get().speak(this.reviewWord);
   }
 
+  // 防止一次点击在卡片切换瞬间穿透到下一题
+  private inputLockUntil: number = 0;
+
+  private lockInput(): void {
+    this.inputLockUntil = Date.now() + 400;
+  }
+
+  private inputLocked(): boolean {
+    return Date.now() < this.inputLockUntil;
+  }
+
   private answer(index: number): void {
-    if (this.qAnswered || this.reviewing) {
+    if (this.qAnswered || this.reviewing || this.inputLocked()) {
       return;
     }
+    this.lockInput();
     this.snapshotAnswer(index, '');
     this.store.answerChoice(index);
     this.sync();
@@ -385,27 +429,19 @@ export struct PracticeView {
     this.showAnswerLayer();
   }
 
-  // 答对进成功层；答错进中性对照层，不再自动跳学习卡
+  // 答题后只在原位给出反馈，并自动读一遍正确单词
   private showAnswerLayer(): void {
     if (!this.qAnswered) {
       return;
     }
-    if (this.answerWasCorrect()) {
-      this.showResult = true;
-      this.resultCorrect = true;
-      this.speakPopupWord(this.resultInfo());
-      return;
-    }
-    this.showWrongPair = true;
-    this.speakPopupWord(this.pairCorrectWord());
+    this.speakCorrectWord();
   }
 
-  // 弹层出现时自动读一遍层上的单词
-  private speakPopupWord(word: string): void {
-    if (word.trim().length === 0) {
-      return;
+  private speakCorrectWord(): void {
+    const word = this.resultInfo();
+    if (word.trim().length > 0) {
+      TtsService.get().speak(word);
     }
-    TtsService.get().speak(word);
   }
 
   private answerWasCorrect(): boolean {
@@ -416,9 +452,14 @@ export struct PracticeView {
   }
 
   private checkSpelling(): void {
-    if (this.qAnswered || this.reviewing) {
+    if (this.qAnswered || this.reviewing || this.inputLocked()) {
       return;
     }
+    // 未输入内容时不判错
+    if (this.typed.trim().length === 0) {
+      return;
+    }
+    this.lockInput();
     this.snapshotAnswer(-1, this.typed);
     this.store.answerSpelling(this.typed);
     this.sync();
@@ -427,10 +468,11 @@ export struct PracticeView {
   }
 
   private next(speak: boolean = true): void {
-    // 朗读中不切换题目
-    if (this.audioBusy) {
+    // 朗读中或刚切过卡片时忽略输入
+    if (this.audioBusy || this.inputLocked()) {
       return;
     }
+    this.lockInput();
     this.store.nextQuestion();
     this.typed = '';
     this.fillSig = '';
@@ -442,10 +484,11 @@ export struct PracticeView {
   }
 
   private async continueReview(): Promise<void> {
-    // 朗读中不切回复习队列
-    if (this.audioBusy) {
+    // 朗读中或刚切过卡片时忽略输入
+    if (this.audioBusy || this.inputLocked()) {
       return;
     }
+    this.lockInput();
     const quiz = this.store.quiz;
     let finalWrong = false;
     if (quiz) {
@@ -472,8 +515,8 @@ export struct PracticeView {
 
   // 结果弹层按钮：答对后进入下一题；错满时已由 AppStore 推进，直接刷新
   private resultNext(speak: boolean = true): void {
-    // 朗读中不关闭结果层、不进入下一题
-    if (this.audioBusy) {
+    // 朗读中或刚切过卡片时不关闭结果层、不进入下一题
+    if (this.audioBusy || this.inputLocked()) {
       return;
     }
     this.showResult = false;
@@ -530,6 +573,15 @@ export struct PracticeView {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
+        if (this.roundBadge().length > 0) {
+          Text(this.roundBadge())
+            .fontSize(10)
+            .fontColor(Palette.primary)
+            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(6)
+            .margin({ left: 8 })
+        }
         Blank()
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
@@ -567,46 +619,64 @@ export struct PracticeView {
               }
               .width('100%')
               .justifyContent(FlexAlign.Center)
-            } else if (this.qType === 'audio' || this.qType === 'listen-spell') {
-              Row({ space: 10 }) {
-                Image($r('app.media.ic_speaker'))
-                  .width(26)
-                  .height(26)
-                  .fillColor(this.audioBusy ? Palette.sub : Palette.primary)
-                Text(this.t('Play word', '播放单词'))
-                  .fontSize(28)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-              }
-              .width('100%')
-              .justifyContent(FlexAlign.Center)
-              .padding({ top: 16, bottom: 16 })
-              .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
-              .borderRadius(16)
-              .opacity(this.audioBusy ? 0.6 : 1)
-              .onClick(() => {
-                if (!this.audioBusy) {
-                  TtsService.get().speak(this.qPrompt);
-                }
-              })
-              // 固定高度占位，答完后才显示单词，避免元素位置跳动
-              Text(this.qAnswered ? this.qPrompt : '')
-                .fontSize(24)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(Palette.ink)
-                .textAlign(TextAlign.Center)
-                .width('100%')
-                .height(34)
-              Text(this.t('Tap to listen again', '点击再听一次'))
-                .fontSize(12)
-                .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-                .textAlign(TextAlign.Center)
-                .width('100%')
-                .onClick(() => {
-                  if (!this.audioBusy) {
-                    TtsService.get().speak(this.qPrompt);
+            } else if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
+              if (!this.qAnswered) {
+                Column({ space: 6 }) {
+                  Row({ space: 10 }) {
+                    Image($r('app.media.ic_speaker'))
+                      .width(26)
+                      .height(26)
+                      .fillColor(this.audioBusy ? Palette.sub : Palette.primary)
+                    Text(this.t('Play word', '播放单词'))
+                      .fontSize(28)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
                   }
-                })
+                  .width('100%')
+                  .justifyContent(FlexAlign.Center)
+                  .padding({ top: 16, bottom: 16 })
+                  .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
+                  .borderRadius(16)
+                  .opacity(this.audioBusy ? 0.6 : 1)
+                  .onClick(() => {
+                    if (!this.audioBusy) {
+                      TtsService.get().speak(this.qPrompt);
+                    }
+                  })
+                  Text(this.t('Tap to listen again', '点击再听一次'))
+                    .fontSize(12)
+                    .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
+                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                    .onClick(() => {
+                      if (!this.audioBusy) {
+                        TtsService.get().speak(this.qPrompt);
+                      }
+                    })
+                }
+                .width('100%')
+              } else {
+                // 作答后播放区换成单词本身，右上角保留喇叭按钮
+                Stack({ alignContent: Alignment.TopEnd }) {
+                  Text(this.qPrompt)
+                    .fontSize(28)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Palette.ink)
+                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                    .padding({ left: 44, right: 44, top: 20, bottom: 20 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(16)
+                  Column() {
+                    SpeakerButton({
+                      canPlay: !this.audioBusy,
+                      onTap: () => this.speakPrompt()
+                    })
+                  }
+                  .padding({ top: 8, right: 8 })
+                }
+                .width('100%')
+              }
             } else if (this.qType === 'sound') {
               Row({ space: 12 }) {
                 Text(this.promptPhonemeText())
@@ -667,18 +737,57 @@ export struct PracticeView {
   choiceArea() {
     Column({ space: 10 }) {
       ForEach(this.qOptions, (option: string, index: number) => {
-        Text(option)
-          .fontSize(16)
-          .fontColor(this.optionColor(index))
-          .textAlign(TextAlign.Center)
-          .width('100%')
-          .padding({ top: 14, bottom: 14, left: 12, right: 12 })
-          .backgroundColor(this.optionBg(index))
-          .borderRadius(14)
-          .onClick(() => this.answer(index))
+        Column({ space: 3 }) {
+          Text(option)
+            .fontSize(16)
+            .fontColor(this.optionColor(index))
+            .textAlign(TextAlign.Center)
+            .width('100%')
+          // 选项是单词时预留音标行高度，作答后再填入内容，避免卡片变高
+          if (this.optionShowsIpa()) {
+            Text(this.qAnswered ? this.optionIpa(option) : ' ')
+              .fontSize(12)
+              .minFontSize(9)
+              .maxFontSize(12)
+              .fontColor(this.optionColor(index))
+              .textAlign(TextAlign.Center)
+              .width('100%')
+              .height(16)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }
+        .width('100%')
+        .padding({ top: 12, bottom: 12, left: 12, right: 12 })
+        .backgroundColor(this.optionBg(index))
+        .borderRadius(14)
+        .onClick(() => this.answer(index))
       }, (option: string, index: number) => `${this.qIndex}_${index}_${option}`)
+      if (this.qAnswered) {
+        AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
+      }
     }
     .width('100%')
+  }
+
+  // 选项是否为单词：单词选项显示音标
+  private optionShowsIpa(): boolean {
+    return this.qKind === 'phoneme' || this.qType === 'meaning' ||
+      this.qType === 'sound' || this.qType === 'listen-word';
+  }
+
+  private optionIpa(word: string): string {
+    const entry = findEntry(this.store.state, normWord(word));
+    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
+  // 填写题答错时展示正确单词与音标
+  private revealCorrectText(): string {
+    return this.t(`Correct answer: ${this.ansKey}`, `正确答案：${this.ansKey}`);
+  }
+
+  private revealCorrectIpa(): string {
+    return this.optionIpa(this.ansKey);
   }
 
   // 字母填空：上方是带空位的单词，下方是字母池，点字母填入、点空位退回
@@ -691,11 +800,15 @@ export struct PracticeView {
             Text(this.slotLetter(index))
               .fontSize(20)
               .fontWeight(FontWeight.Medium)
-              .fontColor(Palette.ink)
+              .fontColor(this.qAnswered
+                ? (this.answerWasCorrect() ? Palette.success : Palette.danger)
+                : Palette.ink)
               .textAlign(TextAlign.Center)
               .constraintSize({ minWidth: 34, minHeight: 44 })
               .padding({ left: 4, right: 4 })
-              .backgroundColor(this.slotLetter(index).length > 0 ? Palette.primarySoft : Palette.chipBg)
+              .backgroundColor(this.qAnswered
+                ? (this.answerWasCorrect() ? Palette.successSoft : Palette.dangerSoft)
+                : (this.slotLetter(index).length > 0 ? Palette.primarySoft : Palette.chipBg))
               .borderRadius(8)
               .onClick(() => this.unsetSlot(this.fillCharSlot[index]))
           } else if (ch === ' ') {
@@ -733,12 +846,34 @@ export struct PracticeView {
       }
       .width('100%')
 
-      // 答完后按钮隐藏但保留占位，防止填空区元素上移
-      AppButton({
-        label: this.t('Check', '检查'),
-        onTap: () => this.checkFill()
-      })
-        .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
+      // 填错时在下方直接给出正确单词与音标
+      if (this.qAnswered && !this.answerWasCorrect()) {
+        Column({ space: 2 }) {
+          Text(this.revealCorrectText())
+            .fontSize(14)
+            .fontColor(Palette.danger)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+          if (this.revealCorrectIpa().length > 0) {
+            Text(this.revealCorrectIpa())
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          }
+        }
+        .width('100%')
+      }
+
+      if (this.qAnswered) {
+        AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
+      } else {
+        AppButton({
+          label: this.t('Check', '检查'),
+          isEnabled: this.assembledWord().trim().length > 0,
+          onTap: () => this.checkFill()
+        })
+      }
     }
     .width('100%')
   }
@@ -748,19 +883,45 @@ export struct PracticeView {
     Column({ space: 10 }) {
       TextInput({ placeholder: this.t('Type the word', '输入单词'), text: this.typed })
         .fontSize(18)
+        .fontColor(this.qAnswered
+          ? (this.answerWasCorrect() ? Palette.success : Palette.danger)
+          : Palette.ink)
         .constraintSize({ minHeight: 50 })
         .borderRadius(12)
-        .backgroundColor(Palette.surface)
+        .backgroundColor(this.qAnswered
+          ? (this.answerWasCorrect() ? Palette.successSoft : Palette.dangerSoft)
+          : Palette.surface)
         .padding({ left: 14, right: 14 })
+        .enabled(!this.qAnswered)
         .onChange((value: string) => {
           this.typed = value;
         })
-      // 答完后按钮隐藏但保留占位，防止拼写区元素上移
-      AppButton({
-        label: this.t('Check', '检查'),
-        onTap: () => this.checkSpelling()
-      })
-        .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
+      if (this.qAnswered && !this.answerWasCorrect()) {
+        Column({ space: 2 }) {
+          Text(this.revealCorrectText())
+            .fontSize(14)
+            .fontColor(Palette.danger)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+          if (this.revealCorrectIpa().length > 0) {
+            Text(this.revealCorrectIpa())
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          }
+        }
+        .width('100%')
+      }
+      if (this.qAnswered) {
+        AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
+      } else {
+        AppButton({
+          label: this.t('Check', '检查'),
+          isEnabled: this.typed.trim().length > 0,
+          onTap: () => this.checkSpelling()
+        })
+      }
     }
     .width('100%')
   }
@@ -774,6 +935,15 @@ export struct PracticeView {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
+        if (this.roundBadge().length > 0) {
+          Text(this.roundBadge())
+            .fontSize(10)
+            .fontColor(Palette.primary)
+            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(6)
+            .margin({ left: 8 })
+        }
         Blank()
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
@@ -1134,6 +1304,9 @@ export struct PracticeView {
     if (this.qType === 'audio') {
       return this.t('Listen and choose the meaning', '听音选择释义');
     }
+    if (this.qType === 'listen-word') {
+      return this.t('Listen and choose the word', '听音选词');
+    }
     if (this.qType === 'meaning') {
       return this.t('Choose the word that matches', '选择对应的单词');
     }
@@ -1156,8 +1329,11 @@ export struct PracticeView {
     if (!this.qAnswered) {
       return Palette.surface;
     }
-    if (index === this.qCorrectIndex) {
+    if (index === this.ansCorrectIndex) {
       return Palette.successSoft;
+    }
+    if (index === this.ansPicked) {
+      return Palette.dangerSoft;
     }
     return Palette.surface;
   }
@@ -1166,8 +1342,11 @@ export struct PracticeView {
     if (!this.qAnswered) {
       return Palette.ink;
     }
-    if (index === this.qCorrectIndex) {
+    if (index === this.ansCorrectIndex) {
       return Palette.success;
+    }
+    if (index === this.ansPicked) {
+      return Palette.danger;
     }
     return Palette.sub;
   }

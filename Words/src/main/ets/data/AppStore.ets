@@ -7,12 +7,10 @@ import {
   CardTarget,
   DictEntry,
   DayState,
-  Grade,
   ItemKind,
   Library,
   PlanResult,
   QuizSession,
-  ReviewState,
   Session,
   SessionCard,
   Settings,
@@ -22,6 +20,7 @@ import {
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
 import { pinId, pinTargets } from '../logic/Pins';
+import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
 import { normalizeState } from '../logic/StateNormalize';
@@ -42,13 +41,9 @@ import { PersistenceStore } from './store/PersistenceStore';
 import { StoreHost } from './store/StoreHost';
 import { BackupStore, BackupStorePreview } from './store/BackupStore';
 import {
-  allDone,
-  allPhonemesMastered,
+  allUnitsGraduated,
   currentLibrary,
   currentUnit,
-  dueWordCount,
-  duePhonemeSymbols,
-  reviewWordTotal,
   effectiveSettings,
   ensureCursor,
   freshMilestones,
@@ -58,9 +53,12 @@ import {
   markBackupDone,
   needsBackupReminder,
   setCursor,
+  spotDueCount,
   streakDays,
-  weakWordCards
+  ungraduatedCount,
+  waitingFullDayCount
 } from '../logic/Scheduler';
+import { allPhonemesMastered, phonemeStateOf } from '../logic/PhonemePlan';
 
 export type ImportReport = LibraryImportReport;
 
@@ -191,8 +189,8 @@ export class AppStore implements StoreHost {
       }
     }
     this.initialized = true;
-    this.syncNotices();
-    this.publishCard();
+    // 启动即结算昨天/今天未结算的作答，并恢复巩固链状态
+    this.onForeground();
     // 状态就绪后再接异常上报，避免初始化期间的失败触发空状态写盘
     setErrorSink((scope: string, code: string, detail: string) =>
       this.messageStore.reportError(scope, code, detail));
@@ -249,6 +247,39 @@ export class AppStore implements StoreHost {
     }
   }
 
+  // 进入前台/切页/跨日：结算当天作答、刷新巩固链并同步界面
+  onForeground(): void {
+    if (!this.initialized || this.demo) {
+      return;
+    }
+    const userId = this.state.activeUserId;
+    if (userId.length === 0) {
+      return;
+    }
+    const now = Date.now();
+    this.learningStore.settleToday(userId, now);
+    this.learningStore.refreshConsolidation(userId, now);
+    this.syncNotices();
+    this.publishCard();
+  }
+
+  settleToday(userId: string): void {
+    this.learningStore.settleToday(userId);
+  }
+
+  refreshConsolidation(userId: string): void {
+    this.learningStore.refreshConsolidation(userId);
+  }
+
+  consolidationPromptDue(userId: string): boolean {
+    return this.learningStore.consolidationPromptDue(userId);
+  }
+
+  // 点击巩固提示后开始巩固练习
+  startConsolidationQuiz(userId: string): string {
+    return this.learningStore.startConsolidationQuiz(userId);
+  }
+
   // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功
   async persist(): Promise<boolean> {
     if (this.demo) {
@@ -302,10 +333,6 @@ export class AppStore implements StoreHost {
     this.persistenceStore.markDictionaryEditsDirty();
   }
 
-  markReviewsDirty(): void {
-    this.persistenceStore.markReviewsDirty();
-  }
-
   markRoundsDirty(): void {
     this.persistenceStore.markRoundsDirty();
   }
@@ -328,7 +355,13 @@ export class AppStore implements StoreHost {
   }
 
   async switchUser(userId: string): Promise<void> {
-    return this.userStore.switchUser(userId);
+    const current = this.state.activeUserId;
+    // 切走前先结算原用户当天未结算的作答
+    if (current.length > 0 && current !== userId) {
+      this.learningStore.settleToday(current);
+    }
+    await this.userStore.switchUser(userId);
+    this.learningStore.refreshConsolidation(userId);
   }
 
   async createUser(name: string): Promise<string> {
@@ -412,6 +445,36 @@ export class AppStore implements StoreHost {
     return day.rounds;
   }
 
+  // 受每日上限约束的普通轮数；巩固轮不计入
+  todayStudyRounds(userId: string): number {
+    const day = getDayState(this.state, userId, todayKey());
+    return day.studyRounds;
+  }
+
+  // 今日指标：未毕业 / 待满日 / 待抽查
+  ungraduatedTotal(userId: string): number {
+    return ungraduatedCount(this.state, userId);
+  }
+
+  waitingFullDayTotal(userId: string): number {
+    return waitingFullDayCount(this.state, userId);
+  }
+
+  spotDueTotal(userId: string): number {
+    return spotDueCount(this.state, userId, Date.now());
+  }
+
+  // 音标进度：score 0–5，show_count 表示是否练习过
+  phonemeScore(userId: string, symbol: string): number {
+    const current = phonemeStateOf(this.state, userId, symbol);
+    return current ? current.score : 0;
+  }
+
+  phonemeSeen(userId: string, symbol: string): boolean {
+    const current = phonemeStateOf(this.state, userId, symbol);
+    return current !== undefined && current.showCount > 0;
+  }
+
   settings(): Settings {
     return this.state.settings;
   }
@@ -430,8 +493,15 @@ export class AppStore implements StoreHost {
   }
 
   async updateUserSettings(userId: string, wordsPerSession: number, maxSessionsPerDay: number,
-    pauseNewRatio: number): Promise<void> {
-    return this.userStore.updateUserSettings(userId, wordsPerSession, maxSessionsPerDay, pauseNewRatio);
+    newWordsPerDay?: number, phonemeEnabled?: number,
+    phonemesPerDay?: number): Promise<void> {
+    return this.userStore.updateUserSettings(userId, wordsPerSession, maxSessionsPerDay,
+      newWordsPerDay, phonemeEnabled, phonemesPerDay);
+  }
+
+  // 管理模式隐藏/恢复题型
+  async updateDisabledQuizTypes(types: string[]): Promise<void> {
+    return this.userStore.updateDisabledQuizTypes(types);
   }
 
   recallSecondsFor(userId: string): number {
@@ -470,40 +540,40 @@ export class AppStore implements StoreHost {
     return this.userStore.updatePin(pin);
   }
 
-  dueCount(userId: string): number {
-    return dueWordCount(this.state, userId, Date.now());
-  }
-
-  duePhonemeCount(userId: string): number {
-    return duePhonemeSymbols(this.state, userId, Date.now()).length;
-  }
-
-  // 复习统计：到期单词 + 待巩固的弱项词
-  reviewWordCount(userId: string): number {
-    return reviewWordTotal(this.state, userId, Date.now());
-  }
-
-  // 复习紧迫度 0..1：到期数量越多、逾期越久越接近 1，用于 Today 页数字渐变着色
+  // 复习紧迫度 0..1：到期抽查与待补考越多、逾期越久越接近 1
   reviewUrgency(userId: string): number {
     const now = Date.now();
+    let due = 0;
     let overdueMs = 0;
-    for (const review of this.state.reviews) {
-      if (review.userId !== userId || review.dueAt <= 0 || review.dueAt > now) {
+    for (const word of this.state.graduatedWords) {
+      if (word.userId !== userId) {
         continue;
       }
-      const late = now - review.dueAt;
+      if (word.pendingRecheck === 1) {
+        due += 1;
+        continue;
+      }
+      if (word.graduated !== 1) {
+        continue;
+      }
+      if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
+        continue;
+      }
+      if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+        continue;
+      }
+      due += 1;
+      const anchor = Math.max(word.graduatedAt, word.lastCheckAt);
+      const late = now - anchor - SPOT_INTERVAL_MS;
       if (late > overdueMs) {
         overdueMs = late;
       }
     }
-    // 弱项词也计入复习总量
-    const count = reviewWordTotal(this.state, userId, now) +
-      duePhonemeSymbols(this.state, userId, now).length;
-    if (count === 0) {
+    if (due === 0) {
       return 0;
     }
     const perRound = Math.max(1, this.settingsFor(userId).wordsPerSession);
-    const countScore = Math.min(1, count / (perRound * 3));
+    const countScore = Math.min(1, due / (perRound * 3));
     const day = 24 * 60 * 60 * 1000;
     const overdueScore = Math.min(1, overdueMs / (day * 3));
     return Math.min(1, countScore * 0.6 + overdueScore * 0.4);
@@ -538,10 +608,6 @@ export class AppStore implements StoreHost {
 
   soundsComplete(userId: string): boolean {
     return allPhonemesMastered(this.state, userId);
-  }
-
-  weakCards(userId: string, limit: number): SessionCard[] {
-    return weakWordCards(this.state, userId, limit);
   }
 
   pinnedWords(userId: string): string[] {
@@ -678,7 +744,7 @@ export class AppStore implements StoreHost {
   }
 
   allDoneFor(userId: string): boolean {
-    return allDone(this.state, userId);
+    return allUnitsGraduated(this.state, userId);
   }
 
   ensureCursorFor(userId: string): void {
@@ -699,8 +765,8 @@ export class AppStore implements StoreHost {
     this.learningStore.revealCard();
   }
 
-  async gradeStudy(grade: Grade): Promise<boolean> {
-    return this.learningStore.gradeStudy(grade);
+  async advanceCard(): Promise<boolean> {
+    return this.learningStore.advanceCard();
   }
 
   clearSession(): void {
@@ -741,7 +807,7 @@ export class AppStore implements StoreHost {
       const dayText = dayOfMonth < 10 ? `0${dayOfMonth}` : `${dayOfMonth}`;
       const key = `${date.getFullYear()}-${monthText}-${dayText}`;
       const day = this.state.days.find((d: DayState) => d.userId === userId && d.date === key);
-      result.push(day ? day.sessions : 0);
+      result.push(day ? day.rounds : 0);
     }
     return result;
   }
@@ -757,7 +823,7 @@ export class AppStore implements StoreHost {
       const dayText = day < 10 ? `0${day}` : `${day}`;
       const key = `${year}-${monthText}-${dayText}`;
       const item = this.state.days.find((d: DayState) => d.userId === userId && d.date === key);
-      result.push(item ? item.sessions : 0);
+      result.push(item ? item.rounds : 0);
     }
     return result;
   }
@@ -800,10 +866,6 @@ export class AppStore implements StoreHost {
 
   clearQuiz(): void {
     this.learningStore.clearQuiz();
-  }
-
-  phonemeReview(userId: string, symbol: string): ReviewState | undefined {
-    return this.learningStore.phonemeReview(userId, symbol);
   }
 
   gradePhoneme(userId: string, symbol: string, correct: boolean): void {

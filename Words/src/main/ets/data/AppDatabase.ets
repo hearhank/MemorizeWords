@@ -1,8 +1,8 @@
 import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import {
-  AppMessage, AppState, UserProfile, CardTarget, Cursor, DayState, DictEntry, ItemKind, Library, ReviewState,
-  RoundLog, Settings, Unit
+  AppMessage, AppState, UserProfile, CardTarget, ConsolidationChain, Cursor, DayScore, DayState, DictEntry,
+  GraduatedWord, ItemKind, ItemState, Library, PhonemeState, RoundLog, Settings, TypeScore, Unit
 } from '../model/Models';
 import { defaultSettings, DEFAULT_RECALL_SECONDS, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
@@ -11,10 +11,54 @@ import { diffRows, RowDiff } from './RowDiff';
 import { reportError } from '../common/ErrorReporter';
 
 const DB_NAME: string = 'memorize.db';
+// 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
+const DB_VERSION: number = 1;
+
+// day 表的 DDL 在迁移重建时复用，避免两处结构漂移
+const DAY_DDL: string = `CREATE TABLE IF NOT EXISTS day (
+  user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, study_rounds INTEGER,
+  new_introduced INTEGER, PRIMARY KEY (user_id, date))`;
+
+// 用户设置新增列；-1 表示未设置，0 是合法值
+const USER_EXTRA_COLUMNS: string[] = [
+  'new_words_per_day INTEGER NOT NULL DEFAULT -1',
+  'phoneme_enabled INTEGER NOT NULL DEFAULT -1',
+  'phonemes_per_day INTEGER NOT NULL DEFAULT -1'
+];
+
+const ITEM_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS item_state (
+  user_id TEXT NOT NULL, word_key TEXT NOT NULL, pass_days INTEGER NOT NULL DEFAULT 0,
+  last_pass_day TEXT NOT NULL DEFAULT '', show_count INTEGER NOT NULL DEFAULT 0,
+  last_at INTEGER NOT NULL DEFAULT 0, created_day TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (user_id, word_key))`;
+
+const TYPE_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS type_score (
+  user_id TEXT NOT NULL, word_key TEXT NOT NULL, type TEXT NOT NULL,
+  score REAL NOT NULL DEFAULT 0, pass_day TEXT NOT NULL DEFAULT '',
+  pass_count INTEGER NOT NULL DEFAULT 0, fallback_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, word_key, type))`;
+
+const GRADUATED_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS graduated_word (
+  user_id TEXT NOT NULL, word_key TEXT NOT NULL, graduated INTEGER NOT NULL DEFAULT 0,
+  five_types_done_at INTEGER NOT NULL DEFAULT 0, graduated_at INTEGER NOT NULL DEFAULT 0,
+  check_count INTEGER NOT NULL DEFAULT 0, last_check_at INTEGER NOT NULL DEFAULT 0,
+  last_check_type TEXT NOT NULL DEFAULT '', pending_recheck INTEGER NOT NULL DEFAULT 0,
+  fail_count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, word_key))`;
+
+const PHONEME_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS phoneme_state (
+  user_id TEXT NOT NULL, symbol TEXT NOT NULL, score REAL NOT NULL DEFAULT 0,
+  show_count INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL DEFAULT 0,
+  last_result INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, symbol))`;
+
+const DAY_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS day_score (
+  user_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, item_key TEXT NOT NULL,
+  type TEXT NOT NULL, correct INTEGER NOT NULL DEFAULT 0, wrong INTEGER NOT NULL DEFAULT 0,
+  settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day, kind, item_key, type))`;
 
 const TABLES: string[] = [
   'app_meta', 'user', 'pinned', 'dict_entry', 'dict_edit', 'library', 'unit', 'unit_word',
-  'review', 'day', 'round_log', 'cursor', 'cleanup_done', 'milestone', 'message'
+  'item_state', 'type_score', 'graduated_word', 'phoneme_state', 'day_score',
+  'day', 'round_log', 'cursor', 'cleanup_done', 'milestone', 'message'
 ];
 
 const SCHEMA: string[] = [
@@ -22,7 +66,10 @@ const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS user (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT, created_at INTEGER,
     words_per_session INTEGER, max_sessions_per_day INTEGER, pause_new_ratio REAL,
-    recall_seconds INTEGER, tts_rate REAL, tts_person INTEGER)`,
+    recall_seconds INTEGER, tts_rate REAL, tts_person INTEGER,
+    new_words_per_day INTEGER NOT NULL DEFAULT -1,
+    phoneme_enabled INTEGER NOT NULL DEFAULT -1,
+    phonemes_per_day INTEGER NOT NULL DEFAULT -1)`,
   `CREATE TABLE IF NOT EXISTS pinned (user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))`,
   `CREATE TABLE IF NOT EXISTS dict_entry (
     word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
@@ -33,13 +80,12 @@ const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, ord INTEGER)`,
   `CREATE TABLE IF NOT EXISTS unit (id TEXT PRIMARY KEY, library_id TEXT, title TEXT, ord INTEGER)`,
   `CREATE TABLE IF NOT EXISTS unit_word (unit_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (unit_id, ord))`,
-  `CREATE TABLE IF NOT EXISTS review (
-    user_id TEXT, kind TEXT, item_key TEXT, ease REAL, interval_days INTEGER, reps INTEGER,
-    due_at INTEGER, last_grade INTEGER, good_streak INTEGER, mastered INTEGER, last_at INTEGER,
-    lapses INTEGER, weak_score REAL, PRIMARY KEY (user_id, kind, item_key))`,
-  `CREATE TABLE IF NOT EXISTS day (
-    user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, new_introduced INTEGER,
-    last_unmastered_ratio REAL, PRIMARY KEY (user_id, date))`,
+  DAY_DDL,
+  ITEM_STATE_DDL,
+  TYPE_SCORE_DDL,
+  GRADUATED_WORD_DDL,
+  PHONEME_STATE_DDL,
+  DAY_SCORE_DDL,
   `CREATE TABLE IF NOT EXISTS round_log (
     id TEXT PRIMARY KEY, user_id TEXT, started_at INTEGER, items TEXT)`,
   `CREATE TABLE IF NOT EXISTS cursor (
@@ -51,10 +97,13 @@ const SCHEMA: string[] = [
 ];
 
 // 查询与级联删除依赖的索引；IF NOT EXISTS 让旧库升级时直接补建，无需重建表
-// review 的主键是 (user_id, kind, item_key)，按 user_id 查询已能走主键前缀，无需再建索引
 const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_unit_library ON unit(library_id)',
-  'CREATE INDEX IF NOT EXISTS idx_round_user ON round_log(user_id)'
+  'CREATE INDEX IF NOT EXISTS idx_round_user ON round_log(user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_item_day ON item_state(user_id, created_day)',
+  'CREATE INDEX IF NOT EXISTS idx_grad_due ON graduated_word(user_id, graduated, last_check_at)',
+  'CREATE INDEX IF NOT EXISTS idx_grad_grad ON graduated_word(user_id, graduated, graduated_at)',
+  'CREATE INDEX IF NOT EXISTS idx_score_settled ON day_score(user_id, settled, day)'
 ];
 
 // 旧版本使用 child 表与 child_id 列；CREATE TABLE IF NOT EXISTS 不会改写旧表，
@@ -75,14 +124,6 @@ const LEGACY_COLUMN_TABLES: LegacyColumnTable[] = [
     name: 'library',
     ddl: 'CREATE TABLE library_migrate (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, ord INTEGER)',
     columns: ['id', 'name', 'ord']
-  },
-  {
-    name: 'review',
-    ddl: 'CREATE TABLE review_migrate (user_id TEXT, kind TEXT, item_key TEXT, ease REAL, interval_days INTEGER, ' +
-      'reps INTEGER, due_at INTEGER, last_grade INTEGER, good_streak INTEGER, mastered INTEGER, last_at INTEGER, ' +
-      'lapses INTEGER, weak_score REAL, PRIMARY KEY (user_id, kind, item_key))',
-    columns: ['kind', 'item_key', 'ease', 'interval_days', 'reps', 'due_at', 'last_grade', 'good_streak',
-      'mastered', 'last_at', 'lapses', 'weak_score']
   },
   {
     name: 'day',
@@ -112,6 +153,55 @@ function text(v: string | undefined): string {
   return v === undefined ? '' : v;
 }
 
+// 逗号分隔的题型列表
+function csvList(value: string | undefined): string[] {
+  const raw = text(value).trim();
+  if (raw.length === 0) {
+    return [];
+  }
+  const result: string[] = [];
+  for (const part of raw.split(',')) {
+    const item = part.trim();
+    if (item.length > 0 && !result.includes(item)) {
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+// 字符串数组的 JSON 表示；损坏时退回空数组
+function jsonStringList(value: string | undefined): string[] {
+  const raw = text(value);
+  if (raw.length === 0) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(raw) as string[];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const result: string[] = [];
+    for (const item of parsed) {
+      if (typeof item === 'string' && item.length > 0) {
+        result.push(item);
+      }
+    }
+    return result;
+  } catch (error) {
+    return [];
+  }
+}
+
+// 与 todayKey 相同的本地日期格式，供留存清理计算截止日
+function dayTextOf(ms: number): string {
+  const d = new Date(ms);
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const mm = m < 10 ? `0${m}` : `${m}`;
+  const dd = day < 10 ? `0${day}` : `${day}`;
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
 const SEP: string = '\u0001';
 
 function num(v: number | undefined): string {
@@ -120,18 +210,38 @@ function num(v: number | undefined): string {
 
 function userSignature(c: UserProfile): string {
   return [c.id, c.name, c.color, `${c.createdAt}`, num(c.wordsPerSession), num(c.maxSessionsPerDay),
-    num(c.pauseNewRatio), num(c.recallSeconds), num(c.ttsRate), num(c.ttsPerson)].join(SEP);
-}
-
-function reviewSignature(r: ReviewState): string {
-  return [r.userId, r.kind, r.key, `${r.ease}`, `${r.intervalDays}`, `${r.reps}`, `${r.dueAt}`,
-    `${r.lastGrade}`, `${r.goodStreak}`, r.mastered ? '1' : '0', `${r.lastAt}`, `${r.lapses}`,
-    num(r.weakScore)].join(SEP);
+    num(c.recallSeconds), num(c.ttsRate), num(c.ttsPerson), num(c.newWordsPerDay),
+    c.phonemeEnabled === undefined ? '' : (c.phonemeEnabled ? '1' : '0'),
+    num(c.phonemesPerDay)].join(SEP);
 }
 
 function daySignature(d: DayState): string {
-  return [d.key, d.userId, d.date, `${d.sessions}`, `${d.rounds}`, `${d.newIntroduced}`,
-    `${d.lastUnmasteredRatio}`].join(SEP);
+  return [d.key, d.userId, d.date, `${d.sessions}`, `${d.rounds}`, `${d.studyRounds}`,
+    `${d.newIntroduced}`].join(SEP);
+}
+
+function itemStateSignature(s: ItemState): string {
+  return [s.userId, s.wordKey, `${s.passDays}`, s.lastPassDay, `${s.showCount}`, `${s.lastAt}`,
+    s.createdDay].join(SEP);
+}
+
+function typeScoreSignature(s: TypeScore): string {
+  return [s.userId, s.wordKey, s.type, `${s.score}`, s.passDay, `${s.passCount}`,
+    `${s.fallbackCount}`].join(SEP);
+}
+
+function graduatedSignature(g: GraduatedWord): string {
+  return [g.userId, g.wordKey, `${g.graduated}`, `${g.fiveTypesDoneAt}`, `${g.graduatedAt}`,
+    `${g.checkCount}`, `${g.lastCheckAt}`, g.lastCheckType, `${g.pendingRecheck}`, `${g.failCount}`].join(SEP);
+}
+
+function phonemeSignature(p: PhonemeState): string {
+  return [p.userId, p.symbol, `${p.score}`, `${p.showCount}`, `${p.lastAt}`, `${p.lastResult}`].join(SEP);
+}
+
+function dayScoreSignature(s: DayScore): string {
+  return [s.userId, s.day, s.kind, s.itemKey, s.type, `${s.correct}`, `${s.wrong}`,
+    `${s.settled}`].join(SEP);
 }
 
 function cursorSignature(c: Cursor): string {
@@ -151,7 +261,11 @@ export class AppDatabase {
   private snapLibrary: Map<string, string> = new Map();
   private snapUser: Map<string, string> = new Map();
   private snapPinned: Map<string, string> = new Map();
-  private snapReview: Map<string, string> = new Map();
+  private snapItem: Map<string, string> = new Map();
+  private snapTypeScore: Map<string, string> = new Map();
+  private snapGraduated: Map<string, string> = new Map();
+  private snapPhoneme: Map<string, string> = new Map();
+  private snapDayScore: Map<string, string> = new Map();
   private snapDay: Map<string, string> = new Map();
   private snapRound: Map<string, string> = new Map();
   private snapCursor: Map<string, string> = new Map();
@@ -175,14 +289,23 @@ export class AppDatabase {
         await store.executeSql(sql);
       }
       this.store = store;
+      // 旧版记忆曲线表已废弃，启动时直接删除（幂等）
+      await store.executeSql('DROP TABLE IF EXISTS review');
       // 新表已由 SCHEMA 建好，再把旧版 child/child_id 结构迁移过来
       await this.migrateLegacySchema(store);
+      // 结构版本迁移：补用户列、重建 day 表
+      await this.migrateSchema(store);
       // 索引只是性能优化：创建失败不应让整库降级到 JSON 兜底
       for (const sql of INDEXES) {
         try {
           await store.executeSql(sql);
         } catch (error) {
         }
+      }
+      // 已结算作答只保留 180 天，超期数据在启动时清理
+      try {
+        await this.cleanupDayScores();
+      } catch (error) {
       }
       return true;
     } catch (error) {
@@ -258,6 +381,55 @@ export class AppDatabase {
     await store.executeSql(`DELETE FROM app_meta WHERE key = 'active_child_id'`);
   }
 
+  // 按 PRAGMA user_version 做一次性结构升级：只补列与重建 day，不动业务数据
+  private async migrateSchema(store: relationalStore.RdbStore): Promise<void> {
+    if (store.version >= DB_VERSION) {
+      return;
+    }
+    store.beginTransaction();
+    try {
+      await this.migrateUserColumns(store);
+      await this.rebuildDayTable(store);
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('schema migration failed');
+    }
+    store.version = DB_VERSION;
+  }
+
+  private async migrateUserColumns(store: relationalStore.RdbStore): Promise<void> {
+    const columns = await this.columnsOf(store, 'user');
+    for (const ddl of USER_EXTRA_COLUMNS) {
+      const name = ddl.substring(0, ddl.indexOf(' '));
+      if (!columns.has(name)) {
+        await store.executeSql(`ALTER TABLE user ADD COLUMN ${ddl}`);
+      }
+    }
+  }
+
+  // day 表无法用 ALTER 删除旧列，改为重建并保留历史计数
+  private async rebuildDayTable(store: relationalStore.RdbStore): Promise<void> {
+    const columns = await this.columnsOf(store, 'day');
+    if (columns.size === 0 || columns.has('study_rounds')) {
+      return;
+    }
+    await store.executeSql('ALTER TABLE day RENAME TO day_old');
+    await store.executeSql(DAY_DDL);
+    await store.executeSql(`INSERT INTO day (user_id, date, sessions, rounds, study_rounds, new_introduced) ` +
+      `SELECT user_id, date, IFNULL(sessions, 0), IFNULL(rounds, 0), 0, IFNULL(new_introduced, 0) FROM day_old`);
+    await store.executeSql('DROP TABLE day_old');
+  }
+
+  private async cleanupDayScores(): Promise<void> {
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    const cutoff = dayTextOf(Date.now() - 180 * 24 * 60 * 60 * 1000);
+    await store.executeSql('DELETE FROM day_score WHERE settled = 1 AND day < ?', [cutoff]);
+  }
+
   // 读取表结构；表尚未创建时查询会抛错，按空结构处理
   private async columnsOf(store: relationalStore.RdbStore, table: string): Promise<Set<string>> {
     const columns: Set<string> = new Set<string>();
@@ -309,8 +481,13 @@ export class AppDatabase {
       dictionaryEdits: await this.loadDictionary('dict_edit'),
       cleanupDone: await this.loadCleanup(),
       libraries: await this.loadLibraries(),
-      reviews: await this.loadReviews(),
+      itemStates: await this.loadItemStates(),
+      typeScores: await this.loadTypeScores(),
+      graduatedWords: await this.loadGraduatedWords(),
+      phonemeStates: await this.loadPhonemeStates(),
+      dayScores: await this.loadDayScores(),
       days: await this.loadDays(),
+      consolidation: this.loadConsolidation(meta),
       roundLogs: await this.loadRounds(),
       cursors: await this.loadCursors(),
       settings: this.parseSettings(meta.get('settings')),
@@ -324,7 +501,9 @@ export class AppDatabase {
       messages: await this.loadMessages(),
       sessionSnapshot: text(meta.get('session_snapshot')),
       quizSnapshot: text(meta.get('quiz_snapshot')),
-      practiceSnapshot: text(meta.get('practice_snapshot'))
+      practiceSnapshot: text(meta.get('practice_snapshot')),
+      disabledQuizTypes: csvList(meta.get('disabledQuizTypes')),
+      countedRounds: jsonStringList(meta.get('countedRounds'))
     };
     this.rebuildSnapshots(state);
     return state;
@@ -345,7 +524,11 @@ export class AppDatabase {
       await this.insertDictionary('dict_entry', state.dictionary);
       await this.insertDictionary('dict_edit', state.dictionaryEdits);
       await this.insertLibraries(state.libraries);
-      await this.insertReviews(state.reviews);
+      await this.insertItemStates(state.itemStates);
+      await this.insertTypeScores(state.typeScores);
+      await this.insertGraduatedWords(state.graduatedWords);
+      await this.insertPhonemeStates(state.phonemeStates);
+      await this.insertDayScores(state.dayScores);
       await this.insertDays(state.days);
       await this.insertRounds(state.roundLogs);
       await this.insertCursors(state.cursors);
@@ -388,8 +571,20 @@ export class AppDatabase {
       if (dirty.libraries) {
         await this.syncLibraries(state);
       }
-      if (dirty.reviews) {
-        await this.syncReviews(state);
+      if (dirty.itemStates) {
+        await this.syncItemStates(state);
+      }
+      if (dirty.typeScores) {
+        await this.syncTypeScores(state);
+      }
+      if (dirty.graduatedWords) {
+        await this.syncGraduatedWords(state);
+      }
+      if (dirty.phonemeStates) {
+        await this.syncPhonemeStates(state);
+      }
+      if (dirty.dayScores) {
+        await this.syncDayScores(state);
       }
       if (dirty.days) {
         await this.syncDays(state);
@@ -428,7 +623,11 @@ export class AppDatabase {
     this.snapLibrary.clear();
     this.snapUser.clear();
     this.snapPinned.clear();
-    this.snapReview.clear();
+    this.snapItem.clear();
+    this.snapTypeScore.clear();
+    this.snapGraduated.clear();
+    this.snapPhoneme.clear();
+    this.snapDayScore.clear();
     this.snapDay.clear();
     this.snapRound.clear();
     this.snapCursor.clear();
@@ -444,7 +643,11 @@ export class AppDatabase {
     this.snapLibrary = this.snapshotLibraries(state.libraries);
     this.snapUser = this.snapshotUsers(state.users);
     this.snapPinned = this.snapshotPinned(state.users);
-    this.snapReview = this.snapshotReviews(state.reviews);
+    this.snapItem = this.snapshotItemStates(state.itemStates);
+    this.snapTypeScore = this.snapshotTypeScores(state.typeScores);
+    this.snapGraduated = this.snapshotGraduatedWords(state.graduatedWords);
+    this.snapPhoneme = this.snapshotPhonemeStates(state.phonemeStates);
+    this.snapDayScore = this.snapshotDayScores(state.dayScores);
     this.snapDay = this.snapshotDays(state.days);
     this.snapRound = this.snapshotRounds(state.roundLogs);
     this.snapCursor = this.snapshotCursors(state.cursors);
@@ -489,10 +692,42 @@ export class AppDatabase {
     return map;
   }
 
-  private snapshotReviews(list: ReviewState[]): Map<string, string> {
+  private snapshotItemStates(list: ItemState[]): Map<string, string> {
     const map: Map<string, string> = new Map();
-    for (const review of list) {
-      map.set(this.reviewKey(review), reviewSignature(review));
+    for (const item of list) {
+      map.set(this.itemKey(item), itemStateSignature(item));
+    }
+    return map;
+  }
+
+  private snapshotTypeScores(list: TypeScore[]): Map<string, string> {
+    const map: Map<string, string> = new Map();
+    for (const score of list) {
+      map.set(this.typeScoreKey(score), typeScoreSignature(score));
+    }
+    return map;
+  }
+
+  private snapshotGraduatedWords(list: GraduatedWord[]): Map<string, string> {
+    const map: Map<string, string> = new Map();
+    for (const word of list) {
+      map.set(this.graduatedKey(word), graduatedSignature(word));
+    }
+    return map;
+  }
+
+  private snapshotPhonemeStates(list: PhonemeState[]): Map<string, string> {
+    const map: Map<string, string> = new Map();
+    for (const state of list) {
+      map.set(this.phonemeKey(state), phonemeSignature(state));
+    }
+    return map;
+  }
+
+  private snapshotDayScores(list: DayScore[]): Map<string, string> {
+    const map: Map<string, string> = new Map();
+    for (const score of list) {
+      map.set(this.dayScoreKey(score), dayScoreSignature(score));
     }
     return map;
   }
@@ -521,8 +756,24 @@ export class AppDatabase {
     return map;
   }
 
-  private reviewKey(review: ReviewState): string {
-    return `${review.userId}|${review.kind}|${review.key}`;
+  private itemKey(item: ItemState): string {
+    return `${item.userId}|${item.wordKey}`;
+  }
+
+  private typeScoreKey(score: TypeScore): string {
+    return `${score.userId}|${score.wordKey}|${score.type}`;
+  }
+
+  private graduatedKey(word: GraduatedWord): string {
+    return `${word.userId}|${word.wordKey}`;
+  }
+
+  private phonemeKey(state: PhonemeState): string {
+    return `${state.userId}|${state.symbol}`;
+  }
+
+  private dayScoreKey(score: DayScore): string {
+    return `${score.userId}|${score.day}|${score.kind}|${score.itemKey}|${score.type}`;
   }
 
   private metaOf(state: AppState): Map<string, string> {
@@ -539,7 +790,30 @@ export class AppDatabase {
     meta.set('session_snapshot', state.sessionSnapshot);
     meta.set('quiz_snapshot', state.quizSnapshot);
     meta.set('practice_snapshot', state.practiceSnapshot);
+    // 隐藏题型与当天轮次计数都是小数组，直接放 meta
+    meta.set('disabledQuizTypes', state.disabledQuizTypes.join(','));
+    meta.set('countedRounds', JSON.stringify(state.countedRounds));
+    // 巩固链按用户各存一个 meta 键，跨用户互不覆盖
+    for (const chain of state.consolidation) {
+      meta.set(`consolidation:${chain.userId}`, JSON.stringify(chain));
+    }
     return meta;
+  }
+
+  private loadConsolidation(meta: Map<string, string>): ConsolidationChain[] {
+    const list: ConsolidationChain[] = [];
+    const prefix = 'consolidation:';
+    meta.forEach((value: string, key: string) => {
+      if (!key.startsWith(prefix)) {
+        return;
+      }
+      try {
+        list.push(JSON.parse(value) as ConsolidationChain);
+      } catch (error) {
+        // 单条损坏只丢弃该用户，不影响其余数据
+      }
+    });
+    return list;
   }
 
   // ---------- 增量同步 ----------
@@ -639,34 +913,191 @@ export class AppDatabase {
     this.snapPinned = nextPinned;
   }
 
-  private async syncReviews(state: AppState): Promise<void> {
+  private async syncItemStates(state: AppState): Promise<void> {
     const store = this.store;
     if (store === null) {
       return;
     }
-    const next: Map<string, string> = new Map();
-    for (const review of state.reviews) {
-      const key = this.reviewKey(review);
-      const json = reviewSignature(review);
-      next.set(key, json);
-      if (this.snapReview.get(key) !== json) {
-        await store.insert('review', this.reviewBucket(review),
-          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+    const next: Map<string, string> = this.snapshotItemStates(state.itemStates);
+    for (const item of state.itemStates) {
+      const key = this.itemKey(item);
+      if (this.snapItem.get(key) !== next.get(key)) {
+        await store.insert('item_state', {
+          user_id: item.userId,
+          word_key: item.wordKey,
+          pass_days: item.passDays,
+          last_pass_day: item.lastPassDay,
+          show_count: item.showCount,
+          last_at: item.lastAt,
+          created_day: item.createdDay
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
-    for (const key of this.snapReview.keys()) {
+    for (const key of this.staleKeys(this.snapItem, next)) {
+      const split = this.splitWordKey(key);
+      const pred = new relationalStore.RdbPredicates('item_state');
+      pred.equalTo('user_id', split[0]);
+      pred.and();
+      pred.equalTo('word_key', split[1]);
+      await store.delete(pred);
+    }
+    this.snapItem = next;
+  }
+
+  private async syncTypeScores(state: AppState): Promise<void> {
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    const next: Map<string, string> = this.snapshotTypeScores(state.typeScores);
+    for (const score of state.typeScores) {
+      const key = this.typeScoreKey(score);
+      if (this.snapTypeScore.get(key) !== next.get(key)) {
+        await store.insert('type_score', {
+          user_id: score.userId,
+          word_key: score.wordKey,
+          type: score.type,
+          score: score.score,
+          pass_day: score.passDay,
+          pass_count: score.passCount,
+          fallback_count: score.fallbackCount
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+    }
+    for (const key of this.staleKeys(this.snapTypeScore, next)) {
+      const first = key.indexOf('|');
+      const last = key.lastIndexOf('|');
+      const pred = new relationalStore.RdbPredicates('type_score');
+      pred.equalTo('user_id', key.substring(0, first));
+      pred.and();
+      pred.equalTo('word_key', key.substring(first + 1, last));
+      pred.and();
+      pred.equalTo('type', key.substring(last + 1));
+      await store.delete(pred);
+    }
+    this.snapTypeScore = next;
+  }
+
+  private async syncGraduatedWords(state: AppState): Promise<void> {
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    const next: Map<string, string> = this.snapshotGraduatedWords(state.graduatedWords);
+    for (const word of state.graduatedWords) {
+      const key = this.graduatedKey(word);
+      if (this.snapGraduated.get(key) !== next.get(key)) {
+        await store.insert('graduated_word', {
+          user_id: word.userId,
+          word_key: word.wordKey,
+          graduated: word.graduated,
+          five_types_done_at: word.fiveTypesDoneAt,
+          graduated_at: word.graduatedAt,
+          check_count: word.checkCount,
+          last_check_at: word.lastCheckAt,
+          last_check_type: word.lastCheckType,
+          pending_recheck: word.pendingRecheck,
+          fail_count: word.failCount
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+    }
+    for (const key of this.staleKeys(this.snapGraduated, next)) {
+      const split = this.splitWordKey(key);
+      const pred = new relationalStore.RdbPredicates('graduated_word');
+      pred.equalTo('user_id', split[0]);
+      pred.and();
+      pred.equalTo('word_key', split[1]);
+      await store.delete(pred);
+    }
+    this.snapGraduated = next;
+  }
+
+  private async syncPhonemeStates(state: AppState): Promise<void> {
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    const next: Map<string, string> = this.snapshotPhonemeStates(state.phonemeStates);
+    for (const item of state.phonemeStates) {
+      const key = this.phonemeKey(item);
+      if (this.snapPhoneme.get(key) !== next.get(key)) {
+        await store.insert('phoneme_state', {
+          user_id: item.userId,
+          symbol: item.symbol,
+          score: item.score,
+          show_count: item.showCount,
+          last_at: item.lastAt,
+          last_result: item.lastResult
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+    }
+    for (const key of this.staleKeys(this.snapPhoneme, next)) {
+      const first = key.indexOf('|');
+      const pred = new relationalStore.RdbPredicates('phoneme_state');
+      pred.equalTo('user_id', key.substring(0, first));
+      pred.and();
+      pred.equalTo('symbol', key.substring(first + 1));
+      await store.delete(pred);
+    }
+    this.snapPhoneme = next;
+  }
+
+  private async syncDayScores(state: AppState): Promise<void> {
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    const next: Map<string, string> = this.snapshotDayScores(state.dayScores);
+    for (const score of state.dayScores) {
+      const key = this.dayScoreKey(score);
+      if (this.snapDayScore.get(key) !== next.get(key)) {
+        await store.insert('day_score', {
+          user_id: score.userId,
+          day: score.day,
+          kind: score.kind,
+          item_key: score.itemKey,
+          type: score.type,
+          correct: score.correct,
+          wrong: score.wrong,
+          settled: score.settled
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+    }
+    for (const key of this.staleKeys(this.snapDayScore, next)) {
+      const parts = key.split('|');
+      if (parts.length < 5) {
+        continue;
+      }
+      const pred = new relationalStore.RdbPredicates('day_score');
+      pred.equalTo('user_id', parts[0]);
+      pred.and();
+      pred.equalTo('day', parts[1]);
+      pred.and();
+      pred.equalTo('kind', parts[2]);
+      pred.and();
+      pred.equalTo('item_key', parts[3]);
+      pred.and();
+      pred.equalTo('type', parts[4]);
+      await store.delete(pred);
+    }
+    this.snapDayScore = next;
+  }
+
+  // 快照里存在、但新数据里已消失的键
+  private staleKeys(previous: Map<string, string>, next: Map<string, string>): string[] {
+    const keys: string[] = [];
+    previous.forEach((value: string, key: string) => {
       if (!next.has(key)) {
-        const parts = key.split('|');
-        const pred = new relationalStore.RdbPredicates('review');
-        pred.equalTo('user_id', parts[0]);
-        pred.and();
-        pred.equalTo('kind', parts[1]);
-        pred.and();
-        pred.equalTo('item_key', parts.slice(2).join('|'));
-        await store.delete(pred);
+        keys.push(key);
       }
-    }
-    this.snapReview = next;
+    });
+    return keys;
+  }
+
+  // 形如 user|word 的键；word 里不含 |，直接按第一个分隔符切开
+  private splitWordKey(key: string): string[] {
+    const first = key.indexOf('|');
+    return [key.substring(0, first), key.substring(first + 1)];
   }
 
   private async syncDays(state: AppState): Promise<void> {
@@ -797,6 +1228,17 @@ export class AppDatabase {
         await this.putMeta(entry[0], entry[1]);
       }
     }
+    // 巩固链被清除时要删掉对应 meta 键，避免旧链复活
+    const prefix = 'consolidation:';
+    const stale: string[] = [];
+    this.snapMeta.forEach((value: string, key: string) => {
+      if (key.startsWith(prefix) && !meta.has(key)) {
+        stale.push(key);
+      }
+    });
+    for (const key of stale) {
+      await this.deleteWhere('app_meta', 'key', key);
+    }
     this.snapMeta = meta;
   }
 
@@ -830,10 +1272,12 @@ export class AppDatabase {
       created_at: user.createdAt,
       words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
       max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
-      pause_new_ratio: user.pauseNewRatio === undefined ? -1 : user.pauseNewRatio,
       recall_seconds: user.recallSeconds === undefined ? DEFAULT_RECALL_SECONDS : user.recallSeconds,
       tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
-      tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson
+      tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson,
+      new_words_per_day: user.newWordsPerDay === undefined ? -1 : user.newWordsPerDay,
+      phoneme_enabled: user.phonemeEnabled === undefined ? -1 : (user.phonemeEnabled ? 1 : 0),
+      phonemes_per_day: user.phonemesPerDay === undefined ? -1 : user.phonemesPerDay
     }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
   }
 
@@ -890,7 +1334,11 @@ export class AppDatabase {
     await this.deleteWhere('library', 'user_id', userId);
     await this.deleteWhere('user', 'id', userId);
     await this.deleteWhere('pinned', 'user_id', userId);
-    await this.deleteWhere('review', 'user_id', userId);
+    await this.deleteWhere('item_state', 'user_id', userId);
+    await this.deleteWhere('type_score', 'user_id', userId);
+    await this.deleteWhere('graduated_word', 'user_id', userId);
+    await this.deleteWhere('phoneme_state', 'user_id', userId);
+    await this.deleteWhere('day_score', 'user_id', userId);
     await this.deleteWhere('day', 'user_id', userId);
     await this.deleteWhere('round_log', 'user_id', userId);
     await this.deleteWhere('cursor', 'user_id', userId);
@@ -987,10 +1435,12 @@ export class AppDatabase {
       const iCreated = rs.getColumnIndex('created_at');
       const iWords = rs.getColumnIndex('words_per_session');
       const iMax = rs.getColumnIndex('max_sessions_per_day');
-      const iPause = rs.getColumnIndex('pause_new_ratio');
       const iRecall = rs.getColumnIndex('recall_seconds');
       const iRate = rs.getColumnIndex('tts_rate');
       const iPerson = rs.getColumnIndex('tts_person');
+      const iNewWords = rs.getColumnIndex('new_words_per_day');
+      const iPhonemeOn = rs.getColumnIndex('phoneme_enabled');
+      const iPhonemes = rs.getColumnIndex('phonemes_per_day');
       while (rs.goToNextRow()) {
         const user: UserProfile = {
           id: rs.getString(iId),
@@ -1006,12 +1456,6 @@ export class AppDatabase {
         if (max > 0) {
           user.maxSessionsPerDay = max;
         }
-        if (!rs.isColumnNull(iPause)) {
-          const pause = rs.getDouble(iPause);
-          if (pause >= 0) {
-            user.pauseNewRatio = pause;
-          }
-        }
         const recall = rs.getLong(iRecall);
         if (recall >= 0) {
           user.recallSeconds = recall;
@@ -1025,6 +1469,19 @@ export class AppDatabase {
         const person = rs.getLong(iPerson);
         if (person > 0) {
           user.ttsPerson = person;
+        }
+        // 三个新设置列用 -1 表示未设置；0 是合法值，不能当作未设置
+        const newWords = rs.getLong(iNewWords);
+        if (newWords >= 0) {
+          user.newWordsPerDay = newWords;
+        }
+        const phonemeOn = rs.getLong(iPhonemeOn);
+        if (phonemeOn >= 0) {
+          user.phonemeEnabled = phonemeOn === 1;
+        }
+        const phonemes = rs.getLong(iPhonemes);
+        if (phonemes >= 0) {
+          user.phonemesPerDay = phonemes;
         }
         const words2 = pinned.get(user.id);
         if (words2 !== undefined && words2.length > 0) {
@@ -1150,46 +1607,165 @@ export class AppDatabase {
     return map;
   }
 
-  private async loadReviews(): Promise<ReviewState[]> {
+  private async loadItemStates(): Promise<ItemState[]> {
     const store = this.store;
-    const list: ReviewState[] = [];
+    const list: ItemState[] = [];
     if (store === null) {
       return list;
     }
-    const rs = await store.querySql('SELECT * FROM review');
+    const rs = await store.querySql('SELECT * FROM item_state');
     try {
       const iUser = rs.getColumnIndex('user_id');
-      const iKind = rs.getColumnIndex('kind');
-      const iKey = rs.getColumnIndex('item_key');
-      const iEase = rs.getColumnIndex('ease');
-      const iInterval = rs.getColumnIndex('interval_days');
-      const iReps = rs.getColumnIndex('reps');
-      const iDue = rs.getColumnIndex('due_at');
-      const iGrade = rs.getColumnIndex('last_grade');
-      const iStreak = rs.getColumnIndex('good_streak');
-      const iMastered = rs.getColumnIndex('mastered');
+      const iWord = rs.getColumnIndex('word_key');
+      const iPassDays = rs.getColumnIndex('pass_days');
+      const iLastPass = rs.getColumnIndex('last_pass_day');
+      const iShow = rs.getColumnIndex('show_count');
       const iLastAt = rs.getColumnIndex('last_at');
-      const iLapses = rs.getColumnIndex('lapses');
-      const iWeak = rs.getColumnIndex('weak_score');
+      const iCreated = rs.getColumnIndex('created_day');
       while (rs.goToNextRow()) {
-        const review: ReviewState = {
+        list.push({
           userId: rs.getString(iUser),
-          kind: rs.getString(iKind) === 'phoneme' ? ItemKind.PHONEME : ItemKind.WORD,
-          key: rs.getString(iKey),
-          ease: rs.getDouble(iEase),
-          intervalDays: rs.getLong(iInterval),
-          reps: rs.getLong(iReps),
-          dueAt: rs.getLong(iDue),
-          lastGrade: rs.getLong(iGrade),
-          goodStreak: rs.getLong(iStreak),
-          mastered: rs.getLong(iMastered) === 1,
+          wordKey: rs.getString(iWord),
+          passDays: rs.getLong(iPassDays),
+          lastPassDay: rs.getString(iLastPass),
+          showCount: rs.getLong(iShow),
           lastAt: rs.getLong(iLastAt),
-          lapses: rs.getLong(iLapses)
-        };
-        if (!rs.isColumnNull(iWeak)) {
-          review.weakScore = rs.getDouble(iWeak);
-        }
-        list.push(review);
+          createdDay: rs.getString(iCreated)
+        });
+      }
+    } finally {
+      rs.close();
+    }
+    return list;
+  }
+
+  private async loadTypeScores(): Promise<TypeScore[]> {
+    const store = this.store;
+    const list: TypeScore[] = [];
+    if (store === null) {
+      return list;
+    }
+    const rs = await store.querySql('SELECT * FROM type_score');
+    try {
+      const iUser = rs.getColumnIndex('user_id');
+      const iWord = rs.getColumnIndex('word_key');
+      const iType = rs.getColumnIndex('type');
+      const iScore = rs.getColumnIndex('score');
+      const iPassDay = rs.getColumnIndex('pass_day');
+      const iPassCount = rs.getColumnIndex('pass_count');
+      const iFallback = rs.getColumnIndex('fallback_count');
+      while (rs.goToNextRow()) {
+        list.push({
+          userId: rs.getString(iUser),
+          wordKey: rs.getString(iWord),
+          type: rs.getString(iType),
+          score: rs.getDouble(iScore),
+          passDay: rs.getString(iPassDay),
+          passCount: rs.getLong(iPassCount),
+          fallbackCount: rs.getLong(iFallback)
+        });
+      }
+    } finally {
+      rs.close();
+    }
+    return list;
+  }
+
+  private async loadGraduatedWords(): Promise<GraduatedWord[]> {
+    const store = this.store;
+    const list: GraduatedWord[] = [];
+    if (store === null) {
+      return list;
+    }
+    const rs = await store.querySql('SELECT * FROM graduated_word');
+    try {
+      const iUser = rs.getColumnIndex('user_id');
+      const iWord = rs.getColumnIndex('word_key');
+      const iGraduated = rs.getColumnIndex('graduated');
+      const iFive = rs.getColumnIndex('five_types_done_at');
+      const iGradAt = rs.getColumnIndex('graduated_at');
+      const iCheck = rs.getColumnIndex('check_count');
+      const iLastCheck = rs.getColumnIndex('last_check_at');
+      const iLastType = rs.getColumnIndex('last_check_type');
+      const iPending = rs.getColumnIndex('pending_recheck');
+      const iFail = rs.getColumnIndex('fail_count');
+      while (rs.goToNextRow()) {
+        list.push({
+          userId: rs.getString(iUser),
+          wordKey: rs.getString(iWord),
+          graduated: rs.getLong(iGraduated),
+          fiveTypesDoneAt: rs.getLong(iFive),
+          graduatedAt: rs.getLong(iGradAt),
+          checkCount: rs.getLong(iCheck),
+          lastCheckAt: rs.getLong(iLastCheck),
+          lastCheckType: rs.getString(iLastType),
+          pendingRecheck: rs.getLong(iPending),
+          failCount: rs.getLong(iFail)
+        });
+      }
+    } finally {
+      rs.close();
+    }
+    return list;
+  }
+
+  private async loadPhonemeStates(): Promise<PhonemeState[]> {
+    const store = this.store;
+    const list: PhonemeState[] = [];
+    if (store === null) {
+      return list;
+    }
+    const rs = await store.querySql('SELECT * FROM phoneme_state');
+    try {
+      const iUser = rs.getColumnIndex('user_id');
+      const iSymbol = rs.getColumnIndex('symbol');
+      const iScore = rs.getColumnIndex('score');
+      const iShow = rs.getColumnIndex('show_count');
+      const iLastAt = rs.getColumnIndex('last_at');
+      const iResult = rs.getColumnIndex('last_result');
+      while (rs.goToNextRow()) {
+        list.push({
+          userId: rs.getString(iUser),
+          symbol: rs.getString(iSymbol),
+          score: rs.getDouble(iScore),
+          showCount: rs.getLong(iShow),
+          lastAt: rs.getLong(iLastAt),
+          lastResult: rs.getLong(iResult)
+        });
+      }
+    } finally {
+      rs.close();
+    }
+    return list;
+  }
+
+  private async loadDayScores(): Promise<DayScore[]> {
+    const store = this.store;
+    const list: DayScore[] = [];
+    if (store === null) {
+      return list;
+    }
+    const rs = await store.querySql('SELECT * FROM day_score');
+    try {
+      const iUser = rs.getColumnIndex('user_id');
+      const iDay = rs.getColumnIndex('day');
+      const iKind = rs.getColumnIndex('kind');
+      const iItem = rs.getColumnIndex('item_key');
+      const iType = rs.getColumnIndex('type');
+      const iCorrect = rs.getColumnIndex('correct');
+      const iWrong = rs.getColumnIndex('wrong');
+      const iSettled = rs.getColumnIndex('settled');
+      while (rs.goToNextRow()) {
+        list.push({
+          userId: rs.getString(iUser),
+          day: rs.getString(iDay),
+          kind: rs.getString(iKind),
+          itemKey: rs.getString(iItem),
+          type: rs.getString(iType),
+          correct: rs.getLong(iCorrect),
+          wrong: rs.getLong(iWrong),
+          settled: rs.getLong(iSettled)
+        });
       }
     } finally {
       rs.close();
@@ -1209,8 +1785,8 @@ export class AppDatabase {
       const iDate = rs.getColumnIndex('date');
       const iSessions = rs.getColumnIndex('sessions');
       const iRounds = rs.getColumnIndex('rounds');
+      const iStudy = rs.getColumnIndex('study_rounds');
       const iNew = rs.getColumnIndex('new_introduced');
-      const iRatio = rs.getColumnIndex('last_unmastered_ratio');
       while (rs.goToNextRow()) {
         const userId = rs.getString(iUser);
         const date = rs.getString(iDate);
@@ -1220,8 +1796,8 @@ export class AppDatabase {
           date: date,
           sessions: rs.getLong(iSessions),
           rounds: rs.getLong(iRounds),
-          newIntroduced: rs.getLong(iNew),
-          lastUnmasteredRatio: rs.getDouble(iRatio)
+          studyRounds: rs.getLong(iStudy),
+          newIntroduced: rs.getLong(iNew)
         });
       }
     } finally {
@@ -1444,10 +2020,12 @@ export class AppDatabase {
         created_at: user.createdAt,
         words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
         max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
-        pause_new_ratio: user.pauseNewRatio === undefined ? -1 : user.pauseNewRatio,
         recall_seconds: user.recallSeconds === undefined ? DEFAULT_RECALL_SECONDS : user.recallSeconds,
         tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
-        tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson
+        tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson,
+        new_words_per_day: user.newWordsPerDay === undefined ? -1 : user.newWordsPerDay,
+        phoneme_enabled: user.phonemeEnabled === undefined ? -1 : (user.phonemeEnabled ? 1 : 0),
+        phonemes_per_day: user.phonemesPerDay === undefined ? -1 : user.phonemesPerDay
       });
       const words: string[] = user.pinnedWords ? user.pinnedWords : [];
       for (let i = 0; i < words.length; i++) {
@@ -1516,18 +2094,107 @@ export class AppDatabase {
     }
   }
 
-  private async insertReviews(reviews: ReviewState[]): Promise<void> {
+  private async insertItemStates(list: ItemState[]): Promise<void> {
     const store = this.store;
-    if (store === null) {
+    if (store === null || list.length === 0) {
       return;
     }
-    for (let i = 0; i < reviews.length; i += 500) {
-      const buckets: relationalStore.ValuesBucket[] = [];
-      for (const review of reviews.slice(i, i + 500)) {
-        buckets.push(this.reviewBucket(review));
-      }
-      await store.batchInsert('review', buckets);
+    const buckets: relationalStore.ValuesBucket[] = [];
+    for (const item of list) {
+      buckets.push({
+        user_id: item.userId,
+        word_key: item.wordKey,
+        pass_days: item.passDays,
+        last_pass_day: item.lastPassDay,
+        show_count: item.showCount,
+        last_at: item.lastAt,
+        created_day: item.createdDay
+      });
     }
+    await store.batchInsert('item_state', buckets);
+  }
+
+  private async insertTypeScores(list: TypeScore[]): Promise<void> {
+    const store = this.store;
+    if (store === null || list.length === 0) {
+      return;
+    }
+    const buckets: relationalStore.ValuesBucket[] = [];
+    for (const score of list) {
+      buckets.push({
+        user_id: score.userId,
+        word_key: score.wordKey,
+        type: score.type,
+        score: score.score,
+        pass_day: score.passDay,
+        pass_count: score.passCount,
+        fallback_count: score.fallbackCount
+      });
+    }
+    await store.batchInsert('type_score', buckets);
+  }
+
+  private async insertGraduatedWords(list: GraduatedWord[]): Promise<void> {
+    const store = this.store;
+    if (store === null || list.length === 0) {
+      return;
+    }
+    const buckets: relationalStore.ValuesBucket[] = [];
+    for (const word of list) {
+      buckets.push({
+        user_id: word.userId,
+        word_key: word.wordKey,
+        graduated: word.graduated,
+        five_types_done_at: word.fiveTypesDoneAt,
+        graduated_at: word.graduatedAt,
+        check_count: word.checkCount,
+        last_check_at: word.lastCheckAt,
+        last_check_type: word.lastCheckType,
+        pending_recheck: word.pendingRecheck,
+        fail_count: word.failCount
+      });
+    }
+    await store.batchInsert('graduated_word', buckets);
+  }
+
+  private async insertPhonemeStates(list: PhonemeState[]): Promise<void> {
+    const store = this.store;
+    if (store === null || list.length === 0) {
+      return;
+    }
+    const buckets: relationalStore.ValuesBucket[] = [];
+    for (const item of list) {
+      buckets.push({
+        user_id: item.userId,
+        symbol: item.symbol,
+        score: item.score,
+        show_count: item.showCount,
+        last_at: item.lastAt,
+        last_result: item.lastResult
+      });
+    }
+    await store.batchInsert('phoneme_state', buckets);
+  }
+
+  private async insertDayScores(list: DayScore[]): Promise<void> {
+    const store = this.store;
+    if (store === null || list.length === 0) {
+      return;
+    }
+    const buckets: relationalStore.ValuesBucket[] = [];
+    for (const score of list) {
+      buckets.push({
+        user_id: score.userId,
+        day: score.day,
+        kind: score.kind,
+        item_key: score.itemKey,
+        type: score.type,
+        correct: score.correct,
+        wrong: score.wrong,
+        settled: score.settled
+      });
+    }
+    await store.batchInsert('day_score', buckets);
   }
 
   private async insertDays(days: DayState[]): Promise<void> {
@@ -1608,32 +2275,14 @@ export class AppDatabase {
     }
   }
 
-  private reviewBucket(review: ReviewState): relationalStore.ValuesBucket {
-    return {
-      user_id: review.userId,
-      kind: review.kind === ItemKind.PHONEME ? 'phoneme' : 'word',
-      item_key: review.key,
-      ease: review.ease,
-      interval_days: review.intervalDays,
-      reps: review.reps,
-      due_at: review.dueAt,
-      last_grade: review.lastGrade,
-      good_streak: review.goodStreak,
-      mastered: review.mastered ? 1 : 0,
-      last_at: review.lastAt,
-      lapses: review.lapses,
-      weak_score: review.weakScore === undefined ? 0 : review.weakScore
-    };
-  }
-
   private dayBucket(day: DayState): relationalStore.ValuesBucket {
     return {
       user_id: day.userId,
       date: day.date,
       sessions: day.sessions,
       rounds: day.rounds,
-      new_introduced: day.newIntroduced,
-      last_unmastered_ratio: day.lastUnmasteredRatio
+      study_rounds: day.studyRounds,
+      new_introduced: day.newIntroduced
     };
   }
 }

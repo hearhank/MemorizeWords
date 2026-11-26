@@ -1,0 +1,314 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { AppState, CardTarget, DictEntry, ItemKind, UserProfile, createEmptyState } from '../main/ets/model/Models';
+import {
+  buildRoundPlan,
+  dailySettings,
+  dayKeyOf,
+  newWordCandidates,
+  nextRoundIndex,
+  questionTypeFor,
+  settleAndGraduate,
+  startConsolidationAfterRound
+} from '../main/ets/logic/Scheduler';
+import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord, tallyAttempt } from '../main/ets/logic/Score';
+import { applyRecheckResult, applySpotResult, ensureGraduated } from '../main/ets/logic/Graduation';
+import { chainOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
+import { claimRoundCount } from '../main/ets/logic/Scheduler';
+
+const USER = 'u1';
+
+function addUser(state: AppState): UserProfile {
+  const user: UserProfile = { id: USER, name: 'U', color: '#000', createdAt: 0 };
+  state.users.push(user);
+  return user;
+}
+
+function addEntry(state: AppState, word: string): DictEntry {
+  const entry: DictEntry = {
+    word: word,
+    ipa: '',
+    ipaUs: '',
+    pos: '',
+    meaning: 'm',
+    meaningCn: '',
+    example: '',
+    builtin: true
+  };
+  state.dictionary.push(entry);
+  return entry;
+}
+
+function addScore(state: AppState, key: string, type: string, score: number, passDay: string): void {
+  const row = ensureTypeScore(state, USER, key, type);
+  row.score = score;
+  row.passDay = passDay;
+}
+
+function passAll(state: AppState, key: string, passDay: string): void {
+  for (const type of WORD_QUIZ_TYPES) {
+    addScore(state, key, type, 5, passDay);
+  }
+}
+
+export default function schedulerFlowTest() {
+  describe('SchedulerFlow', () => {
+    it('daily_settings_defaults_and_overrides', 0, () => {
+      const state = createEmptyState();
+      const defaults = dailySettings(state, 'nobody');
+      expect(defaults.wordsPerSession).assertEqual(12);
+      expect(defaults.maxSessionsPerDay).assertEqual(10);
+      expect(defaults.newWordsPerDay).assertEqual(6);
+      expect(defaults.phonemeEnabled).assertTrue();
+      expect(defaults.phonemesPerDay).assertEqual(3);
+      expect(defaults.consolidationSize).assertEqual(6);
+
+      const user = addUser(state);
+      user.wordsPerSession = 16;
+      user.maxSessionsPerDay = 6;
+      user.newWordsPerDay = 0;
+      user.phonemeEnabled = false;
+      user.phonemesPerDay = 0;
+      const custom = dailySettings(state, USER);
+      expect(custom.wordsPerSession).assertEqual(16);
+      expect(custom.maxSessionsPerDay).assertEqual(6);
+      expect(custom.newWordsPerDay).assertEqual(0);
+      expect(custom.phonemeEnabled).assertFalse();
+      expect(custom.phonemesPerDay).assertEqual(0);
+    });
+
+    it('round_plan_can_add_new_words_in_later_rounds', 0, () => {
+      const state = createEmptyState();
+      const user = addUser(state);
+      user.newWordsPerDay = 2;
+      user.phonemesPerDay = 0;
+      const now = Date.now();
+      const first = buildRoundPlan(state, USER, now, 1, ['a', 'b', 'c']);
+      // 先按每天新词引入 2 个，卡位不足时继续补新词
+      expect(first.newWords.length).assertEqual(3);
+      expect(first.newWords[0]).assertEqual('a');
+      // 后面轮次内容不足时允许补新词
+      const second = buildRoundPlan(state, USER, now, 2, ['a', 'b', 'c']);
+      expect(second.newWords.length).assertEqual(3);
+    });
+
+    it('question_type_prefers_recheck_then_lowest', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      addScore(state, 'cat', 'audio', 5, '2026-01-01');
+      addScore(state, 'cat', 'meaning', 0, '');
+      addScore(state, 'cat', 'spelling', 5, '2026-01-01');
+      addScore(state, 'cat', 'sound', 5, '2026-01-01');
+      addScore(state, 'cat', 'listen-spell', 5, '2026-01-01');
+      expect(questionTypeFor(state, USER, 'cat')).assertEqual('meaning');
+      const word = ensureGraduated(state, USER, 'cat');
+      word.pendingRecheck = 1;
+      word.lastCheckType = 'spelling';
+      expect(questionTypeFor(state, USER, 'cat')).assertEqual('spelling');
+    });
+
+    it('settle_and_graduate_reports_new_graduates', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      const now = Date.now();
+      const day = dayKeyOf(now);
+      state.itemStates.push({
+        userId: USER,
+        wordKey: 'cat',
+        passDays: 2,
+        lastPassDay: '2026-01-01',
+        showCount: 3,
+        lastAt: 100,
+        createdDay: '2026-01-01'
+      });
+      passAll(state, 'cat', '2026-01-01');
+      tallyAttempt(state, USER, day, 'word', 'cat', 'meaning', true);
+      const outcome = settleAndGraduate(state, USER, day, now);
+      expect(outcome.settled).assertEqual(1);
+      expect(outcome.graduated.includes('cat')).assertTrue();
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+      const word = ensureGraduated(state, USER, 'cat');
+      expect(word.graduated).assertEqual(1);
+    });
+
+    it('consolidation_after_round_freezes_word_types', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      const now = Date.now();
+      const day = dayKeyOf(now);
+      state.itemStates.push({
+        userId: USER,
+        wordKey: 'cat',
+        passDays: 0,
+        lastPassDay: '',
+        showCount: 1,
+        lastAt: now,
+        createdDay: day
+      });
+      addScore(state, 'cat', 'audio', 5, day);
+      addScore(state, 'cat', 'meaning', 0, '');
+      addScore(state, 'cat', 'spelling', 5, day);
+      addScore(state, 'cat', 'sound', 5, day);
+      addScore(state, 'cat', 'listen-spell', 5, day);
+      const cards: CardTarget[] = [
+        { kind: ItemKind.WORD, key: 'cat' },
+        { kind: ItemKind.PHONEME, key: 'æ' }
+      ];
+      const chain = startConsolidationAfterRound(state, USER, 1, now, cards, true, [], () => 0.5);
+      expect(chain === null).assertFalse();
+      if (chain) {
+        expect(chain.day).assertEqual(day);
+        expect(chain.pack.length).assertEqual(2);
+        let frozen = '';
+        for (const item of chain.pack) {
+          if (item.kind === ItemKind.WORD) {
+            frozen = item.type;
+          }
+        }
+        expect(frozen).assertEqual('meaning');
+      }
+    });
+
+    it('new_word_candidates_skip_introduced_and_graduated', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      state.libraries.push({
+        id: 'lib',
+        userId: USER,
+        name: 'L',
+        units: [{ id: 'unit', title: 'U', words: ['a', 'b', 'c'] }]
+      });
+      state.cursors.push({ userId: USER, libraryId: 'lib', unitId: 'unit', updatedAt: 0 });
+      addEntry(state, 'a');
+      addEntry(state, 'b');
+      addEntry(state, 'c');
+      state.itemStates.push({
+        userId: USER,
+        wordKey: 'a',
+        passDays: 0,
+        lastPassDay: '',
+        showCount: 1,
+        lastAt: 0,
+        createdDay: dayKeyOf(Date.now())
+      });
+      ensureGraduated(state, USER, 'b').graduated = 1;
+      const candidates = newWordCandidates(state, USER);
+      expect(candidates.length).assertEqual(1);
+      expect(candidates[0]).assertEqual('c');
+    });
+
+    it('next_round_index_follows_study_rounds', 0, () => {
+      const state = createEmptyState();
+      const now = Date.now();
+      const day = dayKeyOf(now);
+      state.days.push({
+        key: `${USER}|${day}`,
+        userId: USER,
+        date: day,
+        sessions: 2,
+        rounds: 4,
+        studyRounds: 2,
+        newIntroduced: 4
+      });
+      expect(nextRoundIndex(state, USER, day)).assertEqual(3);
+    });
+
+    it('round_count_keys_are_idempotent', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(Date.now());
+      // 出题计数与完成计数各只生效一次
+      expect(claimRoundCount(state, USER, day, 1, 'normal', 'plan')).assertTrue();
+      expect(claimRoundCount(state, USER, day, 1, 'normal', 'plan')).assertFalse();
+      expect(claimRoundCount(state, USER, day, 1, 'normal', 'done')).assertTrue();
+      expect(claimRoundCount(state, USER, day, 1, 'normal', 'done')).assertFalse();
+      // 跨日清理旧键：换到另一天后，当天旧键被清掉
+      expect(claimRoundCount(state, USER, '2020-01-01', 2, 'normal', 'done')).assertTrue();
+      let stale = false;
+      for (const key of state.countedRounds) {
+        if (key.includes(`${day}#`)) {
+          stale = true;
+        }
+      }
+      expect(stale).assertFalse();
+    });
+
+    it('one_word_flows_through_graduate_spot_recheck_downgrade_and_consolidation', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      const now = Date.now();
+      const day = dayKeyOf(now);
+      const word = 'cat';
+
+      // 1. 学习：首次排进学习，写 item_state 与全部题型
+      materializeWord(state, USER, word, day);
+      expect(itemStateOf(state, USER, word) === undefined).assertFalse();
+      expect(state.typeScores.length).assertEqual(WORD_QUIZ_TYPES.length);
+
+      // 2. 练习：全部题型答对
+      for (const type of WORD_QUIZ_TYPES) {
+        tallyAttempt(state, USER, day, 'word', word, type, true);
+      }
+
+      // 3. 结算：首日通过，pass_days = 1
+      settleAndGraduate(state, USER, day, now);
+      let item = itemStateOf(state, USER, word);
+      expect(item === undefined).assertFalse();
+      if (item) {
+        expect(item.passDays).assertEqual(1);
+      }
+
+      // 4. 再通过两个自然日 → 毕业并删除 item_state
+      if (item) {
+        item.passDays = 2;
+        item.lastPassDay = '2020-01-02';
+      }
+      for (const type of WORD_QUIZ_TYPES) {
+        tallyAttempt(state, USER, day, 'word', word, type, true);
+      }
+      const outcome = settleAndGraduate(state, USER, day, now);
+      expect(outcome.graduated.includes(word)).assertTrue();
+      const grad = graduatedOf(state, USER, word);
+      expect(grad === undefined).assertFalse();
+      if (grad) {
+        expect(grad.graduated).assertEqual(1);
+      }
+      expect(itemStateOf(state, USER, word) === undefined).assertTrue();
+
+      // 5. 抽查答错 → 挂补考并冻结题型
+      applySpotResult(state, USER, word, 'meaning', false, now);
+      const spotted = graduatedOf(state, USER, word);
+      expect(spotted === undefined).assertFalse();
+      if (spotted) {
+        expect(spotted.pendingRecheck).assertEqual(1);
+      }
+
+      // 6. 补考答错 → 降级：清分数、重建 item_state，check_count 保留
+      applyRecheckResult(state, USER, word, false, now);
+      const downgraded = graduatedOf(state, USER, word);
+      expect(downgraded === undefined).assertFalse();
+      if (downgraded) {
+        expect(downgraded.graduated).assertEqual(0);
+        expect(downgraded.checkCount).assertEqual(1);
+      }
+      const rebuilt = itemStateOf(state, USER, word);
+      expect(rebuilt === undefined).assertFalse();
+      if (rebuilt) {
+        expect(rebuilt.passDays).assertEqual(0);
+        expect(rebuilt.createdDay).assertEqual('');
+      }
+
+      // 7. 第 1 轮结束生成巩固链，两次完成进入 done
+      const chain = startConsolidationAfterRound(state, USER, 1, now,
+        [{ kind: ItemKind.WORD, key: word }], true, [], () => 0.5);
+      expect(chain === null).assertFalse();
+      if (chain) {
+        completeFirst(chain, now + 6 * 60 * 1000);
+        completeSecond(chain);
+        const stored = chainOf(state, USER);
+        expect(stored === undefined).assertFalse();
+        if (stored) {
+          expect(stored.stage).assertEqual('done');
+        }
+      }
+    });
+  });
+}

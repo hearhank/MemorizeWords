@@ -1,0 +1,94 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { createEmptyState } from '../main/ets/model/Models';
+import { PHONEMES } from '../main/ets/data/PhonemeData';
+import {
+  PHONEME_MAX_SCORE,
+  PHONEME_MODE_LEARN,
+  PHONEME_MODE_QUIZ,
+  allPhonemesMastered,
+  applyPhonemeResult,
+  displayModeFor,
+  ensurePhonemeState,
+  markPhonemeShown,
+  phonemeStateOf,
+  pickPhonemes
+} from '../main/ets/logic/PhonemePlan';
+
+const USER = 'u1';
+
+export default function phonemePlanTest() {
+  describe('PhonemePlan', () => {
+    it('first_time_shows_learn_card_then_quiz', 0, () => {
+      const state = createEmptyState();
+      expect(displayModeFor(phonemeStateOf(state, USER, 'æ'))).assertEqual(PHONEME_MODE_LEARN);
+      markPhonemeShown(state, USER, ['æ'], 100);
+      applyPhonemeResult(state, USER, 'æ', true, 200);
+      expect(displayModeFor(phonemeStateOf(state, USER, 'æ'))).assertEqual(PHONEME_MODE_QUIZ);
+    });
+
+    it('wrong_answer_returns_to_learn_card', 0, () => {
+      const state = createEmptyState();
+      markPhonemeShown(state, USER, ['æ'], 100);
+      applyPhonemeResult(state, USER, 'æ', false, 200);
+      expect(displayModeFor(phonemeStateOf(state, USER, 'æ'))).assertEqual(PHONEME_MODE_LEARN);
+    });
+
+    it('score_is_clamped_between_zero_and_five', 0, () => {
+      const state = createEmptyState();
+      const wrong = applyPhonemeResult(state, USER, 'p', false, 100);
+      expect(wrong.score).assertEqual(0);
+      let last = applyPhonemeResult(state, USER, 'p', true, 200);
+      expect(last.score).assertEqual(1);
+      for (let i = 0; i < 6; i++) {
+        last = applyPhonemeResult(state, USER, 'p', true, 300 + i);
+      }
+      expect(last.score).assertEqual(PHONEME_MAX_SCORE);
+    });
+
+    it('picks_by_show_count_ascending', 0, () => {
+      const state = createEmptyState();
+      for (const info of PHONEMES) {
+        const current = ensurePhonemeState(state, USER, info.symbol);
+        current.showCount = 5;
+      }
+      const rare = ensurePhonemeState(state, USER, 'æ');
+      rare.showCount = 0;
+      const once = ensurePhonemeState(state, USER, 'ɪ');
+      once.showCount = 1;
+      const picked = pickPhonemes(state, USER, 2, () => 0.5);
+      expect(picked.length).assertEqual(2);
+      expect(picked.includes('æ')).assertTrue();
+      expect(picked.includes('ɪ')).assertTrue();
+    });
+
+    it('all_forty_eight_symbols_at_five_means_mastered', 0, () => {
+      const state = createEmptyState();
+      for (const info of PHONEMES) {
+        const current = ensurePhonemeState(state, USER, info.symbol);
+        current.score = PHONEME_MAX_SCORE;
+      }
+      expect(allPhonemesMastered(state, USER)).assertTrue();
+      const one = ensurePhonemeState(state, USER, 'w');
+      one.score = PHONEME_MAX_SCORE - 1;
+      expect(allPhonemesMastered(state, USER)).assertFalse();
+    });
+
+    it('show_count_increases_only_when_marked', 0, () => {
+      const state = createEmptyState();
+      markPhonemeShown(state, USER, ['æ', 'ɪ'], 100);
+      const a = phonemeStateOf(state, USER, 'æ');
+      const b = phonemeStateOf(state, USER, 'ɪ');
+      if (a) {
+        expect(a.showCount).assertEqual(1);
+      }
+      if (b) {
+        expect(b.showCount).assertEqual(1);
+      }
+      applyPhonemeResult(state, USER, 'æ', true, 200);
+      const again = phonemeStateOf(state, USER, 'æ');
+      if (again) {
+        expect(again.showCount).assertEqual(1);
+      }
+    });
+  });
+}

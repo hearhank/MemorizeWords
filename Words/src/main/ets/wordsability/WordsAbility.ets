@@ -95,6 +95,8 @@ export default class WordsAbility extends UIAbility {
 
   onForeground(): void {
     // Ability has brought to foreground
+    // 回前台时结算当天作答并刷新巩固链提示
+    AppStore.get().onForeground();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
   }
 

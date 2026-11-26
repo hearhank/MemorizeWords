@@ -5,12 +5,6 @@ export enum ItemKind {
   LETTER = 'letter'
 }
 
-export enum Grade {
-  AGAIN = 0,
-  HARD = 1,
-  GOOD = 2
-}
-
 export interface UserProfile {
   id: string;
   name: string;
@@ -18,7 +12,12 @@ export interface UserProfile {
   createdAt: number;
   wordsPerSession?: number;
   maxSessionsPerDay?: number;
-  pauseNewRatio?: number;
+  // 每天新词定额；undefined 表示未设置（落库为 -1），0 是合法值
+  newWordsPerDay?: number;
+  // 是否学习音标；undefined 表示未设置（落库为 -1）
+  phonemeEnabled?: boolean;
+  // 每天音标额度；undefined 表示未设置（落库为 -1），0 是合法值
+  phonemesPerDay?: number;
   // 学完后闭眼回想的倒计时秒数，默认 30
   recallSeconds?: number;
   // TTS 朗读速度，默认 1.0；ttsPerson 为 0 表示自动选择系统英文音色
@@ -121,32 +120,100 @@ export interface Library {
   units: Unit[];
 }
 
-export interface ReviewState {
-  userId: string;
-  kind: ItemKind;
-  key: string;
-  ease: number;
-  intervalDays: number;
-  reps: number;
-  dueAt: number;
-  lastGrade: number;
-  goodStreak: number;
-  mastered: boolean;
-  lastAt: number;
-  lapses: number;
-  weakScore?: number;
-}
-
 export interface DayState {
   key: string;
   userId: string;
   date: string;
   // 兼容旧数据：历史完成次数，用于连续天数与周/月统计
   sessions: number;
-  // 今日已完成的完整轮次（学习 + 练习 + 小结）
+  // 今日已完成的总轮次（普通轮 + 巩固），仅用于统计
   rounds: number;
+  // 今日已完成的普通轮次，受每日上限约束
+  studyRounds: number;
   newIntroduced: number;
-  lastUnmasteredRatio: number;
+}
+
+// 未毕业词的队列状态
+export interface ItemState {
+  userId: string;
+  wordKey: string;
+  // 有题型结算通过的自然日天数，同一天只算一次
+  passDays: number;
+  lastPassDay: string;
+  // 被排进普通轮的次数；答错不加
+  showCount: number;
+  lastAt: number;
+  // 首次被排进学习的自然日，用于新词定额与第 2 轮复现
+  createdDay: string;
+}
+
+// （词，题型）粒度的积分与通过记录
+export interface TypeScore {
+  userId: string;
+  wordKey: string;
+  type: string;
+  score: number;
+  // 首次通过的自然日；空串表示尚未通过
+  passDay: string;
+  passCount: number;
+  // 素材不足的连续降级次数，累计到 3 记 N/A
+  fallbackCount: number;
+}
+
+// 毕业表：graduated 为 0 表示题型已齐但未满 3 天（待满日）
+export interface GraduatedWord {
+  userId: string;
+  wordKey: string;
+  graduated: number;
+  fiveTypesDoneAt: number;
+  graduatedAt: number;
+  checkCount: number;
+  lastCheckAt: number;
+  lastCheckType: string;
+  pendingRecheck: number;
+  failCount: number;
+}
+
+export interface PhonemeState {
+  userId: string;
+  symbol: string;
+  score: number;
+  showCount: number;
+  lastAt: number;
+  // 1 对 / 0 错 / -1 未作答
+  lastResult: number;
+}
+
+// 当日逐次作答暂记；日终结算后 settled 置 1
+export interface DayScore {
+  userId: string;
+  day: string;
+  // 目前只有 word；音标即时生效，不落此表
+  kind: string;
+  itemKey: string;
+  type: string;
+  correct: number;
+  wrong: number;
+  settled: number;
+}
+
+// 巩固包条目：冻结题型与来源，恢复会话时不再随机重建
+export interface ConsolidationItem {
+  kind: ItemKind;
+  key: string;
+  type: string;
+}
+
+// 短时巩固链：按用户隔离，存 app_meta 的 consolidation:<userId>
+export interface ConsolidationChain {
+  userId: string;
+  day: string;
+  roundEndAt: number;
+  // waiting5 | waiting30 | done | expired
+  stage: string;
+  pack: ConsolidationItem[];
+  // 第一次巩固完成时间，0 表示未完成
+  firstDoneAt: number;
 }
 
 export interface Cursor {
@@ -159,8 +226,8 @@ export interface Cursor {
 export interface Settings {
   wordsPerSession: number;
   maxSessionsPerDay: number;
-  pauseNewRatio: number;
-  reviewBumpRatio: number;
+  // 巩固包抽样数，4–12
+  consolidationSize: number;
   uiLanguage: string;
   studyMode: string;
   ipaAccent: string;
@@ -204,8 +271,14 @@ export interface AppState {
   // 已在「待整理」列表确认编辑过的词，不再出现在列表里
   cleanupDone: string[];
   libraries: Library[];
-  reviews: ReviewState[];
+  itemStates: ItemState[];
+  typeScores: TypeScore[];
+  graduatedWords: GraduatedWord[];
+  phonemeStates: PhonemeState[];
+  dayScores: DayScore[];
   days: DayState[];
+  // 短时巩固链，按用户各一条
+  consolidation: ConsolidationChain[];
   // 每轮学过的条目，按轮次回看用
   roundLogs: RoundLog[];
   cursors: Cursor[];
@@ -229,6 +302,10 @@ export interface AppState {
   quizSnapshot: string;
   // 学完但尚未开始练习的待练内容，避免进程退出后练习换成另一批词
   practiceSnapshot: string;
+  // 管理模式里关闭的题型，落库为 app_meta 的逗号分隔字符串
+  disabledQuizTypes: string[];
+  // 当天已计数的轮次键（含用户与日期前缀），跨日自动清理
+  countedRounds: string[];
 }
 
 export interface SessionCard {
@@ -289,6 +366,9 @@ export interface QuizSession {
   startedAt: number;
   // 主练习才写内容快照；弱项/快捷复习每次重新出题
   resumable?: boolean;
+  // 本轮序号（当天第几个普通轮，从 1 开始）与类型 normal / consolidation
+  roundIndex?: number;
+  roundKind?: string;
 }
 
 export interface PlanResult {
@@ -328,8 +408,7 @@ export function defaultSettings(): Settings {
   return {
     wordsPerSession: 12,
     maxSessionsPerDay: 10,
-    pauseNewRatio: 0.5,
-    reviewBumpRatio: 0.3,
+    consolidationSize: 6,
     uiLanguage: 'en',
     studyMode: 'mixed',
     ipaAccent: 'uk',
@@ -355,8 +434,13 @@ export function createEmptyState(): AppState {
     dictionaryEdits: [],
     cleanupDone: [],
     libraries: [],
-    reviews: [],
+    itemStates: [],
+    typeScores: [],
+    graduatedWords: [],
+    phonemeStates: [],
+    dayScores: [],
     days: [],
+    consolidation: [],
     roundLogs: [],
     cursors: [],
     settings: defaultSettings(),
@@ -370,7 +454,9 @@ export function createEmptyState(): AppState {
     messages: [],
     sessionSnapshot: '',
     quizSnapshot: '',
-    practiceSnapshot: ''
+    practiceSnapshot: '',
+    disabledQuizTypes: [],
+    countedRounds: []
   };
 }
 

@@ -1,0 +1,285 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
+import { WORD_QUIZ_TYPES, ensureTypeScore, itemStateOf } from '../main/ets/logic/Score';
+import { dailySpotQuota } from '../main/ets/logic/Graduation';
+import {
+  RoundContext,
+  buildRound,
+  markWordMissed,
+  roundPhonemeQuota,
+  wordPoolCap
+} from '../main/ets/logic/Queue';
+
+const USER = 'u1';
+const DAY = '2026-01-01';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = 20 * DAY_MS;
+const DAY_START = NOW - 1000;
+const DAY_END = DAY_START + DAY_MS;
+
+function makeCtx(state: AppState, roundIndex: number): RoundContext {
+  return {
+    state: state,
+    userId: USER,
+    day: DAY,
+    dayStart: DAY_START,
+    dayEnd: DAY_END,
+    roundIndex: roundIndex,
+    wordsPerSession: 12,
+    maxSessionsPerDay: 3,
+    newWordsPerDay: 0,
+    phonemesPerDay: 0,
+    phonemeEnabled: false,
+    disabledTypes: [],
+    newCandidates: [],
+    now: NOW,
+    random: () => 0.5
+  };
+}
+
+function addItem(state: AppState, key: string, createdDay: string = DAY): ItemState {
+  const item: ItemState = {
+    userId: USER,
+    wordKey: key,
+    passDays: 0,
+    lastPassDay: '',
+    showCount: 0,
+    lastAt: 0,
+    createdDay: createdDay
+  };
+  state.itemStates.push(item);
+  return item;
+}
+
+function addScore(state: AppState, key: string, type: string, score: number, passDay: string): TypeScore {
+  const row = ensureTypeScore(state, USER, key, type);
+  row.score = score;
+  row.passDay = passDay;
+  return row;
+}
+
+// 让前 passed 个题型通过，其余未通过且分数为 unpassedScore
+function seedTypes(state: AppState, key: string, passed: number, unpassedScore: number): void {
+  for (let i = 0; i < WORD_QUIZ_TYPES.length; i++) {
+    addScore(state, key, WORD_QUIZ_TYPES[i], i < passed ? 10 : unpassedScore, i < passed ? DAY : '');
+  }
+}
+
+function addGraduated(
+  state: AppState,
+  key: string,
+  graduated: number,
+  graduatedAt: number,
+  lastCheckAt: number = 0,
+  pendingRecheck: number = 0
+): GraduatedWord {
+  const word: GraduatedWord = {
+    userId: USER,
+    wordKey: key,
+    graduated: graduated,
+    fiveTypesDoneAt: graduatedAt,
+    graduatedAt: graduatedAt,
+    checkCount: 0,
+    lastCheckAt: lastCheckAt,
+    lastCheckType: '',
+    pendingRecheck: pendingRecheck,
+    failCount: 0
+  };
+  state.graduatedWords.push(word);
+  return word;
+}
+
+function passAllTypes(state: AppState, key: string): void {
+  for (const type of WORD_QUIZ_TYPES) {
+    addScore(state, key, type, 5, DAY);
+  }
+}
+
+function indexOf(words: string[], key: string): number {
+  return words.indexOf(key);
+}
+
+export default function queueTest() {
+  describe('Queue', () => {
+    it('includes_every_ungraduated_word', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'a');
+      addItem(state, 'b');
+      seedTypes(state, 'a', 1, 0);
+      seedTypes(state, 'b', 4, 0);
+      const plan = buildRound(makeCtx(state, 1));
+      expect(plan.words.includes('a')).assertTrue();
+      expect(plan.words.includes('b')).assertTrue();
+      // 内容不足卡位时允许重复，保证每轮数量固定
+      expect(plan.words.length).assertEqual(12);
+    });
+
+    it('missing_word_keeps_show_count', 0, () => {
+      const state = createEmptyState();
+      const a = addItem(state, 'a');
+      seedTypes(state, 'a', 4, 1);
+      a.showCount = 1;
+      a.lastAt = 100;
+      markWordMissed(state, USER, 'a', 500);
+      const stored = itemStateOf(state, USER, 'a');
+      if (stored) {
+        expect(stored.showCount).assertEqual(1);
+        expect(stored.lastAt).assertEqual(500);
+      }
+    });
+
+    it('first_round_uses_quota_then_fills_with_new_words', 0, () => {
+      const state = createEmptyState();
+      const ctx = makeCtx(state, 1);
+      ctx.newCandidates = ['a', 'b', 'c'];
+      ctx.newWordsPerDay = 2;
+      const first = buildRound(ctx);
+      // 先按每天新词引入 a、b，再补足卡位时加入 c
+      expect(first.newWords[0]).assertEqual('a');
+      expect(first.newWords[1]).assertEqual('b');
+      expect(first.words.includes('c')).assertTrue();
+      expect(first.words.length).assertEqual(12);
+      // 后面轮次内容不足时同样可以补新词
+      const secondCtx = makeCtx(state, 2);
+      secondCtx.newCandidates = ['a', 'b', 'c'];
+      const second = buildRound(secondCtx);
+      expect(second.words.length).assertEqual(12);
+    });
+
+    it('pool_cap_reserves_ten_percent_for_phonemes', 0, () => {
+      // 每轮 12 词 → 总池 120，音标预留 12
+      expect(wordPoolCap(12, 12, true)).assertEqual(108);
+      // 用户只要 3 个音标时，名额给单词
+      expect(wordPoolCap(12, 3, true)).assertEqual(117);
+      expect(wordPoolCap(12, 0, false)).assertEqual(120);
+      expect(wordPoolCap(8, 8, true)).assertEqual(72);
+    });
+
+    it('pool_cap_stops_new_words', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 120; i++) {
+        addItem(state, `w${i}`, '2025-12-01');
+      }
+      const ctx = makeCtx(state, 1);
+      ctx.newCandidates = ['fresh'];
+      ctx.newWordsPerDay = 2;
+      const plan = buildRound(ctx);
+      // 未毕业词池已达 120，不再引入新词
+      expect(plan.newWords.length).assertEqual(0);
+      expect(plan.words.includes('fresh')).assertFalse();
+    });
+
+    it('recheck_stays_first', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'w', 1, 0, 0, 1);
+      const plan = buildRound(makeCtx(state, 2));
+      expect(plan.words[0]).assertEqual('w');
+      expect(plan.recheckWords.includes('w')).assertTrue();
+    });
+
+    it('unfinished_word_appears_in_later_rounds', 0, () => {
+      const state = createEmptyState();
+      // 题型全部通过但未满 3 天：后面轮次仍然可以抽到，学习不会提前结束
+      addItem(state, 'w', '2025-12-01');
+      addGraduated(state, 'w', 0, 0);
+      passAllTypes(state, 'w');
+      const first = buildRound(makeCtx(state, 1));
+      expect(first.words.includes('w')).assertTrue();
+      const second = buildRound(makeCtx(state, 2));
+      expect(second.words.includes('w')).assertTrue();
+    });
+
+    it('fills_round_when_content_runs_out', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 3; i++) {
+        addGraduated(state, `g${i}`, 1, NOW - 30 * DAY_MS);
+      }
+      const plan = buildRound(makeCtx(state, 5));
+      // 只剩已毕业词时用重复条目把卡位补满
+      expect(plan.words.length).assertEqual(12);
+      expect(plan.words.includes('g0')).assertTrue();
+      expect(plan.words.includes('g2')).assertTrue();
+    });
+
+    it('recheck_then_spot_then_old_words', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'r', 1, 0, 0, 1);
+      addItem(state, 'w');
+      addGraduated(state, 'w', 0, 0);
+      passAllTypes(state, 'w');
+      addGraduated(state, 's', 1, NOW - 8 * DAY_MS);
+      const plan = buildRound(makeCtx(state, 1));
+      expect(indexOf(plan.words, 'r')).assertEqual(0);
+      expect(indexOf(plan.words, 's') > 0).assertTrue();
+      expect(indexOf(plan.words, 's') < indexOf(plan.words, 'w')).assertTrue();
+    });
+
+    it('spot_check_respects_per_round_and_daily_quota', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 5; i++) {
+        addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
+      }
+      // 旧词足够填满轮次，避免兜底把更多已毕业词加进来干扰计数
+      for (let i = 0; i < 12; i++) {
+        addItem(state, `o${i}`, '2025-12-01');
+      }
+      const first = buildRound(makeCtx(state, 1));
+      let firstSpot = 0;
+      for (const key of first.words) {
+        if (key.startsWith('s')) {
+          firstSpot += 1;
+        }
+      }
+      expect(firstSpot).assertEqual(2);
+      // 模拟当天已抽查 3 个
+      for (let i = 0; i < 3; i++) {
+        state.graduatedWords[i].lastCheckAt = DAY_START + 10;
+      }
+      const second = buildRound(makeCtx(state, 2));
+      let secondSpot = 0;
+      for (const key of second.words) {
+        if (key.startsWith('s')) {
+          secondSpot += 1;
+        }
+      }
+      expect(secondSpot).assertEqual(2);
+      expect(dailySpotQuota(12, 3)).assertEqual(6);
+    });
+
+    it('phoneme_quota_spreads_and_caps_at_two', 0, () => {
+      expect(roundPhonemeQuota(1, 3, 3, 0, true)).assertEqual(1);
+      expect(roundPhonemeQuota(2, 3, 3, 1, true)).assertEqual(1);
+      expect(roundPhonemeQuota(3, 3, 3, 2, true)).assertEqual(1);
+      expect(roundPhonemeQuota(1, 3, 6, 0, true)).assertEqual(2);
+      expect(roundPhonemeQuota(2, 3, 6, 2, true)).assertEqual(2);
+      expect(roundPhonemeQuota(1, 3, 5, 0, true)).assertEqual(2);
+      expect(roundPhonemeQuota(3, 3, 5, 4, true)).assertEqual(1);
+    });
+
+    it('disabled_phonemes_give_slots_to_words', 0, () => {
+      const state = createEmptyState();
+      const off = makeCtx(state, 1);
+      off.newCandidates = ['a', 'b'];
+      off.newWordsPerDay = 2;
+      off.phonemesPerDay = 3;
+      off.phonemeEnabled = false;
+      const plan = buildRound(off);
+      expect(plan.phonemeQuota).assertEqual(0);
+      expect(plan.wordSlots).assertEqual(12);
+      expect(plan.phonemes.length).assertEqual(0);
+      expect(plan.words.length).assertEqual(12);
+      const on = makeCtx(state, 1);
+      on.phonemesPerDay = 3;
+      on.phonemeEnabled = true;
+      const planOn = buildRound(on);
+      expect(planOn.phonemeQuota).assertEqual(1);
+      expect(planOn.wordSlots).assertEqual(11);
+      expect(planOn.phonemes.length).assertEqual(1);
+    });
+
+    it('introduced_today_counts_by_created_day_removed', 0, () => {
+      // 新词闸门已改为 120 学习池上限，这里仅保留占位说明
+      expect(true).assertTrue();
+    });
+  });
+}

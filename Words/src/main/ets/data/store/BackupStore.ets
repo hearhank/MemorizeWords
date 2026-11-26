@@ -1,7 +1,10 @@
-import { AppState, UserProfile, DayState, Library, RoundLog, Unit, normWord } from '../../model/Models';
+import {
+  AppState, UserProfile, ConsolidationChain, DayScore, DayState, GraduatedWord, ItemState, Library, PhonemeState,
+  RoundLog, TypeScore, Unit, normWord
+} from '../../model/Models';
 import { normalizeState } from '../../logic/StateNormalize';
 import { seedDictionary } from '../../data/SeedData';
-import { findEntry, findReview } from '../../logic/Scheduler';
+import { findEntry } from '../../logic/Scheduler';
 import { DictionaryStore } from './DictionaryStore';
 import { StoreHost } from './StoreHost';
 
@@ -9,7 +12,8 @@ export interface BackupStorePreview {
   users: number;
   libraries: number;
   dictionary: number;
-  reviews: number;
+  // 未毕业与已毕业的词条数，仅用于预览展示
+  words: number;
   days: number;
 }
 
@@ -30,7 +34,7 @@ export class BackupStore {
         users: parsed.users.length,
         libraries: parsed.libraries.length,
         dictionary: parsed.dictionary.length,
-        reviews: parsed.reviews.length,
+        words: parsed.itemStates.length + parsed.graduatedWords.length,
         days: parsed.days.length
       };
     } catch (error) {
@@ -117,14 +121,79 @@ export class BackupStore {
         }
       }
     }
-    for (const review of parsed.reviews) {
-      const targetUserId = userMap.get(review.userId);
+    for (const item of parsed.itemStates) {
+      const targetUserId = userMap.get(item.userId);
       if (!targetUserId) {
         continue;
       }
-      if (!findReview(this.host.state, targetUserId, review.kind, review.key)) {
-        review.userId = targetUserId;
-        this.host.state.reviews.push(review);
+      const exists = this.host.state.itemStates.some((s: ItemState) =>
+        s.userId === targetUserId && s.wordKey === item.wordKey);
+      if (!exists) {
+        item.userId = targetUserId;
+        this.host.state.itemStates.push(item);
+      }
+    }
+    for (const score of parsed.typeScores) {
+      const targetUserId = userMap.get(score.userId);
+      if (!targetUserId) {
+        continue;
+      }
+      const exists = this.host.state.typeScores.some((s: TypeScore) =>
+        s.userId === targetUserId && s.wordKey === score.wordKey && s.type === score.type);
+      if (!exists) {
+        score.userId = targetUserId;
+        this.host.state.typeScores.push(score);
+      }
+    }
+    for (const word of parsed.graduatedWords) {
+      const targetUserId = userMap.get(word.userId);
+      if (!targetUserId) {
+        continue;
+      }
+      const exists = this.host.state.graduatedWords.some((g: GraduatedWord) =>
+        g.userId === targetUserId && g.wordKey === word.wordKey);
+      if (!exists) {
+        word.userId = targetUserId;
+        this.host.state.graduatedWords.push(word);
+      }
+    }
+    for (const state of parsed.phonemeStates) {
+      const targetUserId = userMap.get(state.userId);
+      if (!targetUserId) {
+        continue;
+      }
+      const exists = this.host.state.phonemeStates.some((s: PhonemeState) =>
+        s.userId === targetUserId && s.symbol === state.symbol);
+      if (!exists) {
+        state.userId = targetUserId;
+        this.host.state.phonemeStates.push(state);
+      }
+    }
+    // 当日作答按（用户，日期，题型）去重；同一行再次导入时累加次数并保持未结算
+    for (const score of parsed.dayScores) {
+      const targetUserId = userMap.get(score.userId);
+      if (!targetUserId) {
+        continue;
+      }
+      const existing = this.host.state.dayScores.find((s: DayScore) => s.userId === targetUserId &&
+        s.day === score.day && s.kind === score.kind && s.itemKey === score.itemKey && s.type === score.type);
+      if (!existing) {
+        score.userId = targetUserId;
+        this.host.state.dayScores.push(score);
+      } else {
+        existing.correct += score.correct;
+        existing.wrong += score.wrong;
+        existing.settled = 0;
+      }
+    }
+    for (const chain of parsed.consolidation) {
+      const targetUserId = userMap.get(chain.userId);
+      if (!targetUserId) {
+        continue;
+      }
+      if (!this.host.state.consolidation.some((c: ConsolidationChain) => c.userId === targetUserId)) {
+        chain.userId = targetUserId;
+        this.host.state.consolidation.push(chain);
       }
     }
     for (const day of parsed.days) {

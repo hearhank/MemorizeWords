@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { Grade, ItemKind, normWord, recallSecondsOf } from '../model/Models';
+import { ItemKind, normWord, recallSecondsOf } from '../model/Models';
 import { IpaSegment, canPlayPhoneme, ipaSegments, phonemeColorFor } from '../data/PhonemeData';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
@@ -188,7 +188,7 @@ export struct StudyView {
     // 弱项学习、到期复习与卡片示例不做闭眼回想，直接进入练习
     const skipRecall = session !== null &&
       (session.mode === 'weak' || session.mode === 'review' || session.mode === 'demo');
-    const done = await this.store.gradeStudy(Grade.GOOD);
+    const done = await this.store.advanceCard();
     this.onChange();
     if (!done) {
       this.syncFromStore();
