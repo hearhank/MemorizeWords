@@ -397,6 +397,28 @@ export struct TodayView {
       .width('100%')
       .padding({ top: 8 })
 
+      // 刚学完的待练提示放在顶部，避免被底部按钮挤到看不见的位置
+      if (this.practiceVisible) {
+        Row({ space: 10 }) {
+          Text(this.t('Just finished learning. Practice the same words within 30 minutes.',
+            '刚学完，30 分钟内可以练同一批单词。'))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .layoutWeight(1)
+          Text(this.t('Practice', '去练习'))
+            .fontSize(13)
+            .fontColor(Palette.primary)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => this.onPractice())
+        }
+        .width('100%')
+        .padding(14)
+        .backgroundColor(Palette.surface)
+        .borderRadius(14)
+      }
+
       if (!this.hasLibrary()) {
         EmptyState({
           title: this.t('No word library yet', '还没有词库'),
@@ -491,27 +513,6 @@ export struct TodayView {
           isEnabled: this.canStart(),
           onTap: () => this.onStudy()
         })
-
-        if (this.practiceVisible) {
-          Row({ space: 10 }) {
-            Text(this.t('Just finished learning. Practice the same words within 30 minutes.',
-              '刚学完，30 分钟内可以练同一批单词。'))
-              .fontSize(12)
-              .fontColor(Palette.sub)
-              .layoutWeight(1)
-            Text(this.t('Practice', '去练习'))
-              .fontSize(13)
-              .fontColor(Palette.primary)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(Palette.primarySoft)
-              .borderRadius(10)
-              .onClick(() => this.onPractice())
-          }
-          .width('100%')
-          .padding(14)
-          .backgroundColor(Palette.surface)
-          .borderRadius(14)
-        }
       }
     }
     .padding({ left: 20, right: 20, top: 8, bottom: 24 })
