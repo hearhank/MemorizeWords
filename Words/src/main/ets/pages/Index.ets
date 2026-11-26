@@ -1184,8 +1184,8 @@ struct Index {
           this.createFirstLearner();
         }
       })
-      Text(this.t('A starter library with 11 units is added automatically.',
-        '会自动添加一个包含 11 个单元的初始词库。'))
+      Text(this.t('A level 1 library with 10 units is added automatically.',
+        '会自动添加一个「第 1 级」词库（ 10 个单元）。'))
         .fontSize(12)
         .fontColor(Palette.sub)
     }

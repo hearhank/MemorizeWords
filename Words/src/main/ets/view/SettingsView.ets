@@ -6,6 +6,7 @@ import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings } from '../logic/Scheduler';
 import { WORD_QUIZ_TYPES } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
+import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { PasteImportDialog } from './PasteImportDialog';
 import { WordLookupDialog } from './WordLookupDialog';
@@ -58,7 +59,8 @@ export struct SettingsView {
   @State learnerList: UserProfile[] = [];
   @State libraryList: Library[] = [];
   // 词库内容原地变化时用 tick 让 ForEach 重建对应行，避免名称/数量不刷新
-  private libraryTick: number = 0;
+  @State libraryTick: number = 0;
+  @State packPickerOpen: boolean = false;
   @State activeUserId: string = '';
   @State reminderEnabled: boolean = false;
   @State reminderHour: number = 19;
@@ -565,15 +567,23 @@ export struct SettingsView {
     this.onChange();
   }
 
-  private addStarterLibrary(): void {
+  private addPack(packId: string): void {
     const user = this.store.activeUser();
     if (!user) {
       this.onToast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    this.store.addStarterLibrary(user.id);
+    if (packId === 'starter') {
+      this.store.addStarterLibrary(user.id);
+      this.onToast(this.t('Starter library added', '已添加系统词库'));
+    } else if (!this.store.createBuiltinLibrary(user.id, packId)) {
+      this.onToast(this.t('Library pack unavailable', '词库包不可用'));
+      return;
+    } else {
+      this.onToast(this.t('Library added', '词库已添加'));
+    }
+    this.packPickerOpen = false;
     this.refreshLists();
-    this.onToast(this.t('Starter library added', '已添加系统词库'));
     this.onChange();
   }
 
@@ -969,11 +979,27 @@ export struct SettingsView {
             }, (library: Library) => `${library.id}_${this.libraryTick}`)
 
             AppButton({
-              label: this.t('Add starter library', '添加系统词库'),
+              label: this.t('Add a built-in library', '添加内置词库'),
               bg: Palette.primarySoft,
               fg: Palette.primary,
-              onTap: () => this.addStarterLibrary()
+              onTap: () => {
+                this.packPickerOpen = !this.packPickerOpen;
+              }
             })
+            if (this.packPickerOpen) {
+              Column({ space: 8 }) {
+                this.packRow('starter', this.t('Starter Library', '系统词库'),
+                  this.t('11 units · 123 words', '11 个单元 · 123 词'))
+                ForEach(this.store.builtinPacks(), (pack: LibraryPackMeta) => {
+                  this.packRow(pack.id, this.zh() ? pack.nameZh : pack.nameEn,
+                    `${pack.units} units · ${pack.words} words`)
+                }, (pack: LibraryPackMeta) => pack.id)
+              }
+              .width('100%')
+              .padding(12)
+              .backgroundColor(Palette.chipBg)
+              .borderRadius(14)
+            }
             AppButton({
               label: this.t('Import a new library from a text file', '从文本文件导入新词库'),
               bg: Palette.primarySoft,
@@ -1496,6 +1522,31 @@ export struct SettingsView {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+  }
+
+  @Builder
+  packRow(packId: string, title: string, subtitle: string) {
+    Row() {
+      Column({ space: 2 }) {
+        Text(title)
+          .fontSize(14)
+          .fontColor(Palette.ink)
+        Text(subtitle)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('+')
+        .fontSize(16)
+        .fontColor(Palette.primary)
+        .padding({ left: 10, right: 10 })
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => this.addPack(packId))
   }
 
   @Builder

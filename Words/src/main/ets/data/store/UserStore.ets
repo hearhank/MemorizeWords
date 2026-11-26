@@ -19,6 +19,7 @@ import {
 } from '../../model/Models';
 import { dropCountedRoundsOf } from '../../logic/Scheduler';
 import { WORD_QUIZ_TYPES } from '../../logic/Score';
+import { FIRST_PACK_ID } from '../../logic/LibraryPacks';
 import { StoreHost } from './StoreHost';
 
 const USER_COLORS: string[] = ['#4F7CFF', '#FF7A59', '#2FB380', '#8B5CF6', '#F2B705'];
@@ -65,7 +66,10 @@ export class UserStore {
     this.host.state.users.push(user);
     this.host.state.activeUserId = userId;
     this.host.markCardDirty();
-    this.host.createStarterLibrary(userId);
+    // 首次建档直接给「第 1 级」；随包词库不可用时退回内置的 Starter 词库
+    if (!this.host.createBuiltinLibrary(userId, FIRST_PACK_ID)) {
+      this.host.createStarterLibrary(userId);
+    }
     await this.host.persist();
     this.host.publishCard();
     return userId;

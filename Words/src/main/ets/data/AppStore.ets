@@ -20,6 +20,7 @@ import {
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
 import { pinId, pinTargets } from '../logic/Pins';
+import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
@@ -382,6 +383,19 @@ export class AppStore implements StoreHost {
 
   async addStarterLibrary(userId: string): Promise<void> {
     return this.libraryStore.addStarterLibrary(userId);
+  }
+
+  // 内置分级词库：列表只读索引，选中后才读词表文件
+  builtinPacks(): LibraryPackMeta[] {
+    return this.libraryStore.builtinPacks();
+  }
+
+  createBuiltinLibrary(userId: string, packId: string): boolean {
+    const created = this.libraryStore.createBuiltinLibrary(userId, packId);
+    if (created) {
+      this.save();
+    }
+    return created;
   }
 
   async deleteLibrary(libraryId: string): Promise<void> {

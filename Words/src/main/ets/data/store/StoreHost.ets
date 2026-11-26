@@ -18,6 +18,7 @@ export interface StoreHost {
   logMessage(kind: string, title: string, body: string): void;
   reportError(scope: string, code: string, detail: string): void;
   createStarterLibrary(userId: string): string;
+  createBuiltinLibrary(userId: string, packId: string): boolean;
   dropSnapshotsOf(userId: string): void;
   cardConfigChanged(): boolean;
   rebuildDatabase(): Promise<void>;

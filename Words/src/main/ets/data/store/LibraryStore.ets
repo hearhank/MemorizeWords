@@ -1,6 +1,16 @@
+import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { Cursor, Library, Unit, newId, normWord } from '../../model/Models';
 import { SEED_UNITS } from '../../data/SeedData';
 import { userLibraries, findEntry } from '../../logic/Scheduler';
+import {
+  LibraryPack,
+  LibraryPackIndex,
+  LibraryPackMeta,
+  PACK_INDEX_FILE,
+  libraryFromPack,
+  packFileName
+} from '../../logic/LibraryPacks';
 import { StoreHost } from './StoreHost';
 
 export interface LibraryImportReport {
@@ -77,6 +87,53 @@ export class LibraryStore {
   async addStarterLibrary(userId: string): Promise<void> {
     this.createStarterLibrary(userId);
     await this.host.persist();
+  }
+
+  private readRawFile(file: string): string | null {
+    const context = this.host.context;
+    if (!context) {
+      return null;
+    }
+    try {
+      const bytes = context.resourceManager.getRawFileContentSync(file);
+      return util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // 选择器只需要库名与规模，词表在真正添加时再读，避免启动时解析一万条
+  builtinPacks(): LibraryPackMeta[] {
+    const text = this.readRawFile(PACK_INDEX_FILE);
+    if (text === null) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(text) as LibraryPackIndex;
+      return parsed.packs ? parsed.packs : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  createBuiltinLibrary(userId: string, packId: string): boolean {
+    const text = this.readRawFile(packFileName(packId));
+    if (text === null) {
+      return false;
+    }
+    let pack: LibraryPack;
+    try {
+      pack = JSON.parse(text) as LibraryPack;
+    } catch (error) {
+      return false;
+    }
+    if (!pack.units || pack.units.length === 0) {
+      return false;
+    }
+    const chinese = this.host.state.settings.uiLanguage === 'zh';
+    this.host.state.libraries.push(libraryFromPack(pack, userId, newId('lib'), chinese));
+    this.host.markCardDirty();
+    return true;
   }
 
   async deleteLibrary(libraryId: string): Promise<void> {
