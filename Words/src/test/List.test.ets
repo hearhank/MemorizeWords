@@ -20,12 +20,15 @@ import navStateTest from './NavState.test';
 import recordsTest from './Records.test';
 import pinsTest from './Pins.test';
 import cardDemoTest from './CardDemo.test';
+import libraryPacksTest from './LibraryPacks.test';
+import quizQueueTest from './QuizQueue.test';
 import scoreTest from './Score.test';
 import graduationTest from './Graduation.test';
 import queueTest from './Queue.test';
 import consolidationTest from './Consolidation.test';
 import phonemePlanTest from './PhonemePlan.test';
 import schedulerFlowTest from './SchedulerFlow.test';
+import roundContentTest from './RoundContent.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -56,4 +59,7 @@ export default function testsuite() {
   consolidationTest();
   phonemePlanTest();
   schedulerFlowTest();
+  roundContentTest();
+  libraryPacksTest();
+  quizQueueTest();
 }
