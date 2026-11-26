@@ -87,6 +87,7 @@ import {
   studySnapshotText
 } from '../../logic/SessionResume';
 import { StoreHost } from './StoreHost';
+import { awaitsRetry, requeueAfterWrong } from '../../logic/QuizQueue';
 
 function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
   const copy = items.slice();
@@ -267,7 +268,17 @@ export class LearningStore {
     }
   }
 
-  // 恢复内容时进度一律从头：卡片顺序沿用快照，index/results/revealed 重新初始化
+  // 恢复快照时只洗牌卡片顺序，不改动本轮词集
+  private shuffleCards(cards: SessionCard[]): void {
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = cards[i];
+      cards[i] = cards[j];
+      cards[j] = tmp;
+    }
+  }
+
+  // 恢复内容时进度一律从头：词集沿用快照不变，但卡片顺序重新洗牌，index/results/revealed 重新初始化
   private resumeStudy(userId: string, mode: string): boolean {
     const snapshot = parseStudySnapshot(this.host.state.sessionSnapshot);
     if (snapshot === null) {
@@ -283,6 +294,9 @@ export class LearningStore {
       return false;
     }
     this.host.session = sessionFromContent(content, Date.now());
+    if (this.host.session !== null) {
+      this.shuffleCards(this.host.session.cards);
+    }
     this.host.lastStudyWords = content.words.slice();
     this.host.lastStudySounds = content.sounds.slice();
     this.roundKind = content.roundKind !== undefined && content.roundKind.length > 0
@@ -348,7 +362,7 @@ export class LearningStore {
     const kind = content.roundKind !== undefined && content.roundKind.length > 0
       ? content.roundKind
       : 'normal';
-    this.host.quiz = this.newQuizSession(userId, questions, content.noRound, index, kind);
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), content.noRound, index, kind);
     this.host.quiz.resumable = true;
     return true;
   }
@@ -689,7 +703,8 @@ export class LearningStore {
     const words = this.host.lastStudyWords.slice();
     const sounds = this.host.lastStudySounds.slice();
     if (words.length === 0 && sounds.length === 0) {
-      return this.startQuiz(userId);
+      // 没有刚学完的那一轮时，不去拉取其它轮的已学词，保证练习对象只来自本轮
+      return REASON_NO_LEARNED;
     }
     const questions: QuizQuestion[] = [];
     const allowed = enabledTypes(this.disabledTypes());
@@ -891,13 +906,8 @@ export class LearningStore {
       if (!this.host.demo) {
         this.applyCheckOutcome(quiz, item, now);
       }
-      quiz.index += 1;
-    } else {
-      quiz.items.splice(quiz.index, 1);
-      const span = quiz.items.length - quiz.index;
-      const offset = Math.floor(Math.random() * (span + 1));
-      quiz.items.splice(quiz.index + offset, 0, item);
     }
+    // 重排与推进都交给 nextQuestion：答错后题目原地不动，反馈才能落在同一道题上
     this.saveQuizSnapshot();
     await this.host.persist();
     // 第三次答错也算这题处理完；若是最后一题，同样立即结算
@@ -928,7 +938,13 @@ export class LearningStore {
     if (!quiz) {
       return true;
     }
-    quiz.index += 1;
+    const current = quiz.index < quiz.items.length ? quiz.items[quiz.index] : null;
+    if (current !== null && awaitsRetry(quiz.answered, current)) {
+      // 答错待重试：当前位置由后一题接手，错题随机插回后面
+      quiz.items = requeueAfterWrong(quiz.items, quiz.index, Math.random);
+    } else {
+      quiz.index += 1;
+    }
     quiz.answered = false;
     quiz.picked = -1;
     quiz.typed = '';
