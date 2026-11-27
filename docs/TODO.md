@@ -110,7 +110,7 @@
 - [x] 持久化改为 SQLite：基础数据（用户 / 词库 / 单元 / 词典）与评分数据（复习记录 / 每日轮次 / 游标 / 消息）分表存储，落盘由整份 JSON 重写改为行级增量，只提交变化的行；旧版 `memorize-state.json` 首次启动自动迁移并改名保留
 - [x] 备份导出 / 恢复仍使用原 JSON 格式，导入后整库重建并刷新桌面卡片
 - [x] 内置词库改为单一来源：`rawfile/pep_dictionary.json`（3.06 MB / 10000 条）是唯一权威，每次启动从 JSON 重建内置词条；SQLite 只存用户自建词（`dict_entry`）与修改副本（`dict_edit`），删掉随包词典指纹（`AppState.dictionaryFingerprint` / `app_meta.dict_fingerprint` / `bundledFingerprint()`）那套跳解析逻辑；升级后一次性 `purgeBundledDictionaryRows()` 清掉旧库里的内置行
-- [ ] `dict_entry` 表改名为 `user_word`：现在表里只剩用户自建词，旧表名与新语义不符；需要一次 `ALTER TABLE ... RENAME TO ...` 迁移，并同步备份导入、`purgeBundledDictionaryRows()` 与 `docs/` 里的表名描述
+- [x] `dict_entry` 表改名为 `user_word`：升级时在 SCHEMA 建表之前 `ALTER TABLE ... RENAME TO ...`（两表并存时按列拷贝后删旧表），备份导入、`purgeBundledDictionaryRows()` 与常量名同步
 
 ## 音频真机验证清单（D1.4）
 

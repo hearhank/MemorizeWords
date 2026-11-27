@@ -13,7 +13,9 @@ import { reportError } from '../common/ErrorReporter';
 
 const DB_NAME: string = 'memorize.db';
 // 用户自建词表：内置词条由随包 JSON 派生，不再写入库
-const MAIN_DICT_TABLE: string = 'dict_entry';
+const USER_WORD_TABLE: string = 'user_word';
+// 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
+const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
 const DB_VERSION: number = 1;
 
@@ -59,7 +61,7 @@ const DAY_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS day_score (
   settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day, kind, item_key, type))`;
 
 const TABLES: string[] = [
-  'app_meta', 'user', 'pinned', 'dict_entry', 'dict_edit', 'library', 'unit', 'unit_word',
+  'app_meta', 'user', 'pinned', 'user_word', 'dict_edit', 'library', 'unit', 'unit_word',
   'item_state', 'type_score', 'graduated_word', 'phoneme_state', 'day_score',
   'day', 'round_log', 'cursor', 'cleanup_done', 'milestone', 'message'
 ];
@@ -74,7 +76,7 @@ const SCHEMA: string[] = [
     phoneme_enabled INTEGER NOT NULL DEFAULT -1,
     phonemes_per_day INTEGER NOT NULL DEFAULT -1)`,
   `CREATE TABLE IF NOT EXISTS pinned (user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))`,
-  `CREATE TABLE IF NOT EXISTS dict_entry (
+  `CREATE TABLE IF NOT EXISTS user_word (
     word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
     meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT)`,
   `CREATE TABLE IF NOT EXISTS dict_edit (
@@ -288,6 +290,8 @@ export class AppDatabase {
         securityLevel: relationalStore.SecurityLevel.S1
       };
       const store = await relationalStore.getRdbStore(context, config);
+      // 旧表名迁移必须先于 SCHEMA：否则缺省建表会让改名报冲突
+      await this.migrateUserWordTable(store);
       for (const sql of SCHEMA) {
         await store.executeSql(sql);
       }
@@ -320,6 +324,24 @@ export class AppDatabase {
 
   close(): void {
     this.store = null;
+  }
+
+  // dict_entry 现在只存用户自建词，改名为 user_word；两表并存只在开发机出现，按列拷贝后删旧表
+  private async migrateUserWordTable(store: relationalStore.RdbStore): Promise<void> {
+    const legacy = await this.columnsOf(store, LEGACY_USER_WORD_TABLE);
+    if (legacy.size === 0) {
+      return;
+    }
+    const current = await this.columnsOf(store, USER_WORD_TABLE);
+    if (current.size === 0) {
+      await store.executeSql(`ALTER TABLE ${LEGACY_USER_WORD_TABLE} RENAME TO ${USER_WORD_TABLE}`);
+      return;
+    }
+    await store.executeSql(
+      `INSERT OR REPLACE INTO ${USER_WORD_TABLE} (word_key, word, ipa, ipa_us, pos, meaning, meaning_cn,
+        example, builtin, origin) SELECT word_key, word, ipa, ipa_us, pos, meaning, meaning_cn,
+        example, builtin, origin FROM ${LEGACY_USER_WORD_TABLE}`);
+    await store.executeSql(`DROP TABLE ${LEGACY_USER_WORD_TABLE}`);
   }
 
   // 旧库升级：把 child 表与 child_id 列迁移为 user/user_id，避免读取报错导致整库降级
@@ -480,7 +502,7 @@ export class AppDatabase {
     const state: AppState = {
       version: parseIntSafe(meta.get('version'), 2),
       users: await this.loadUsers(),
-      dictionary: await this.loadDictionary('dict_entry'),
+      dictionary: await this.loadDictionary(USER_WORD_TABLE),
       dictionaryEdits: await this.loadDictionary('dict_edit'),
       cleanupDone: await this.loadCleanup(),
       libraries: await this.loadLibraries(),
@@ -523,7 +545,7 @@ export class AppDatabase {
         await store.executeSql(`DELETE FROM ${table}`);
       }
       await this.insertUsers(state.users);
-      await this.insertDictionary(MAIN_DICT_TABLE, state.dictionary);
+      await this.insertDictionary(USER_WORD_TABLE, state.dictionary);
       await this.insertDictionary('dict_edit', state.dictionaryEdits);
       await this.insertLibraries(state.libraries);
       await this.insertItemStates(state.itemStates);
@@ -565,7 +587,7 @@ export class AppDatabase {
         await this.syncUsers(state);
       }
       if (dirty.dictionary) {
-        await this.syncDictionary(MAIN_DICT_TABLE, state.dictionary, true);
+        await this.syncDictionary(USER_WORD_TABLE, state.dictionary, true);
       }
       if (dirty.dictionaryEdits) {
         await this.syncDictionary('dict_edit', state.dictionaryEdits, false);
@@ -660,7 +682,7 @@ export class AppDatabase {
     this.snapMilestone = new Set<string>(state.milestones);
   }
 
-  // 升级清理：旧版本把内置词条也写进了 dict_entry，这些行现在可由随包 JSON 重建
+  // 升级清理：旧版本把内置词条也写进了用户词表，这些行现在可由随包 JSON 重建
   async purgeBundledDictionaryRows(): Promise<void> {
     const store = this.store;
     if (store === null) {
@@ -668,7 +690,7 @@ export class AppDatabase {
     }
     try {
       await store.executeSql(
-        `DELETE FROM ${MAIN_DICT_TABLE} WHERE builtin = 1 OR (origin IS NOT NULL AND origin <> '')`);
+        `DELETE FROM ${USER_WORD_TABLE} WHERE builtin = 1 OR (origin IS NOT NULL AND origin <> '')`);
     } catch (error) {
       reportError('db', 'purge', `${error}`);
     }
@@ -2062,7 +2084,7 @@ export class AppDatabase {
     if (store === null) {
       return;
     }
-    const rows: DictEntry[] = table === MAIN_DICT_TABLE ? persistedEntries(list) : list;
+    const rows: DictEntry[] = table === USER_WORD_TABLE ? persistedEntries(list) : list;
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const entry of rows) {
       buckets.push({
