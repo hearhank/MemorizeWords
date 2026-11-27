@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
-import { CardTarget, DayState, DictEntry, GraduatedWord, ItemKind, ipaFor, todayKey } from '../model/Models';
+import { CardTarget, DayState, DictEntry, ItemKind, ipaFor, todayKey } from '../model/Models';
 import { canPlayPhoneme, displayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
@@ -8,12 +8,13 @@ import { canPin } from '../logic/Pins';
 import {
   POOL_ALL,
   POOL_ERROR,
+  POOL_GRADUATED,
   POOL_OTHER,
+  POOL_SOURCE_GRAD_TODAY,
   POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
   PoolEntry,
   filterEntries,
-  graduatedToday,
   libraryOrderOf,
   poolEntries,
   sortEntries
@@ -24,12 +25,12 @@ import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 
 const TAB_POOL = 'pool';
-const TAB_GRADUATED = 'graduated';
 const TAB_FAVORITE = 'favorite';
 const MODE_ALL = POOL_ALL;
 const MODE_ERROR = POOL_ERROR;
+const MODE_GRAD = POOL_GRADUATED;
 const MODE_OTHER = POOL_OTHER;
-// 三个 tab 共用一套分页
+// 两个 tab 共用一套分页
 const PAGE_SIZE: number = 20;
 
 @Component
@@ -47,8 +48,11 @@ export struct RecordsView {
   @State pinTick: number = 0;
   // 列表在 refresh() 里现算并缓存，避免渲染期反复扫词库
   @State poolCache: PoolEntry[] = [];
-  @State graduatedCache: CardTarget[] = [];
   @State favoriteCache: CardTarget[] = [];
+  // 卡片组与练习各自的目标数组，refresh() 里一次算好；练习集不含当天毕业的词
+  // 只在校点击回调里读，不进渲染路径，因此不用 @State（避免深观察整个数组）
+  private poolTargetList: CardTarget[] = [];
+  private practiceTargetList: CardTarget[] = [];
   private lastUserId: string = '';
 
   aboutToAppear(): void {
@@ -84,14 +88,25 @@ export struct RecordsView {
     const dayEnd = dayEndOf(Date.now());
     if (id.length === 0) {
       this.poolCache = [];
-      this.graduatedCache = [];
       this.favoriteCache = [];
+      this.poolTargetList = [];
+      this.practiceTargetList = [];
       return;
     }
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd);
     this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode,
       libraryOrderOf(this.store.state, id));
-    this.graduatedCache = graduatedToday(this.store.state, id, dayStart, dayEnd);
+    const targets: CardTarget[] = [];
+    const practice: CardTarget[] = [];
+    for (const entry of this.poolCache) {
+      const target: CardTarget = { kind: entry.kind, key: entry.key };
+      targets.push(target);
+      if (entry.source !== POOL_SOURCE_GRAD_TODAY) {
+        practice.push(target);
+      }
+    }
+    this.poolTargetList = targets;
+    this.practiceTargetList = practice;
     this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
   }
 
@@ -126,9 +141,18 @@ export struct RecordsView {
       return;
     }
     this.store.togglePinnedItem(id, item.kind, item.key);
-    this.graduatedCache = graduatedToday(this.store.state, id, dayStartOf(Date.now()),
-      dayEndOf(Date.now()));
     this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
+    this.pinTick += 1;
+  }
+
+  // 收藏页只允许取消。不重算 favoriteCache：行会留到下次 refresh 才消失，
+  // 否则行上移会让同一位置的连点误删下一条收藏
+  private unpinItem(item: CardTarget): void {
+    const id = this.userId();
+    if (id.length === 0 || !this.store.isPinnedItem(id, item.kind, item.key)) {
+      return;
+    }
+    this.store.togglePinnedItem(id, item.kind, item.key);
     this.pinTick += 1;
   }
 
@@ -139,9 +163,6 @@ export struct RecordsView {
 
   // 当前 tab 的条目总数
   private total(): number {
-    if (this.tab === TAB_GRADUATED) {
-      return this.graduatedCache.length;
-    }
     if (this.tab === TAB_FAVORITE) {
       return this.favoriteCache.length;
     }
@@ -177,12 +198,18 @@ export struct RecordsView {
     return slice;
   }
 
-  private poolTargets(): CardTarget[] {
-    const targets: CardTarget[] = [];
-    for (const entry of this.poolCache) {
-      targets.push({ kind: entry.kind, key: entry.key });
+  // 该行在练习集里的下标：毕业行不进练习集，不能直接用列表下标
+  private practiceIndexOf(entry: PoolEntry): number {
+    let index = 0;
+    for (const item of this.poolCache) {
+      if (item.kind === entry.kind && item.key === entry.key) {
+        return index;
+      }
+      if (item.source !== POOL_SOURCE_GRAD_TODAY) {
+        index += 1;
+      }
     }
-    return targets;
+    return index;
   }
 
   private entryOf(key: string): DictEntry | undefined {
@@ -229,17 +256,6 @@ export struct RecordsView {
     TtsService.get().speak(item.key);
   }
 
-  private graduatedAtOf(key: string): number {
-    const id = this.userId();
-    if (id.length === 0) {
-      return 0;
-    }
-    const row = this.store.state.graduatedWords.find(
-      (word: GraduatedWord) => word.userId === id && word.wordKey === key
-    );
-    return row ? row.graduatedAt : 0;
-  }
-
   private clockText(ms: number): string {
     if (ms <= 0) {
       return '';
@@ -261,11 +277,11 @@ export struct RecordsView {
   }
 
   private emptyText(): string {
-    if (this.tab === TAB_GRADUATED) {
-      return this.t('No words graduated today', '今天还没有毕业的词');
-    }
     if (this.tab === TAB_FAVORITE) {
       return this.t('No favorites yet', '还没有收藏');
+    }
+    if (this.mode === MODE_GRAD) {
+      return this.t('No words graduated today', '今天还没有毕业的词');
     }
     if (this.mode === MODE_ERROR) {
       return this.t('No errors in the pool', '学习池里没有出错的项');
@@ -308,8 +324,6 @@ export struct RecordsView {
             this.emptyState()
           } else if (this.tab === TAB_POOL) {
             this.poolList()
-          } else if (this.tab === TAB_GRADUATED) {
-            this.graduatedList()
           } else {
             this.favoriteList()
           }
@@ -332,7 +346,6 @@ export struct RecordsView {
   tabsRow() {
     Row({ space: 8 }) {
       this.tabChip(TAB_POOL, this.t('Study pool', '学习池'))
-      this.tabChip(TAB_GRADUATED, this.t('Graduated today', '今日毕业'))
       this.tabChip(TAB_FAVORITE, this.t('Favorites', '收藏'))
     }
     .width('100%')
@@ -359,6 +372,7 @@ export struct RecordsView {
     Row({ space: 8 }) {
       this.modeChip(MODE_ALL, this.t('All', '全部'))
       this.modeChip(MODE_ERROR, this.t('Errors', '出错'))
+      this.modeChip(MODE_GRAD, this.t('Graduated', '毕业'))
       this.modeChip(MODE_OTHER, this.t('Other', '其它'))
     }
     .width('100%')
@@ -386,12 +400,12 @@ export struct RecordsView {
   @Builder
   poolList() {
     ForEach(this.poolPage(), (entry: PoolEntry, index: number) => {
-      this.poolRow(this.poolTargets(), entry, index)
+      this.poolRow(entry, index)
     }, (entry: PoolEntry) => `${this.pinTick}|${entry.kind}|${entry.key}`)
   }
 
   @Builder
-  poolRow(items: CardTarget[], entry: PoolEntry, index: number) {
+  poolRow(entry: PoolEntry, index: number) {
     Row({ space: 10 }) {
       Column({ space: 3 }) {
         Row({ space: 8 }) {
@@ -427,7 +441,11 @@ export struct RecordsView {
         }
         .width('100%')
 
-        if (entry.kind === ItemKind.PHONEME && this.phonemeExamples(entry.key).length > 0) {
+        if (entry.source === POOL_SOURCE_GRAD_TODAY) {
+          Text(this.clockText(entry.graduatedAt))
+            .fontSize(11)
+            .fontColor(Palette.sub)
+        } else if (entry.kind === ItemKind.PHONEME && this.phonemeExamples(entry.key).length > 0) {
           Text(this.phonemeExamples(entry.key))
             .fontSize(12)
             .fontColor(Palette.sub)
@@ -442,7 +460,7 @@ export struct RecordsView {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .onClick(() => {
-        this.onOpenCards(items, this.pageIndex() * PAGE_SIZE + index);
+        this.onOpenCards(this.poolTargetList, this.pageIndex() * PAGE_SIZE + index);
       })
 
       if (this.canPinItem({ kind: entry.kind, key: entry.key })) {
@@ -457,15 +475,17 @@ export struct RecordsView {
         diameter: 30,
         onTap: () => this.speak({ kind: entry.kind, key: entry.key })
       })
-      Text(this.t('Practice', '练习'))
-        .fontSize(12)
-        .fontColor(Palette.primary)
-        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-        .backgroundColor(Palette.primarySoft)
-        .borderRadius(9)
-        .onClick(() => {
-          this.onPracticeFrom(items, this.pageIndex() * PAGE_SIZE + index);
-        })
+      if (entry.source !== POOL_SOURCE_GRAD_TODAY) {
+        Text(this.t('Practice', '练习'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(9)
+          .onClick(() => {
+            this.onPracticeFrom(this.practiceTargetList, this.practiceIndexOf(entry));
+          })
+      }
     }
     .width('100%')
     .padding({ left: 14, right: 14, top: 10, bottom: 10 })
@@ -474,21 +494,14 @@ export struct RecordsView {
   }
 
   @Builder
-  graduatedList() {
-    ForEach(this.targetPage(this.graduatedCache), (item: CardTarget, index: number) => {
-      this.simpleRow(this.graduatedCache, item, index, true)
-    }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
-  }
-
-  @Builder
   favoriteList() {
     ForEach(this.targetPage(this.favoriteCache), (item: CardTarget, index: number) => {
-      this.simpleRow(this.favoriteCache, item, index, false)
+      this.simpleRow(this.favoriteCache, item, index)
     }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
   }
 
   @Builder
-  simpleRow(items: CardTarget[], item: CardTarget, index: number, showGraduatedAt: boolean) {
+  simpleRow(items: CardTarget[], item: CardTarget, index: number) {
     Row({ space: 10 }) {
       Column({ space: 3 }) {
         Row({ space: 8 }) {
@@ -504,11 +517,7 @@ export struct RecordsView {
               .fontColor(Palette.sub)
           }
         }
-        if (showGraduatedAt && this.clockText(this.graduatedAtOf(item.key)).length > 0) {
-          Text(this.clockText(this.graduatedAtOf(item.key)))
-            .fontSize(11)
-            .fontColor(Palette.sub)
-        } else if (item.kind === ItemKind.PHONEME) {
+        if (item.kind === ItemKind.PHONEME) {
           Text(this.phonemeExamples(item.key))
             .fontSize(12)
             .fontColor(Palette.sub)
@@ -530,7 +539,7 @@ export struct RecordsView {
         PinButton({
           pinned: this.isPinned(item),
           diameter: 30,
-          onTap: () => this.togglePin(item)
+          onTap: () => this.unpinItem(item)
         })
       }
       SpeakerButton({

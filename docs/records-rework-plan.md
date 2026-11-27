@@ -5,6 +5,7 @@
 > v2 二审：PASS_WITH_REQUIRED_CHANGES（R1–R8）
 > v3 三审：PASS_WITH_REQUIRED_CHANGES（M1–M3 + 2 处一句话）
 > v4 已落入 M1–M3 与两处修正，三审声明“改完即可开工” → 评审通过，落盘为 `docs/records-rework-plan.md`。
+> 记录页 tab 与过滤口径已被 `docs/records-two-tabs-plan.md` 取代（0.1.4：两 tab + 四过滤）。
 
 ## 0. 评审处置记录
 

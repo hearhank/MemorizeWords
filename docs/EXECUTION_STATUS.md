@@ -720,6 +720,16 @@
 - 单测：`SessionResume.test.ets` 用例改为“1 小时内/23 小时内/刚好 1 天可恢复，1 天零 1 毫秒不可恢复”。
 - 验证：`run-tests.ps1` 185/185。
 
+#### D16.8 记录页两 tab + 四过滤（代码完成，待真机）
+
+- 需求：记录页显示学习池全部内容（含当天毕业），过滤 出错 / 毕业 / 其它；出错按计数倒序、毕业按毕业时间倒序、其它按学练时间倒序；收藏列表保留但只作为当天内容的标记。
+- 改动：`logic/TodayPool.ets` 的 `poolEntries` 扩为"记录页全集"（并入当天毕业，新增 `POOL_SOURCE_GRAD_TODAY`，`PoolEntry` 增 `graduatedAt`），删除 `graduatedToday`；`filterEntries` 四模式互斥完备（"其它"写成互补条件）；`sortEntries` 四分支，库内顺序折成 `Map`，去掉比较器内的 `indexOf`（原复杂度 O(n log n × 词库词数)）。
+- 视图：`view/RecordsView.ets` 三 tab → 两 tab（学习池 / 收藏）；卡片组与练习的目标数组在 `refresh()` 预算，练习集剔除当天毕业的词并按下标映射；收藏页星标只允许取消且不重算缓存（否则行上移会让连点误删邻项）。
+- 数据：零 DDL、零 `DB_VERSION` 变更。
+- 单测：`TodayPool.test.ets` 10 → 14 条（删 1 改写 1 增 5），总数 307 → 311。
+- 验证：`run-tests.ps1` 311/311；`check-i18n.ps1` 通过；`assembleHap`（debug）BUILD SUCCESSFUL；改动文件诊断无错误告警。
+- 计划与评审：`docs/records-two-tabs-plan.md`（一审 P1–P5 必改 + S1–S8 建议全部落入）。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

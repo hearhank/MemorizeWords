@@ -1,16 +1,17 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, CardTarget, GraduatedWord, ItemState, createEmptyState } from '../main/ets/model/Models';
+import { AppState, GraduatedWord, ItemState, createEmptyState } from '../main/ets/model/Models';
 import {
   POOL_ALL,
   POOL_ERROR,
+  POOL_GRADUATED,
   POOL_OTHER,
+  POOL_SOURCE_GRAD_TODAY,
   POOL_SOURCE_PHONEME,
   POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
   POOL_SOURCE_UNFINISHED,
   PoolEntry,
   filterEntries,
-  graduatedToday,
   poolEntries,
   sortEntries
 } from '../main/ets/logic/TodayPool';
@@ -72,27 +73,45 @@ function sources(entries: PoolEntry[]): string[] {
   return entries.map((entry: PoolEntry) => entry.source).sort();
 }
 
+function keys(entries: PoolEntry[]): string[] {
+  return entries.map((entry: PoolEntry) => entry.key);
+}
+
+function ids(entries: PoolEntry[]): string[] {
+  return entries.map((entry: PoolEntry) => `${entry.kind}|${entry.key}`).sort();
+}
+
 export default function todayPoolTest() {
   describe('TodayPool', () => {
-    it('collects_four_sources', 0, () => {
+    it('collects_five_sources', 0, () => {
       const state = baseState();
       const entries = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END);
-      expect(entries.length).assertEqual(5);
+      expect(entries.length).assertEqual(6);
       const list = sources(entries);
       expect(list.includes(POOL_SOURCE_SPOT)).assertTrue();
       expect(list.includes(POOL_SOURCE_RECHECK)).assertTrue();
       expect(list.includes(POOL_SOURCE_PHONEME)).assertTrue();
       expect(list.includes(POOL_SOURCE_UNFINISHED)).assertTrue();
+      expect(list.includes(POOL_SOURCE_GRAD_TODAY)).assertTrue();
+    });
+
+    it('marks_todays_graduates', 0, () => {
+      const state = baseState();
+      const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
+      const bird = entries.find((entry: PoolEntry) => entry.key === 'bird');
+      if (bird) {
+        expect(bird.source).assertEqual(POOL_SOURCE_GRAD_TODAY);
+        expect(bird.graduatedAt).assertEqual(DAY_START + 50);
+      }
     });
 
     it('drops_items_outside_the_window', 0, () => {
       const state = baseState();
-      const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
-      const keys = entries.map((entry: PoolEntry) => entry.key);
-      // fox 未毕业、bird 与 wolf 今天没被抽查过 → 都不进池
-      expect(keys.includes('fox')).assertFalse();
-      expect(keys.includes('bird')).assertFalse();
-      expect(keys.includes('wolf')).assertFalse();
+      const list = keys(poolEntries(state, USER, [], DAY_START, DAY_END));
+      // fox 未毕业、wolf 的毕业时刻正好落在窗口右端 → 都不进池；bird 当天毕业 → 进池
+      expect(list.includes('fox')).assertFalse();
+      expect(list.includes('wolf')).assertFalse();
+      expect(list.includes('bird')).assertTrue();
     });
 
     it('keeps_one_entry_per_kind_and_key', 0, () => {
@@ -100,7 +119,7 @@ export default function todayPoolTest() {
       // 人为制造脏数据：抽查过的词又出现在 item_state 里
       state.itemStates.push(item('cat', DAY_START + 900, 0));
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
-      expect(entries.length).assertEqual(4);
+      expect(entries.length).assertEqual(5);
       const cat = entries.find((entry: PoolEntry) => entry.key === 'cat');
       if (cat) {
         expect(cat.source).assertEqual(POOL_SOURCE_SPOT);
@@ -129,6 +148,14 @@ export default function todayPoolTest() {
       expect(rankOfAɪ > rankOfDog).assertTrue();
     });
 
+    it('all_mode_sinks_graduates', 0, () => {
+      const state = baseState();
+      const sorted = sortEntries(poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END),
+        POOL_ALL, []);
+      expect(sorted[sorted.length - 1].key).assertEqual('bird');
+      expect(sorted[0].key).assertEqual('apple');
+    });
+
     it('sorts_errors_by_count_desc', 0, () => {
       const state = baseState();
       const errors = sortEntries(
@@ -147,6 +174,18 @@ export default function todayPoolTest() {
       for (const entry of other) {
         expect(entry.errorCount).assertEqual(0);
       }
+      const list = keys(other);
+      // 出错项与当天毕业的词都不在"其它"里
+      expect(list.includes('cat')).assertFalse();
+      expect(list.includes('bird')).assertFalse();
+    });
+
+    it('other_filter_survives_negative_error_count', 0, () => {
+      const state = baseState();
+      state.itemStates.push(item('yak', DAY_START + 10, -1));
+      const all = poolEntries(state, USER, [], DAY_START, DAY_END);
+      expect(keys(filterEntries(all, POOL_OTHER)).includes('yak')).assertTrue();
+      expect(keys(filterEntries(all, POOL_ERROR)).includes('yak')).assertFalse();
     });
 
     it('carries_error_and_correct_counts', 0, () => {
@@ -177,10 +216,12 @@ export default function todayPoolTest() {
       }
     });
 
-    it('lists_todays_graduates_by_time', 0, () => {
+    it('graduated_filter_sorts_by_graduation_desc', 0, () => {
       const state = baseState();
       state.graduatedWords.push(graduated('moon', DAY_START + 400, 0, 0, 0));
-      const list = graduatedToday(state, USER, DAY_START, DAY_END);
+      const list = sortEntries(
+        filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END), POOL_GRADUATED),
+        POOL_GRADUATED, []);
       expect(list.length).assertEqual(2);
       expect(list[0].key).assertEqual('moon');
       expect(list[1].key).assertEqual('bird');
@@ -188,10 +229,27 @@ export default function todayPoolTest() {
 
     it('excludes_graduates_at_the_boundary', 0, () => {
       const state = baseState();
-      const list = graduatedToday(state, USER, DAY_START, DAY_END);
-      const keys = list.map((entry: CardTarget) => entry.key);
-      expect(keys.includes('wolf')).assertFalse();
-      expect(keys.includes('bird')).assertTrue();
+      const list = keys(filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END),
+        POOL_GRADUATED));
+      expect(list.includes('wolf')).assertFalse();
+      expect(list.includes('bird')).assertTrue();
+    });
+
+    it('filters_are_exclusive_and_complete', 0, () => {
+      const state = baseState();
+      const all = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END);
+      const grad = ids(filterEntries(all, POOL_GRADUATED));
+      const error = ids(filterEntries(all, POOL_ERROR));
+      const other = ids(filterEntries(all, POOL_OTHER));
+      for (const id of grad) {
+        expect(error.includes(id)).assertFalse();
+        expect(other.includes(id)).assertFalse();
+      }
+      for (const id of error) {
+        expect(other.includes(id)).assertFalse();
+      }
+      const union = grad.concat(error).concat(other).sort();
+      expect(union.join(',')).assertEqual(ids(all).join(','));
     });
   });
 }
