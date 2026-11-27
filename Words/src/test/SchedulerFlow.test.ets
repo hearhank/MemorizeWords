@@ -118,7 +118,9 @@ export default function schedulerFlowTest() {
         lastPassDay: '2026-01-01',
         showCount: 3,
         lastAt: 100,
-        createdDay: '2026-01-01'
+        createdDay: '2026-01-01',
+        errorCount: 0,
+        correctStreak: 0
       });
       passAll(state, 'cat', '2026-01-01');
       tallyAttempt(state, USER, day, 'word', 'cat', 'meaning', true);
@@ -142,7 +144,9 @@ export default function schedulerFlowTest() {
         lastPassDay: '',
         showCount: 1,
         lastAt: now,
-        createdDay: day
+        createdDay: day,
+        errorCount: 0,
+        correctStreak: 0
       });
       addScore(state, 'cat', 'audio', 5, day);
       addScore(state, 'cat', 'meaning', 0, '');
@@ -188,7 +192,9 @@ export default function schedulerFlowTest() {
         lastPassDay: '',
         showCount: 1,
         lastAt: 0,
-        createdDay: dayKeyOf(Date.now())
+        createdDay: dayKeyOf(Date.now()),
+        errorCount: 0,
+        correctStreak: 0
       });
       ensureGraduated(state, USER, 'b').graduated = 1;
       const candidates = newWordCandidates(state, USER);
@@ -207,7 +213,10 @@ export default function schedulerFlowTest() {
         sessions: 2,
         rounds: 4,
         studyRounds: 2,
-        newIntroduced: 4
+        newIntroduced: 4,
+        phonemes: [],
+        phonemesShown: [],
+        phonemesSettled: 0
       });
       expect(nextRoundIndex(state, USER, day)).assertEqual(3);
     });

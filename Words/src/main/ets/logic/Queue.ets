@@ -124,7 +124,9 @@ export function markWordShown(
       lastPassDay: '',
       showCount: 0,
       lastAt: 0,
-      createdDay: day
+      createdDay: day,
+      errorCount: 0,
+      correctStreak: 0
     };
     state.itemStates.push(item);
   }

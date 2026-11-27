@@ -137,7 +137,9 @@ function makeState(): AppState {
       lastPassDay: '',
       showCount: 0,
       lastAt: 0,
-      createdDay: '2026-01-01'
+      createdDay: '2026-01-01',
+      errorCount: 0,
+      correctStreak: 0
     });
   }
   return state;
@@ -281,7 +283,9 @@ export default function roundContentTest() {
           lastPassDay: '',
           showCount: 1,
           lastAt: now,
-          createdDay: '2026-01-01'
+          createdDay: '2026-01-01',
+          errorCount: 0,
+          correctStreak: 0
         });
       }
       // 没有本轮快照、内存里也没有刚学的词

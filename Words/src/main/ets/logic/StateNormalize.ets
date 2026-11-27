@@ -189,6 +189,44 @@ export function normalizeState(raw: AppState): AppState {
     if (day.studyRounds === undefined) {
       day.studyRounds = day.rounds;
     }
+    // 记录页重构新增：当天音标集合、实际展示集合、结算标记
+    if (!Array.isArray(day.phonemes)) {
+      day.phonemes = [];
+    }
+    if (!Array.isArray(day.phonemesShown)) {
+      day.phonemesShown = [];
+    }
+    if (day.phonemesSettled === undefined) {
+      day.phonemesSettled = 0;
+    }
+  }
+  // 旧存档与旧备份没有出错计数与学习天数，一律按 0 补
+  for (const item of state.itemStates) {
+    if (item.errorCount === undefined) {
+      item.errorCount = 0;
+    }
+    if (item.correctStreak === undefined) {
+      item.correctStreak = 0;
+    }
+  }
+  for (const word of state.graduatedWords) {
+    if (word.errorCount === undefined) {
+      word.errorCount = 0;
+    }
+    if (word.correctStreak === undefined) {
+      word.correctStreak = 0;
+    }
+  }
+  for (const phoneme of state.phonemeStates) {
+    if (phoneme.errorCount === undefined) {
+      phoneme.errorCount = 0;
+    }
+    if (phoneme.correctStreak === undefined) {
+      phoneme.correctStreak = 0;
+    }
+    if (phoneme.studyDays === undefined) {
+      phoneme.studyDays = 0;
+    }
   }
   return state;
 }

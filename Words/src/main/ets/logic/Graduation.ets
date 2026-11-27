@@ -28,7 +28,9 @@ export function ensureGraduated(state: AppState, userId: string, wordKey: string
     lastCheckAt: 0,
     lastCheckType: '',
     pendingRecheck: 0,
-    failCount: 0
+    failCount: 0,
+    errorCount: 0,
+    correctStreak: 0
   };
   state.graduatedWords.push(created);
   return created;
@@ -197,7 +199,9 @@ export function applyRecheckResult(
       lastPassDay: '',
       showCount: 0,
       lastAt: 0,
-      createdDay: ''
+      createdDay: '',
+      errorCount: 0,
+      correctStreak: 0
     };
     state.itemStates.push(item);
   }

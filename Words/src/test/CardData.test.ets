@@ -66,7 +66,10 @@ export default function cardDataTest() {
         sessions: 3,
         rounds: 3,
         studyRounds: 3,
-        newIntroduced: 0
+        newIntroduced: 0,
+        phonemes: [],
+        phonemesShown: [],
+        phonemesSettled: 0
       });
       const snapshot = buildCardSnapshot(state, 0);
       expect(snapshot.status).assertEqual('ready');
@@ -83,7 +86,10 @@ export default function cardDataTest() {
         sessions: 10,
         rounds: 10,
         studyRounds: 10,
-        newIntroduced: 0
+        newIntroduced: 0,
+        phonemes: [],
+        phonemesShown: [],
+        phonemesSettled: 0
       });
       const snapshot = buildCardSnapshot(state, 0);
       expect(snapshot.status).assertEqual('done');
@@ -108,7 +114,9 @@ export default function cardDataTest() {
         lastPassDay: '',
         showCount: 2,
         lastAt: 1,
-        createdDay: '2026-11-20'
+        createdDay: '2026-11-20',
+        errorCount: 0,
+        correctStreak: 0
       };
       state.itemStates.push(item);
       const parts = buildCardSnapshot(state).buckets.split(',');

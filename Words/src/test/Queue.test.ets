@@ -45,7 +45,9 @@ function addItem(state: AppState, key: string, createdDay: string = DAY): ItemSt
     lastPassDay: '',
     showCount: 0,
     lastAt: 0,
-    createdDay: createdDay
+    createdDay: createdDay,
+    errorCount: 0,
+    correctStreak: 0
   };
   state.itemStates.push(item);
   return item;
@@ -83,7 +85,9 @@ function addGraduated(
     lastCheckAt: lastCheckAt,
     lastCheckType: '',
     pendingRecheck: pendingRecheck,
-    failCount: 0
+    failCount: 0,
+    errorCount: 0,
+    correctStreak: 0
   };
   state.graduatedWords.push(word);
   return word;

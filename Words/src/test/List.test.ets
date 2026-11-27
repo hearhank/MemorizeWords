@@ -29,6 +29,7 @@ import consolidationTest from './Consolidation.test';
 import phonemePlanTest from './PhonemePlan.test';
 import schedulerFlowTest from './SchedulerFlow.test';
 import roundContentTest from './RoundContent.test';
+import rowConsistencyTest from './RowConsistency.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -60,6 +61,7 @@ export default function testsuite() {
   phonemePlanTest();
   schedulerFlowTest();
   roundContentTest();
+  rowConsistencyTest();
   libraryPacksTest();
   quizQueueTest();
 }

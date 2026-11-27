@@ -1,0 +1,39 @@
+// 列定义固定的表 DDL。新增列时同步 data/RowShape.ets 的列清单，
+// 两边由 RowConsistency 单测守卫，避免"表里没列 / 代码要读"的漂移。
+export const DAY_DDL: string = `CREATE TABLE IF NOT EXISTS day (
+  user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, study_rounds INTEGER,
+  new_introduced INTEGER, phonemes TEXT NOT NULL DEFAULT '', phonemes_shown TEXT NOT NULL DEFAULT '',
+  phonemes_settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, date))`;
+
+export const ITEM_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS item_state (
+  user_id TEXT NOT NULL, word_key TEXT NOT NULL, pass_days INTEGER NOT NULL DEFAULT 0,
+  last_pass_day TEXT NOT NULL DEFAULT '', show_count INTEGER NOT NULL DEFAULT 0,
+  last_at INTEGER NOT NULL DEFAULT 0, created_day TEXT NOT NULL DEFAULT '',
+  error_count INTEGER NOT NULL DEFAULT 0, correct_streak INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, word_key))`;
+
+export const TYPE_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS type_score (
+  user_id TEXT NOT NULL, word_key TEXT NOT NULL, type TEXT NOT NULL,
+  score REAL NOT NULL DEFAULT 0, pass_day TEXT NOT NULL DEFAULT '',
+  pass_count INTEGER NOT NULL DEFAULT 0, fallback_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, word_key, type))`;
+
+export const GRADUATED_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS graduated_word (
+  user_id TEXT NOT NULL, word_key TEXT NOT NULL, graduated INTEGER NOT NULL DEFAULT 0,
+  five_types_done_at INTEGER NOT NULL DEFAULT 0, graduated_at INTEGER NOT NULL DEFAULT 0,
+  check_count INTEGER NOT NULL DEFAULT 0, last_check_at INTEGER NOT NULL DEFAULT 0,
+  last_check_type TEXT NOT NULL DEFAULT '', pending_recheck INTEGER NOT NULL DEFAULT 0,
+  fail_count INTEGER NOT NULL DEFAULT 0, error_count INTEGER NOT NULL DEFAULT 0,
+  correct_streak INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, word_key))`;
+
+export const PHONEME_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS phoneme_state (
+  user_id TEXT NOT NULL, symbol TEXT NOT NULL, score REAL NOT NULL DEFAULT 0,
+  show_count INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL DEFAULT 0,
+  last_result INTEGER NOT NULL DEFAULT 0, error_count INTEGER NOT NULL DEFAULT 0,
+  correct_streak INTEGER NOT NULL DEFAULT 0, study_days INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, symbol))`;
+
+export const DAY_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS day_score (
+  user_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, item_key TEXT NOT NULL,
+  type TEXT NOT NULL, correct INTEGER NOT NULL DEFAULT 0, wrong INTEGER NOT NULL DEFAULT 0,
+  settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day, kind, item_key, type))`;

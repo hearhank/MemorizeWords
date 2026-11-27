@@ -131,6 +131,12 @@ export interface DayState {
   // 今日已完成的普通轮次，受每日上限约束
   studyRounds: number;
   newIntroduced: number;
+  // 当天选中的音标集合（每天第一次 beginDay 时随机确定）
+  phonemes: string[];
+  // 当天实际排进普通轮的音标，次日据此结算 study_days
+  phonemesShown: string[];
+  // 该日音标集合是否已参与学习天数结算
+  phonemesSettled: number;
 }
 
 // 未毕业词的队列状态
@@ -145,6 +151,10 @@ export interface ItemState {
   lastAt: number;
   // 首次被排进学习的自然日，用于新词定额与第 2 轮复现
   createdDay: string;
+  // 出错净计数：错 +1、对 −1，连续答对 3 次清零
+  errorCount: number;
+  // 连续答对次数，达到 3 时清零 errorCount
+  correctStreak: number;
 }
 
 // （词，题型）粒度的积分与通过记录
@@ -172,6 +182,9 @@ export interface GraduatedWord {
   lastCheckType: string;
   pendingRecheck: number;
   failCount: number;
+  // 抽查/补考的出错净计数，与 ItemState 同规则；降级时清零
+  errorCount: number;
+  correctStreak: number;
 }
 
 export interface PhonemeState {
@@ -182,6 +195,11 @@ export interface PhonemeState {
   lastAt: number;
   // 1 对 / 0 错 / -1 未作答
   lastResult: number;
+  // 出错净计数，与 ItemState 同规则
+  errorCount: number;
+  correctStreak: number;
+  // 已计入的学习天数（0–65535 循环），选题时数值小的优先
+  studyDays: number;
 }
 
 // 当日逐次作答暂记；日终结算后 settled 置 1

@@ -106,7 +106,9 @@ export default function consolidationTest() {
         lastPassDay: DAY,
         showCount: 3,
         lastAt: 50,
-        createdDay: DAY
+        createdDay: DAY,
+        errorCount: 0,
+        correctStreak: 0
       });
       mustChain(start(state));
       const item = itemStateOf(state, USER, 'cat');
@@ -123,7 +125,10 @@ export default function consolidationTest() {
         sessions: 1,
         rounds: 1,
         studyRounds: 1,
-        newIntroduced: 0
+        newIntroduced: 0,
+        phonemes: [],
+        phonemesShown: [],
+        phonemesSettled: 0
       };
       const counted: string[] = [];
       const key = consolidationRoundKey(DAY, 1);

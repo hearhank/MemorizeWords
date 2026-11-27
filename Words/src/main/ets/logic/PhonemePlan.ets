@@ -35,7 +35,10 @@ export function ensurePhonemeState(state: AppState, userId: string, symbol: stri
     score: 0,
     showCount: 0,
     lastAt: 0,
-    lastResult: -1
+    lastResult: -1,
+    errorCount: 0,
+    correctStreak: 0,
+    studyDays: 0
   };
   state.phonemeStates.push(created);
   return created;

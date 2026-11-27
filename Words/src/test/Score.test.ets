@@ -29,7 +29,9 @@ function addItem(state: AppState, key: string, passDays: number = 0): ItemState 
     lastPassDay: '',
     showCount: 0,
     lastAt: 0,
-    createdDay: DAY
+    createdDay: DAY,
+    errorCount: 0,
+    correctStreak: 0
   };
   state.itemStates.push(item);
   return item;
