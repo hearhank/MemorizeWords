@@ -1088,20 +1088,7 @@ export struct SettingsView {
               .lineHeight(17)
               .width('100%')
             ForEach(WORD_QUIZ_TYPES, (type: string) => {
-              Row({ space: 12 }) {
-                Text(this.typeLabel(type))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                  .layoutWeight(1)
-                Toggle({ type: ToggleType.Switch, isOn: !this.disabledTypes.includes(type) })
-                  .onChange((isOn: boolean) => {
-                    this.toggleQuizType(type, isOn);
-                  })
-              }
-              .width('100%')
-              .padding(14)
-              .backgroundColor(Palette.surface)
-              .borderRadius(14)
+              this.typeRow(type)
             }, (type: string) => type)
             Row({ space: 12 }) {
               Column({ space: 3 }) {
@@ -1556,6 +1543,56 @@ export struct SettingsView {
     .backgroundColor(Palette.surface)
     .borderRadius(12)
     .onClick(() => this.addPack(packId))
+  }
+
+  @Builder
+  typeRow(type: string) {
+    Row({ space: 12 }) {
+      Column({ space: 3 }) {
+        Text(this.typeTitle(type))
+          .fontSize(14)
+          .fontColor(Palette.ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.typeNote(type))
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      .onClick(() => this.onOpenCardDemo(`quiz-${type}`))
+      Toggle({ type: ToggleType.Switch, isOn: !this.disabledTypes.includes(type) })
+        .onChange((isOn: boolean) => {
+          this.toggleQuizType(type, isOn);
+        })
+    }
+    .width('100%')
+    .padding(14)
+    .backgroundColor(Palette.surface)
+    .borderRadius(14)
+  }
+
+  // 题型名与说明直接取卡片示例的同一条目，两处不会再说两套话
+  private demoOfType(type: string): DemoCardInfo | undefined {
+    const id = `quiz-${type}`;
+    return DEMO_CARDS.find((item: DemoCardInfo) => item.id === id);
+  }
+
+  private typeTitle(type: string): string {
+    const info = this.demoOfType(type);
+    if (!info) {
+      return this.typeLabel(type);
+    }
+    const alias = this.zh() ? info.aliasZh : info.aliasEn;
+    const label = this.zh() ? info.labelZh : info.labelEn;
+    return alias.length > 0 ? `${alias}-${label}` : label;
+  }
+
+  private typeNote(type: string): string {
+    const info = this.demoOfType(type);
+    return info ? (this.zh() ? info.noteZh : info.noteEn) : '';
   }
 
   @Builder
