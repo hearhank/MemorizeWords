@@ -108,7 +108,7 @@ export default function consolidationTest() {
         lastAt: 50,
         createdDay: DAY,
         errorCount: 0,
-        correctStreak: 0, correctCount: 0
+        correctStreak: 0, correctCount: 0, wrongStreak: 0
       });
       mustChain(start(state));
       const item = itemStateOf(state, USER, 'cat');

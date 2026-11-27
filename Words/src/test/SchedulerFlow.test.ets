@@ -120,7 +120,7 @@ export default function schedulerFlowTest() {
         lastAt: 100,
         createdDay: '2026-01-01',
         errorCount: 0,
-        correctStreak: 0, correctCount: 0
+        correctStreak: 0, correctCount: 0, wrongStreak: 0
       });
       passAll(state, 'cat', '2026-01-01');
       tallyAttempt(state, USER, day, 'word', 'cat', 'meaning', true);
@@ -146,7 +146,7 @@ export default function schedulerFlowTest() {
         lastAt: now,
         createdDay: day,
         errorCount: 0,
-        correctStreak: 0, correctCount: 0
+        correctStreak: 0, correctCount: 0, wrongStreak: 0
       });
       addScore(state, 'cat', 'audio', 5, day);
       addScore(state, 'cat', 'meaning', 0, '');
@@ -194,7 +194,7 @@ export default function schedulerFlowTest() {
         lastAt: 0,
         createdDay: dayKeyOf(Date.now()),
         errorCount: 0,
-        correctStreak: 0, correctCount: 0
+        correctStreak: 0, correctCount: 0, wrongStreak: 0
       });
       ensureGraduated(state, USER, 'b').graduated = 1;
       const candidates = newWordCandidates(state, USER);

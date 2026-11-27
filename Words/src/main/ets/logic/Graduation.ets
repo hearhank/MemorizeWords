@@ -31,7 +31,8 @@ export function ensureGraduated(state: AppState, userId: string, wordKey: string
     failCount: 0,
     errorCount: 0,
     correctStreak: 0,
-    correctCount: 0
+    correctCount: 0,
+    wrongStreak: 0
   };
   state.graduatedWords.push(created);
   return created;
@@ -209,7 +210,8 @@ export function applyRecheckResult(
       createdDay: '',
       errorCount: 0,
       correctStreak: 0,
-      correctCount: 0
+      correctCount: 0,
+      wrongStreak: 0
     };
     state.itemStates.push(item);
   }
@@ -227,6 +229,7 @@ export function applyRecheckResult(
   word.errorCount = 0;
   word.correctStreak = 0;
   word.correctCount = 0;
+  word.wrongStreak = 0;
   // check_count 与 fail_count 保留，便于统计抽查历史
 }
 

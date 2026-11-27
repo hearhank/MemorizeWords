@@ -71,7 +71,7 @@ import {
   refreshStage,
   secondPromptDue
 } from '../../logic/Consolidation';
-import { attemptOutcome, AttemptOutcome } from '../../logic/ErrorStats';
+import { applyToGraduatedWord, applyToItemState, applyToPhonemeState } from '../../logic/ErrorStats';
 import {
   applyPhonemeResult,
   ensureDailyPhonemes,
@@ -894,21 +894,13 @@ export class LearningStore {
     if (item.question.kind === ItemKind.PHONEME) {
       const row = phonemeStateOf(state, userId, key);
       if (row) {
-        const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak,
-          row.correctCount, correct);
-        row.errorCount = next.errorCount;
-        row.correctStreak = next.correctStreak;
-        row.correctCount = next.correctCount;
+        applyToPhonemeState(row, correct);
       }
       return;
     }
     const graduated = graduatedOf(state, userId, key);
     if (graduated) {
-      const next: AttemptOutcome = attemptOutcome(graduated.errorCount, graduated.correctStreak,
-        graduated.correctCount, correct);
-      graduated.errorCount = next.errorCount;
-      graduated.correctStreak = next.correctStreak;
-      graduated.correctCount = next.correctCount;
+      applyToGraduatedWord(graduated, correct);
       return;
     }
     const row = itemStateOf(state, userId, key);
@@ -916,11 +908,7 @@ export class LearningStore {
       // 池内练习时词条可能已被删除：静默跳过，不凭空造行
       return;
     }
-    const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, row.correctCount,
-      correct);
-    row.errorCount = next.errorCount;
-    row.correctStreak = next.correctStreak;
-    row.correctCount = next.correctCount;
+    applyToItemState(row, correct);
   }
 
   // 题目处理完（答对或三次答错）后应用抽查/补考结果，以首次作答判定对错
@@ -1317,11 +1305,7 @@ export class LearningStore {
     applyPhonemeResult(this.host.state, userId, symbol, correct, Date.now());
     const row = phonemeStateOf(this.host.state, userId, symbol);
     if (row) {
-      const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak,
-        row.correctCount, correct);
-      row.errorCount = next.errorCount;
-      row.correctStreak = next.correctStreak;
-      row.correctCount = next.correctCount;
+      applyToPhonemeState(row, correct);
     }
     this.host.save();
   }

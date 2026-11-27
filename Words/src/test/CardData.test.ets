@@ -116,7 +116,7 @@ export default function cardDataTest() {
         lastAt: 1,
         createdDay: '2026-11-20',
         errorCount: 0,
-        correctStreak: 0, correctCount: 0
+        correctStreak: 0, correctCount: 0, wrongStreak: 0
       };
       state.itemStates.push(item);
       const parts = buildCardSnapshot(state).buckets.split(',');

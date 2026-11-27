@@ -21,7 +21,7 @@ const USER_WORD_TABLE: string = 'user_word';
 // 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
 const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
-const DB_VERSION: number = 3;
+const DB_VERSION: number = 4;
 
 // 用户设置新增列；-1 表示未设置，0 是合法值
 const USER_EXTRA_COLUMNS: string[] = [
@@ -34,20 +34,23 @@ const USER_EXTRA_COLUMNS: string[] = [
 const ITEM_STATE_EXTRA_COLUMNS: string[] = [
   'error_count INTEGER NOT NULL DEFAULT 0',
   'correct_streak INTEGER NOT NULL DEFAULT 0',
-  'correct_count INTEGER NOT NULL DEFAULT 0'
+  'correct_count INTEGER NOT NULL DEFAULT 0',
+  'wrong_streak INTEGER NOT NULL DEFAULT 0'
 ];
 
 const PHONEME_STATE_EXTRA_COLUMNS: string[] = [
   'error_count INTEGER NOT NULL DEFAULT 0',
   'correct_streak INTEGER NOT NULL DEFAULT 0',
   'correct_count INTEGER NOT NULL DEFAULT 0',
+  'wrong_streak INTEGER NOT NULL DEFAULT 0',
   'study_days INTEGER NOT NULL DEFAULT 0'
 ];
 
 const GRADUATED_WORD_EXTRA_COLUMNS: string[] = [
   'error_count INTEGER NOT NULL DEFAULT 0',
   'correct_streak INTEGER NOT NULL DEFAULT 0',
-  'correct_count INTEGER NOT NULL DEFAULT 0'
+  'correct_count INTEGER NOT NULL DEFAULT 0',
+  'wrong_streak INTEGER NOT NULL DEFAULT 0'
 ];
 
 const DAY_EXTRA_COLUMNS: string[] = [
@@ -1653,6 +1656,7 @@ export class AppDatabase {
       const iError = rs.getColumnIndex('error_count');
       const iStreak = rs.getColumnIndex('correct_streak');
       const iCorrect = rs.getColumnIndex('correct_count');
+      const iWrongStreak = rs.getColumnIndex('wrong_streak');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1664,7 +1668,8 @@ export class AppDatabase {
           createdDay: rs.getString(iCreated),
           errorCount: rs.getLong(iError),
           correctStreak: rs.getLong(iStreak),
-          correctCount: rs.getLong(iCorrect)
+          correctCount: rs.getLong(iCorrect),
+          wrongStreak: rs.getLong(iWrongStreak)
         });
       }
     } finally {
@@ -1726,6 +1731,7 @@ export class AppDatabase {
       const iError = rs.getColumnIndex('error_count');
       const iStreak = rs.getColumnIndex('correct_streak');
       const iCorrect = rs.getColumnIndex('correct_count');
+      const iWrongStreak = rs.getColumnIndex('wrong_streak');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1740,7 +1746,8 @@ export class AppDatabase {
           failCount: rs.getLong(iFail),
           errorCount: rs.getLong(iError),
           correctStreak: rs.getLong(iStreak),
-          correctCount: rs.getLong(iCorrect)
+          correctCount: rs.getLong(iCorrect),
+          wrongStreak: rs.getLong(iWrongStreak)
         });
       }
     } finally {
@@ -1766,6 +1773,7 @@ export class AppDatabase {
       const iError = rs.getColumnIndex('error_count');
       const iStreak = rs.getColumnIndex('correct_streak');
       const iCorrect = rs.getColumnIndex('correct_count');
+      const iWrongStreak = rs.getColumnIndex('wrong_streak');
       const iDays = rs.getColumnIndex('study_days');
       while (rs.goToNextRow()) {
         list.push({
@@ -1778,6 +1786,7 @@ export class AppDatabase {
           errorCount: rs.getLong(iError),
           correctStreak: rs.getLong(iStreak),
           correctCount: rs.getLong(iCorrect),
+          wrongStreak: rs.getLong(iWrongStreak),
           studyDays: rs.getLong(iDays)
         });
       }

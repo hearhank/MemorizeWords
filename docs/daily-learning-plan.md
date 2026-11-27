@@ -173,6 +173,8 @@ study_days += 1 后对 65536 取模
 ```
 error_count：答错 +1、答对 -1（不低于 0）
 correct_streak：答对 +1、答错归零；达 3 时 error_count 与 correct_streak 同时清零
+correct_count：答对 +1；**不因连对清零**；wrong_streak 达 3、毕业、降级、重置时清零
+wrong_streak：答错 +1、答对归零；达 3 时清空 correct_count 并自行归零
 宿主：item_state（未毕业词）/ graduated_word（抽查、补考、池内练习）/ phoneme_state（音标）
 ```
 

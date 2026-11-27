@@ -30,7 +30,7 @@ function item(word: string, lastAt: number, errorCount: number): ItemState {
     lastAt: lastAt,
     createdDay: '2026-01-02',
     errorCount: errorCount,
-    correctStreak: 0, correctCount: 0
+    correctStreak: 0, correctCount: 0, wrongStreak: 0
   };
 }
 
@@ -48,7 +48,7 @@ function graduated(word: string, graduatedAt: number, lastCheckAt: number, pendi
     pendingRecheck: pending,
     failCount: pending,
     errorCount: errorCount,
-    correctStreak: 0, correctCount: 0
+    correctStreak: 0, correctCount: 0, wrongStreak: 0
   };
 }
 
@@ -111,7 +111,7 @@ export default function todayPoolTest() {
       const state = baseState();
       state.itemStates.push({
         userId: 'u2', wordKey: 'yak', passDays: 0, lastPassDay: '', showCount: 1,
-        lastAt: DAY_START + 1, createdDay: '', errorCount: 0, correctStreak: 0, correctCount: 0
+        lastAt: DAY_START + 1, createdDay: '', errorCount: 0, correctStreak: 0, correctCount: 0, wrongStreak: 0
       });
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       expect(entries.some((entry: PoolEntry) => entry.key === 'yak')).assertFalse();

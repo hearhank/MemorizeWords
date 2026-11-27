@@ -51,7 +51,7 @@ function item(): ItemState {
     lastAt: 10,
     createdDay: '2026-01-01',
     errorCount: 3,
-    correctStreak: 1, correctCount: 0
+    correctStreak: 1, correctCount: 0, wrongStreak: 0
   };
 }
 
@@ -68,7 +68,7 @@ function graduated(): GraduatedWord {
     pendingRecheck: 0,
     failCount: 1,
     errorCount: 2,
-    correctStreak: 0, correctCount: 0
+    correctStreak: 0, correctCount: 0, wrongStreak: 0
   };
 }
 
@@ -81,7 +81,7 @@ function phoneme(): PhonemeState {
     lastAt: 11,
     lastResult: 1,
     errorCount: 1,
-    correctStreak: 2, correctCount: 0,
+    correctStreak: 2, correctCount: 0, wrongStreak: 0,
     studyDays: 9
   };
 }

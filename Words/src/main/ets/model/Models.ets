@@ -157,6 +157,8 @@ export interface ItemState {
   correctStreak: number;
   // 累计答对次数：连对清零不影响，毕业 / 降级 / 重置时归零
   correctCount: number;
+  // 连续答错次数：满 3 时清空累计答对数
+  wrongStreak: number;
 }
 
 // （词，题型）粒度的积分与通过记录
@@ -188,6 +190,7 @@ export interface GraduatedWord {
   errorCount: number;
   correctStreak: number;
   correctCount: number;
+  wrongStreak: number;
 }
 
 export interface PhonemeState {
@@ -203,6 +206,8 @@ export interface PhonemeState {
   correctStreak: number;
   // 累计答对次数
   correctCount: number;
+  // 连续答错次数：满 3 时清空累计答对数
+  wrongStreak: number;
   // 已计入的学习天数（0–65535 循环），选题时数值小的优先
   studyDays: number;
 }

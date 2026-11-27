@@ -31,7 +31,7 @@ function addItem(state: AppState, key: string, passDays: number = 0): ItemState 
     lastAt: 0,
     createdDay: DAY,
     errorCount: 0,
-    correctStreak: 0, correctCount: 0
+    correctStreak: 0, correctCount: 0, wrongStreak: 0
   };
   state.itemStates.push(item);
   return item;

@@ -10,7 +10,7 @@ function symbolListText(list: string[]): string {
 
 export const ITEM_STATE_COLUMNS: string[] = [
   'user_id', 'word_key', 'pass_days', 'last_pass_day', 'show_count', 'last_at', 'created_day',
-  'error_count', 'correct_streak', 'correct_count'
+  'error_count', 'correct_streak', 'correct_count', 'wrong_streak'
 ];
 
 export function itemStateRow(s: ItemState): Record<string, string | number> {
@@ -24,13 +24,14 @@ export function itemStateRow(s: ItemState): Record<string, string | number> {
     'created_day': s.createdDay,
     'error_count': s.errorCount === undefined ? 0 : s.errorCount,
     'correct_streak': s.correctStreak === undefined ? 0 : s.correctStreak,
-    'correct_count': s.correctCount === undefined ? 0 : s.correctCount
+    'correct_count': s.correctCount === undefined ? 0 : s.correctCount,
+    'wrong_streak': s.wrongStreak === undefined ? 0 : s.wrongStreak
   };
 }
 
 export const PHONEME_STATE_COLUMNS: string[] = [
   'user_id', 'symbol', 'score', 'show_count', 'last_at', 'last_result', 'error_count',
-  'correct_streak', 'correct_count', 'study_days'
+  'correct_streak', 'correct_count', 'wrong_streak', 'study_days'
 ];
 
 export function phonemeStateRow(s: PhonemeState): Record<string, string | number> {
@@ -44,6 +45,7 @@ export function phonemeStateRow(s: PhonemeState): Record<string, string | number
     'error_count': s.errorCount === undefined ? 0 : s.errorCount,
     'correct_streak': s.correctStreak === undefined ? 0 : s.correctStreak,
     'correct_count': s.correctCount === undefined ? 0 : s.correctCount,
+    'wrong_streak': s.wrongStreak === undefined ? 0 : s.wrongStreak,
     'study_days': s.studyDays === undefined ? 0 : s.studyDays
   };
 }
@@ -51,7 +53,7 @@ export function phonemeStateRow(s: PhonemeState): Record<string, string | number
 export const GRADUATED_WORD_COLUMNS: string[] = [
   'user_id', 'word_key', 'graduated', 'five_types_done_at', 'graduated_at', 'check_count',
   'last_check_at', 'last_check_type', 'pending_recheck', 'fail_count', 'error_count',
-  'correct_streak', 'correct_count'
+  'correct_streak', 'correct_count', 'wrong_streak'
 ];
 
 export function graduatedWordRow(g: GraduatedWord): Record<string, string | number> {
@@ -68,7 +70,8 @@ export function graduatedWordRow(g: GraduatedWord): Record<string, string | numb
     'fail_count': g.failCount,
     'error_count': g.errorCount === undefined ? 0 : g.errorCount,
     'correct_streak': g.correctStreak === undefined ? 0 : g.correctStreak,
-    'correct_count': g.correctCount === undefined ? 0 : g.correctCount
+    'correct_count': g.correctCount === undefined ? 0 : g.correctCount,
+    'wrong_streak': g.wrongStreak === undefined ? 0 : g.wrongStreak
   };
 }
 

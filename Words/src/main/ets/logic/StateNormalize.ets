@@ -211,6 +211,9 @@ export function normalizeState(raw: AppState): AppState {
     if (item.correctCount === undefined) {
       item.correctCount = 0;
     }
+    if (item.wrongStreak === undefined) {
+      item.wrongStreak = 0;
+    }
   }
   for (const word of state.graduatedWords) {
     if (word.errorCount === undefined) {
@@ -222,6 +225,9 @@ export function normalizeState(raw: AppState): AppState {
     if (word.correctCount === undefined) {
       word.correctCount = 0;
     }
+    if (word.wrongStreak === undefined) {
+      word.wrongStreak = 0;
+    }
   }
   for (const phoneme of state.phonemeStates) {
     if (phoneme.errorCount === undefined) {
@@ -232,6 +238,9 @@ export function normalizeState(raw: AppState): AppState {
     }
     if (phoneme.correctCount === undefined) {
       phoneme.correctCount = 0;
+    }
+    if (phoneme.wrongStreak === undefined) {
+      phoneme.wrongStreak = 0;
     }
     if (phoneme.studyDays === undefined) {
       phoneme.studyDays = 0;
