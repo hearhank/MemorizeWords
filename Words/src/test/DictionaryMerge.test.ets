@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { DictEntry } from '../main/ets/model/Models';
-import { copyAsEdit, editOriginOf, mergeDictionaryEntries } from '../main/ets/logic/DictionaryMerge';
+import { copyAsEdit, editOriginOf, mergeDictionaryEntries, persistedEntries } from '../main/ets/logic/DictionaryMerge';
 
 function entry(word: string, builtin: boolean = true, origin: string = ''): DictEntry {
   return {
@@ -55,6 +55,30 @@ export default function dictionaryMergeTest() {
       expect(copy.origin).assertEqual('apple');
       expect(editOriginOf(copy)).assertEqual('apple');
       expect(editOriginOf(entry('apple'))).assertEqual('apple');
+    });
+
+    it('persists_only_user_words', 0, () => {
+      const list = [entry('apple'), entry('zebra', false), entry('apricot', false, 'apple')];
+      const rows = persistedEntries(list);
+      // 内置词条由随包 JSON 重建，修改副本存在编辑表，两者都不入库
+      expect(rows.length).assertEqual(1);
+      expect(rows[0].word).assertEqual('zebra');
+    });
+
+    it('persists_nothing_from_bundled_dictionary', 0, () => {
+      const bundled = [entry('apple'), entry('banana')];
+      const merged = mergeDictionaryEntries(bundled, [], []);
+      expect(merged.length).assertEqual(2);
+      expect(persistedEntries(merged).length).assertEqual(0);
+    });
+
+    it('persists_user_words_surviving_merge', 0, () => {
+      const bundled = [entry('apple')];
+      const custom = entry('zebra', false);
+      const merged = mergeDictionaryEntries(bundled, [], [custom]);
+      const rows = persistedEntries(merged);
+      expect(rows.length).assertEqual(1);
+      expect(rows[0] === custom).assertTrue();
     });
   });
 }

@@ -8,9 +8,12 @@ import { defaultSettings, DEFAULT_RECALL_SECONDS, normWord } from '../model/Mode
 import { DirtyFlags } from './DirtyFlags';
 import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
 import { diffRows, RowDiff } from './RowDiff';
+import { persistedEntries } from '../logic/DictionaryMerge';
 import { reportError } from '../common/ErrorReporter';
 
 const DB_NAME: string = 'memorize.db';
+// 用户自建词表：内置词条由随包 JSON 派生，不再写入库
+const MAIN_DICT_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
 const DB_VERSION: number = 1;
 
@@ -496,7 +499,6 @@ export class AppDatabase {
       lastBackupAt: parseIntSafe(meta.get('last_backup_at'), 0),
       dirtySinceBackup: meta.get('dirty_since_backup') === '1',
       lastSavedAt: parseIntSafe(meta.get('last_saved_at'), 0),
-      dictionaryFingerprint: text(meta.get('dict_fingerprint')),
       milestones: await this.loadMilestones(),
       messages: await this.loadMessages(),
       sessionSnapshot: text(meta.get('session_snapshot')),
@@ -521,7 +523,7 @@ export class AppDatabase {
         await store.executeSql(`DELETE FROM ${table}`);
       }
       await this.insertUsers(state.users);
-      await this.insertDictionary('dict_entry', state.dictionary);
+      await this.insertDictionary(MAIN_DICT_TABLE, state.dictionary);
       await this.insertDictionary('dict_edit', state.dictionaryEdits);
       await this.insertLibraries(state.libraries);
       await this.insertItemStates(state.itemStates);
@@ -563,7 +565,7 @@ export class AppDatabase {
         await this.syncUsers(state);
       }
       if (dirty.dictionary) {
-        await this.syncDictionary('dict_entry', state.dictionary, true);
+        await this.syncDictionary(MAIN_DICT_TABLE, state.dictionary, true);
       }
       if (dirty.dictionaryEdits) {
         await this.syncDictionary('dict_edit', state.dictionaryEdits, false);
@@ -638,7 +640,7 @@ export class AppDatabase {
   }
 
   private rebuildSnapshots(state: AppState): void {
-    this.snapDict = this.snapshotDictionary(state.dictionary);
+    this.snapDict = this.snapshotDictionary(persistedEntries(state.dictionary));
     this.snapDictEdit = this.snapshotDictionary(state.dictionaryEdits);
     this.snapLibrary = this.snapshotLibraries(state.libraries);
     this.snapUser = this.snapshotUsers(state.users);
@@ -656,6 +658,20 @@ export class AppDatabase {
     this.snapMeta.set('initialized', '1');
     this.snapCleanup = new Set<string>(state.cleanupDone);
     this.snapMilestone = new Set<string>(state.milestones);
+  }
+
+  // 升级清理：旧版本把内置词条也写进了 dict_entry，这些行现在可由随包 JSON 重建
+  async purgeBundledDictionaryRows(): Promise<void> {
+    const store = this.store;
+    if (store === null) {
+      return;
+    }
+    try {
+      await store.executeSql(
+        `DELETE FROM ${MAIN_DICT_TABLE} WHERE builtin = 1 OR (origin IS NOT NULL AND origin <> '')`);
+    } catch (error) {
+      reportError('db', 'purge', `${error}`);
+    }
   }
 
   // ---------- 快照构建 ----------
@@ -784,7 +800,6 @@ export class AppDatabase {
     meta.set('last_backup_at', `${state.lastBackupAt}`);
     meta.set('dirty_since_backup', state.dirtySinceBackup ? '1' : '0');
     meta.set('last_saved_at', `${state.lastSavedAt}`);
-    meta.set('dict_fingerprint', state.dictionaryFingerprint);
     meta.set('settings', JSON.stringify(state.settings));
     // 未完成会话快照较小，直接放 meta；每次 flush 都会随 meta 比对写入
     meta.set('session_snapshot', state.sessionSnapshot);
@@ -820,9 +835,11 @@ export class AppDatabase {
 
   private async syncDictionary(table: string, list: DictEntry[], isMain: boolean): Promise<void> {
     const previous: Map<string, string> = isMain ? this.snapDict : this.snapDictEdit;
+    // 主词典只持久化用户自建词：内置词条每次启动从随包 JSON 重建
+    const rows: DictEntry[] = isMain ? persistedEntries(list) : list;
     const next: Map<string, string> = new Map();
     const entries: Map<string, DictEntry> = new Map();
-    for (const entry of list) {
+    for (const entry of rows) {
       const key = normWord(entry.word);
       next.set(key, dictSignature(entry));
       entries.set(key, entry);
@@ -2045,8 +2062,9 @@ export class AppDatabase {
     if (store === null) {
       return;
     }
+    const rows: DictEntry[] = table === MAIN_DICT_TABLE ? persistedEntries(list) : list;
     const buckets: relationalStore.ValuesBucket[] = [];
-    for (const entry of list) {
+    for (const entry of rows) {
       buckets.push({
         word_key: normWord(entry.word),
         word: entry.word,

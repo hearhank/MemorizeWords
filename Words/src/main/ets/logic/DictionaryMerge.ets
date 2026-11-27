@@ -19,6 +19,21 @@ export function copyAsEdit(entry: DictEntry, origin: string): DictEntry {
   };
 }
 
+// 需要写进数据库的词条：内置词条由随包 JSON 派生，修改副本存在编辑表，两者都不入库
+export function persistedEntries(list: DictEntry[]): DictEntry[] {
+  const rows: DictEntry[] = [];
+  for (const entry of list) {
+    if (entry.builtin) {
+      continue;
+    }
+    if (entry.origin !== undefined && entry.origin.length > 0) {
+      continue;
+    }
+    rows.push(entry);
+  }
+  return rows;
+}
+
 // 重新解析词典：随包词条按修改记录覆盖，随后保留自建词条与找不到原词的副本
 export function mergeDictionaryEntries(bundled: DictEntry[], editsInput: DictEntry[],
   current: DictEntry[]): DictEntry[] {

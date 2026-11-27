@@ -156,18 +156,14 @@ export class AppStore implements StoreHost {
         }
       }
     }
-    // 二次启动：随包词典未变化时跳过 3 MB JSON 解析，直接用数据库中已合并的结果
-    const fingerprint = this.dictionaryStore.bundledFingerprint(context);
-    if (this.state.dictionary.length === 0 || this.state.dictionaryFingerprint !== fingerprint) {
-      const bundled = this.dictionaryStore.loadBundled(context);
-      if (bundled.length > 0) {
-        this.dictionaryStore.mergeBundledDictionary();
-        this.state.dictionaryFingerprint = fingerprint;
-      } else if (this.state.dictionary.length === 0) {
-        this.state.dictionary = seedDictionary();
-      }
-      // 合并完成后释放随包词典对象；编辑内置词条时再按需加载
-      this.dictionaryStore.releaseBundled();
+    // 内置词条以随包 JSON 为唯一来源：每次启动都重建，数据库只保存用户增量
+    const bundledMerged = this.dictionaryStore.mergeBundledFromDisk(context);
+    if (!bundledMerged && this.state.dictionary.length === 0) {
+      this.state.dictionary = seedDictionary();
+    }
+    if (bundledMerged && this.db.ready()) {
+      // 旧版把内置词条也落了库，首次升级后清掉，避免库里去重存放两份
+      await this.db.purgeBundledDictionaryRows();
     }
     if (this.db.ready()) {
       if (this.persistenceStore.hasPendingImport()) {

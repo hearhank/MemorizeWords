@@ -5,6 +5,7 @@ import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from 
 import { editOriginOf, mergeDictionaryEntries } from '../../logic/DictionaryMerge';
 import { markDictionaryIndexDirty } from '../../logic/DictionaryIndex';
 import { findEntry } from '../../logic/Scheduler';
+import { reportError } from '../../common/ErrorReporter';
 import { StoreHost } from './StoreHost';
 
 const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
@@ -19,34 +20,23 @@ export class DictionaryStore {
     this.host = host;
   }
 
-  // 加载随包词典并保留在内存，合并完成后由调用方 release
-  loadBundled(context: common.Context): DictEntry[] {
+  // 内置词条以随包 JSON 为唯一来源：每次启动都重建，数据库只存用户增量
+  mergeBundledFromDisk(context: common.Context): boolean {
     this.bundledDictionary = this.readBundled(context);
     this.bundledLoaded = true;
-    return this.bundledDictionary;
+    if (this.bundledDictionary.length === 0) {
+      this.releaseBundled();
+      return false;
+    }
+    this.mergeBundledDictionary();
+    // 合并后立即释放词条对象；编辑内置词条时再按需加载
+    this.releaseBundled();
+    return true;
   }
 
-  releaseBundled(): void {
+  private releaseBundled(): void {
     this.bundledDictionary = [];
     this.bundledLoaded = false;
-  }
-
-  // 随包词典指纹：只读字节不解析 JSON，内容未变时跳过启动合并
-  bundledFingerprint(context: common.Context): string {
-    try {
-      const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
-      let hash = 0;
-      for (let i = 0; i < bytes.length; i++) {
-        hash = (hash * 31 + bytes[i]) | 0;
-      }
-      return `${bytes.length}:${hash}`;
-    } catch (error) {
-      return '';
-    }
-  }
-
-  hasBundledEntries(): boolean {
-    return this.bundledEntries().length > 0;
   }
 
   // 系统词库随包内置，启动时与用户自建词条合并；内置词条以随包数据为准
@@ -73,6 +63,8 @@ export class DictionaryStore {
       }
       return entries;
     } catch (error) {
+      // 读不到内置词典时只能退回库里已有词条，但必须留下可诊断的痕迹
+      reportError('dict', 'bundled', `${error}`);
       return [];
     }
   }

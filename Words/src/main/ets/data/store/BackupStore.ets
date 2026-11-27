@@ -55,12 +55,10 @@ export class BackupStore {
       }
       this.host.state = parsed;
       this.host.state.dirtySinceBackup = true;
-      if (this.dictionary.hasBundledEntries()) {
-        this.dictionary.mergeBundledDictionary();
-        this.host.state.dictionaryFingerprint = this.host.context === null
-          ? this.host.state.dictionaryFingerprint
-          : this.dictionary.bundledFingerprint(this.host.context);
-      } else if (this.host.state.dictionary.length === 0) {
+      const bundledMerged = this.host.context === null
+        ? false
+        : this.dictionary.mergeBundledFromDisk(this.host.context);
+      if (!bundledMerged && this.host.state.dictionary.length === 0) {
         this.host.state.dictionary = seedDictionary();
       }
       if (!this.host.state.activeUserId && this.host.state.users.length > 0) {

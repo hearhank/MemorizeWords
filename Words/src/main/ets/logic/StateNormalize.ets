@@ -124,9 +124,6 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.lastSavedAt) {
     state.lastSavedAt = 0;
   }
-  if (!state.dictionaryFingerprint) {
-    state.dictionaryFingerprint = '';
-  }
   if (!state.milestones) {
     state.milestones = [];
   }
