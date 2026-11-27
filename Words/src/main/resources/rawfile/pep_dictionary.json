@@ -21201,12 +21201,12 @@
  },
  {
   "word": "credit card",
-  "ipa": "",
-  "ipaUs": "",
-  "pos": "",
-  "meaning": "",
-  "meaningCn": "",
-  "example": "",
+  "ipa": "/ˈkredɪt kɑːd/",
+  "ipaUs": "/ˈkredɪt kɑːrd/",
+  "pos": "noun",
+  "meaning": "a small plastic card that you use to buy goods and services and pay for them later",
+  "meaningCn": "信用卡",
+  "example": "I paid for the tickets with my credit card.",
   "builtin": true
  },
  {

@@ -14,6 +14,7 @@
 - [x] 音标真人录音：44 个音标接入 rawfile 录音，tr / dr / ts / dz 无录音时保持不可播放
 - [x] 源数据拼写修正：strorage、owenrship、overnignt、ajustment、pleasureable、agro-scientifc、disonest、Montgommery 共 8 处
 - [x] 内置词典数据清洗：3748 条释义里的字面量 `\n`（`meaning` 5459 处 / `meaningCn` 3995 处）统一改为 `; ` 分隔（练习选项行是定高单行，不能用真换行）；conversely / permanently / universally 三条被破坏成反斜杠的 bird 元音 `ɜː` 修复；脚本 `scripts/normalize-dictionary.mjs` 幂等可重跑，遇到未知反斜杠形态直接中止
+- [x] `credit card` 词条中英释义均为空（卡片显示 `N/A`），按同库音标体系补全 IPA（英 `/ˈkredɪt kɑːd/`、美 `/ˈkredɪt kɑːrd/`）、词性 `noun`、中英释义与例句；全库已无中英释义同时为空的词条（剩 222 条缺英文释义、22 条缺中文释义，均有单侧兼容）
 - [ ] 为内置词条补真实例句内容（字段与展示已就绪）
 - [x] 内置分级词库：把 10000 词切成 10 个可选词库（每库 10 单元 × 100 词）。PEP 5667 条按课本原顺序占前 5 库与第 6 库首 667 词，ECDICT 补充的 4333 条按字母序接在第 6 库与第 7–10 库；生成脚本 `scripts/gen-libraries.mjs`，产物为 rawfile 下 `library_01..10.json` + 索引 `library_packs.json`
 - [ ] 原「按学期 / 年级拆分课本单元」需求，目前用 10 个等级词库覆盖；若要精确到课本单元，还需重新找回每本书的单元边界（现有数据只有顺序，没有分隔标记）
