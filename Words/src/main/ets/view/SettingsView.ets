@@ -243,15 +243,13 @@ export struct SettingsView {
     return this.t('Settings', '设置');
   }
 
+  // 只统计下面的六种词题型，别再给音标开关加一——否则会出现「已开启 7 / 6 种题型」
   private enabledTypeCount(): number {
     let count = 0;
     for (const type of WORD_QUIZ_TYPES) {
       if (!this.disabledTypes.includes(type)) {
         count += 1;
       }
-    }
-    if (this.phonemeEnabled) {
-      count += 1;
     }
     return count;
   }
@@ -1090,26 +1088,6 @@ export struct SettingsView {
             ForEach(WORD_QUIZ_TYPES, (type: string) => {
               this.typeRow(type)
             }, (type: string) => type)
-            Row({ space: 12 }) {
-              Column({ space: 3 }) {
-                Text(this.t('Phoneme questions', '音标辨词'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('Applies to the current learner.', '仅对当前学习者生效。'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.phonemeEnabled })
-                .onChange((isOn: boolean) => {
-                  this.togglePhoneme(isOn);
-                })
-            }
-            .width('100%')
-            .padding(14)
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
           }
           .width('100%')
           .visibility(this.shown('quizzes'))
