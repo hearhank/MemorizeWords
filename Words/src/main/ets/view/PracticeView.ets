@@ -637,13 +637,10 @@ export struct PracticeView {
               .justifyContent(FlexAlign.Center)
             } else if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
               // 作答前后同骨架：两个文案常驻，只切可见性。
-              // Hidden 仍参与测量，Stack 取两者较高者 ⇒ 块高与显示哪个文案无关
+              // Hidden 仍参与测量，Stack 取两者较高者 ⇒ 块高与显示哪个文案无关。
+              // 喇叭放在色块外：它的圆底也是 primarySoft，放进色块里会与块底同色而“变小”
               Column({ space: 6 }) {
-                Row({ space: 10 }) {
-                  SpeakerButton({
-                    canPlay: !this.audioBusy,
-                    onTap: () => this.tapSpeak()
-                  })
+                Row({ space: 12 }) {
                   Stack({ alignContent: Alignment.Center }) {
                     Text(this.t('Play word', '播放单词'))
                       .fontSize(28)
@@ -668,15 +665,20 @@ export struct PracticeView {
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
                   }
-                  .constraintSize({ minHeight: 46 })
                   .layoutWeight(1)
+                  .constraintSize({ minHeight: 46 })
+                  .padding({ top: 16, bottom: 16, left: 16, right: 16 })
+                  .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
+                  .borderRadius(16)
+                  .opacity(this.audioBusy ? 0.6 : 1)
+                  .onClick(() => this.tapSpeak())
+                  SpeakerButton({
+                    canPlay: !this.audioBusy,
+                    onTap: () => this.tapSpeak()
+                  })
                 }
                 .width('100%')
-                .padding({ top: 16, bottom: 16 })
-                .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
-                .borderRadius(16)
-                .opacity(this.audioBusy ? 0.6 : 1)
-                .onClick(() => this.tapSpeak())
+                .alignItems(VerticalAlign.Center)
                 Text(this.t('Tap to listen again', '点击再听一次'))
                   .fontSize(12)
                   .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
