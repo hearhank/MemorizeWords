@@ -735,7 +735,8 @@
 - 需求：作答前后所有元素大小位置固定；音标练习卡去掉对错图标；练习卡统一 `音形义` 两字别名 + 名称 + 功能说明。
 - 布局：`view/PracticeView.ets` 听音类题干改成两个文案常驻、只切 `visibility`（`Hidden` 仍参与测量，`Stack` 取较高者）；选择区 Next 常驻但 `visibility` + `isEnabled` 双保险；填空/拼写题的正确答案两行常驻；头部徽标改固定 `constraintSize({minWidth:46})` 槽位（原先在补考降级瞬间会消失，导致右上角横跳）；题干与喇叭点击统一走 `tapSpeak()`，350ms 去重（`audioBusy` 是 `@StorageProp`，同帧读旧值挡不住父子双触发）。
 - 音标练习卡：`view/SoundPracticeView.ets` 删 `answerBadge` 与 46×46 占位块，符号与喇叭居中；顺手删已无调用的 `pickedIsCorrect()`。
-- 命名：`logic/CardDemo.ets` 的 `DemoCardInfo` 增 `aliasEn`/`aliasZh`，卡片示例 9 → 10（补 `listen-word` 入口），中英文名称对齐到 `SettingsView.typeLabel` 那套；`SettingsView.demoRow` 增别名入参，首行 `别名-名称` 并补 `maxLines(1)`，三处切片 2/7/7 → 2/8/8。
+- 命名：`logic/CardDemo.ets` 的 `DemoCardInfo` 增 `aliasEn`/`aliasZh`，卡片示例 9 → 11（补 `listen-word` 听音选词入口与 `音标卡` 浏览卡），分组改为 学习卡 2 / 练习卡 7 / 卡片 2；`音标听音选词` 从「音标与卡片」移入练习卡。中英文名称对齐到 `SettingsView.typeLabel` 那套；`SettingsView.demoRow` 增别名入参，首行 `别名-名称` 并补 `maxLines(1)`，三处切片 2/7/7 → 2/9/9。
+- 音标卡示例：`Index` 的 demo 路由按 `demoType` 取 `cardKind`（WORD / PHONEME）与 `cardTotal`，音标卡取 `demoPhonemeSymbols(1)` 的符号且不参与翻页；`CardView` 新增 `demo` 开关，示例态不渲染「练习这个音标」（点了也不会计分）。
 - 明确不改：填空槽 `constraintSize` 保留原样（一审证明默认字号下槽宽本就恒定，改硬宽会在字体放大时裁字）。
 - 数据：零 DDL、零 `DB_VERSION` 变更。
 - 单测：`CardDemo.test.ets` 补别名断言与 `listen-word` 映射，总数 311 → 312。

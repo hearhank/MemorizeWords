@@ -1487,7 +1487,7 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice cards', '练习卡') })
-            ForEach(DEMO_CARDS.slice(2, 8), (item: DemoCardInfo) => {
+            ForEach(DEMO_CARDS.slice(2, 9), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
                 this.zh() ? item.noteZh : item.noteEn, item.id,
                 this.zh() ? item.aliasZh : item.aliasEn)
@@ -1497,8 +1497,8 @@ export struct SettingsView {
           .visibility(this.shown('cards'))
 
           Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Sound and card view', '音标与卡片') })
-            ForEach(DEMO_CARDS.slice(8), (item: DemoCardInfo) => {
+            SectionTitle({ title: this.t('Cards', '卡片') })
+            ForEach(DEMO_CARDS.slice(9), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
                 this.zh() ? item.noteZh : item.noteEn, item.id,
                 this.zh() ? item.aliasZh : item.aliasEn)

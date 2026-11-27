@@ -25,6 +25,8 @@ export const DEMO_QUIZ_LISTEN_WORD: string = 'quiz-listen-word';
 export const DEMO_QUIZ_LISTEN_SPELL: string = 'quiz-listen-spell';
 export const DEMO_SOUND_CARD: string = 'sound-card';
 export const DEMO_WORD_CARD: string = 'word-card';
+// 音标卡：CardView 的音标形态，浏览用，带常见拼写与示例单词
+export const DEMO_SOUND_VIEW_CARD: string = 'sound-view-card';
 
 export interface DemoCardInfo {
   id: string;
@@ -127,6 +129,15 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     labelZh: '词卡',
     noteEn: 'Browse card with audio and favourites',
     noteZh: '可翻页、发音与收藏的浏览卡'
+  },
+  {
+    id: DEMO_SOUND_VIEW_CARD,
+    aliasEn: '',
+    aliasZh: '',
+    labelEn: 'Phoneme card',
+    labelZh: '音标卡',
+    noteEn: 'US spelling note, common spellings and example words',
+    noteZh: '美式写法、常见拼写与示例单词'
   }
 ];
 

@@ -32,6 +32,7 @@ import { serializeBackup } from './../logic/Scheduler';
 import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
 import {
   DEMO_SOUND_CARD,
+  DEMO_SOUND_VIEW_CARD,
   DEMO_STUDY_PHONEME,
   DEMO_STUDY_WORD,
   DEMO_WORD_CARD,
@@ -762,6 +763,10 @@ struct Index {
     } else if (demoId === DEMO_WORD_CARD) {
       this.demoWordKeys = demoCardWords(this.store.state);
       this.store.startDemo(null, null);
+    } else if (demoId === DEMO_SOUND_VIEW_CARD) {
+      const symbols = demoPhonemeSymbols(1);
+      this.routeSymbol = symbols.length > 0 ? symbols[0] : '';
+      this.store.startDemo(null, null);
     } else if (demoId === DEMO_SOUND_CARD) {
       const symbols = demoPhonemeSymbols(1);
       this.routeSymbol = symbols.length > 0 ? symbols[0] : '';
@@ -776,13 +781,28 @@ struct Index {
   }
 
   private demoCardKey(): string {
+    if (this.demoType === DEMO_SOUND_VIEW_CARD) {
+      return this.routeSymbol;
+    }
     if (this.demoCardIndex < 0 || this.demoCardIndex >= this.demoWordKeys.length) {
       return '';
     }
     return this.demoWordKeys[this.demoCardIndex];
   }
 
+  private demoCardKind(): string {
+    return this.demoType === DEMO_SOUND_VIEW_CARD ? ItemKind.PHONEME : ItemKind.WORD;
+  }
+
+  private demoCardTotal(): number {
+    return this.demoType === DEMO_SOUND_VIEW_CARD ? 1 : this.demoWordKeys.length;
+  }
+
   private stepDemoCard(delta: number): void {
+    // 音标卡示例只有一张，不参与左右翻页
+    if (this.demoType === DEMO_SOUND_VIEW_CARD) {
+      return;
+    }
     const next = this.demoCardIndex + delta;
     if (next < 0 || next >= this.demoWordKeys.length) {
       return;
@@ -1215,13 +1235,14 @@ struct Index {
   // 卡片示例：与真实学习/练习完全同构，但不写任何数据
   @Builder
   cardDemoView() {
-    if (this.demoType === DEMO_WORD_CARD) {
+    if (this.demoType === DEMO_WORD_CARD || this.demoType === DEMO_SOUND_VIEW_CARD) {
       CardView({
         revision: this.revision,
-        cardKind: ItemKind.WORD,
+        demo: true,
+        cardKind: this.demoCardKind(),
         cardKey: this.demoCardKey(),
-        cardIndex: this.demoCardIndex,
-        cardTotal: this.demoWordKeys.length,
+        cardIndex: this.demoType === DEMO_SOUND_VIEW_CARD ? 0 : this.demoCardIndex,
+        cardTotal: this.demoCardTotal(),
         onRoot: () => {
           this.demoCardIndex = 0;
           this.bump();

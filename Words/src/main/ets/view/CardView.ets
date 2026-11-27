@@ -28,6 +28,8 @@ export struct CardView {
   @Prop @Watch('onCardChanged') cardKey: string = '';
   @Prop cardIndex: number = 0;
   @Prop cardTotal: number = 0;
+  // 卡片示例里不写数据，练习入口也就无意义（点了也不会计分），直接不渲染
+  demo: boolean = false;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 音标默认整段显示，点击后拆成独立音标块逐个查看
   @State ipaExpanded: boolean = false;
@@ -770,12 +772,14 @@ export struct CardView {
       }
       .width('100%')
 
-      AppButton({
-        label: this.t('Practice this sound', '练习这个音标'),
-        bg: Palette.primarySoft,
-        fg: Palette.primary,
-        onTap: () => this.onPracticeSound(this.cardKey)
-      })
+      if (!this.demo) {
+        AppButton({
+          label: this.t('Practice this sound', '练习这个音标'),
+          bg: Palette.primarySoft,
+          fg: Palette.primary,
+          onTap: () => this.onPracticeSound(this.cardKey)
+        })
+      }
     }
     .width('100%')
     .padding(22)
