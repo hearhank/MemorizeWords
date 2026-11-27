@@ -386,6 +386,10 @@ function normalizeNotation(ipa: string): string {
     .replace(/ɒɪ/g, 'ɔɪ')
     .replace(/iə/g, 'ɪə')
     .replace(/uə/g, 'ʊə')
+    // 词典里大量 -ing / -ed / -ly 与词尾 happy 元音把 /ɪ/ 写成裸 i；
+    // 不归一会在分词时被当成未知字符丢掉，导致该词匹配不到任何音标。
+    // 守卫要同时排除 : 与 ː：normalizeNotation 跑在冒号转长音符之前。
+    .replace(/i(?![:ː])/g, 'ɪ')
     // 其他元音 / 卷舌写法
     .replace(/əː/g, 'ɜː')
     .replace(/aː/g, 'ɑː')

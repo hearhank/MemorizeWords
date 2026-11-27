@@ -19,6 +19,8 @@ export struct SettingsView {
   onSectionChange: (section: string) => void = () => {};
   onBack: () => void = () => {};
   onChange: () => void = () => {};
+  // 切换当前用户：交给 Index 处理，保证整页重建与 TTS / 提醒重配一起生效
+  onSwitchUser: (userId: string) => void = () => {};
   // 从深层返回时恢复上次所在的分区；进入设置一级页时 Index 已置空
   initialSection: string = '';
   onToast: (message: string) => void = () => {};
@@ -762,9 +764,8 @@ export struct SettingsView {
                 }
                 .width('100%')
                 .onClick(() => {
-                  this.store.switchUser(user.id);
+                  this.onSwitchUser(user.id);
                   this.refreshLists();
-                  this.onChange();
                 })
 
                 if (this.renamingId === user.id) {

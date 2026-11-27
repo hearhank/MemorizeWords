@@ -25,6 +25,8 @@ import { DictionaryView } from './../view/DictionaryView';
 import { SettingsView } from './../view/SettingsView';
 import { CardConfigView } from './../view/CardConfigView';
 import { MessagesView } from './../view/MessagesView';
+import { ConfirmDialog } from './../view/ConfirmDialog';
+import { ImportResultDialog } from './../view/ImportResultDialog';
 import { tr } from './../common/I18n';
 import { serializeBackup } from './../logic/Scheduler';
 import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
@@ -71,6 +73,8 @@ struct Index {
   @State pinnedStudyKeys: string[] = [];
   @State settingsSection: string = '';
   @State settingsBackTick: number = 0;
+  private switchDialog: CustomDialogController | null = null;
+  private importDialog: CustomDialogController | null = null;
   // 卡片示例：当前示例类型，以及词卡示例的随机词表
   @State demoType: string = '';
   @State demoWordKeys: string[] = [];
@@ -83,11 +87,20 @@ struct Index {
   private tabsController: TabsController = new TabsController();
   // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
   @State themeKey: number = 0;
+  // 整页重建计数器：语言切换、切换用户、首次建档后强制重绘，否则外层 ForEach 会复用旧节点
+  @State pageGen: number = 0;
+  // 顶部用户名的展示副本：store 里的 activeUserId 不是可观测状态，必须落到 @State 才会重绘
+  @State activeUserName: string = '';
+  private uiLang: string = '';
+  private uiUser: string = '';
   @StorageProp('memorizeDark') @Watch('onThemeChanged') isDark: boolean = false;
   @StorageProp('cardRouteSeq') @Watch('onCardRoute') cardRouteSeq: number = 0;
 
   aboutToAppear(): void {
     applyTheme(this.isDark);
+    this.uiLang = this.store.state.settings.uiLanguage;
+    this.uiUser = this.store.state.activeUserId;
+    this.activeUserName = this.userNameOfActive();
     this.boot();
   }
 
@@ -151,6 +164,10 @@ struct Index {
       const tab = this.nav.tab();
       if (tab >= 0) {
         this.tab = tab;
+      }
+      // 回到首页时 Today 也要重算：它按 todayKey 重建，只靠 revision 不够
+      if (this.route === 'main') {
+        this.todayKey += 1;
       }
       this.bump();
       return;
@@ -237,17 +254,37 @@ struct Index {
   }
 
   private bump(): void {
+    // 语言切换后所有静态文案（含标签页标题）都要重算，靠 revision 不够
+    const lang = this.store.state.settings.uiLanguage;
+    if (lang !== this.uiLang) {
+      this.uiLang = lang;
+      this.pageGen += 1;
+    }
+    // 当前用户同理：首页顶部的用户名、词库、轮次都是构建期算出的，换人必须整页重建
+    const activeUserId = this.store.state.activeUserId;
+    if (activeUserId !== this.uiUser) {
+      this.uiUser = activeUserId;
+      this.pageGen += 1;
+    }
+    // 顶部用户名是构建期算出的裸字符串，只有写回 @State 才能让那个 chip 重绘
+    this.activeUserName = this.userNameOfActive();
     this.revision += 1;
   }
 
   // tab 与导航栈保持同步：手动切标签后返回主界面才能回到原标签
   private selectTab(index: number): void {
+    const changed = this.tab !== index;
     this.tab = index;
     this.nav.setTab(index);
-    // 记录页在不可见期间收不到数据变化，切到该页时刷新一次
-    if (index === 2) {
-      this.bump();
+    // 挂载时的 onChange 与当前值相同时不重复刷新，避免渲染循环
+    if (!changed) {
+      return;
     }
+    // 切到哪个标签就刷新哪个：Today 子树按 todayKey 重建，其余靠 revision
+    if (index === 1) {
+      this.todayKey += 1;
+    }
+    this.bump();
   }
 
   private createFirstLearner(): void {
@@ -257,6 +294,8 @@ struct Index {
     this.syncTts();
     this.nav.reset('main', 1);
     this.route = 'main';
+    // 从引导页切到主界面：必须重建整页，否则外层 ForEach 复用旧节点会停在空白页
+    this.pageGen += 1;
     this.bump();
   }
 
@@ -291,11 +330,11 @@ struct Index {
     // 提醒跳过今天的判断依赖当前用户，切换后重新发布
     ReminderService.reschedule(this.store).catch(() => {});
     this.selectTab(1);
-    // 只通过 revision 让依赖当前用户的子树刷新，避免整页 Tabs 重建导致闪动
+    // 整页重建交给 bump() 里的 activeUserId 检测
     this.bump();
   }
 
-  private activeUserName(): string {
+  private userNameOfActive(): string {
     const user = this.store.activeUser();
     return user ? user.name : '';
   }
@@ -321,6 +360,88 @@ struct Index {
       return;
     }
     this.goMain(1);
+  }
+
+  // 打开其他词库的单元等于切换当前词库：先说明进度不会丢，再落游标
+  private requestOpenUnit(libraryId: string, unitId: string): void {
+    const user = this.store.activeUser();
+    if (!user) {
+      this.openUnit(libraryId, unitId);
+      return;
+    }
+    const current = this.store.currentLibraryFor(user.id);
+    if (current === undefined || current.id === libraryId) {
+      this.openUnit(libraryId, unitId);
+      return;
+    }
+    const dialog = new CustomDialogController({
+      builder: ConfirmDialog({
+        title: this.t('Switch library', '切换词库'),
+        body: this.t(
+          'The next round will study words from this library. Progress in another library is kept — switch back any time to continue.',
+          '下一轮会改成学习本词库的词。其他词库的学习进度会保留，随时切回可以继续。'),
+        confirmLabel: this.t('Switch', '切换'),
+        cancelLabel: this.t('Cancel', '取消'),
+        onConfirm: (): void => {
+          this.switchDialog?.close();
+          this.openUnit(libraryId, unitId);
+        },
+        onClosed: (): void => {
+          this.switchDialog?.close();
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.switchDialog = dialog;
+    dialog.open();
+  }
+
+  private openUnit(libraryId: string, unitId: string): void {
+    const user = this.store.activeUser();
+    if (user) {
+      this.store.focusUnit(user.id, libraryId, unitId);
+    }
+    this.routeLibraryId = libraryId;
+    this.routeUnitId = unitId;
+    this.nav.enter('unit', 'library');
+    this.route = 'unit';
+    this.bump();
+  }
+
+  // 导入有缺词时弹结果层，把缺词和处理入口一起给出来
+  private showImportResult(report: ImportReport): void {
+    const dialog = new CustomDialogController({
+      builder: ImportResultDialog({
+        imported: report.wordCount,
+        duplicates: report.duplicates,
+        skipped: report.skipped,
+        missing: report.missing.slice(),
+        onOpenMissing: (): void => {
+          this.importDialog?.close();
+          this.openMissingDictionary();
+        },
+        onClosed: (): void => {
+          this.importDialog?.close();
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.importDialog = dialog;
+    dialog.open();
+  }
+
+  private openMissingDictionary(): void {
+    const from = this.nav.route();
+    this.dictSpecMode = true;
+    this.dictAddWord = '';
+    this.dictTitle = this.t('Normalize entries', '词条规范');
+    this.nav.enter('dictionary', from.length > 0 ? from : 'settings');
+    this.route = 'dictionary';
+    this.bump();
   }
 
   private startCard(kind: ItemKind, key: string, returnRoute: string): void {
@@ -730,18 +851,18 @@ struct Index {
       return;
     }
     await this.store.applyImport(report);
+    this.bump();
+    if (report.missing.length > 0) {
+      this.showImportResult(report);
+      return;
+    }
     let message = this.t(`${report.wordCount} words imported · ${report.duplicates} duplicates skipped`,
       `已导入 ${report.wordCount} 个词 · 跳过 ${report.duplicates} 个重复词`);
     if (report.skipped > 0) {
       message += this.t(` · ${report.skipped} invalid lines skipped`, ` · 跳过 ${report.skipped} 行无效内容`);
     }
-    if (report.missing.length > 0) {
-      message += this.t(` · ${report.missing.length} missing from dictionary`,
-        ` · 词典缺 ${report.missing.length} 个词`);
-    }
     message += this.t(' · Export a backup to keep it safe', ' · 建议导出一次备份');
     this.toast(message, 'result');
-    this.bump();
   }
 
   private async exportBackup(): Promise<void> {
@@ -809,9 +930,9 @@ struct Index {
 
   build() {
     Column() {
-      ForEach([this.themeKey], (key: number) => {
+      ForEach([`${this.themeKey}|${this.pageGen}`], (key: string) => {
         this.pageView()
-      }, (key: number) => `${key}`)
+      }, (key: string) => key)
     }
     .width('100%')
     .height('100%')
@@ -971,15 +1092,7 @@ struct Index {
           libraryId: this.routeLibraryId,
           onBack: () => this.closeLibrary(),
           onOpenUnit: (libraryId: string, unitId: string) => {
-            const user = this.store.activeUser();
-            if (user) {
-              this.store.focusUnit(user.id, libraryId, unitId);
-            }
-            this.routeLibraryId = libraryId;
-            this.routeUnitId = unitId;
-            this.nav.enter('unit', 'library');
-            this.route = 'unit';
-            this.bump();
+            this.requestOpenUnit(libraryId, unitId);
           },
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), 'library'),
           onAddWord: (word: string) => this.openDictionaryAdd(word, 'library'),
@@ -1050,6 +1163,7 @@ struct Index {
           },
           onBack: () => this.goMain(1),
           onChange: () => this.bump(),
+          onSwitchUser: (userId: string) => this.switchUser(userId),
           onToast: (message: string) => this.toast(message),
           onImportWords: () => this.importWords(''),
           onPasteImportWords: (text: string) => this.importPastedWords(text, ''),
@@ -1229,7 +1343,7 @@ struct Index {
               this.bump();
             })
           Blank()
-          Text(this.activeUserName())
+          Text(this.activeUserName)
             .fontSize(13)
             .fontColor(Palette.primary)
             .maxLines(1)

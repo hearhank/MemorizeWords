@@ -26,6 +26,21 @@ export default function phonemeTest() {
       expect(symbols.includes('t')).assertTrue();
     });
 
+    // 词典把 -ing / -ed / -ly 与词尾 happy 元音写成裸 i，不归一会被整段丢掉
+    it('bare_i_becomes_short_i', 0, () => {
+      expect(ipaPhonemes('/ˈhæpi/').join(' ')).assertEqual('h æ p ɪ');
+      expect(ipaPhonemes('/əˈbrʌptli/').join(' ')).assertEqual('ə b r ʌ p t l ɪ');
+      expect(ipaPhonemes('/ˈæktiŋ/').join(' ')).assertEqual('æ k t ɪ ŋ');
+      expect(ipaPhonemes('/əkˈseptid/').join(' ')).assertEqual('ə k s e p t ɪ d');
+    });
+
+    // 长音不能被 i→ɪ 的规则误伤，冒号写法也要先当成长音符看
+    it('long_i_survives_the_bare_i_rule', 0, () => {
+      expect(ipaPhonemes('/iː/').join(' ')).assertEqual('iː');
+      expect(ipaPhonemes('/i:/').join(' ')).assertEqual('iː');
+      expect(ipaPhonemes('/ʃiːp/').join(' ')).assertEqual('ʃ iː p');
+    });
+
     it('detects_a_sound', 0, () => {
       expect(containsPhoneme('/kæt/', 'æ')).assertTrue();
       expect(containsPhoneme('/kæt/', 'iː')).assertFalse();

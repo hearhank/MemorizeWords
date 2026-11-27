@@ -205,9 +205,9 @@ export struct TodayView {
 
   private statusTitle(): string {
     if (this.rounds() === 0) {
-      return this.t('Today is not finished yet', '任务未完成');
+      return this.t('Not started', '未开始');
     }
-    return this.t('Today is done', '任务完成');
+    return this.t('Done', '已完成');
   }
 
   private roundText(): string {
