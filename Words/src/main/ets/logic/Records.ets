@@ -1,50 +1,8 @@
 import { AppState, CardTarget, ItemKind, QuizPlan, QuizQuestion, REASON_NO_LEARNED, REASON_NONE, TypeScore } from '../model/Models';
 import { buildSoundQuestion, buildWordQuestion } from './Scheduler';
 
-// 记录页展示与卡片组共用的条目单位：直接复用 CardTarget，避免两套类型
-
-export interface RoundRecord {
-  userId: string;
-  startedAt: number;
-  items: CardTarget[];
-}
-
-export function recordId(item: CardTarget): string {
-  return `${item.kind}|${item.key}`;
-}
-
-// 轮次按时间倒排；同一项只保留最近一次出现（后面的覆盖前面的），被完全覆盖的轮次不展示
-export function orderRounds(rounds: RoundRecord[]): RoundRecord[] {
-  const ordered = rounds.slice().sort((a: RoundRecord, b: RoundRecord) => b.startedAt - a.startedAt);
-  const seen: Set<string> = new Set<string>();
-  const result: RoundRecord[] = [];
-  for (const round of ordered) {
-    const kept: CardTarget[] = [];
-    for (const item of round.items) {
-      const id = recordId(item);
-      if (seen.has(id)) {
-        continue;
-      }
-      seen.add(id);
-      kept.push(item);
-    }
-    if (kept.length > 0) {
-      result.push({ userId: round.userId, startedAt: round.startedAt, items: kept });
-    }
-  }
-  return result;
-}
-
-// 卡片组顺序必须与列表一致：按已排序的轮次依次摊平
-export function flattenRounds(rounds: RoundRecord[]): CardTarget[] {
-  const items: CardTarget[] = [];
-  for (const round of rounds) {
-    for (const item of round.items) {
-      items.push(item);
-    }
-  }
-  return items;
-}
+// 记录页与卡片组共用的条目单位直接复用 CardTarget；轮次展示已改为学习池，
+// 轮次排序函数随之删除（round_log 仍写入，供以后做历史回看）
 
 // 弱项：负分（词条，题型）按绝对值排序，同一词只保留最差的一条
 export function weakItems(typeScores: TypeScore[], userId: string): CardTarget[] {

@@ -111,6 +111,11 @@
 - [x] 备份导出 / 恢复仍使用原 JSON 格式，导入后整库重建并刷新桌面卡片
 - [x] 内置词库改为单一来源：`rawfile/pep_dictionary.json`（3.06 MB / 10000 条）是唯一权威，每次启动从 JSON 重建内置词条；SQLite 只存用户自建词（`dict_entry`）与修改副本（`dict_edit`），删掉随包词典指纹（`AppState.dictionaryFingerprint` / `app_meta.dict_fingerprint` / `bundledFingerprint()`）那套跳解析逻辑；升级后一次性 `purgeBundledDictionaryRows()` 清掉旧库里的内置行
 - [x] `dict_entry` 表改名为 `user_word`：升级时在 SCHEMA 建表之前 `ALTER TABLE ... RENAME TO ...`（两表并存时按列拷贝后删旧表），备份导入、`purgeBundledDictionaryRows()` 与常量名同步
+- [x] 记录页重构：学习池 / 今日毕业 / 收藏三 tab。学习池 = 未毕业词 + 当天音标集合 + 今天抽查过的词 + 待补考词，带全部/出错/其它三个过滤，出错项显示 `×N` 与抽查/补考来源；弱项 tab 由"出错"取代（`weakItems` 代码保留给旧的弱项学习入口）。计划与三轮评审记录见 `docs/records-rework-plan.md`
+- [x] 出错计数：`error_count` / `correct_streak` 落在 `item_state` / `graduated_word` / `phoneme_state`，错 +1、对 −1、连对 3 次清零，毕业与降级清零，只按首次作答计
+- [x] 音标按天轮转：每天第一次 `beginDay` 定下当天集合（`day.phonemes`），选题按 `study_days` 升序，次日结算 `phonemes_shown` 并对 65536 回绕；设置里改数量立即重选并保留已展示的
+- [x] 抽查名额：待补考存量占当日抽查额度（`checksToday` 只算已完成抽查），补考每轮优先、溢出顺延到下一轮
+- [ ] 记录页重构真机验收：覆盖安装后池子/毕业/收藏数据完整，池内练习能改 `×N`，改音标设置当天立即重选，跨零点毕业 tab 归零
 
 ## 音频真机验证清单（D1.4）
 

@@ -101,6 +101,18 @@ required = 已启用且非 N/A 的词题型
 
 没有永久态。降级词的 `created_day` 保留原值，所以不会占用当天新词定额。
 
+#### 1.5.1 补考占抽查名额（2026-11-28）
+
+```
+今日已消耗名额 = 今日已完成抽查数 + 当前待补考数
+今日剩余名额   = max(0, 每天额度 - 上述两项)
+```
+
+- `checksToday` 只统计 `graduated = 1 && pending_recheck = 0` 且 `last_check_at` 落在当天的词；待补考单独计数，不重复统计
+- 待补考存量占满额度时，当天不再新增抽查；补考仍每轮优先排入，溢出顺延到下一轮（每轮卡位固定）
+- 名额是"当前占用快照"：降级词释放名额后，当天可以补抽别的词
+- 抽查答错时也刷新 `last_check_at`（仅用于排序与名额判定；`pending_recheck = 1` 已把它排除出抽查候选）
+
 ### 1.6 短时巩固
 
 只对每天第 1 轮生效，链状态存 `app_meta` 的 `consolidation:<userId>`：
@@ -140,13 +152,42 @@ interface ConsolidationChain {
 - 计分：答对 +1、答错 −1，夹在 `[0,5]`，即时生效，不进日终结算。
 - `allPhonemesMastered`：48 个音标 `score = 5`。
 
+#### 1.7.1 按天轮转（2026-11-28）
+
+```
+day.phonemes      = 当天选中的音标集合，每天第一次 beginDay 时确定（集合为空时才选）
+day.phonemes_shown = 当天实际排进普通轮的音标，markPhonemeShown 时并入（去重）
+day.phonemes_settled = 该日是否已参与学习天数结算
+选题排序 = study_days asc，同值随机（show_count 只作统计）
+study_days += 1 后对 65536 取模
+```
+
+- 额度：`min(均摊额度, 当天集合内未展示的音标数)`；集合耗尽后额度自然让给单词，**不再回退到 48 全池**
+- 当日名额统计范围限定为集合成员：从音标 tab 单独练的音标不占轮次名额
+- 次日结算 `settlePhonemeDays`：遍历 `date < 今天 && phonemes_settled = 0 && userId 匹配` 的 day 行，对其 `phonemes_shown` 中 `error_count = 0` 的音标 `study_days += 1`，随后置 `phonemes_settled = 1`；跳过的天照常结算，且幂等
+- 从音标 tab 单独练不计学习天数（只更新 `last_at`）
+- 设置里改 `phonemesPerDay` / `phonemeEnabled`：立即重选当天集合，保留今天已展示的、只补差额；数量调小时不删已展示的
+
+### 1.7.2 出错计数（2026-11-28）
+
+```
+error_count：答错 +1、答对 -1（不低于 0）
+correct_streak：答对 +1、答错归零；达 3 时 error_count 与 correct_streak 同时清零
+宿主：item_state（未毕业词）/ graduated_word（抽查、补考、池内练习）/ phoneme_state（音标）
+```
+
+- 只按**首次作答**计数（`item.attempts === 1`），与抽查/补考的 `first_try` 口径一致，同一题重试不重复累计
+- 不受 `quiz.noRound` 限制（记录页里的练习也要计入），只受演示模式限制
+- 毕业、重置进度、删除用户：宿主行删除即归零；补考答错降级时显式清零
+- 记录页"出错"过滤 = `error_count > 0`，按计数倒序，同分按最后学练时间倒序
+
 ### 1.8 计数幂等
 
 - 轮次快照冻结：`userId`、`roundIndex`、`roundKind`（normal/spot/recheck/consolidation）、每个条目的 `type`。恢复时不再随机重建题型。
 - `app_meta.countedRounds` 存当天已计数的轮次键（`day#roundIndex#kind`），跨日清空。
 - 快照创建时：键不存在才执行计数（普通轮的词 `show_count += 1`；巩固不计数），然后写键。快照过期重建不会重复计数。
 - 新词定额不另设计数器：`COUNT(item_state WHERE created_day = today)`。
-- 抽查额度不另设计数器：`COUNT(graduated_word WHERE last_check_at 属于 today)`。
+- 抽查额度不另设计数器：`COUNT(graduated_word WHERE graduated = 1 AND pending_recheck = 0 AND last_check_at 属于 today)`，待补考数另计并占同一份额度（见 1.5.1）。
 - `day.new_introduced` 只在结算时按上述 COUNT 回填，供报告读取。
 
 ---

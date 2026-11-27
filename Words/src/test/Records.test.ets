@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, CardTarget, DictEntry, ItemKind, Library, REASON_NO_LEARNED, TypeScore, Unit,
   UserProfile, createEmptyState, defaultSettings } from '../main/ets/model/Models';
-import { buildMixedQuiz, flattenRounds, favoriteItems, orderRounds, phonemeItemsOnly, RoundRecord,
-  sliceFrom, weakItems, wordItemsOnly } from '../main/ets/logic/Records';
+import { buildMixedQuiz, favoriteItems, phonemeItemsOnly, sliceFrom, weakItems,
+  wordItemsOnly } from '../main/ets/logic/Records';
 
 function typeScore(wordKey: string, type: string, score: number, userId: string = 'u1'): TypeScore {
   return {
@@ -14,10 +14,6 @@ function typeScore(wordKey: string, type: string, score: number, userId: string 
     passCount: 0,
     fallbackCount: 0
   };
-}
-
-function round(startedAt: number, items: CardTarget[]): RoundRecord {
-  return { userId: 'u1', startedAt: startedAt, items: items };
 }
 
 // 混合练习需要真实字典与词库：音标题依赖含该音标的词条做选项
@@ -44,53 +40,6 @@ function quizState(): AppState {
 
 export default function recordsTest() {
   describe('Records', () => {
-    it('orders_rounds_newest_first_and_keeps_the_latest_copy_of_an_item', 0, () => {
-      const rounds = [
-        round(100, [{ kind: ItemKind.WORD, key: 'apple' }, { kind: ItemKind.WORD, key: 'bear' }]),
-        round(200, [{ kind: ItemKind.WORD, key: 'cat' }]),
-        round(300, [{ kind: ItemKind.WORD, key: 'apple' }])
-      ];
-      const ordered = orderRounds(rounds);
-      expect(ordered.length).assertEqual(3);
-      expect(ordered[0].startedAt).assertEqual(300);
-      expect(ordered[0].items.length).assertEqual(1);
-      expect(ordered[0].items[0].key).assertEqual('apple');
-      // 第一轮里的 apple 被最后一轮覆盖，只剩 bear
-      expect(ordered[2].startedAt).assertEqual(100);
-      expect(ordered[2].items.length).assertEqual(1);
-      expect(ordered[2].items[0].key).assertEqual('bear');
-    });
-
-    it('drops_rounds_that_are_fully_overwritten', 0, () => {
-      const rounds = [
-        round(100, [{ kind: ItemKind.WORD, key: 'apple' }]),
-        round(200, [{ kind: ItemKind.WORD, key: 'apple' }])
-      ];
-      const ordered = orderRounds(rounds);
-      expect(ordered.length).assertEqual(1);
-      expect(ordered[0].startedAt).assertEqual(200);
-    });
-
-    it('keeps_phonemes_and_words_apart_when_deduplicating', 0, () => {
-      const rounds = [
-        round(100, [{ kind: ItemKind.PHONEME, key: 'aɪ' }, { kind: ItemKind.WORD, key: 'aɪ' }])
-      ];
-      const ordered = orderRounds(rounds);
-      expect(ordered[0].items.length).assertEqual(2);
-    });
-
-    it('flattens_in_the_same_order_as_the_list', 0, () => {
-      const rounds = [
-        round(100, [{ kind: ItemKind.WORD, key: 'a' }, { kind: ItemKind.WORD, key: 'b' }]),
-        round(200, [{ kind: ItemKind.WORD, key: 'c' }])
-      ];
-      const flat = flattenRounds(orderRounds(rounds));
-      expect(flat.length).assertEqual(3);
-      expect(flat[0].key).assertEqual('c');
-      expect(flat[1].key).assertEqual('a');
-      expect(flat[2].key).assertEqual('b');
-    });
-
     it('sorts_weak_items_by_negative_score', 0, () => {
       const scores = [
         typeScore('low', 'audio', -1),

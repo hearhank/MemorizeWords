@@ -392,3 +392,25 @@ const spotRemaining = Math.max(0,
 | V4-1 | `applyAttempt` 唯一写入口为 `applyAttemptByFirstTry`，`Graduation` 只保留降级时的 `clearAttempts` |
 | V4-2 | 音标额度锛 `phonemeQuota`，与抽查名额的 `spotRemaining` 严格分开计算 |
 | V4-3 | 关闭音标时 `beginDay` 选中数为 0，池内只保留已展示的音标 |
+
+## 14. 实施状态（2026-11-28 完成编码）
+
+| 阶段 | 提交 | 内容 |
+| --- | --- | --- |
+| 1 | `2cf21b8` | 数据层十列、`RowShape`/`TableDdl` 同源、`DB_VERSION 2`、`RowConsistency` 护栏 |
+| 2 | `f07e721` | `ErrorStats` / `TodayPool` / `PhonemePlan` 纯逻辑 + 3 个测试文件 |
+| 3 | `afe1404` | 接线：`beginDay`、计数拆分、音标集合与抽查名额、设置重选 |
+| 4 | `dbac9aa` | `RecordsView` 三 tab 重写、设置页说明、首页/记录页 `beginDay` |
+| 5 | 本提交 | 删 `orderRounds`/`flattenRounds` 及其单测、文档同步 |
+
+**实际落地与计划的差异**
+
+1. `Queue` 的改动从阶段 2 挪到阶段 3：`RoundContext.dailyPhonemes` 与 `Scheduler.buildRoundPlan` 是同一个原子改动，拆开会让音标在中间态直接空转。
+2. `ErrorStats` 从"传对象进去改字段"改成**值语义**：ArkTS 不支持结构化类型，`ItemState` 不能传给 `(stat: AttemptStat)`。
+3. 计数入口实际命名为 `applyStatCount`（计划里叫 `applyAttemptByFirstTry`）。
+4. `RecordsView` 的列表在 `refresh()` 里预计算并缓存（`@State poolCache` 等），而不是在渲染期现算 —— 词库上万词时 `libraryOrderOf` 的开销不适合每帧跑。
+5. `phonemesShownToday()` 被 `shownInDailySet()` 取代后删除（无调用方）。
+
+**验证**：`run-tests.ps1` 268 → 303 全绿；`assembleHap` BUILD SUCCESSFUL；`check-i18n.ps1` 通过；诊断零告警。
+
+**待真机验收**：见 §12 的 8 条。
