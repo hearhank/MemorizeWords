@@ -23,7 +23,7 @@
         "name": "WordsAbility",
         "srcEntry": "./ets/wordsability/WordsAbility.ets",
         "description": "$string:WordsAbility_desc",
-        "icon": "$media:layered_image",
+        "icon": "$media:app_icon",
         "label": "$string:WordsAbility_label",
         "startWindowIcon": "$media:startIcon",
         "startWindowBackground": "$color:start_window_background",
