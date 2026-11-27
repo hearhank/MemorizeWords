@@ -74,7 +74,7 @@ export default function cardDemoTest() {
 
     it('quiz_cards_carry_a_two_char_alias', 0, () => {
       for (const card of DEMO_CARDS) {
-        const isQuiz = card.id.indexOf('quiz-') === 0 || card.id === DEMO_SOUND_CARD;
+        const isQuiz = card.id.indexOf('quiz-') === 0;
         if (isQuiz) {
           expect(card.aliasZh.length).assertEqual(2);
           expect(card.aliasEn.length > 0).assertTrue();

@@ -113,31 +113,31 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     noteZh: '一个音标一个字母块，无需键盘'
   },
   {
-    id: DEMO_SOUND_CARD,
-    aliasEn: 'Sound→Form',
-    aliasZh: '音形',
-    labelEn: 'Phoneme listen and pick',
-    labelZh: '音标听音选词',
-    noteEn: 'Hear the phoneme, pick a word that has it',
-    noteZh: '听音标，选出带此音标的词或句'
-  },
-  {
     id: DEMO_WORD_CARD,
     aliasEn: '',
     aliasZh: '',
-    labelEn: 'Word card',
-    labelZh: '词卡',
-    noteEn: 'Browse card with audio and favourites',
-    noteZh: '可翻页、发音与收藏的浏览卡'
+    labelEn: 'Word info card',
+    labelZh: '单词信息卡',
+    noteEn: 'Browse card with paging and audio',
+    noteZh: '可翻页、可发音的浏览卡'
   },
   {
     id: DEMO_SOUND_VIEW_CARD,
     aliasEn: '',
     aliasZh: '',
-    labelEn: 'Phoneme card',
-    labelZh: '音标卡',
+    labelEn: 'Phoneme example card',
+    labelZh: '音标例词卡',
     noteEn: 'US spelling note, common spellings and example words',
-    noteZh: '美式写法、常见拼写与示例单词'
+    noteZh: '美式写法、常见拼写与例词'
+  },
+  {
+    id: DEMO_SOUND_CARD,
+    aliasEn: '',
+    aliasZh: '',
+    labelEn: 'Phoneme pre-practice',
+    labelZh: '音标预练习卡',
+    noteEn: 'Hear the phoneme and pick a word that has it; not counted in rounds',
+    noteZh: '听音标，选出带此音标的词或句；不计入正式轮次'
   }
 ];
 
