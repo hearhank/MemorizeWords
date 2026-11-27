@@ -144,13 +144,16 @@ export function sortEntries(list: PoolEntry[], mode: string, libraryOrder: strin
 }
 
 // 库内顺序：当前用户的词库按单元摊开，去重后保留首次出现的位置
-export function libraryOrderOf(state: AppState, userId: string): string[] {
+// 用 Set 去重：词库上万词时 includes 是 O(n²)，渲染期调用会卡
+ export function libraryOrderOf(state: AppState, userId: string): string[] {
   const order: string[] = [];
+  const seen: Set<string> = new Set<string>();
   for (const library of userLibraries(state, userId)) {
     for (const unit of library.units) {
       for (const spelling of unit.words) {
         const key = normWord(spelling);
-        if (key.length > 0 && !order.includes(key)) {
+        if (key.length > 0 && !seen.has(key)) {
+          seen.add(key);
           order.push(key);
         }
       }

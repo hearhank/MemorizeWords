@@ -32,6 +32,11 @@ export struct TodayView {
   private tickerDuration: number = 60000;
 
   aboutToAppear(): void {
+    // 打开首页即做一次日初始化：结算音标学习天数并定下当天集合
+    const user = this.store.activeUser();
+    if (user) {
+      this.store.beginDay(user.id);
+    }
     this.store.syncNotices();
     this.pinnedList = this.pinned();
     this.lastMessageCount = this.tickerList().length;

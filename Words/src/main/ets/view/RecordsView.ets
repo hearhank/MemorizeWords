@@ -1,19 +1,35 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
-import { CardTarget, DictEntry, ItemKind, RoundLog, ipaFor } from '../model/Models';
+import { CardTarget, DayState, DictEntry, GraduatedWord, ItemKind, ipaFor, todayKey } from '../model/Models';
 import { canPlayPhoneme, displayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
-import { findEntry } from '../logic/Scheduler';
-import { favoriteItems, flattenRounds, orderRounds, RoundRecord, weakItems } from '../logic/Records';
+import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
+import { favoriteItems } from '../logic/Records';
 import { canPin } from '../logic/Pins';
+import {
+  POOL_ALL,
+  POOL_ERROR,
+  POOL_OTHER,
+  POOL_SOURCE_RECHECK,
+  POOL_SOURCE_SPOT,
+  PoolEntry,
+  filterEntries,
+  graduatedToday,
+  libraryOrderOf,
+  poolEntries,
+  sortEntries
+} from '../logic/TodayPool';
 import { Palette, PinButton, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
 
-const TAB_HISTORY = 'history';
-const TAB_WEAK = 'weak';
+const TAB_POOL = 'pool';
+const TAB_GRADUATED = 'graduated';
 const TAB_FAVORITE = 'favorite';
-// 学习记录一页的条目数；超出后分页
+const MODE_ALL = POOL_ALL;
+const MODE_ERROR = POOL_ERROR;
+const MODE_OTHER = POOL_OTHER;
+// 三个 tab 共用一套分页
 const PAGE_SIZE: number = 20;
 
 @Component
@@ -24,26 +40,75 @@ export struct RecordsView {
   onOpenCards: (items: CardTarget[], index: number) => void = () => {};
   onPracticeFrom: (items: CardTarget[], index: number) => void = () => {};
 
-  @State tab: string = TAB_HISTORY;
+  @State tab: string = TAB_POOL;
+  @State mode: string = MODE_ALL;
   @State page: number = 0;
   // 收藏开关后的重绘计数器：拼进行 key，避免整页刷新把页码打回第一页
   @State pinTick: number = 0;
+  // 列表在 refresh() 里现算并缓存，避免渲染期反复扫词库
+  @State poolCache: PoolEntry[] = [];
+  @State graduatedCache: CardTarget[] = [];
+  @State favoriteCache: CardTarget[] = [];
+  private lastUserId: string = '';
 
-  private t(en: string, zh: string): string {
-    return tr(this.store, en, zh);
+  aboutToAppear(): void {
+    this.lastUserId = this.userId();
+    this.beginDay();
+    this.refresh();
   }
 
-  // 列表每次重绘从 store 现算，revision 只负责触发重绘
-  private onRevisionChanged(): void {
-    this.page = 0;
-    if (this.userId().length === 0) {
-      this.tab = TAB_HISTORY;
+  // 打开记录页就做一次日初始化，首轮开始前也能看到当天音标集合
+  private beginDay(): void {
+    const id = this.userId();
+    if (id.length > 0) {
+      this.store.beginDay(id);
     }
+  }
+
+  private onRevisionChanged(): void {
+    const id = this.userId();
+    if (id !== this.lastUserId) {
+      // 换人才回到第一页；同一个人操作刷新时保持当前页
+      this.lastUserId = id;
+      this.page = 0;
+      this.tab = TAB_POOL;
+      this.mode = MODE_ALL;
+      this.beginDay();
+    }
+    this.refresh();
+  }
+
+  private refresh(): void {
+    const id = this.userId();
+    const dayStart = dayStartOf(Date.now());
+    const dayEnd = dayEndOf(Date.now());
+    if (id.length === 0) {
+      this.poolCache = [];
+      this.graduatedCache = [];
+      this.favoriteCache = [];
+      return;
+    }
+    const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd);
+    this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode,
+      libraryOrderOf(this.store.state, id));
+    this.graduatedCache = graduatedToday(this.store.state, id, dayStart, dayEnd);
+    this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
   }
 
   private userId(): string {
     const user = this.store.activeUser();
     return user ? user.id : '';
+  }
+
+  // 只读当天 day 行，不在渲染期写状态
+  private dayPhonemes(): string[] {
+    const id = this.userId();
+    if (id.length === 0) {
+      return [];
+    }
+    const key = `${id}|${todayKey()}`;
+    const day = this.store.state.days.find((item: DayState) => item.key === key);
+    return day && Array.isArray(day.phonemes) ? day.phonemes : [];
   }
 
   private canPinItem(item: CardTarget): boolean {
@@ -61,6 +126,9 @@ export struct RecordsView {
       return;
     }
     this.store.togglePinnedItem(id, item.kind, item.key);
+    this.graduatedCache = graduatedToday(this.store.state, id, dayStartOf(Date.now()),
+      dayEndOf(Date.now()));
+    this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
     this.pinTick += 1;
   }
 
@@ -69,39 +137,52 @@ export struct RecordsView {
     return user ? this.store.settingsFor(user.id).ipaAccent : this.store.settings().ipaAccent;
   }
 
-  private rounds(): RoundRecord[] {
-    const id = this.userId();
-    if (id.length === 0) {
-      return [];
+  // 当前 tab 的条目总数
+  private total(): number {
+    if (this.tab === TAB_GRADUATED) {
+      return this.graduatedCache.length;
     }
-    return orderRounds(this.store.state.roundLogs.filter((r: RoundLog) => r.userId === id));
-  }
-
-  private historyItems(): CardTarget[] {
-    return flattenRounds(this.rounds());
-  }
-
-  private historyPages(): number {
-    const total = this.historyItems().length;
-    return total === 0 ? 1 : Math.ceil(total / PAGE_SIZE);
-  }
-
-  private historyPageItems(): CardTarget[] {
-    const items = this.historyItems();
-    const start = this.page * PAGE_SIZE;
-    const page: CardTarget[] = [];
-    for (let i = start; i < items.length && i < start + PAGE_SIZE; i++) {
-      page.push(items[i]);
+    if (this.tab === TAB_FAVORITE) {
+      return this.favoriteCache.length;
     }
-    return page;
+    return this.poolCache.length;
   }
 
-  private weakList(): CardTarget[] {
-    return weakItems(this.store.state.typeScores, this.userId());
+  private pages(): number {
+    const count = this.total();
+    return count <= 0 ? 1 : Math.ceil(count / PAGE_SIZE);
   }
 
-  private favoriteList(): CardTarget[] {
-    return favoriteItems(this.store.pinnedItems(this.userId()));
+  // 派生索引：渲染期夹取页码，不写 @State
+  private pageIndex(): number {
+    const last = Math.max(0, this.pages() - 1);
+    return this.page > last ? last : this.page;
+  }
+
+  private poolPage(): PoolEntry[] {
+    const start = this.pageIndex() * PAGE_SIZE;
+    const slice: PoolEntry[] = [];
+    for (let i = start; i < this.poolCache.length && i < start + PAGE_SIZE; i++) {
+      slice.push(this.poolCache[i]);
+    }
+    return slice;
+  }
+
+  private targetPage(list: CardTarget[]): CardTarget[] {
+    const start = this.pageIndex() * PAGE_SIZE;
+    const slice: CardTarget[] = [];
+    for (let i = start; i < list.length && i < start + PAGE_SIZE; i++) {
+      slice.push(list[i]);
+    }
+    return slice;
+  }
+
+  private poolTargets(): CardTarget[] {
+    const targets: CardTarget[] = [];
+    for (const entry of this.poolCache) {
+      targets.push({ kind: entry.kind, key: entry.key });
+    }
+    return targets;
   }
 
   private entryOf(key: string): DictEntry | undefined {
@@ -148,14 +229,55 @@ export struct RecordsView {
     TtsService.get().speak(item.key);
   }
 
+  private graduatedAtOf(key: string): number {
+    const id = this.userId();
+    if (id.length === 0) {
+      return 0;
+    }
+    const row = this.store.state.graduatedWords.find(
+      (word: GraduatedWord) => word.userId === id && word.wordKey === key
+    );
+    return row ? row.graduatedAt : 0;
+  }
+
+  private clockText(ms: number): string {
+    if (ms <= 0) {
+      return '';
+    }
+    const d = new Date(ms);
+    const h = d.getHours();
+    const m = d.getMinutes();
+    return `${h < 10 ? '0' : ''}${h}:${m < 10 ? '0' : ''}${m}`;
+  }
+
+  private sourceLabel(source: string): string {
+    if (source === POOL_SOURCE_SPOT) {
+      return this.t('Spot', '抽查');
+    }
+    if (source === POOL_SOURCE_RECHECK) {
+      return this.t('Recheck', '补考');
+    }
+    return '';
+  }
+
   private emptyText(): string {
-    if (this.tab === TAB_WEAK) {
-      return this.t('No weak items yet', '还没有弱项');
+    if (this.tab === TAB_GRADUATED) {
+      return this.t('No words graduated today', '今天还没有毕业的词');
     }
     if (this.tab === TAB_FAVORITE) {
       return this.t('No favorites yet', '还没有收藏');
     }
-    return this.t('No study records yet', '还没有学习记录');
+    if (this.mode === MODE_ERROR) {
+      return this.t('No errors in the pool', '学习池里没有出错的项');
+    }
+    if (this.mode === MODE_OTHER) {
+      return this.t('Nothing here', '这里还没有内容');
+    }
+    return this.t('Nothing in today\u2019s pool yet', '今天的学习池还是空的');
+  }
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
   }
 
   build() {
@@ -176,16 +298,22 @@ export struct RecordsView {
       .padding({ left: 20, right: 20, top: 16, bottom: 8 })
 
       this.tabsRow()
+      if (this.tab === TAB_POOL) {
+        this.modeRow()
+      }
 
       Scroll() {
         Column({ space: 10 }) {
-          if (this.tab === TAB_HISTORY) {
-            this.historyList()
-          } else if (this.tab === TAB_WEAK) {
-            this.weakOrFavoriteList(this.weakList(), true)
+          if (this.total() === 0) {
+            this.emptyState()
+          } else if (this.tab === TAB_POOL) {
+            this.poolList()
+          } else if (this.tab === TAB_GRADUATED) {
+            this.graduatedList()
           } else {
-            this.weakOrFavoriteList(this.favoriteList(), false)
+            this.favoriteList()
           }
+          this.pager()
         }
         .width('100%')
         .padding({ left: 20, right: 20, bottom: 28 })
@@ -203,12 +331,12 @@ export struct RecordsView {
   @Builder
   tabsRow() {
     Row({ space: 8 }) {
-      this.tabChip(TAB_HISTORY, this.t('Study records', '学习记录'))
-      this.tabChip(TAB_WEAK, this.t('Weak', '弱项'))
+      this.tabChip(TAB_POOL, this.t('Study pool', '学习池'))
+      this.tabChip(TAB_GRADUATED, this.t('Graduated today', '今日毕业'))
       this.tabChip(TAB_FAVORITE, this.t('Favorites', '收藏'))
     }
     .width('100%')
-    .padding({ left: 20, right: 20, bottom: 12 })
+    .padding({ left: 20, right: 20, bottom: 8 })
   }
 
   @Builder
@@ -216,74 +344,120 @@ export struct RecordsView {
     Text(label)
       .fontSize(13)
       .fontColor(this.tab === key ? Palette.onPrimary : Palette.ink)
-      .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+      .padding({ left: 12, right: 12, top: 7, bottom: 7 })
       .backgroundColor(this.tab === key ? Palette.primary : Palette.surface)
       .borderRadius(10)
       .onClick(() => {
         this.tab = key;
         this.page = 0;
+        this.refresh();
       })
   }
 
   @Builder
-  historyList() {
-    if (this.historyItems().length === 0) {
-      this.emptyState()
-    } else {
-      ForEach(this.historyPageItems(), (item: CardTarget, index: number) => {
-        this.historyRow(item, this.page * PAGE_SIZE + index)
-      }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
-      this.pager()
+  modeRow() {
+    Row({ space: 8 }) {
+      this.modeChip(MODE_ALL, this.t('All', '全部'))
+      this.modeChip(MODE_ERROR, this.t('Errors', '出错'))
+      this.modeChip(MODE_OTHER, this.t('Other', '其它'))
     }
+    .width('100%')
+    .padding({ left: 20, right: 20, bottom: 10 })
   }
 
   @Builder
-  historyRow(item: CardTarget, index: number) {
+  modeChip(key: string, label: string) {
+    Text(label)
+      .fontSize(12)
+      .fontColor(this.mode === key ? Palette.primary : Palette.sub)
+      .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+      .backgroundColor(this.mode === key ? Palette.primarySoft : Palette.surface)
+      .borderRadius(8)
+      .onClick(() => {
+        if (this.mode === key) {
+          return;
+        }
+        this.mode = key;
+        this.page = 0;
+        this.refresh();
+      })
+  }
+
+  @Builder
+  poolList() {
+    ForEach(this.poolPage(), (entry: PoolEntry, index: number) => {
+      this.poolRow(this.poolTargets(), entry, index)
+    }, (entry: PoolEntry) => `${this.pinTick}|${entry.kind}|${entry.key}`)
+  }
+
+  @Builder
+  poolRow(items: CardTarget[], entry: PoolEntry, index: number) {
     Row({ space: 10 }) {
       Column({ space: 3 }) {
         Row({ space: 8 }) {
-          Text(this.itemTitle(item))
+          Text(this.itemTitle({ kind: entry.kind, key: entry.key }))
             .fontSize(16)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.ink)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.itemIpa(item).length > 0) {
-            Text(this.itemIpa(item))
+          if (this.itemIpa({ kind: entry.kind, key: entry.key }).length > 0) {
+            Text(this.itemIpa({ kind: entry.kind, key: entry.key }))
               .fontSize(12)
               .fontColor(Palette.sub)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
+          if (entry.errorCount > 0) {
+            Text(`×${entry.errorCount}`)
+              .fontSize(11)
+              .fontColor(Palette.warning)
+              .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+              .backgroundColor(Palette.warningSoft)
+              .borderRadius(6)
+          }
         }
         .width('100%')
 
-        if (item.kind === ItemKind.PHONEME && this.phonemeExamples(item.key).length > 0) {
-          Text(this.phonemeExamples(item.key))
+        if (entry.kind === ItemKind.PHONEME && this.phonemeExamples(entry.key).length > 0) {
+          Text(this.phonemeExamples(entry.key))
             .fontSize(12)
             .fontColor(Palette.sub)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+        } else if (this.sourceLabel(entry.source).length > 0) {
+          Text(this.sourceLabel(entry.source))
+            .fontSize(11)
+            .fontColor(Palette.primary)
         }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .onClick(() => {
-        this.onOpenCards(this.historyItems(), index);
+        this.onOpenCards(items, this.pageIndex() * PAGE_SIZE + index);
       })
 
-      if (this.canPinItem(item)) {
+      if (this.canPinItem({ kind: entry.kind, key: entry.key })) {
         PinButton({
-          pinned: this.isPinned(item),
+          pinned: this.isPinned({ kind: entry.kind, key: entry.key }),
           diameter: 30,
-          onTap: () => this.togglePin(item)
+          onTap: () => this.togglePin({ kind: entry.kind, key: entry.key })
         })
       }
       SpeakerButton({
-        canPlay: this.canSpeak(item),
+        canPlay: this.canSpeak({ kind: entry.kind, key: entry.key }),
         diameter: 30,
-        onTap: () => this.speak(item)
+        onTap: () => this.speak({ kind: entry.kind, key: entry.key })
       })
+      Text(this.t('Practice', '练习'))
+        .fontSize(12)
+        .fontColor(Palette.primary)
+        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(9)
+        .onClick(() => {
+          this.onPracticeFrom(items, this.pageIndex() * PAGE_SIZE + index);
+        })
     }
     .width('100%')
     .padding({ left: 14, right: 14, top: 10, bottom: 10 })
@@ -292,50 +466,21 @@ export struct RecordsView {
   }
 
   @Builder
-  pager() {
-    if (this.historyPages() > 1) {
-      Row({ space: 12 }) {
-        Text('‹')
-          .fontSize(20)
-          .fontColor(this.page > 0 ? Palette.primary : Palette.sub)
-          .padding({ left: 12, right: 12, top: 4, bottom: 4 })
-          .onClick(() => {
-            if (this.page > 0) {
-              this.page -= 1;
-            }
-          })
-        Text(`${this.page + 1} / ${this.historyPages()}`)
-          .fontSize(12)
-          .fontColor(Palette.sub)
-        Text('›')
-          .fontSize(20)
-          .fontColor(this.page < this.historyPages() - 1 ? Palette.primary : Palette.sub)
-          .padding({ left: 12, right: 12, top: 4, bottom: 4 })
-          .onClick(() => {
-            if (this.page < this.historyPages() - 1) {
-              this.page += 1;
-            }
-          })
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.Center)
-      .padding({ top: 8, bottom: 8 })
-    }
+  graduatedList() {
+    ForEach(this.targetPage(this.graduatedCache), (item: CardTarget, index: number) => {
+      this.simpleRow(this.graduatedCache, item, index, true)
+    }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
   }
 
   @Builder
-  weakOrFavoriteList(items: CardTarget[], canPractice: boolean) {
-    if (items.length === 0) {
-      this.emptyState()
-    } else {
-      ForEach(items, (item: CardTarget, index: number) => {
-        this.itemRow(items, item, index, canPractice)
-      }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
-    }
+  favoriteList() {
+    ForEach(this.targetPage(this.favoriteCache), (item: CardTarget, index: number) => {
+      this.simpleRow(this.favoriteCache, item, index, false)
+    }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
   }
 
   @Builder
-  itemRow(items: CardTarget[], item: CardTarget, index: number, canPractice: boolean) {
+  simpleRow(items: CardTarget[], item: CardTarget, index: number, showGraduatedAt: boolean) {
     Row({ space: 10 }) {
       Column({ space: 3 }) {
         Row({ space: 8 }) {
@@ -351,14 +496,26 @@ export struct RecordsView {
               .fontColor(Palette.sub)
           }
         }
-        Text(item.kind === ItemKind.PHONEME ? this.t('Sound card', '音标卡') : this.t('Word card', '单词卡'))
-          .fontSize(11)
-          .fontColor(Palette.sub)
+        if (showGraduatedAt && this.clockText(this.graduatedAtOf(item.key)).length > 0) {
+          Text(this.clockText(this.graduatedAtOf(item.key)))
+            .fontSize(11)
+            .fontColor(Palette.sub)
+        } else if (item.kind === ItemKind.PHONEME) {
+          Text(this.phonemeExamples(item.key))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        } else {
+          Text(this.t('Word card', '单词卡'))
+            .fontSize(11)
+            .fontColor(Palette.sub)
+        }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .onClick(() => {
-        this.onOpenCards(items, index);
+        this.onOpenCards(items, this.pageIndex() * PAGE_SIZE + index);
       })
 
       if (this.canPinItem(item)) {
@@ -368,29 +525,48 @@ export struct RecordsView {
           onTap: () => this.togglePin(item)
         })
       }
-
       SpeakerButton({
         canPlay: this.canSpeak(item),
         diameter: 30,
         onTap: () => this.speak(item)
       })
-
-      if (canPractice) {
-        Text(this.t('Practice', '练习'))
-          .fontSize(12)
-          .fontColor(Palette.primary)
-          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-          .backgroundColor(Palette.primarySoft)
-          .borderRadius(9)
-          .onClick(() => {
-            this.onPracticeFrom(items, index);
-          })
-      }
     }
     .width('100%')
     .padding({ left: 14, right: 14, top: 12, bottom: 12 })
     .backgroundColor(Palette.surface)
     .borderRadius(12)
+  }
+
+  @Builder
+  pager() {
+    if (this.pages() > 1) {
+      Row({ space: 12 }) {
+        Text('‹')
+          .fontSize(20)
+          .fontColor(this.pageIndex() > 0 ? Palette.primary : Palette.sub)
+          .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+          .onClick(() => {
+            if (this.pageIndex() > 0) {
+              this.page = this.pageIndex() - 1;
+            }
+          })
+        Text(`${this.pageIndex() + 1} / ${this.pages()}`)
+          .fontSize(12)
+          .fontColor(Palette.sub)
+        Text('›')
+          .fontSize(20)
+          .fontColor(this.pageIndex() < this.pages() - 1 ? Palette.primary : Palette.sub)
+          .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+          .onClick(() => {
+            if (this.pageIndex() < this.pages() - 1) {
+              this.page = this.pageIndex() + 1;
+            }
+          })
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+      .padding({ top: 8, bottom: 8 })
+    }
   }
 
   @Builder

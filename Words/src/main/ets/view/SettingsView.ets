@@ -1032,6 +1032,11 @@ export struct SettingsView {
             this.stepper(this.t('Rounds per day', '每天轮数'), 'rounds')
             this.stepper(this.t('New words per day', '每天新词'), 'newWords')
             this.stepper(this.t('Phonemes per day', '每天音标'), 'phonemes')
+            Text(this.t('Changing this re-picks today\u2019s sounds right away; sounds you already studied stay.',
+              '修改后今天要学的音标会立即重新选择，已经学过的保留。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
             Row({ space: 12 }) {
               Column({ space: 3 }) {
                 Text(this.t('Learn phonemes', '学习音标'))
