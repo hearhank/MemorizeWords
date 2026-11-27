@@ -1478,7 +1478,8 @@ export struct SettingsView {
             SectionTitle({ title: this.t('Learning cards', '学习卡') })
             ForEach(DEMO_CARDS.slice(0, 2), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
-                this.zh() ? item.noteZh : item.noteEn, item.id)
+                this.zh() ? item.noteZh : item.noteEn, item.id,
+                this.zh() ? item.aliasZh : item.aliasEn)
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
@@ -1486,9 +1487,10 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice cards', '练习卡') })
-            ForEach(DEMO_CARDS.slice(2, 7), (item: DemoCardInfo) => {
+            ForEach(DEMO_CARDS.slice(2, 8), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
-                this.zh() ? item.noteZh : item.noteEn, item.id)
+                this.zh() ? item.noteZh : item.noteEn, item.id,
+                this.zh() ? item.aliasZh : item.aliasEn)
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
@@ -1496,9 +1498,10 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Sound and card view', '音标与卡片') })
-            ForEach(DEMO_CARDS.slice(7), (item: DemoCardInfo) => {
+            ForEach(DEMO_CARDS.slice(8), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
-                this.zh() ? item.noteZh : item.noteEn, item.id)
+                this.zh() ? item.noteZh : item.noteEn, item.id,
+                this.zh() ? item.aliasZh : item.aliasEn)
             }, (item: DemoCardInfo) => item.id)
             Text(this.t('Nothing you do here is saved. Close the card to return.',
               '示例中的操作不会保存，收起卡片即返回。'))
@@ -1556,13 +1559,15 @@ export struct SettingsView {
   }
 
   @Builder
-  demoRow(title: string, note: string, demoId: string) {
+  demoRow(title: string, note: string, demoId: string, alias: string) {
     Row() {
       Column({ space: 3 }) {
-        Text(title)
+        Text(alias.length > 0 ? `${alias}-${title}` : title)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(note)
           .fontSize(11)
           .fontColor(Palette.sub)

@@ -245,14 +245,6 @@ export struct SoundPracticeView {
     return -1;
   }
 
-  // 未作答时 picked 为 -1，必须越界保护，避免读取 undefined 后调用 normWord 崩溃
-  private pickedIsCorrect(): boolean {
-    if (this.picked < 0 || this.picked >= this.options.length) {
-      return false;
-    }
-    return normWord(this.options[this.picked]) === normWord(this.correctWord);
-  }
-
   private score(): number {
     let count = 0;
     for (const item of this.results) {
@@ -293,13 +285,6 @@ export struct SoundPracticeView {
   private optionIpa(word: string): string {
     const entry = findEntry(this.store.state, word);
     return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
-  }
-
-  @Builder
-  answerBadge(correct: boolean) {
-    Image(correct ? $r('app.media.ic_answer_correct') : $r('app.media.ic_answer_wrong'))
-      .width(46)
-      .height(46)
   }
 
   build() {
@@ -467,14 +452,6 @@ export struct SoundPracticeView {
       Column({ space: 16 }) {
         Column({ space: 8 }) {
           Row({ space: 10 }) {
-            // 答题后显示绘制对错图标，固定 46vp 占位，避免音标位置跳动
-            Stack() {
-              if (this.answered) {
-                this.answerBadge(this.pickedIsCorrect())
-              }
-            }
-            .width(46)
-            .height(46)
             Text(displayPhoneme(this.currentSymbol()))
               .fontSize(48)
               .fontWeight(FontWeight.Bold)
@@ -493,6 +470,8 @@ export struct SoundPracticeView {
               onTap: () => this.speakQuestion()
             })
           }
+          .width('100%')
+          .justifyContent(FlexAlign.Center)
           Text(this.t('Which word has this sound?', '哪个单词包含这个音？'))
             .fontSize(15)
             .fontColor(Palette.sub)

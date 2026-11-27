@@ -408,6 +408,7 @@ export struct PracticeView {
 
   // 防止一次点击在卡片切换瞬间穿透到下一题
   private inputLockUntil: number = 0;
+  private lastSpeakAt: number = 0;
 
   private lockInput(): void {
     this.inputLockUntil = Date.now() + 400;
@@ -415,6 +416,16 @@ export struct PracticeView {
 
   private inputLocked(): boolean {
     return Date.now() < this.inputLockUntil;
+  }
+
+  // 题干整块与内部喇叭都指向这里：父容器点击与按钮点击可能同帧双触发，
+  // audioBusy 是 @StorageProp，同帧读到的还是旧值，挡不住，所以另加时间窗去重
+  private tapSpeak(): void {
+    if (this.audioBusy || Date.now() - this.lastSpeakAt < 350) {
+      return;
+    }
+    this.lastSpeakAt = Date.now();
+    this.speakPrompt();
   }
 
   private answer(index: number): void {
@@ -573,15 +584,20 @@ export struct PracticeView {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
-        if (this.roundBadge().length > 0) {
-          Text(this.roundBadge())
-            .fontSize(10)
-            .fontColor(Palette.primary)
-            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(6)
-            .margin({ left: 8 })
+        // 徽标槽位常驻：作答瞬间 pendingRecheck / graduated 会被改写，
+        // 若让徽标条件渲染，右侧的进度与关闭会横向跳动
+        Stack() {
+          if (this.roundBadge().length > 0) {
+            Text(this.roundBadge())
+              .fontSize(10)
+              .fontColor(Palette.primary)
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(6)
+          }
         }
+        .constraintSize({ minWidth: 46 })
+        .margin({ left: 8 })
         Blank()
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
@@ -620,63 +636,56 @@ export struct PracticeView {
               .width('100%')
               .justifyContent(FlexAlign.Center)
             } else if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
-              if (!this.qAnswered) {
-                Column({ space: 6 }) {
-                  Row({ space: 10 }) {
-                    Image($r('app.media.ic_speaker'))
-                      .width(26)
-                      .height(26)
-                      .fillColor(this.audioBusy ? Palette.sub : Palette.primary)
+              // 作答前后同骨架：两个文案常驻，只切可见性。
+              // Hidden 仍参与测量，Stack 取两者较高者 ⇒ 块高与显示哪个文案无关
+              Column({ space: 6 }) {
+                Row({ space: 10 }) {
+                  SpeakerButton({
+                    canPlay: !this.audioBusy,
+                    onTap: () => this.tapSpeak()
+                  })
+                  Stack({ alignContent: Alignment.Center }) {
                     Text(this.t('Play word', '播放单词'))
                       .fontSize(28)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
+                      .maxLines(1)
+                      .minFontSize(14)
+                      .maxFontSize(28)
+                      .textAlign(TextAlign.Center)
+                      .width('100%')
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
+                    Text(this.qPrompt)
+                      .fontSize(28)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(Palette.ink)
+                      .maxLines(1)
+                      .minFontSize(14)
+                      .maxFontSize(28)
+                      .textAlign(TextAlign.Center)
+                      .width('100%')
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
                   }
+                  .constraintSize({ minHeight: 46 })
+                  .layoutWeight(1)
+                }
+                .width('100%')
+                .padding({ top: 16, bottom: 16 })
+                .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
+                .borderRadius(16)
+                .opacity(this.audioBusy ? 0.6 : 1)
+                .onClick(() => this.tapSpeak())
+                Text(this.t('Tap to listen again', '点击再听一次'))
+                  .fontSize(12)
+                  .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
+                  .textAlign(TextAlign.Center)
                   .width('100%')
-                  .justifyContent(FlexAlign.Center)
-                  .padding({ top: 16, bottom: 16 })
-                  .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
-                  .borderRadius(16)
-                  .opacity(this.audioBusy ? 0.6 : 1)
-                  .onClick(() => {
-                    if (!this.audioBusy) {
-                      TtsService.get().speak(this.qPrompt);
-                    }
-                  })
-                  Text(this.t('Tap to listen again', '点击再听一次'))
-                    .fontSize(12)
-                    .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-                    .textAlign(TextAlign.Center)
-                    .width('100%')
-                    .onClick(() => {
-                      if (!this.audioBusy) {
-                        TtsService.get().speak(this.qPrompt);
-                      }
-                    })
-                }
-                .width('100%')
-              } else {
-                // 作答后播放区换成单词本身，右上角保留喇叭按钮
-                Stack({ alignContent: Alignment.TopEnd }) {
-                  Text(this.qPrompt)
-                    .fontSize(28)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(Palette.ink)
-                    .textAlign(TextAlign.Center)
-                    .width('100%')
-                    .padding({ left: 44, right: 44, top: 20, bottom: 20 })
-                    .backgroundColor(Palette.primarySoft)
-                    .borderRadius(16)
-                  Column() {
-                    SpeakerButton({
-                      canPlay: !this.audioBusy,
-                      onTap: () => this.speakPrompt()
-                    })
-                  }
-                  .padding({ top: 8, right: 8 })
-                }
-                .width('100%')
+                  .maxLines(1)
+                  .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
               }
+              .width('100%')
             } else if (this.qType === 'sound') {
               Row({ space: 12 }) {
                 Text(this.promptPhonemeText())
@@ -763,9 +772,16 @@ export struct PracticeView {
         .borderRadius(14)
         .onClick(() => this.answer(index))
       }, (option: string, index: number) => `${this.qIndex}_${index}_${option}`)
-      if (this.qAnswered) {
-        AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
+      // 按钮常驻占位：不可见时叠 isEnabled 兜底，避免看不见却点到直接跳题
+      Column() {
+        AppButton({
+          label: this.t('Next', '下一个'),
+          isEnabled: this.qAnswered,
+          onTap: () => this.next(true)
+        })
       }
+      .width('100%')
+      .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
     }
     .width('100%')
   }
@@ -788,6 +804,36 @@ export struct PracticeView {
 
   private revealCorrectIpa(): string {
     return this.optionIpa(this.ansKey);
+  }
+
+  private revealShown(): boolean {
+    return this.qAnswered && !this.answerWasCorrect();
+  }
+
+  // 两行常驻占位：内容是真的正确答案与音标，只在需要时可见，避免揭晓时下方被顶下去
+  @Builder
+  revealSlot() {
+    Column({ space: 2 }) {
+      Text(this.revealCorrectText())
+        .fontSize(14)
+        .fontColor(Palette.danger)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .visibility(this.revealShown() ? Visibility.Visible : Visibility.Hidden)
+      Text(this.revealCorrectIpa())
+        .fontSize(13)
+        .fontColor(Palette.sub)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .height(16)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .visibility(this.revealShown() && this.revealCorrectIpa().length > 0
+          ? Visibility.Visible : Visibility.Hidden)
+    }
+    .width('100%')
   }
 
   // 字母填空：上方是带空位的单词，下方是字母池，点字母填入、点空位退回
@@ -847,24 +893,7 @@ export struct PracticeView {
       .width('100%')
 
       // 填错时在下方直接给出正确单词与音标
-      if (this.qAnswered && !this.answerWasCorrect()) {
-        Column({ space: 2 }) {
-          Text(this.revealCorrectText())
-            .fontSize(14)
-            .fontColor(Palette.danger)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-          if (this.revealCorrectIpa().length > 0) {
-            Text(this.revealCorrectIpa())
-              .fontSize(13)
-              .fontColor(Palette.sub)
-              .textAlign(TextAlign.Center)
-              .width('100%')
-          }
-        }
-        .width('100%')
-      }
-
+      this.revealSlot()
       if (this.qAnswered) {
         AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
       } else {
@@ -896,23 +925,7 @@ export struct PracticeView {
         .onChange((value: string) => {
           this.typed = value;
         })
-      if (this.qAnswered && !this.answerWasCorrect()) {
-        Column({ space: 2 }) {
-          Text(this.revealCorrectText())
-            .fontSize(14)
-            .fontColor(Palette.danger)
-            .textAlign(TextAlign.Center)
-            .width('100%')
-          if (this.revealCorrectIpa().length > 0) {
-            Text(this.revealCorrectIpa())
-              .fontSize(13)
-              .fontColor(Palette.sub)
-              .textAlign(TextAlign.Center)
-              .width('100%')
-          }
-        }
-        .width('100%')
-      }
+      this.revealSlot()
       if (this.qAnswered) {
         AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
       } else {

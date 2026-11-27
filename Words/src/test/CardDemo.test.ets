@@ -4,6 +4,7 @@ import {
   DEMO_CARDS,
   DEMO_QUIZ_AUDIO,
   DEMO_QUIZ_LISTEN_SPELL,
+  DEMO_QUIZ_LISTEN_WORD,
   DEMO_QUIZ_MEANING,
   DEMO_QUIZ_SOUND,
   DEMO_QUIZ_SPELLING,
@@ -68,7 +69,20 @@ export default function cardDemoTest() {
         expect(card.labelEn.length > 0).assertTrue();
         expect(card.labelZh.length > 0).assertTrue();
       }
-      expect(DEMO_CARDS.length).assertEqual(9);
+      expect(DEMO_CARDS.length).assertEqual(10);
+    });
+
+    it('quiz_cards_carry_a_two_char_alias', 0, () => {
+      for (const card of DEMO_CARDS) {
+        const isQuiz = card.id.indexOf('quiz-') === 0 || card.id === DEMO_SOUND_CARD;
+        if (isQuiz) {
+          expect(card.aliasZh.length).assertEqual(2);
+          expect(card.aliasEn.length > 0).assertTrue();
+        } else {
+          expect(card.aliasZh.length).assertEqual(0);
+          expect(card.aliasEn.length).assertEqual(0);
+        }
+      }
     });
 
     it('quiz_id_maps_to_the_underlying_type', 0, () => {
@@ -76,6 +90,7 @@ export default function cardDemoTest() {
       expect(demoQuizType(DEMO_QUIZ_MEANING)).assertEqual('meaning');
       expect(demoQuizType(DEMO_QUIZ_SPELLING)).assertEqual('spelling');
       expect(demoQuizType(DEMO_QUIZ_SOUND)).assertEqual('sound');
+      expect(demoQuizType(DEMO_QUIZ_LISTEN_WORD)).assertEqual('listen-word');
       expect(demoQuizType(DEMO_QUIZ_LISTEN_SPELL)).assertEqual('listen-spell');
       expect(demoQuizType(DEMO_STUDY_WORD)).assertEqual('');
       expect(demoQuizType(DEMO_WORD_CARD)).assertEqual('');
@@ -106,7 +121,7 @@ export default function cardDemoTest() {
 
     it('quiz_questions_keep_the_requested_type', 0, () => {
       const state = baseState();
-      const types: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell'];
+      const types: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-word', 'listen-spell'];
       for (const type of types) {
         const questions = demoQuizQuestions(state, type, 5);
         expect(questions.length > 0).assertTrue();

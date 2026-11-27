@@ -21,12 +21,16 @@ export const DEMO_QUIZ_AUDIO: string = 'quiz-audio';
 export const DEMO_QUIZ_MEANING: string = 'quiz-meaning';
 export const DEMO_QUIZ_SPELLING: string = 'quiz-spelling';
 export const DEMO_QUIZ_SOUND: string = 'quiz-sound';
+export const DEMO_QUIZ_LISTEN_WORD: string = 'quiz-listen-word';
 export const DEMO_QUIZ_LISTEN_SPELL: string = 'quiz-listen-spell';
 export const DEMO_SOUND_CARD: string = 'sound-card';
 export const DEMO_WORD_CARD: string = 'word-card';
 
 export interface DemoCardInfo {
   id: string;
+  // 音形义两字别名：源 → 目标；学习卡与浏览卡为空
+  aliasEn: string;
+  aliasZh: string;
   labelEn: string;
   labelZh: string;
   noteEn: string;
@@ -36,6 +40,8 @@ export interface DemoCardInfo {
 export const DEMO_CARDS: DemoCardInfo[] = [
   {
     id: DEMO_STUDY_WORD,
+    aliasEn: '',
+    aliasZh: '',
     labelEn: 'Word study card',
     labelZh: '单词学习卡',
     noteEn: 'Flip to reveal the meaning, tap to hear it',
@@ -43,6 +49,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
   },
   {
     id: DEMO_STUDY_PHONEME,
+    aliasEn: '',
+    aliasZh: '',
     labelEn: 'Phoneme study card',
     labelZh: '音标学习卡',
     noteEn: 'Symbol, recording and example words',
@@ -50,48 +58,71 @@ export const DEMO_CARDS: DemoCardInfo[] = [
   },
   {
     id: DEMO_QUIZ_AUDIO,
-    labelEn: 'Listen and pick the meaning',
-    labelZh: '听音辨义',
+    aliasEn: 'Sound→Meaning',
+    aliasZh: '音义',
+    labelEn: 'Listen and choose the meaning',
+    labelZh: '听音选义',
     noteEn: 'Hear the word, choose the English meaning',
     noteZh: '听单词，选出对应的英文释义'
   },
   {
     id: DEMO_QUIZ_MEANING,
-    labelEn: 'Pick the word from the meaning',
-    labelZh: '辨义选词',
+    aliasEn: 'Meaning→Form',
+    aliasZh: '义形',
+    labelEn: 'Choose the word for a meaning',
+    labelZh: '看义选词',
     noteEn: 'Read the meaning, choose the spelling',
-    noteZh: '看释义，选出对应单词'
+    noteZh: '看释义，选出对应的单词'
   },
   {
     id: DEMO_QUIZ_SPELLING,
+    aliasEn: 'Meaning→Form',
+    aliasZh: '义形',
     labelEn: 'Spell the word',
     labelZh: '拼写单词',
-    noteEn: 'Fill the missing letters',
-    noteZh: '补齐缺失的字母'
+    noteEn: 'Fill in the missing letters',
+    noteZh: '看释义补全缺失的字母'
   },
   {
     id: DEMO_QUIZ_SOUND,
-    labelEn: 'Pick the word from the phoneme',
+    aliasEn: 'Sound→Form',
+    aliasZh: '音形',
+    labelEn: 'Choose the word with a sound',
     labelZh: '音标辨词',
     noteEn: 'Read the phoneme, choose a word containing it',
     noteZh: '看音标，选出含该音标的单词'
   },
   {
+    id: DEMO_QUIZ_LISTEN_WORD,
+    aliasEn: 'Sound→Form',
+    aliasZh: '音形',
+    labelEn: 'Listen and choose the word',
+    labelZh: '听音选词',
+    noteEn: 'Hear the word, choose the spelling',
+    noteZh: '听单词，选出对应的拼写'
+  },
+  {
     id: DEMO_QUIZ_LISTEN_SPELL,
-    labelEn: 'Build the word from phoneme blocks',
+    aliasEn: 'Sound→Form',
+    aliasZh: '音形',
+    labelEn: 'Sound-by-sound spelling',
     labelZh: '音标分块拼写',
     noteEn: 'One block per phoneme, no keyboard needed',
     noteZh: '一个音标一个字母块，无需键盘'
   },
   {
     id: DEMO_SOUND_CARD,
-    labelEn: 'Phoneme practice card',
-    labelZh: '音标练习卡',
-    noteEn: 'Hear the phoneme, pick a matching word',
-    noteZh: '听音标，选出含该音标的例词'
+    aliasEn: 'Sound→Form',
+    aliasZh: '音形',
+    labelEn: 'Phoneme listen and pick',
+    labelZh: '音标听音选词',
+    noteEn: 'Hear the phoneme, pick a word that has it',
+    noteZh: '听音标，选出带此音标的词或句'
   },
   {
     id: DEMO_WORD_CARD,
+    aliasEn: '',
+    aliasZh: '',
     labelEn: 'Word card',
     labelZh: '词卡',
     noteEn: 'Browse card with audio and favourites',
