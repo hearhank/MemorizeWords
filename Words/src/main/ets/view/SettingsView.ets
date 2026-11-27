@@ -262,7 +262,7 @@ export struct SettingsView {
       return this.t('Choose the word for a meaning', '看义选词');
     }
     if (type === 'spelling') {
-      return this.t('Spell the word', '拼写单词');
+      return this.t('Spell from the meaning', '看义拼词');
     }
     if (type === 'sound') {
       return this.t('Choose the word with a sound', '音标辨词');
@@ -270,7 +270,7 @@ export struct SettingsView {
     if (type === 'listen-word') {
       return this.t('Listen and choose the word', '听音选词');
     }
-    return this.t('Sound-by-sound spelling', '音标分块拼写');
+    return this.t('Spell from the sound', '听音拼词');
   }
 
   private async saveSettings(next: Settings): Promise<void> {

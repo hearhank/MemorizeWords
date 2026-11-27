@@ -80,8 +80,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     id: DEMO_QUIZ_SPELLING,
     aliasEn: 'Meaning→Form',
     aliasZh: '义形',
-    labelEn: 'Spell the word',
-    labelZh: '拼写单词',
+    labelEn: 'Spell from the meaning',
+    labelZh: '看义拼词',
     noteEn: 'Fill in the missing letters',
     noteZh: '看释义补全缺失的字母'
   },
@@ -107,8 +107,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     id: DEMO_QUIZ_LISTEN_SPELL,
     aliasEn: 'Sound→Form',
     aliasZh: '音形',
-    labelEn: 'Sound-by-sound spelling',
-    labelZh: '音标分块拼写',
+    labelEn: 'Spell from the sound',
+    labelZh: '听音拼词',
     noteEn: 'One block per phoneme, no keyboard needed',
     noteZh: '一个音标一个字母块，无需键盘'
   },

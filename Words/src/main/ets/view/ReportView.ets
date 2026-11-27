@@ -150,12 +150,15 @@ export struct ReportView {
       return this.t('Meaning', '看义选词');
     }
     if (type === 'spelling') {
-      return this.t('Spelling', '拼写');
+      return this.t('Spelling', '看义拼词');
     }
     if (type === 'sound') {
       return this.t('Sound', '音标辨词');
     }
-    return this.t('Sound spelling', '音标分块拼写');
+    if (type === 'listen-word') {
+      return this.t('Listen and pick', '听音选词');
+    }
+    return this.t('Sound spelling', '听音拼词');
   }
 
   private percent(value: number, total: number): number {

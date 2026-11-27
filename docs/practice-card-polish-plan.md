@@ -75,10 +75,10 @@
 | 音标学习卡 | — | 音标学习卡 / Phoneme study card | 符号、真人录音与例词 / Symbol, recording and example words |
 | 听音选义 | 音义 | 听音选义 / Listen and choose the meaning | 听单词，选出对应的英文释义 / Hear the word, choose the English meaning |
 | 看义选词 | 义形 | 看义选词 / Choose the word for a meaning | 看释义，选出对应的单词 / Read the meaning, choose the spelling |
-| 拼写单词 | 义形 | 拼写单词 / Spell the word | 看释义补全缺失的字母 / Fill in the missing letters |
+| 看义拼词 | 义形 | 看义拼词 / Spell from the meaning | 看释义补全缺失的字母 / Fill in the missing letters |
 | 音标辨词 | 音形 | 音标辨词 / Choose the word with a sound | 看音标，选出含该音标的单词 / Read the phoneme, choose a word containing it |
 | 听音选词（新增） | 音形 | 听音选词 / Listen and choose the word | 听单词，选出对应的拼写 / Hear the word, choose the spelling |
-| 音标分块拼写 | 音形 | 音标分块拼写 / Sound-by-sound spelling | 一个音标一个字母块，无需键盘 / One block per phoneme, no keyboard needed |
+| 听音拼词 | 音形 | 听音拼词 / Spell from the sound | 一个音标一个字母块，无需键盘 / One block per phoneme, no keyboard needed |
 | 音标练习卡 | 音形 | 音标听音选词 / Phoneme listen and pick | 听音标，选出带此音标的词或句 / Hear the phoneme, pick a word that has it |
 | 词卡 | — | 词卡 / Word card | 可翻页、发音与收藏的浏览卡 / Browse card with audio and favourites |
 
@@ -276,7 +276,7 @@ private tapSpeak(): void {
 
 5. 听音选义：点选项的**瞬间**，题干块、选项、按钮纹丝不动，只有底色/文字色变化
 6. 听音拼写 / 听音选词：作答后题干由"播放单词"变单词，块高不变
-7. 拼写单词：输入框原位；答错时"正确答案 + 音标"填入**原有空位**，下方按钮不下移；答对时该位置是空白
+7. 看义拼词：输入框原位；答错时"正确答案 + 音标"填入**原有空位**，下方按钮不下移；答对时该位置是空白
 8. 三道题连续作答，整卡高度与滚动位置不抖
 9. ~~系统字体放大到最大档~~ —— 用户反馈：改系统字体对本 App 没影响，此项不适用
 10. **未作答时点 Next 的位置**（不可见区域）：不得跳题（`visibility(Hidden)` + `isEnabled(false)` 双保险）
@@ -284,7 +284,7 @@ private tapSpeak(): void {
 12. 听音题连点题干三次：只播一次
 13. 音标练习卡：答完后无 ✓/✗ 图标；符号与喇叭居中；对错只体现在选项颜色
 14. 各题型的喇叭按钮**视觉尺寸一致**：都是 46 圆底 + `primarySoft`，不因卡片而异
-15. 设置 > 卡片示例：10 条；练习卡首行依次为 `音义-听音选义`、`义形-看义选词`、`义形-拼写单词`、`音形-音标辨词`、`音形-听音选词`、`音形-音标分块拼写`、`音形-音标听音选词`；三张学习/浏览卡**无别名**；第二行说明正常
+15. 设置 > 卡片示例：11 条；练习卡首行依次为 `音义-听音选义`、`义形-看义选词`、`义形-看义拼词`、`音形-音标辨词`、`音形-听音选词`、`音形-听音拼词`；卡片组为 `单词信息卡`、`音标例词卡`、`音标预练习卡`（无别名）；第二行说明正常
 16. 切英文界面重看 15：首行不换行（超长省略），别名换成 `Sound→Form` 等
 17. 「题型隐藏」列表名称与卡片示例一致
 
