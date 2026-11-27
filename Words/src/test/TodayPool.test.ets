@@ -30,7 +30,7 @@ function item(word: string, lastAt: number, errorCount: number): ItemState {
     lastAt: lastAt,
     createdDay: '2026-01-02',
     errorCount: errorCount,
-    correctStreak: 0
+    correctStreak: 0, correctCount: 0
   };
 }
 
@@ -48,7 +48,7 @@ function graduated(word: string, graduatedAt: number, lastCheckAt: number, pendi
     pendingRecheck: pending,
     failCount: pending,
     errorCount: errorCount,
-    correctStreak: 0
+    correctStreak: 0, correctCount: 0
   };
 }
 
@@ -111,7 +111,7 @@ export default function todayPoolTest() {
       const state = baseState();
       state.itemStates.push({
         userId: 'u2', wordKey: 'yak', passDays: 0, lastPassDay: '', showCount: 1,
-        lastAt: DAY_START + 1, createdDay: '', errorCount: 0, correctStreak: 0
+        lastAt: DAY_START + 1, createdDay: '', errorCount: 0, correctStreak: 0, correctCount: 0
       });
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       expect(entries.some((entry: PoolEntry) => entry.key === 'yak')).assertFalse();
@@ -146,6 +146,34 @@ export default function todayPoolTest() {
       expect(other.length).assertEqual(3);
       for (const entry of other) {
         expect(entry.errorCount).assertEqual(0);
+      }
+    });
+
+    it('carries_error_and_correct_counts', 0, () => {
+      const state = baseState();
+      const apple = state.itemStates.find((row: ItemState) => row.wordKey === 'apple');
+      if (apple) {
+        apple.correctCount = 4;
+      }
+      const cat = state.graduatedWords.find((row: GraduatedWord) => row.wordKey === 'cat');
+      if (cat) {
+        cat.correctCount = 2;
+      }
+      const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
+      const appleEntry = entries.find((entry: PoolEntry) => entry.key === 'apple');
+      const catEntry = entries.find((entry: PoolEntry) => entry.key === 'cat');
+      const zebraEntry = entries.find((entry: PoolEntry) => entry.key === 'zebra');
+      if (appleEntry) {
+        expect(appleEntry.correctCount).assertEqual(4);
+        expect(appleEntry.errorCount).assertEqual(0);
+      }
+      if (catEntry) {
+        expect(catEntry.correctCount).assertEqual(2);
+        expect(catEntry.errorCount).assertEqual(1);
+      }
+      if (zebraEntry) {
+        expect(zebraEntry.errorCount).assertEqual(2);
+        expect(zebraEntry.correctCount).assertEqual(0);
       }
     });
 

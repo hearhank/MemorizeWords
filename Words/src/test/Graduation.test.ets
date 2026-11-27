@@ -28,7 +28,7 @@ function addItem(state: AppState, key: string, passDays: number, createdDay: str
     lastAt: 0,
     createdDay: createdDay,
     errorCount: 0,
-    correctStreak: 0
+    correctStreak: 0, correctCount: 0
   };
   state.itemStates.push(item);
   return item;
@@ -68,7 +68,7 @@ function addGraduated(
     pendingRecheck: pendingRecheck,
     failCount: 0,
     errorCount: 0,
-    correctStreak: 0
+    correctStreak: 0, correctCount: 0
   };
   state.graduatedWords.push(word);
   return word;

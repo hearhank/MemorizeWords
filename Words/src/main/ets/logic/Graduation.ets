@@ -30,7 +30,8 @@ export function ensureGraduated(state: AppState, userId: string, wordKey: string
     pendingRecheck: 0,
     failCount: 0,
     errorCount: 0,
-    correctStreak: 0
+    correctStreak: 0,
+    correctCount: 0
   };
   state.graduatedWords.push(created);
   return created;
@@ -207,7 +208,8 @@ export function applyRecheckResult(
       lastAt: 0,
       createdDay: '',
       errorCount: 0,
-      correctStreak: 0
+      correctStreak: 0,
+      correctCount: 0
     };
     state.itemStates.push(item);
   }
@@ -221,9 +223,10 @@ export function applyRecheckResult(
   word.graduatedAt = 0;
   word.fiveTypesDoneAt = 0;
   word.pendingRecheck = 0;
-  // 降级重置出错计数，重新从 0 开始
+  // 降级重置出错计数与累计答对数，重新从 0 开始
   word.errorCount = 0;
   word.correctStreak = 0;
+  word.correctCount = 0;
   // check_count 与 fail_count 保留，便于统计抽查历史
 }
 

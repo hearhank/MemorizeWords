@@ -5,6 +5,8 @@
 export interface AttemptOutcome {
   errorCount: number;
   correctStreak: number;
+  // 累计答对次数：连对清零不影响它
+  correctCount: number;
 }
 
 // 连续答对多少次视为已消化
@@ -15,24 +17,27 @@ function safeCount(value: number | undefined): number {
 }
 
 // 答错 +1 并打断连对；答对 -1（不低于 0）并累加连对；连对满 STREAK_CLEAR 整体清零
+// correctCount 是累计答对次数，不参与清零
 export function attemptOutcome(errorCount: number, correctStreak: number,
-  correct: boolean): AttemptOutcome {
+  correctCount: number, correct: boolean): AttemptOutcome {
   const errors = safeCount(errorCount);
   const streak = safeCount(correctStreak);
+  const total = safeCount(correctCount);
   if (!correct) {
-    return { errorCount: errors + 1, correctStreak: 0 };
+    return { errorCount: errors + 1, correctStreak: 0, correctCount: total };
   }
   const next = errors - 1;
   const grown = streak + 1;
+  const hits = total + 1;
   if (grown >= STREAK_CLEAR) {
-    return { errorCount: 0, correctStreak: 0 };
+    return { errorCount: 0, correctStreak: 0, correctCount: hits };
   }
-  return { errorCount: next > 0 ? next : 0, correctStreak: grown };
+  return { errorCount: next > 0 ? next : 0, correctStreak: grown, correctCount: hits };
 }
 
 // 毕业、降级、重置进度时清零
 export function clearedOutcome(): AttemptOutcome {
-  return { errorCount: 0, correctStreak: 0 };
+  return { errorCount: 0, correctStreak: 0, correctCount: 0 };
 }
 
 export function isErrored(errorCount: number | undefined): boolean {

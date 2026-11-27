@@ -112,7 +112,7 @@ export default function schedulerTest() {
         lastAt: now - 1000,
         createdDay: todayKey(),
         errorCount: 0,
-        correctStreak: 0
+        correctStreak: 0, correctCount: 0
       };
       state.itemStates = [learned];
       const plan = buildQuiz(state, 'c1', now);
@@ -191,7 +191,7 @@ export default function schedulerTest() {
         graduated.push({
           userId: 'c1', wordKey: word, graduated: 1, fiveTypesDoneAt: 1, graduatedAt: 1,
           checkCount: 0, lastCheckAt: 0, lastCheckType: '', pendingRecheck: 0, failCount: 0,
-          errorCount: 0, correctStreak: 0
+          errorCount: 0, correctStreak: 0, correctCount: 0
         });
       }
       state.graduatedWords = graduated;

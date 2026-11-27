@@ -48,7 +48,7 @@ function addItem(state: AppState, key: string, createdDay: string = DAY): ItemSt
     lastAt: 0,
     createdDay: createdDay,
     errorCount: 0,
-    correctStreak: 0
+    correctStreak: 0, correctCount: 0
   };
   state.itemStates.push(item);
   return item;
@@ -88,7 +88,7 @@ function addGraduated(
     pendingRecheck: pendingRecheck,
     failCount: 0,
     errorCount: 0,
-    correctStreak: 0
+    correctStreak: 0, correctCount: 0
   };
   state.graduatedWords.push(word);
   return word;
@@ -306,7 +306,7 @@ export default function queueTest() {
       // 模拟今天先从音标 tab 练过 aɪ：不应再占当天集合的卡位
       state.phonemeStates.push({
         userId: USER, symbol: 'aɪ', score: 1, showCount: 1, lastAt: DAY_START + 10,
-        lastResult: 1, errorCount: 0, correctStreak: 0, studyDays: 0
+        lastResult: 1, errorCount: 0, correctStreak: 0, correctCount: 0, studyDays: 0
       });
       const plan = buildRound(ctx);
       expect(plan.phonemes.includes('aɪ')).assertFalse();

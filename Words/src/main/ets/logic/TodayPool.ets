@@ -21,6 +21,7 @@ export interface PoolEntry {
   key: string;
   source: string;
   errorCount: number;
+  correctCount: number;
   lastAt: number;
 }
 
@@ -56,14 +57,14 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     if (word.pendingRecheck === 1) {
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_RECHECK,
-        errorCount: errorOf(word.errorCount), lastAt: lastAt
+        errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount), lastAt: lastAt
       });
       continue;
     }
     if (word.graduated === 1 && word.lastCheckAt >= dayStart && word.lastCheckAt < dayEnd) {
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_SPOT,
-        errorCount: errorOf(word.errorCount), lastAt: lastAt
+        errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount), lastAt: lastAt
       });
     }
   }
@@ -78,6 +79,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     push({
       kind: ItemKind.PHONEME, key: symbol, source: POOL_SOURCE_PHONEME,
       errorCount: current ? errorOf(current.errorCount) : 0,
+      correctCount: current ? errorOf(current.correctCount) : 0,
       lastAt: current ? current.lastAt : 0
     });
   }
@@ -88,7 +90,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     }
     push({
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
-      errorCount: errorOf(item.errorCount), lastAt: item.lastAt
+      errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount), lastAt: item.lastAt
     });
   }
 

@@ -71,7 +71,8 @@ export function ensureItemState(state: AppState, userId: string, wordKey: string
     lastAt: 0,
     createdDay: createdDay,
     errorCount: 0,
-    correctStreak: 0
+    correctStreak: 0,
+    correctCount: 0
   };
   state.itemStates.push(created);
   return created;
@@ -113,7 +114,8 @@ export function materializeWord(state: AppState, userId: string, wordKey: string
     lastAt: 0,
     createdDay: day,
     errorCount: 0,
-    correctStreak: 0
+    correctStreak: 0,
+    correctCount: 0
   };
   state.itemStates.push(item);
   for (const type of WORD_QUIZ_TYPES) {

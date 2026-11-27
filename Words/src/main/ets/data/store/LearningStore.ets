@@ -894,18 +894,21 @@ export class LearningStore {
     if (item.question.kind === ItemKind.PHONEME) {
       const row = phonemeStateOf(state, userId, key);
       if (row) {
-        const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, correct);
+        const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak,
+          row.correctCount, correct);
         row.errorCount = next.errorCount;
         row.correctStreak = next.correctStreak;
+        row.correctCount = next.correctCount;
       }
       return;
     }
     const graduated = graduatedOf(state, userId, key);
     if (graduated) {
       const next: AttemptOutcome = attemptOutcome(graduated.errorCount, graduated.correctStreak,
-        correct);
+        graduated.correctCount, correct);
       graduated.errorCount = next.errorCount;
       graduated.correctStreak = next.correctStreak;
+      graduated.correctCount = next.correctCount;
       return;
     }
     const row = itemStateOf(state, userId, key);
@@ -913,9 +916,11 @@ export class LearningStore {
       // 池内练习时词条可能已被删除：静默跳过，不凭空造行
       return;
     }
-    const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, correct);
+    const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, row.correctCount,
+      correct);
     row.errorCount = next.errorCount;
     row.correctStreak = next.correctStreak;
+    row.correctCount = next.correctCount;
   }
 
   // 题目处理完（答对或三次答错）后应用抽查/补考结果，以首次作答判定对错
@@ -1312,9 +1317,11 @@ export class LearningStore {
     applyPhonemeResult(this.host.state, userId, symbol, correct, Date.now());
     const row = phonemeStateOf(this.host.state, userId, symbol);
     if (row) {
-      const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, correct);
+      const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak,
+        row.correctCount, correct);
       row.errorCount = next.errorCount;
       row.correctStreak = next.correctStreak;
+      row.correctCount = next.correctCount;
     }
     this.host.save();
   }

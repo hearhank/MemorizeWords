@@ -416,6 +416,14 @@ export struct RecordsView {
               .backgroundColor(Palette.warningSoft)
               .borderRadius(6)
           }
+          if (entry.correctCount > 0) {
+            Text(`✓${entry.correctCount}`)
+              .fontSize(11)
+              .fontColor(Palette.success)
+              .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+              .backgroundColor(Palette.successSoft)
+              .borderRadius(6)
+          }
         }
         .width('100%')
 
