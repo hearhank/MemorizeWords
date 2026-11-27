@@ -135,21 +135,11 @@ export struct RecordsView {
     return id.length > 0 && this.store.isPinnedItem(id, item.kind, item.key);
   }
 
+  // 收藏开关只翻转星标，不重算 favoriteCache也不重排列表：
+  // 行留到下次 refresh 才出现/消失，用户在同一位置再点一次就能反悔
   private togglePin(item: CardTarget): void {
     const id = this.userId();
     if (id.length === 0) {
-      return;
-    }
-    this.store.togglePinnedItem(id, item.kind, item.key);
-    this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
-    this.pinTick += 1;
-  }
-
-  // 收藏页只允许取消。不重算 favoriteCache：行会留到下次 refresh 才消失，
-  // 否则行上移会让同一位置的连点误删下一条收藏
-  private unpinItem(item: CardTarget): void {
-    const id = this.userId();
-    if (id.length === 0 || !this.store.isPinnedItem(id, item.kind, item.key)) {
       return;
     }
     this.store.togglePinnedItem(id, item.kind, item.key);
@@ -539,7 +529,7 @@ export struct RecordsView {
         PinButton({
           pinned: this.isPinned(item),
           diameter: 30,
-          onTap: () => this.unpinItem(item)
+          onTap: () => this.togglePin(item)
         })
       }
       SpeakerButton({
