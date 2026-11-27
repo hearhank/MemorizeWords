@@ -343,6 +343,11 @@ export class AppStore implements StoreHost {
     return this.learningStore.hasPracticeSeed(userId);
   }
 
+  // 打开首页/记录页时幂等做一次日初始化：结算音标学习天数 + 定下当天集合
+  beginDay(userId: string): void {
+    this.learningStore.beginDay(userId);
+  }
+
   dropSnapshotsOf(userId: string): void {
     this.learningStore.dropSnapshotsOf(userId);
   }

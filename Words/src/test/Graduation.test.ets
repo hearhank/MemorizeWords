@@ -6,11 +6,13 @@ import {
   SPOT_INTERVAL_MS,
   applyRecheckResult,
   applySpotResult,
+  checksToday,
   dailySpotQuota,
   sortSpotCandidates,
   spotCandidates,
   syncGraduation
 } from '../main/ets/logic/Graduation';
+import { spotBacklog } from '../main/ets/logic/Queue';
 
 const USER = 'u1';
 const DAY = '2026-01-01';
@@ -193,7 +195,20 @@ export default function graduationTest() {
       expect(row.failCount).assertEqual(1);
       expect(row.pendingRecheck).assertEqual(1);
       expect(row.lastCheckType).assertEqual('spelling');
-      expect(row.lastCheckAt).assertEqual(0);
+      // 挂补考后不会再进抽查候选，这里记下作答时间作排序与名额判定用
+      expect(row.lastCheckAt).assertEqual(5000);
+    });
+
+    it('checks_today_ignores_rechecks_and_downgraded_words', 0, () => {
+      const state = createEmptyState();
+      // 正常抽查（已毕业、不在补考中）
+      addGraduated(state, 'done', 1, 1000, 2000, 0);
+      // 待补考：由 spotBacklog 计入，不重复计入 checksToday
+      addGraduated(state, 'pending', 1, 1000, 2000, 1);
+      // 降级后的词不算毕业词
+      addGraduated(state, 'dropped', 0, 1000, 2000, 0);
+      expect(checksToday(state, USER, 1500, 2500)).assertEqual(1);
+      expect(spotBacklog(state, USER)).assertEqual(1);
     });
 
     it('recheck_correct_restores_without_new_check_count', 0, () => {

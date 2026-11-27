@@ -130,10 +130,14 @@ export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: numbe
 }
 
 // 当天已抽查个数：以 last_check_at 是否落在当天为准
+// 只统计"已完成抽查"（已毕业且不在补考中），待补考数另由 spotBacklog 计入
 export function checksToday(state: AppState, userId: string, dayStart: number, dayEnd: number): number {
   let count = 0;
   for (const word of state.graduatedWords) {
     if (word.userId !== userId) {
+      continue;
+    }
+    if (word.graduated !== 1 || word.pendingRecheck === 1) {
       continue;
     }
     if (word.lastCheckAt >= dayStart && word.lastCheckAt < dayEnd) {
@@ -164,6 +168,8 @@ export function applySpotResult(
   word.failCount += 1;
   word.pendingRecheck = 1;
   word.lastCheckType = type;
+  // 排序与当日名额判定需要一个"上次抽查作答"的时间锚；挂补考后不会再进抽查候选
+  word.lastCheckAt = now;
 }
 
 // 补考作答：答对恢复；答错降级，清空分数与通过记录后重新走毕业流程
@@ -209,10 +215,15 @@ export function applyRecheckResult(
   item.lastPassDay = '';
   item.showCount = 0;
   item.lastAt = now;
+  item.errorCount = 0;
+  item.correctStreak = 0;
   word.graduated = 0;
   word.graduatedAt = 0;
   word.fiveTypesDoneAt = 0;
   word.pendingRecheck = 0;
+  // 降级重置出错计数，重新从 0 开始
+  word.errorCount = 0;
+  word.correctStreak = 0;
   // check_count 与 fail_count 保留，便于统计抽查历史
 }
 

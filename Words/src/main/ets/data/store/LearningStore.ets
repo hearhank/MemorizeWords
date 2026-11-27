@@ -51,6 +51,7 @@ import {
   ensureTypeScore,
   graduatedOf,
   isNA,
+  itemStateOf,
   materializeWord,
   recordFallback,
   resetFallback,
@@ -70,7 +71,15 @@ import {
   refreshStage,
   secondPromptDue
 } from '../../logic/Consolidation';
-import { applyPhonemeResult, markPhonemeShown } from '../../logic/PhonemePlan';
+import { attemptOutcome, AttemptOutcome } from '../../logic/ErrorStats';
+import {
+  applyPhonemeResult,
+  ensureDailyPhonemes,
+  markPhonemeShown,
+  markPhonemeShownInDay,
+  phonemeStateOf,
+  settlePhonemeDays
+} from '../../logic/PhonemePlan';
 import {
   PracticeSeed,
   QuizContent,
@@ -520,11 +529,27 @@ export class LearningStore {
     return cards.length;
   }
 
+  // 当天日初始化：先结算过去的学习天数，再定下当天音标集合；每轮与页面挂载都可重复调用
+  beginDay(userId: string, now: number = Date.now()): void {
+    if (this.host.demo) {
+      return;
+    }
+    const state = this.host.state;
+    const day = todayKey();
+    const dayState = getDayState(state, userId, day);
+    const cfg = dailySettings(state, userId);
+    settlePhonemeDays(state, userId, day);
+    const count = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
+    ensureDailyPhonemes(state, userId, dayState, count);
+    this.host.save();
+  }
+
   // 一轮学习：按当前轮次生成内容并冻结题型，同时完成 show_count 与音标计数
   private startRound(userId: string, mode: string, includeNew: boolean): PlanResult {
     const now = Date.now();
     const state = this.host.state;
     const day = todayKey();
+    this.beginDay(userId, now);
     const dayState = getDayState(state, userId, day);
     const cfg = dailySettings(state, userId);
     if (dayState.studyRounds >= cfg.maxSessionsPerDay) {
@@ -532,7 +557,8 @@ export class LearningStore {
     }
     const roundIndex = nextRoundIndex(state, userId, day);
     const candidates: string[] = includeNew ? newWordCandidates(state, userId) : [];
-    const plan = buildRoundPlan(state, userId, now, roundIndex, candidates, this.disabledTypes());
+    const plan = buildRoundPlan(state, userId, now, roundIndex, candidates, this.disabledTypes(),
+      dayState.phonemes);
     if (plan.words.length === 0 && plan.phonemes.length === 0) {
       return { cards: [], reason: allUnitsGraduated(state, userId) ? REASON_ALL_DONE : REASON_NO_CARDS };
     }
@@ -563,6 +589,7 @@ export class LearningStore {
         markWordShown(state, userId, key, day, now);
       }
       markPhonemeShown(state, userId, plan.phonemes, now);
+      markPhonemeShownInDay(dayState, plan.phonemes);
     }
     const cards: SessionCard[] = [];
     for (const key of plan.words) {
@@ -842,8 +869,8 @@ export class LearningStore {
     await this.recordQuizAttempt(quiz, item, normWord(text) === item.question.key);
   }
 
-  // 逐次作答记入 day_score；音标即时计分，抽查/补考在题目处理完时更新毕业表
-  private tallyAnswer(userId: string, item: QuizItem, correct: boolean, now: number): void {
+  // 逐次作答记入 day_score；音标同时更新掌握分，抽查/补考在题目处理完时更新毕业表
+  private tallyDayScore(userId: string, item: QuizItem, correct: boolean, now: number): void {
     const state = this.host.state;
     if (item.question.kind === ItemKind.PHONEME) {
       applyPhonemeResult(state, userId, item.question.key, correct, now);
@@ -855,6 +882,40 @@ export class LearningStore {
       return;
     }
     tallyAttempt(state, userId, todayKey(), 'word', item.question.key, item.question.type, correct);
+  }
+
+  // 出错计数唯一写入口：每题首次作答记一次，与 noRound 无关（记录页练习也要计入）
+  private applyStatCount(userId: string, item: QuizItem, correct: boolean, first: boolean): void {
+    if (!first) {
+      return;
+    }
+    const state = this.host.state;
+    const key = item.question.key;
+    if (item.question.kind === ItemKind.PHONEME) {
+      const row = phonemeStateOf(state, userId, key);
+      if (row) {
+        const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, correct);
+        row.errorCount = next.errorCount;
+        row.correctStreak = next.correctStreak;
+      }
+      return;
+    }
+    const graduated = graduatedOf(state, userId, key);
+    if (graduated) {
+      const next: AttemptOutcome = attemptOutcome(graduated.errorCount, graduated.correctStreak,
+        correct);
+      graduated.errorCount = next.errorCount;
+      graduated.correctStreak = next.correctStreak;
+      return;
+    }
+    const row = itemStateOf(state, userId, key);
+    if (!row) {
+      // 池内练习时词条可能已被删除：静默跳过，不凭空造行
+      return;
+    }
+    const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, correct);
+    row.errorCount = next.errorCount;
+    row.correctStreak = next.correctStreak;
   }
 
   // 题目处理完（答对或三次答错）后应用抽查/补考结果，以首次作答判定对错
@@ -883,8 +944,11 @@ export class LearningStore {
     if (item.attempts === 1) {
       item.firstTry = correct ? 1 : 0;
     }
-    if (!this.host.demo && !quiz.noRound) {
-      this.tallyAnswer(quiz.userId, item, correct, now);
+    if (!this.host.demo) {
+      this.applyStatCount(quiz.userId, item, correct, item.attempts === 1);
+      if (!quiz.noRound) {
+        this.tallyDayScore(quiz.userId, item, correct, now);
+      }
     }
     if (correct) {
       item.resolved = true;
@@ -1246,6 +1310,12 @@ export class LearningStore {
       return;
     }
     applyPhonemeResult(this.host.state, userId, symbol, correct, Date.now());
+    const row = phonemeStateOf(this.host.state, userId, symbol);
+    if (row) {
+      const next: AttemptOutcome = attemptOutcome(row.errorCount, row.correctStreak, correct);
+      row.errorCount = next.errorCount;
+      row.correctStreak = next.correctStreak;
+    }
     this.host.save();
   }
 

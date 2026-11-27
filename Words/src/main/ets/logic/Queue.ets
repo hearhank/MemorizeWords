@@ -1,4 +1,4 @@
-import { AppState, GraduatedWord, ItemState } from '../model/Models';
+import { AppState, GraduatedWord, ItemState, PhonemeState } from '../model/Models';
 import { graduatedOf, itemStateOf } from './Score';
 import {
   SPOT_PER_ROUND,
@@ -7,7 +7,6 @@ import {
   sortSpotCandidates,
   spotCandidates
 } from './Graduation';
-import { pickPhonemes } from './PhonemePlan';
 
 // 可用学习池总量：每轮词数的 10 倍
 export function learningPoolSize(wordsPerSession: number): number {
@@ -42,6 +41,8 @@ export interface RoundContext {
   disabledTypes: string[];
   // 尚未学过的词，按课程顺序
   newCandidates: string[];
+  // 当天选中的音标集合；空数组表示今天还没定下集合（不再临时从 48 池随机）
+  dailyPhonemes: string[];
   now: number;
   random?: () => number;
 }
@@ -69,19 +70,26 @@ function shuffled<T>(list: T[], random?: () => number): T[] {
   return result;
 }
 
-// 当天已出过的音标个数：以 phoneme_state.last_at 是否落在当天为准
-export function phonemesShownToday(
-  state: AppState,
-  userId: string,
-  dayStart: number,
-  dayEnd: number
-): number {
-  let count = 0;
-  for (const item of state.phonemeStates) {
-    if (item.userId !== userId) {
-      continue;
+// 当天集合里已经展示过的音标；统计范围限定在集合内，避免从音标 tab 单独练的音标挤占名额
+export function shownInDailySet(state: AppState, userId: string, dayStart: number, dayEnd: number,
+  dailyPhonemes: string[]): Set<string> {
+  const shown: Set<string> = new Set<string>();
+  for (const symbol of dailyPhonemes) {
+    const item = state.phonemeStates.find(
+      (row: PhonemeState) => row.userId === userId && row.symbol === symbol
+    );
+    if (item && item.lastAt >= dayStart && item.lastAt < dayEnd) {
+      shown.add(symbol);
     }
-    if (item.lastAt >= dayStart && item.lastAt < dayEnd) {
+  }
+  return shown;
+}
+
+// 待补考存量：它也占当日抽查名额，先把欠账算进去
+export function spotBacklog(state: AppState, userId: string): number {
+  let count = 0;
+  for (const word of state.graduatedWords) {
+    if (word.userId === userId && word.pendingRecheck === 1) {
       count += 1;
     }
   }
@@ -153,14 +161,22 @@ function pushUnique(words: string[], key: string, limit: number): boolean {
 // 一轮构成：补考 → 抽查 → 未毕业词（随机）→ 新词 → 已毕业补位
 export function buildRound(ctx: RoundContext): RoundPlan {
   const state = ctx.state;
-  const shown = phonemesShownToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd);
-  const phonemeQuota = roundPhonemeQuota(
+  // 音标只从当天集合里取：已展示的排除，额度按剩余轮次均摊且不超过可用量
+  const shownSet = shownInDailySet(state, ctx.userId, ctx.dayStart, ctx.dayEnd, ctx.dailyPhonemes);
+  const available: string[] = [];
+  for (const symbol of ctx.dailyPhonemes) {
+    if (!shownSet.has(symbol)) {
+      available.push(symbol);
+    }
+  }
+  const quotaByRounds = roundPhonemeQuota(
     ctx.roundIndex,
     ctx.maxSessionsPerDay,
     ctx.phonemesPerDay,
-    shown,
+    shownSet.size,
     ctx.phonemeEnabled
   );
+  const phonemeQuota = Math.min(quotaByRounds, available.length);
   const wordSlots = Math.max(0, ctx.wordsPerSession - phonemeQuota);
   const words: string[] = [];
   const recheckWords: string[] = [];
@@ -195,11 +211,12 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 2. 抽查：每轮最多 2 个，受当天剩余额度约束
+  // 2. 抽查：每轮最多 2 个，受当天剩余额度约束（待补考存量也占名额）
   let spotRemaining = Math.max(
     0,
     dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay) -
-      checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd)
+      checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) -
+      spotBacklog(state, ctx.userId)
   );
   let spotCount = 0;
   const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now));
@@ -325,7 +342,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  const phonemes = pickPhonemes(state, ctx.userId, phonemeQuota, ctx.random);
+  const phonemes = available.slice(0, phonemeQuota);
   return {
     words: words,
     recheckWords: recheckWords,

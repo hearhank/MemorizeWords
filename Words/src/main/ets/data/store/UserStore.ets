@@ -14,10 +14,12 @@ import {
   clampTtsRate,
   newId,
   recallSecondsOf,
+  todayKey,
   ttsPersonOf,
   ttsRateOf
 } from '../../model/Models';
-import { dropCountedRoundsOf } from '../../logic/Scheduler';
+import { dropCountedRoundsOf, dailySettings, dayEndOf, dayStartOf, getDayState } from '../../logic/Scheduler';
+import { repickDailyPhonemes } from '../../logic/PhonemePlan';
 import { WORD_QUIZ_TYPES } from '../../logic/Score';
 import { FIRST_PACK_ID } from '../../logic/LibraryPacks';
 import { StoreHost } from './StoreHost';
@@ -138,6 +140,14 @@ export class UserStore {
     }
     if (phonemesPerDay !== undefined) {
       user.phonemesPerDay = phonemesPerDay < 0 ? undefined : phonemesPerDay;
+    }
+    // 当天集合立即按新设置重选：已展示的保留，只补差额
+    if (phonemesPerDay !== undefined || phonemeEnabled !== undefined) {
+      const now = Date.now();
+      const dayState = getDayState(this.host.state, userId, todayKey());
+      const cfg = dailySettings(this.host.state, userId);
+      const count = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
+      repickDailyPhonemes(this.host.state, userId, dayState, count, dayStartOf(now), dayEndOf(now));
     }
     this.host.markCardDirty();
     this.host.save();

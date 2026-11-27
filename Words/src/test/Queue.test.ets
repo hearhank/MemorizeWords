@@ -32,6 +32,7 @@ function makeCtx(state: AppState, roundIndex: number): RoundContext {
     phonemeEnabled: false,
     disabledTypes: [],
     newCandidates: [],
+    dailyPhonemes: [],
     now: NOW,
     random: () => 0.5
   };
@@ -275,10 +276,61 @@ export default function queueTest() {
       const on = makeCtx(state, 1);
       on.phonemesPerDay = 3;
       on.phonemeEnabled = true;
+      // 音标只从当天集合里取
+      on.dailyPhonemes = ['aɪ', 'iː', 'uː'];
       const planOn = buildRound(on);
       expect(planOn.phonemeQuota).assertEqual(1);
       expect(planOn.wordSlots).assertEqual(11);
       expect(planOn.phonemes.length).assertEqual(1);
+    });
+
+    it('phonemes_come_only_from_the_daily_set', 0, () => {
+      const state = createEmptyState();
+      const ctx = makeCtx(state, 1);
+      ctx.phonemesPerDay = 3;
+      ctx.phonemeEnabled = true;
+      ctx.dailyPhonemes = [];
+      const plan = buildRound(ctx);
+      // 当天集合为空时不再回退到 48 个音标全池
+      expect(plan.phonemeQuota).assertEqual(0);
+      expect(plan.phonemes.length).assertEqual(0);
+      expect(plan.wordSlots).assertEqual(12);
+    });
+
+    it('skips_phonemes_already_shown_today', 0, () => {
+      const state = createEmptyState();
+      const ctx = makeCtx(state, 1);
+      ctx.phonemesPerDay = 2;
+      ctx.phonemeEnabled = true;
+      ctx.dailyPhonemes = ['aɪ', 'iː'];
+      // 模拟今天先从音标 tab 练过 aɪ：不应再占当天集合的卡位
+      state.phonemeStates.push({
+        userId: USER, symbol: 'aɪ', score: 1, showCount: 1, lastAt: DAY_START + 10,
+        lastResult: 1, errorCount: 0, correctStreak: 0, studyDays: 0
+      });
+      const plan = buildRound(ctx);
+      expect(plan.phonemes.includes('aɪ')).assertFalse();
+      expect(plan.phonemes[0]).assertEqual('iː');
+    });
+
+    it('spot_backlog_eats_the_daily_quota', 0, () => {
+      const build = (backlog: number): string[] => {
+        const state = createEmptyState();
+        // 未毕业词足够填满卡位，避免第 7/8 步的毕业词补位干扰断言
+        for (let i = 0; i < 12; i++) {
+          addItem(state, `w${i}`);
+        }
+        for (let i = 0; i < backlog; i++) {
+          addGraduated(state, `r${i}`, 1, NOW - 30 * DAY_MS, NOW - 40 * DAY_MS, 1);
+        }
+        addGraduated(state, 'due', 1, NOW - 30 * DAY_MS, 0, 0);
+        return buildRound(makeCtx(state, 1)).words;
+      };
+      // 额度 = dailySpotQuota(12, 3) = 6：没有欠账时能抽到 due
+      expect(build(0).includes('due')).assertTrue();
+      expect(dailySpotQuota(12, 3)).assertEqual(6);
+      // 待补考占满额度后，当天不再新增抽查
+      expect(build(6).includes('due')).assertFalse();
     });
 
     it('introduced_today_counts_by_created_day_removed', 0, () => {

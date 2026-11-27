@@ -27,7 +27,7 @@ import {
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
-import { RoundContext, RoundPlan, buildRound } from './Queue';
+import { RoundContext, RoundPlan, buildRound, spotBacklog } from './Queue';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, settleDay, typeScoresOf } from './Score';
 import {
   checksToday,
@@ -1155,6 +1155,7 @@ export function buildRoundPlan(
   roundIndex: number,
   newCandidates: string[],
   disabledTypes: string[] = [],
+  dailyPhonemes: string[] = [],
   random?: () => number
 ): RoundPlan {
   const cfg = dailySettings(state, userId);
@@ -1172,6 +1173,7 @@ export function buildRoundPlan(
     phonemeEnabled: cfg.phonemeEnabled,
     disabledTypes: disabledTypes,
     newCandidates: newCandidates,
+    dailyPhonemes: dailyPhonemes,
     now: now,
     random: random
   };
@@ -1294,11 +1296,12 @@ export function spotDueCount(state: AppState, userId: string, now: number): numb
   return spotCandidates(state, userId, now).length;
 }
 
-// 当日抽查额度还剩多少
+// 当日抽查额度还剩多少（待补考存量也占名额）
 export function spotQuotaLeft(state: AppState, userId: string, now: number): number {
   const cfg = dailySettings(state, userId);
   const quota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay);
-  return Math.max(0, quota - checksToday(state, userId, dayStartOf(now), dayEndOf(now)));
+  return Math.max(0, quota - checksToday(state, userId, dayStartOf(now), dayEndOf(now)) -
+    spotBacklog(state, userId));
 }
 
 // 单元毕业推进与轮次计数（P4 接线用）
