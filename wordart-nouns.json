@@ -1,0 +1,75 @@
+{
+  "source": "Words/src/main/resources/rawfile/library_01.json",
+  "note": "名词（含名词短语），已排除 wordart 下已有图片的单词。按 20 个一组分批绘制。",
+  "existing": [
+    "ant","bear","bee","bird","camel","cat","chicken","cow","crab","crow",
+    "deer","dinosaur","dog","dolphin","duck","eagle","elephant","fox","frog","giraffe",
+    "goat","goose","horse","kangaroo","koala","lion","monkey","mosquito","mouse","owl",
+    "panda","parrot","penguin","pig","pigeon","rabbit","shark","sheep","snake","sparrow",
+    "spider","swan","tiger","turkey","turtle","whale","wolf","worm","zebra"
+  ],
+  "batches": [
+    {
+      "batch": 1,
+      "words": ["ruler","pencil","eraser","crayon","pen","bag","book","pencil box","bread","egg","milk","juice","water","cake","rice","fish","plate","apple","banana","pear"]
+    },
+    {
+      "batch": 2,
+      "words": ["school","zoo","face","ear","eye","nose","mouth","arm","hand","head","body","leg","foot","chair","desk","cap","ball","car","boat","map"]
+    },
+    {
+      "batch": 3,
+      "words": ["toy","box","watermelon","strawberry","grape","fruit","kite","classroom","window","blackboard","light","picture","door","computer","fan","wall","floor","TV","schoolbag","storybook"]
+    },
+    {
+      "batch": 4,
+      "words": ["candy","notebook","key","hair","shoe","glasses","hat","bed","phone","table","sofa","fridge","beef","noodles","soup","vegetable","chopsticks","bowl","fork","knife"]
+    },
+    {
+      "batch": 5,
+      "words": ["spoon","tomato","potato","carrot","hen","garden","farm","clothes","pants","dress","skirt","coat","sweater","sock","shorts","jacket","shirt","glove","scarf","umbrella"]
+    },
+    {
+      "batch": 6,
+      "words": ["sunglasses","robot","park","sandwich","salad","hamburger","ice cream","tea","onion","clock","plant","bottle","bike","photo","house","flower","forest","river","lake","mountain"]
+    },
+    {
+      "batch": 7,
+      "words": ["hill","tree","bridge","building","village","shop","letter","island","cave","snowman","snow","leaf","chocolate","bamboo","museum","post office","bookstore","cinema","hospital","bus"]
+    },
+    {
+      "batch": 8,
+      "words": ["plane","taxi","ship","subway","train","helmet","sled","ferry","supermarket","dictionary","mooncake","moon","puzzle","club","factory","gym","grass","mud","hall","magazine","hotel","lamp","gift","beach","basket","badminton","star","cheetah","restaurant","pizza","street","cup","quilt","telephone","baseball","card","ring","bookcase","room","radio","tape","tennis","bat","volleyball","burger","T-shirt","trousers","store","guitar","chess"]
+    },
+    {
+      "batch": 9,
+      "words": ["drum","piano","violin","mum","brother","student","pupil","teacher","boy","girl","friend","father","dad","man","woman","mother","sister","grandmother","grandma","grandfather","grandpa","family","children","child","parents","cousin","uncle","aunt","doctor","cook","driver","farmer","nurse","people","puppy","worker","postman","police officer","fisherman","scientist","pilot","coach","reporter","secretary","musician","son","mom","daughter","classmate","kid"]
+    }
+  ],
+  "todo": [
+    "ruler","pencil","eraser","crayon","pen","bag","book","pencil box","bread","egg",
+    "milk","juice","water","cake","rice","fish","plate","apple","banana","pear",
+    "school","zoo","face","ear","eye","nose","mouth","arm","hand","head",
+    "body","leg","foot","chair","desk","cap","ball","car","boat","map",
+    "toy","box","watermelon","strawberry","grape","fruit","kite","classroom","window","blackboard",
+    "light","picture","door","computer","fan","wall","floor","TV","schoolbag","storybook",
+    "candy","notebook","key","hair","shoe","glasses","hat","bed","phone","table",
+    "sofa","fridge","beef","noodles","soup","vegetable","chopsticks","bowl","fork","knife",
+    "spoon","tomato","potato","carrot","hen","garden","farm","clothes","pants","dress",
+    "skirt","coat","sweater","sock","shorts","jacket","shirt","glove","scarf","umbrella",
+    "sunglasses","robot","park","sandwich","salad","hamburger","ice cream","tea","onion","clock",
+    "plant","bottle","bike","photo","house","flower","forest","river","lake","mountain",
+    "hill","tree","bridge","building","village","shop","letter","island","cave","snowman",
+    "snow","leaf","chocolate","bamboo","museum","post office","bookstore","cinema","hospital","bus",
+    "plane","taxi","ship","subway","train","helmet","sled","ferry","supermarket","dictionary",
+    "mooncake","moon","puzzle","club","factory","gym","grass","mud","hall","magazine",
+    "hotel","lamp","gift","beach","basket","badminton","star","cheetah","restaurant","pizza",
+    "street","cup","quilt","telephone","baseball","card","ring","bookcase","room","radio",
+    "tape","tennis","bat","volleyball","burger","T-shirt","trousers","store","guitar","chess",
+    "drum","piano","violin","mum","brother","student","pupil","teacher","boy","girl",
+    "friend","father","dad","man","woman","mother","sister","grandmother","grandma","grandfather",
+    "grandpa","family","children","child","parents","cousin","uncle","aunt","doctor","cook",
+    "driver","farmer","nurse","people","puppy","worker","postman","police officer","fisherman","scientist",
+    "pilot","coach","reporter","secretary","musician","son","mom","daughter","classmate","kid"
+  ]
+}
