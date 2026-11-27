@@ -30,6 +30,9 @@ import phonemePlanTest from './PhonemePlan.test';
 import schedulerFlowTest from './SchedulerFlow.test';
 import roundContentTest from './RoundContent.test';
 import rowConsistencyTest from './RowConsistency.test';
+import errorStatsTest from './ErrorStats.test';
+import phonemeDayTest from './PhonemeDay.test';
+import todayPoolTest from './TodayPool.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -62,6 +65,9 @@ export default function testsuite() {
   schedulerFlowTest();
   roundContentTest();
   rowConsistencyTest();
+  errorStatsTest();
+  phonemeDayTest();
+  todayPoolTest();
   libraryPacksTest();
   quizQueueTest();
 }

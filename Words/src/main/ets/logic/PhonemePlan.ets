@@ -1,5 +1,6 @@
-import { AppState, PhonemeState } from '../model/Models';
+import { AppState, DayState, PhonemeState } from '../model/Models';
 import { PHONEMES, PhonemeInfo } from '../data/PhonemeData';
+import { isErrored } from './ErrorStats';
 
 // 音标分数上限；48 个全部到 5 分视为全部掌握
 export const PHONEME_MAX_SCORE: number = 5;
@@ -10,7 +11,7 @@ export const PHONEME_MODE_QUIZ: string = 'quiz';
 
 interface PhonemePick {
   symbol: string;
-  showCount: number;
+  studyDays: number;
   tie: number;
 }
 
@@ -44,7 +45,8 @@ export function ensurePhonemeState(state: AppState, userId: string, symbol: stri
   return created;
 }
 
-// 48 个音标全池，按练习次数升序，同值随机
+// 48 个音标全池，按已计入的学习天数升序（学得少的优先），同值随机
+// showCount 仍由 markPhonemeShown 累加，但只作统计，不再参与选题
 export function pickPhonemes(
   state: AppState,
   userId: string,
@@ -60,13 +62,13 @@ export function pickPhonemes(
     const current = phonemeStateOf(state, userId, info.symbol);
     picks.push({
       symbol: info.symbol,
-      showCount: current ? current.showCount : 0,
+      studyDays: current && current.studyDays ? current.studyDays : 0,
       tie: rnd()
     });
   }
   picks.sort((a: PhonemePick, b: PhonemePick) => {
-    if (a.showCount !== b.showCount) {
-      return a.showCount - b.showCount;
+    if (a.studyDays !== b.studyDays) {
+      return a.studyDays - b.studyDays;
     }
     return a.tie - b.tie;
   });
@@ -75,6 +77,109 @@ export function pickPhonemes(
     result.push(picks[i].symbol);
   }
   return result;
+}
+
+// 学习天数上限：达到后回绕到 0，避免 16 位整数溢出
+export const STUDY_DAYS_WRAP: number = 65536;
+
+export interface DayRange {
+  start: number;
+  end: number;
+}
+
+// 'YYYY-MM-DD' → 当天 [start, end) 区间，与 dayStartOf / dayEndOf 同一口径
+export function dayRangeOf(dayText: string): DayRange {
+  const parts = dayText.split('-');
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (!(year > 0) || !(month > 0) || !(day > 0)) {
+    return { start: 0, end: 0 };
+  }
+  const start = new Date(year, month - 1, day, 0, 0, 0, 0).getTime();
+  return { start: start, end: start + 24 * 60 * 60 * 1000 };
+}
+
+export function nextStudyDays(current: number): number {
+  const base = current === undefined || current < 0 ? 0 : current;
+  return (base + 1) % STUDY_DAYS_WRAP;
+}
+
+// 当天集合为空时按学习天数升序选 count 个；非空直接返回，供每轮幂等调用
+export function ensureDailyPhonemes(state: AppState, userId: string, day: DayState,
+  count: number, random?: () => number): string[] {
+  if (Array.isArray(day.phonemes) && day.phonemes.length > 0) {
+    return day.phonemes;
+  }
+  const picked = count > 0 ? pickPhonemes(state, userId, count, random) : [];
+  day.phonemes = picked;
+  return picked;
+}
+
+// 设置变更后重选：今天已展示过的保留，只补差额；数量调小时不删已展示的
+export function repickDailyPhonemes(state: AppState, userId: string, day: DayState, count: number,
+  dayStart: number, dayEnd: number, random?: () => number): string[] {
+  const want = count > 0 ? count : 0;
+  const existing = Array.isArray(day.phonemes) ? day.phonemes : [];
+  const next: string[] = [];
+  for (const symbol of existing) {
+    const current = phonemeStateOf(state, userId, symbol);
+    if (current && current.lastAt >= dayStart && current.lastAt < dayEnd) {
+      next.push(symbol);
+    }
+  }
+  if (next.length < want) {
+    const candidates = pickPhonemes(state, userId, want, random);
+    for (const symbol of candidates) {
+      if (next.length >= want) {
+        break;
+      }
+      if (!next.includes(symbol)) {
+        next.push(symbol);
+      }
+    }
+  }
+  day.phonemes = next;
+  return next;
+}
+
+// 次日结算：过去未结算的日子里，被排进轮次且错误已消化的音标学习天数 +1
+export function settlePhonemeDays(state: AppState, userId: string, today: string): number {
+  let counted = 0;
+  for (const day of state.days) {
+    if (day.userId !== userId) {
+      continue;
+    }
+    if (day.date >= today) {
+      continue;
+    }
+    if (day.phonemesSettled === 1) {
+      continue;
+    }
+    const shown = Array.isArray(day.phonemesShown) ? day.phonemesShown : [];
+    for (const symbol of shown) {
+      const current = ensurePhonemeState(state, userId, symbol);
+      if (isErrored(current.errorCount)) {
+        continue;
+      }
+      current.studyDays = nextStudyDays(current.studyDays);
+      counted += 1;
+    }
+    day.phonemesSettled = 1;
+  }
+  return counted;
+}
+
+// 当天实际排进普通轮的音标并入当日集合，去重
+export function markPhonemeShownInDay(day: DayState, symbols: string[]): void {
+  if (!Array.isArray(day.phonemesShown)) {
+    day.phonemesShown = [];
+  }
+  for (const symbol of symbols) {
+    if (symbol.length > 0 && !day.phonemesShown.includes(symbol)) {
+      day.phonemesShown.push(symbol);
+    }
+  }
 }
 
 // 首次学习或上次答错先出学习卡，其余直接出练习卡

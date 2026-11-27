@@ -45,16 +45,19 @@ export default function phonemePlanTest() {
       expect(last.score).assertEqual(PHONEME_MAX_SCORE);
     });
 
-    it('picks_by_show_count_ascending', 0, () => {
+    it('picks_by_study_days_ascending', 0, () => {
       const state = createEmptyState();
       for (const info of PHONEMES) {
         const current = ensurePhonemeState(state, USER, info.symbol);
-        current.showCount = 5;
+        current.studyDays = 5;
+        current.showCount = 9;
       }
-      const rare = ensurePhonemeState(state, USER, 'æ');
-      rare.showCount = 0;
+      // 选题只看学习天数，同一天内被抽中多次（showCount）不再插队
+      const fresh = ensurePhonemeState(state, USER, 'æ');
+      fresh.studyDays = 0;
+      fresh.showCount = 7;
       const once = ensurePhonemeState(state, USER, 'ɪ');
-      once.showCount = 1;
+      once.studyDays = 1;
       const picked = pickPhonemes(state, USER, 2, () => 0.5);
       expect(picked.length).assertEqual(2);
       expect(picked.includes('æ')).assertTrue();
