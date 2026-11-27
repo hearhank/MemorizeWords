@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry, letterNameForPhoneme } from '../data/AlphabetData';
-import { PHONEMES, PhonemeInfo, IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments,
-  phonemeColorFor, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayPhoneme,
+  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
 import { userLibraries, findEntry } from '../logic/Scheduler';
@@ -15,6 +15,7 @@ import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
 import { wordArtOf } from '../common/WordArt';
+import { IpaLine } from './IpaLine';
 
 // 音标卡的示例单词最多展示几个
 const EXAMPLE_LIMIT: number = 4;
@@ -28,7 +29,7 @@ export struct CardView {
   @Prop cardIndex: number = 0;
   @Prop cardTotal: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
-  // 音标拆成独立的大号音符块，方便逐个点击
+  // 音标默认整段显示，点击后拆成独立音标块逐个查看
   @State ipaExpanded: boolean = false;
   // 词库未收录时自动在线查询，查到完整结果再提示添加到词典
   @State lookupBusy: boolean = false;
@@ -383,10 +384,6 @@ export struct CardView {
     return this.store.phonemeExamples(user.id, this.cardKey);
   }
 
-  private segments(): IpaSegment[] {
-    return ipaSegments(this.wordIpa());
-  }
-
   private listenWord(): void {
     const entry = this.entry();
     TtsService.get().speak(entry ? entry.word : this.cardKey);
@@ -514,63 +511,14 @@ export struct CardView {
       .width('100%')
 
       if (this.wordIpa().length > 0) {
-        Row({ space: 8 }) {
-          if (!this.ipaExpanded) {
-            Text() {
-              ForEach(this.segments(), (segment: IpaSegment, index: number) => {
-                if (segment.symbol.length > 0) {
-                  Span(segment.text)
-                    .fontColor(phonemeColorFor(segment.symbol))
-                    .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
-                    .onClick(() => this.onOpenPhoneme(segment.symbol))
-                } else {
-                  Span(segment.text)
-                    .fontColor(Palette.sub)
-                }
-              }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
-            }
-            .fontSize(20)
-            .textAlign(TextAlign.Center)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          } else {
-            // 打散：拉开音标间距，并给每个音标左右留白，点击宽度约翻倍
-            Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center,
-              alignItems: ItemAlign.Baseline }) {
-              ForEach(this.segments(), (segment: IpaSegment, index: number) => {
-                if (segment.symbol.length > 0) {
-                  Text(segment.text)
-                    .fontSize(20)
-                    .fontColor(phonemeColorFor(segment.symbol))
-                    .decoration({ type: TextDecorationType.Underline, color: phonemeColorFor(segment.symbol) })
-                    .padding({ left: 8, right: 8 })
-                    .margin({ left: 2, right: 2 })
-                    .onClick(() => this.onOpenPhoneme(segment.symbol))
-                } else {
-                  Text(segment.text)
-                    .fontSize(20)
-                    .fontColor(Palette.sub)
-                    .margin({ left: 2, right: 2 })
-                }
-              }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
-            }
-            .layoutWeight(1)
-          }
-
-          Text(this.ipaExpanded ? this.t('Merge', '合并') : this.t('Split', '拆开'))
-            .fontSize(11)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(Palette.primary)
-            .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(8)
-            .onClick(() => {
-              this.ipaExpanded = !this.ipaExpanded;
-            })
-        }
-        .width('100%')
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
+        IpaLine({
+          ipa: this.wordIpa(),
+          expanded: this.ipaExpanded,
+          onToggle: (expanded: boolean) => {
+            this.ipaExpanded = expanded;
+          },
+          onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol)
+        })
       }
 
       // 变形词（studies 等）标注与原形的关系，点击打开原形卡片
