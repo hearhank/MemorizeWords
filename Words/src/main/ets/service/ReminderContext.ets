@@ -10,4 +10,5 @@ export interface ReminderContext {
   ungraduatedTotal(userId: string): number;
   spotDueTotal(userId: string): number;
   bundleName(): string;
+  notificationEnabled(): Promise<boolean>;
 }

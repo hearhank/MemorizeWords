@@ -1,4 +1,5 @@
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
+import { notificationManager } from '@kit.NotificationKit';
 import { ReminderContext } from './ReminderContext';
 import { reminderDaysOfWeek, roundsFinishedToday } from '../logic/Scheduler';
 import { todayKey } from '../model/Models';
@@ -15,6 +16,12 @@ export class ReminderService {
     if (!settings.reminderEnabled) {
       await ReminderService.cancel(settings.reminderId);
       await store.setReminderId(0);
+      return;
+    }
+    // 通知开关没开时发不出去：记一条错误就返回，授权框由用户开启提醒时主动请求
+    const allowed = await store.notificationEnabled();
+    if (!allowed) {
+      reportError('reminder', 'permission', 'Notification permission is off');
       return;
     }
     const user = store.activeUser();
@@ -42,6 +49,8 @@ export class ReminderService {
         : (zh ? '完成今天的学习轮次，坚持一点就会记住。'
           : 'Finish today\'s rounds to keep your words.'),
       notificationId: NOTIFICATION_ID,
+      // 服务提醒槽位：是否横幅/声音由系统通知设置决定，应用不强制
+      slotType: notificationManager.SlotType.SERVICE_INFORMATION,
       wantAgent: {
         pkgName: store.bundleName(),
         abilityName: ABILITY_NAME

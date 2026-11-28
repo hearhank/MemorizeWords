@@ -219,6 +219,17 @@
 - 验证：`run-tests.ps1` 322 → 336 全绿；`check-i18n.ps1` 通过；真机已验证设置修改与用户切换持久化、词库/单元/固定错词结构、全新安装建库。`round_log`/`cursor`/`message`/`milestone`/`cleanup_done` 的真机回归待补。
 - 遗留：`app_meta` 为纯 key/value 表，不纳入 RowShape；`library.ord` 与 `user.pause_new_ratio` 为历史遗留无用列，留待统一清账。
 
+#### 提醒接入系统通知权限（代码完成，待真机）
+
+- 目标：提醒不再假设通知权限已开。开启提醒时主动申请系统授权，提醒的展现形式（横幅/锁屏/声音）交系统决定，应用不强制。
+- 改动：
+  - `service/ReminderContext.ets`：接口新增 `notificationEnabled(): Promise<boolean>`。
+  - `data/AppStore.ets`：新增 `notificationEnabled()`（查询，异常返回 false）与 `requestNotificationPermission()`（未开时调 `requestEnableNotification(context)`，返回最终开关状态）；`updateSettings` 在「提醒由关到开」时先申请权限，再走原有 `refreshReminder()` 重排。
+  - `service/ReminderService.ets`：发布前查 `store.notificationEnabled()`，未开时记一条 `reminder/permission` 错误并返回，不再反复尝试发布；`ReminderRequestAlarm` 显式指定 `slotType = SERVICE_INFORMATION`，提醒方式交给系统通知设置。
+- 取舍：`slotType` 用服务提醒槽位（`SERVICE_INFORMATION`），因为每日提醒属于信息服务而非社交通信，系统会按该槽位的用户设置决定是否横幅/响铃。
+- 验证：`run-tests.ps1` 362 全绿；`check-i18n.ps1` 通过；`AppStore.ets` 无 IDE 诊断。真机待验：开启提醒弹授权框、授权后提醒可达、拒权后只留一条 permission 错误、已授权改时间替换旧提醒。
+- 遗留：权限被用户在系统设置里关闭时不会二次弹框，仅记一条错误（系统授权框每应用只弹有限次，静默失败更可控）。
+
 #### B1 落盘成本显式标脏（代码完成，待真机）
 
 - 目标：`flushState()` 原先无条件把 13 个域置脏，每次落盘都要对全表重建签名；改为按修改点标脏。

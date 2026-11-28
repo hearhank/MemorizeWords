@@ -25,6 +25,7 @@ import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
+import { notificationManager } from '@kit.NotificationKit';
 import { ReminderContext } from '../service/ReminderContext';
 import { monthRounds, weekRounds } from '../logic/Records';
 import { ReminderService } from '../service/ReminderService';
@@ -410,6 +411,32 @@ export class AppStore implements StoreHost, ReminderContext {
     ReminderService.reschedule(this).catch(() => {});
   }
 
+  // 系统通知开关：提醒发布前先查，未开时不尝试发布
+  async notificationEnabled(): Promise<boolean> {
+    try {
+      return await notificationManager.isNotificationEnabled();
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // 用户主动开启提醒时请求一次系统授权；是否弹框由系统决定
+  async requestNotificationPermission(): Promise<boolean> {
+    const context = this.context;
+    if (context === null) {
+      return false;
+    }
+    try {
+      if (await notificationManager.isNotificationEnabled()) {
+        return true;
+      }
+      await notificationManager.requestEnableNotification(context as common.UIAbilityContext);
+      return await notificationManager.isNotificationEnabled();
+    } catch (error) {
+      return false;
+    }
+  }
+
   async renameUser(userId: string, name: string): Promise<void> {
     return this.userStore.renameUser(userId, name);
   }
@@ -539,7 +566,12 @@ export class AppStore implements StoreHost, ReminderContext {
     const before = this.state.settings;
     const reminderChanged = before.reminderEnabled !== next.reminderEnabled ||
       before.reminderHour !== next.reminderHour || before.reminderMinute !== next.reminderMinute;
+    // 从关到开：先申请系统通知权限，再发布提醒
+    const enablingReminder = next.reminderEnabled && !before.reminderEnabled;
     await this.userStore.updateSettings(next);
+    if (enablingReminder) {
+      await this.requestNotificationPermission();
+    }
     if (reminderChanged) {
       this.refreshReminder();
     }
