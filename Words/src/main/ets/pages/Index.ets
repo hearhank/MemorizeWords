@@ -592,13 +592,14 @@ struct Index {
   }
 
   // 短时巩固：沿用第 1 轮冻结的抽样与题型，按普通练习流程进入
-  private startConsolidation(): void {
+  // replay = true：从消息中心补练，不计任何一轮的完成
+  private startConsolidation(replay: boolean = false): void {
     const user = this.store.activeUser();
     if (!user) {
       this.toast(this.t('Add a user first', '请先添加用户'));
       return;
     }
-    const reason = this.store.startConsolidationQuiz(user.id);
+    const reason = this.store.startConsolidationQuiz(user.id, replay);
     if (reason.length > 0) {
       this.toast(this.reasonText(reason));
       this.bump();
@@ -1235,7 +1236,7 @@ struct Index {
             this.route = 'report';
             this.bump();
           },
-          onConsolidation: () => this.startConsolidation()
+          onConsolidation: () => this.startConsolidation(true)
         })
       }
     }

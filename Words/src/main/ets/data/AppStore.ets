@@ -277,8 +277,8 @@ export class AppStore implements StoreHost, ReminderContext {
   }
 
   // 点击巩固提示后开始巩固练习
-  startConsolidationQuiz(userId: string): string {
-    return this.learningStore.startConsolidationQuiz(userId);
+  startConsolidationQuiz(userId: string, replay: boolean = false): string {
+    return this.learningStore.startConsolidationQuiz(userId, Date.now(), replay);
   }
 
   // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功

@@ -1149,12 +1149,13 @@ export class LearningStore {
       const cfg = dailySettings(state, quiz.userId);
       startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
         cfg.maxSessionsPerDay === 1, this.disabledTypes());
+      // 只有普通轮写「完成第 N 轮」；巩固轮有自己的消息
+      this.logProgress(quiz.userId);
     }
     quiz.roundDone = true;
     this.recordRound(quiz);
     this.settleToday(quiz.userId, now);
     advanceCursorIfGraduated(state, quiz.userId, now);
-    this.logProgress(quiz.userId);
     this.host.syncNotices();
     await this.host.persist();
     this.host.publishCard();
@@ -1251,7 +1252,7 @@ export class LearningStore {
   }
 
   // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值
-  startConsolidationQuiz(userId: string, now: number = Date.now()): string {
+  startConsolidationQuiz(userId: string, now: number = Date.now(), replay: boolean = false): string {
     const state = this.host.state;
     const chain = chainOf(state, userId);
     if (!chain) {
@@ -1286,32 +1287,35 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_CARDS;
     }
-    // 窗口内点开始就锁定本次巩固，之后晚完成也不再判超时
-    if (active) {
+    // 窗口内点开始就锁定本次巩固，之后晚完成也不再判超时。
+    // 从消息补练（replay）不算任何一轮的完成：链可能已被后续轮次替换。
+    if (active && !replay) {
       if (chain.stage === STAGE_WAITING5) {
         markFirstStarted(chain, now);
       } else {
         markSecondStarted(chain, now);
       }
     }
-    // 错过窗口的补练走 noRound：不计今日轮次，也不写完成消息
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), !active, 1, 'consolidation');
+    // replay 与作废链都走 noRound：不计今日轮次，也不写完成消息
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), replay || !active, 1, 'consolidation');
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();
     return REASON_NONE;
   }
 
-  // 完成一轮练习后记录学习进度
+  // 完成一轮练习后记录学习进度。轮次用 study_rounds：与首页「第 N/M 轮」同口径，
+  // 不把巩固轮算进来，否则会出现“消息说第 6 轮、首页显示第 5 轮”。
   private logProgress(userId: string): void {
     const day = getDayState(this.host.state, userId, todayKey());
     const zh = this.host.state.settings.uiLanguage === 'zh';
     const target = dailySettings(this.host.state, userId).maxSessionsPerDay;
+    const done = day.studyRounds;
     this.host.logMessage('progress',
-      zh ? `完成第 ${day.rounds} 轮` : `Round ${day.rounds} complete`,
-      day.rounds >= target
+      zh ? `完成第 ${done} 轮` : `Round ${done} complete`,
+      done >= target
         ? (zh ? '今天的学习目标已完成，继续保持。' : 'Today\'s goal is done. Keep it up.')
-        : (zh ? `今天已完成 ${day.rounds} / ${target} 轮。` : `${day.rounds} / ${target} rounds done today.`));
+        : (zh ? `今天已完成 ${done} / ${target} 轮。` : `${done} / ${target} rounds done today.`));
   }
 
   // 练习已经走到小结（所有题都处理完）时，确保本轮计入今日轮次；重复调用不会多记
