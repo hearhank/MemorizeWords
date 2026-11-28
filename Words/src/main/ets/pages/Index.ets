@@ -1225,7 +1225,16 @@ struct Index {
       } else if (this.route === 'messages') {
         MessagesView({
           revision: this.revision,
-          onBack: () => this.back()
+          onBack: () => this.back(),
+          onReview: () => this.startReview(),
+          onExportBackup: () => {
+            this.exportBackup();
+          },
+          onOpenReport: () => {
+            this.nav.enter('report', 'main');
+            this.route = 'report';
+            this.bump();
+          }
         })
       }
     }

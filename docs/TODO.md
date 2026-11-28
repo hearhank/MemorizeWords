@@ -240,5 +240,5 @@
 
 > 与 B0–B5 的数据层改动放在一起排查会互相干扰，所以排到架构批次之后。
 
-- [ ] 用户信息页内容垂直居中，改为从顶部往下排列。定位线索：`view/UserView.ets` 内没有 `justifyContent(FlexAlign.Center)`，居中可能来自父容器或别的页面，动手前先确认是哪一页。
-- [ ] 消息列表的复习提醒写着「点击开始复习 / Tap to review」，但消息行没有绑定点击事件，点了没反应。文案来源 `data/store/MessageStore.ets:71-77`；`view/MessagesView.ets` 的消息行缺 `onClick`，应按消息 kind 路由（review → 开始复习，backup → 导出备份，progress → 报告页）。
+- [x] 用户信息页内容垂直居中 → 已修。根因不是 `justifyContent`，而是 `view/UserView.ets` 的 `Scroll` 没设 `.align()`，而 Scroll 的内容对齐默认是居中，内容不足一屏时就被推成垂直居中。已补 `.align(Alignment.TopStart)`。
+- [x] 消息列表的复习提醒写着「点击开始复习」但点了没反应 → 已修。`view/MessagesView.ets` 新增 `onReview`/`onExportBackup`/`onOpenReport` 回调，按 `kind` 路由（review → 开始复习，backup → 导出备份，progress → 报告页），带动作的行右侧显示 `›`；其余 kind 不加点击态。

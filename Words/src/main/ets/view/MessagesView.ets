@@ -9,6 +9,9 @@ export struct MessagesView {
   store: AppStore = AppStore.get();
   @Prop revision: number = 0;
   onBack: () => void = () => {};
+  onReview: () => void = () => {};
+  onExportBackup: () => void = () => {};
+  onOpenReport: () => void = () => {};
 
   aboutToAppear(): void {
     this.store.syncNotices();
@@ -72,6 +75,25 @@ export struct MessagesView {
     return Palette.primarySoft;
   }
 
+  // 只有这三类消息带可执行动作，其余仅作记录
+  private hasAction(kind: string): boolean {
+    return kind === 'review' || kind === 'backup' || kind === 'progress';
+  }
+
+  private openMessage(kind: string): void {
+    if (kind === 'review') {
+      this.onReview();
+      return;
+    }
+    if (kind === 'backup') {
+      this.onExportBackup();
+      return;
+    }
+    if (kind === 'progress') {
+      this.onOpenReport();
+    }
+  }
+
   build() {
     Column() {
       Row() {
@@ -127,6 +149,11 @@ export struct MessagesView {
                     Text(this.timeText(message.createdAt))
                       .fontSize(11)
                       .fontColor(Palette.sub)
+                    if (this.hasAction(message.kind)) {
+                      Text('›')
+                        .fontSize(16)
+                        .fontColor(Palette.primary)
+                    }
                   }
                   .width('100%')
                   Text(message.title)
@@ -144,6 +171,11 @@ export struct MessagesView {
                 .padding(14)
                 .backgroundColor(Palette.surface)
                 .borderRadius(14)
+                .onClick(() => {
+                  if (this.hasAction(message.kind)) {
+                    this.openMessage(message.kind);
+                  }
+                })
               }, (message: AppMessage) => message.id)
             }
             .width('100%')

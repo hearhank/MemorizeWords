@@ -228,6 +228,8 @@ export struct UserView {
         .width('100%')
       }
       .layoutWeight(1)
+      // Scroll 的内容对齐默认是居中：内容不足一屏时会被推成垂直居中，这里强制顶端对齐
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
     }
     .width('100%')
