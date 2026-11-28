@@ -51,6 +51,9 @@ export struct RecordsView {
   @State page: number = 0;
   // 收藏开关后的重绘计数器：拼进行 key，避免整页刷新把页码打回第一页
   @State pinTick: number = 0;
+  // 薄弱项 / 毕业两个过滤的总数，只在 refresh() 里算一次
+  @State weakTotal: number = 0;
+  @State gradTotal: number = 0;
   // 列表在 refresh() 里现算并缓存，避免渲染期反复扫词库
   @State poolCache: PoolEntry[] = [];
   @State favoriteCache: CardTarget[] = [];
@@ -126,10 +129,15 @@ export struct RecordsView {
       this.favoriteCache = [];
       this.poolTargetList = [];
       this.practiceTargetList = [];
+      this.weakTotal = 0;
+      this.gradTotal = 0;
       return;
     }
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd,
       this.store.state.disabledQuizTypes);
+    // 角标用全量算，不能用 poolCache（它已经是当前过滤后的子集）
+    this.weakTotal = filterEntries(entries, MODE_ERROR).length;
+    this.gradTotal = filterEntries(entries, MODE_GRAD).length;
     this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode, this.libraryOrder());
     const targets: CardTarget[] = [];
     const practice: CardTarget[] = [];
@@ -496,22 +504,43 @@ export struct RecordsView {
     .padding({ left: 20, right: 20, bottom: 10 })
   }
 
+  // 只给薄弱项与毕业两个过滤加角标，其余返回 0
+  private modeCount(kind: string): number {
+    if (kind === MODE_ERROR) {
+      return this.weakTotal;
+    }
+    if (kind === MODE_GRAD) {
+      return this.gradTotal;
+    }
+    return 0;
+  }
+
   @Builder
   modeChip(key: string, label: string) {
-    Text(label)
-      .fontSize(12)
-      .fontColor(this.mode === key ? Palette.primary : Palette.sub)
-      .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-      .backgroundColor(this.mode === key ? Palette.primarySoft : Palette.surface)
-      .borderRadius(8)
-      .onClick(() => {
-        if (this.mode === key) {
-          return;
-        }
-        this.mode = key;
-        this.page = 0;
-        this.refresh();
-      })
+    Row({ space: 4 }) {
+      Text(label)
+        .fontSize(12)
+        .fontColor(this.mode === key ? Palette.primary : Palette.sub)
+      if (this.modeCount(key) > 0) {
+        Text(`${this.modeCount(key)}`)
+          .fontSize(10)
+          .fontColor(this.mode === key ? Palette.primary : Palette.sub)
+          .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+          .backgroundColor(this.mode === key ? Palette.surface : Palette.chipBg)
+          .borderRadius(6)
+      }
+    }
+    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+    .backgroundColor(this.mode === key ? Palette.primarySoft : Palette.surface)
+    .borderRadius(8)
+    .onClick(() => {
+      if (this.mode === key) {
+        return;
+      }
+      this.mode = key;
+      this.page = 0;
+      this.refresh();
+    })
   }
 
   @Builder
