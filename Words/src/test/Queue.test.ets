@@ -6,7 +6,9 @@ import {
   RoundContext,
   buildRound,
   markWordMissed,
+  minWordPoolSize,
   roundPhonemeQuota,
+  roundSpotLimit,
   wordPoolCap
 } from '../main/ets/logic/Queue';
 
@@ -224,8 +226,8 @@ export default function queueTest() {
       for (let i = 0; i < 5; i++) {
         addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
       }
-      // 旧词足够填满轮次，避免兜底把更多已毕业词加进来干扰计数
-      for (let i = 0; i < 12; i++) {
+      // 学习列表填到下限以上（120 × 50% = 60），抽查才走「每轮 2 个」的正常规则
+      for (let i = 0; i < 60; i++) {
         addItem(state, `o${i}`, '2025-12-01');
       }
       const first = buildRound(makeCtx(state, 1));
@@ -249,6 +251,47 @@ export default function queueTest() {
       }
       expect(secondSpot).assertEqual(2);
       expect(dailySpotQuota(12, 3)).assertEqual(6);
+    });
+
+    it('thin_pool_raises_spot_limit', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 5; i++) {
+        addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
+      }
+      for (let i = 0; i < 3; i++) {
+        addItem(state, `o${i}`, '2025-12-01');
+      }
+      const plan = buildRound(makeCtx(state, 1));
+      // 抽查排在本轮最前：名额放宽后前 5 个卡位都应是被抽查的词
+      // 不能用「本轮出现过几个 s 词」断言：第 7 步的毕业词补位也会把它们拉进来
+      expect(plan.words.length >= 5).assertTrue();
+      for (let i = 0; i < 5; i++) {
+        expect(plan.words[i].startsWith('s')).assertTrue();
+      }
+    });
+
+    it('full_pool_keeps_spot_limit_at_two', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 5; i++) {
+        addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
+      }
+      for (let i = 0; i < 60; i++) {
+        addItem(state, `o${i}`, '2025-12-01');
+      }
+      const plan = buildRound(makeCtx(state, 1));
+      // 正常额度下抽查只占前 2 个卡位，第 3 个是被随机抽到的未毕业词
+      expect(plan.words[0].startsWith('s')).assertTrue();
+      expect(plan.words[1].startsWith('s')).assertTrue();
+      expect(plan.words[2].startsWith('s')).assertFalse();
+    });
+
+    it('limits_derive_from_pool_cap', 0, () => {
+      // 不学音标时名额全给单词：120 → 下限 60
+      expect(minWordPoolSize(12, 0, false)).assertEqual(60);
+      // 学 3 个音标：可用 117 → 下限 58
+      expect(minWordPoolSize(12, 3, true)).assertEqual(58);
+      expect(roundSpotLimit(10, 60, 12)).assertEqual(6);
+      expect(roundSpotLimit(60, 60, 12)).assertEqual(2);
     });
 
     it('phoneme_quota_spreads_and_caps_at_two', 0, () => {
@@ -316,8 +359,8 @@ export default function queueTest() {
     it('spot_backlog_eats_the_daily_quota', 0, () => {
       const build = (backlog: number): string[] => {
         const state = createEmptyState();
-        // 未毕业词足够填满卡位，避免第 7/8 步的毕业词补位干扰断言
-        for (let i = 0; i < 12; i++) {
+        // 列表不低于下限（60），抽查才受当日额度约束；也避免毕业词补位干扰断言
+        for (let i = 0; i < 60; i++) {
           addItem(state, `w${i}`);
         }
         for (let i = 0; i < backlog; i++) {

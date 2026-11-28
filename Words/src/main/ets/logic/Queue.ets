@@ -24,6 +24,20 @@ export function wordPoolCap(wordsPerSession: number, phonemesPerDay: number,
   return total - phonemePart;
 }
 
+// 学习列表下限：可用单词上限的 50%，低于它就算列表偏薄
+export function minWordPoolSize(wordsPerSession: number, phonemesPerDay: number,
+  phonemeEnabled: boolean): number {
+  return Math.floor(wordPoolCap(wordsPerSession, phonemesPerDay, phonemeEnabled) / 2);
+}
+
+// 列表偏薄时放宽单轮抽查名额：最多占本轮一半卡位，保证仍有未毕业词可练
+export function roundSpotLimit(poolSize: number, minPoolSize: number, wordSlots: number): number {
+  if (poolSize >= minPoolSize) {
+    return SPOT_PER_ROUND;
+  }
+  return Math.max(SPOT_PER_ROUND, Math.floor(wordSlots / 2));
+}
+
 // 一轮的输入：调用方负责日期边界、用户设置与候选新词
 export interface RoundContext {
   state: AppState;
@@ -213,17 +227,25 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 2. 抽查：每轮最多 2 个，受当天剩余额度约束（待补考存量也占名额）
-  let spotRemaining = Math.max(
-    0,
-    dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay) -
-      checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) -
-      spotBacklog(state, ctx.userId)
-  );
+  // 学习列表偏薄时放宽抽查：提高已毕业词的抽查覆盖率
+  const wordCap = wordPoolCap(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
+  const minCap = minWordPoolSize(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
+  const thinPool = items.length < minCap;
+  const spotLimit = roundSpotLimit(items.length, minCap, wordSlots);
+
+  // 2. 抽查：正常每轮最多 2 个且受当天剩余额度约束；列表偏薄时改用本轮名额上限
+  let spotRemaining = thinPool
+    ? spotLimit
+    : Math.max(
+      0,
+      dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay) -
+        checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) -
+        spotBacklog(state, ctx.userId)
+    );
   let spotCount = 0;
   const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now));
   for (const word of candidates) {
-    if (words.length >= wordSlots || spotCount >= SPOT_PER_ROUND || spotRemaining <= 0) {
+    if (words.length >= wordSlots || spotCount >= spotLimit || spotRemaining <= 0) {
       break;
     }
     if (pushUnique(words, word.wordKey, wordSlots)) {
@@ -233,7 +255,6 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   }
 
   // 3. 建立当天可用词列表：总量 = 每轮词数 × 10，音标占 10%，其余给单词
-  const wordCap = wordPoolCap(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
   let newAllowance = Math.max(0, wordCap - items.length);
   // 第一轮先按“每天新词”引入一批进入本轮
   if (ctx.roundIndex === 1) {

@@ -236,6 +236,30 @@ export default function schedulerFlowTest() {
       expect(candidates[0]).assertEqual('c');
     });
 
+    it('new_word_candidates_stay_in_current_library', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      state.libraries.push({
+        id: 'lib1',
+        userId: USER,
+        name: 'A',
+        units: [{ id: 'u1', title: 'U1', words: ['a'] }]
+      });
+      state.libraries.push({
+        id: 'lib2',
+        userId: USER,
+        name: 'B',
+        units: [{ id: 'u2', title: 'U2', words: ['b'] }]
+      });
+      state.cursors.push({ userId: USER, libraryId: 'lib1', unitId: 'u1', updatedAt: 0 });
+      addEntry(state, 'a');
+      addEntry(state, 'b');
+      const candidates = newWordCandidates(state, USER);
+      // 只在当前词库内取新词，不跳到另一个词库
+      expect(candidates.includes('a')).assertTrue();
+      expect(candidates.includes('b')).assertFalse();
+    });
+
     it('next_round_index_follows_study_rounds', 0, () => {
       const state = createEmptyState();
       const now = Date.now();
