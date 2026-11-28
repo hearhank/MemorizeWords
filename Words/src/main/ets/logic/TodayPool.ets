@@ -163,19 +163,37 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
   return entries;
 }
 
-// 三个子集互斥且完备：毕业 ∪ 出错 ∪ 其它 = 全集
+// 薄弱项判定：错误净计数达到累计答对次数的多少倍才算薄弱
+// 取 1 表示「错得不比对少」；只错一次但对过很多次的词不进薄弱项
+export const WEAK_ERROR_RATIO: number = 1;
+
+export function isWeak(entry: PoolEntry): boolean {
+  if (entry.source === POOL_SOURCE_GRAD_TODAY) {
+    return false;
+  }
+  if (entry.errorCount <= 0) {
+    return false;
+  }
+  // 没答对过：分母为 0，直接算薄弱
+  if (entry.correctCount <= 0) {
+    return true;
+  }
+  return entry.errorCount >= WEAK_ERROR_RATIO * entry.correctCount;
+}
+
+// 三个子集互斥且完备：毕业 ∪ 薄弱 ∪ 其它 = 全集
+// 薄弱与其它必须共用 isWeak，否则条目会从两个过滤里同时消失
 export function filterEntries(list: PoolEntry[], mode: string): PoolEntry[] {
   if (mode === POOL_GRADUATED) {
     return list.filter((entry: PoolEntry) => entry.source === POOL_SOURCE_GRAD_TODAY);
   }
   if (mode === POOL_ERROR) {
-    return list.filter((entry: PoolEntry) =>
-      entry.source !== POOL_SOURCE_GRAD_TODAY && entry.errorCount > 0);
+    return list.filter((entry: PoolEntry) => isWeak(entry));
   }
   if (mode === POOL_OTHER) {
     // 写成互补条件：即使计数被写成负数或 NaN，条目也不会从三个过滤里同时消失
     return list.filter((entry: PoolEntry) =>
-      entry.source !== POOL_SOURCE_GRAD_TODAY && !(entry.errorCount > 0));
+      entry.source !== POOL_SOURCE_GRAD_TODAY && !isWeak(entry));
   }
   return list.slice();
 }

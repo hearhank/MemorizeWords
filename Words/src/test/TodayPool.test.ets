@@ -244,6 +244,31 @@ export default function todayPoolTest() {
       expect(keys(filterEntries(all, POOL_ERROR)).includes('yak')).assertFalse();
     });
 
+    it('weak_needs_errors_at_least_matching_corrects', 0, () => {
+      const state = createEmptyState();
+      const light = item('light', DAY_START, 1);
+      light.correctCount = 5;
+      const heavy = item('heavy', DAY_START, 2);
+      heavy.correctCount = 2;
+      const fresh = item('fresh', DAY_START, 1);
+      state.itemStates.push(light);
+      state.itemStates.push(heavy);
+      state.itemStates.push(fresh);
+      const all = poolEntries(state, USER, [], DAY_START, DAY_END);
+      const weak = keys(filterEntries(all, POOL_ERROR));
+      // 错 1 对 5：比值 0.2，不算薄弱
+      expect(weak.includes('light')).assertFalse();
+      // 错 2 对 2：比值 1，算薄弱
+      expect(weak.includes('heavy')).assertTrue();
+      // 对 0 错 1：分母为 0，算薄弱
+      expect(weak.includes('fresh')).assertTrue();
+      // 互斥完备：非薄弱项必须落到「其它」里，不能两边都没有
+      const other = keys(filterEntries(all, POOL_OTHER));
+      expect(other.includes('light')).assertTrue();
+      expect(other.includes('heavy')).assertFalse();
+      expect(other.includes('fresh')).assertFalse();
+    });
+
     it('carries_error_and_correct_counts', 0, () => {
       const state = baseState();
       const apple = state.itemStates.find((row: ItemState) => row.wordKey === 'apple');
