@@ -200,7 +200,11 @@ struct Index {
     }
     if (route === 'chart') {
       AppStorage.setOrCreate('cardRoute', '');
-      this.goMain(2);
+      // 桌面卡片的长图入口指向学习报告：真正带图表的就是这个页面
+      this.selectTab(1);
+      this.nav.enter('report', 'main');
+      this.route = 'report';
+      this.bump();
       return;
     }
     if (route === 'settings') {

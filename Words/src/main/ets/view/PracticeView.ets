@@ -47,8 +47,6 @@ export struct PracticeView {
   @State quick: boolean = false;
   @State showResult: boolean = false;
   @State resultCorrect: boolean = false;
-  // 答错时的中性对照层：不标示成功/失败，只列正确项与所选项
-  @State showWrongPair: boolean = false;
   // 回答瞬间的题目快照：错题会被重新插回队列，弹层不能读 sync 后的字段
   @State ansKind: string = 'word';
   @State ansType: string = '';
@@ -567,9 +565,6 @@ export struct PracticeView {
       if (this.showResult) {
         this.resultOverlay()
       }
-      if (this.showWrongPair) {
-        this.wrongPairOverlay()
-      }
     }
     .width('100%')
     .height('100%')
@@ -1050,45 +1045,6 @@ export struct PracticeView {
     .height('100%')
   }
 
-  // 答对或错误次数用满时，用弹层覆盖练习卡片：信息在上，按钮在下
-  // 答错后的中性对照层：不标成功/失败图标，只列正确项与所选项，可分别打开学习卡
-  @Builder
-  wrongPairOverlay() {
-    Column() {
-      Column() {
-        Column({ space: 12 }) {
-        // 与成功弹层对齐：保留图标的位置与尺寸，不绘制任何图标
-        Text('')
-          .width(46)
-          .height(46)
-        this.pairRow(this.pairCorrectWord(), this.pairCorrectIpa())
-        if (this.pairWrongText().length > 0) {
-          this.pairRow(this.pairWrongText(), this.pairWrongIpa())
-        }
-        }
-        .width('100%')
-        AppButton({
-          label: this.t('Next', '下一个'),
-          onTap: () => {
-            this.showWrongPair = false;
-            this.next(true);
-          }
-        })
-      }
-      .width('86%')
-      .constraintSize({ minHeight: 320 })
-      .justifyContent(FlexAlign.SpaceBetween)
-      .padding(24)
-      .backgroundColor(Palette.surface)
-      .borderRadius(22)
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor('#66000000')
-    .onClick(() => {})
-  }
-
   // 弹层音标与学习卡一致：逐个音标按发音类型着色
   @Builder
   ipaLine(ipa: string, size: number) {
@@ -1108,91 +1064,12 @@ export struct PracticeView {
     .maxLines(1)
   }
 
-  @Builder
-  pairRow(text: string, ipa: string) {
-    if (ipa.length > 0) {
-      Row({ space: 8 }) {
-        Text(text)
-          .fontSize(18)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.pairOpenable(text) ? Palette.primary : Palette.ink)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .onClick(() => {
-            this.openPairCard(text);
-          })
-        this.ipaLine(ipa, 13)
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.Center)
-    } else {
-      // 没有音标时多为长释义，整行居中并允许换行，避免只显示一行加省略号
-      Text(text)
-        .fontSize(18)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.pairOpenable(text) ? Palette.primary : Palette.ink)
-        .textAlign(TextAlign.Center)
-        .width('100%')
-        .onClick(() => {
-          this.openPairCard(text);
-        })
-    }
-  }
-
-  private pairCorrectWord(): string {
-    if (this.ansKind === 'phoneme') {
-      if (this.ansCorrectIndex >= 0 && this.ansCorrectIndex < this.ansOptions.length) {
-        return this.ansOptions[this.ansCorrectIndex];
-      }
-      return displayPhoneme(this.ansKey);
-    }
-    return this.ansKey;
-  }
-
-  private pairIpa(word: string): string {
-    const entry = findEntry(this.store.state, normWord(word));
-    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
-  }
-
-  private pairCorrectIpa(): string {
-    return this.pairIpa(this.pairCorrectWord());
-  }
-
-  private pairWrongText(): string {
-    if (this.ansType === 'spelling' || this.ansType === 'listen-spell') {
-      const typed = this.ansTyped.trim();
-      return typed === normWord(this.ansKey) ? '' : typed;
-    }
-    if (this.ansPicked < 0 || this.ansPicked >= this.ansOptions.length ||
-      this.ansPicked === this.ansCorrectIndex) {
-      return '';
-    }
-    return this.ansOptions[this.ansPicked];
-  }
-
-  private pairWrongIpa(): string {
-    return this.pairIpa(this.pairWrongText());
-  }
-
   // 只有能查到词条的才给打开卡片入口
   private pairOpenable(text: string): boolean {
     return text.length > 0 && findEntry(this.store.state, normWord(text)) !== undefined;
   }
 
-  // 单词本身即链接：能查到词条才打开对应学习卡，否则不跳转
-  private openPairCard(text: string): void {
-    if (!this.pairOpenable(text)) {
-      return;
-    }
-    const key = normWord(text);
-    this.showWrongPair = false;
-    // 先推进到下一题，避免从学习卡返回后停在已答状态
-    if (!this.audioBusy) {
-      this.next(false);
-    }
-    this.onOpenWord(key);
-  }
-
+  // 只有能查到词条的才给打开卡片入口
   @Builder
   resultOverlay() {
     Column() {

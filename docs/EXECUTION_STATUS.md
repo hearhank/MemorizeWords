@@ -755,6 +755,14 @@
 - 验证：`run-tests.ps1` 322/322；`check-i18n.ps1` 通过；`assembleHap`（debug）BUILD SUCCESSFUL；改动文件诊断无错误告警。
 - 计划与评审：`docs/word-search-and-tts-plan.md`（一审 P1–P12 必改 + S1–S8 建议均已处置）。
 
+#### D16.11 架构优化 B2：图表路由修正 + 死代码清理（代码完成）
+
+- 背景：按 `docs/architecture/architecture-review.md` 的 P1-4 与 P2-2 处置。
+- 图表路由：桌面卡片 `memorize_route:'chart'` 原本走到 `goMain(2)`（记录页），而真正的图表在 `ReportView`。改为 `selectTab(1) + nav.enter('report') + route='report'`，与 `settings` 分支同构。
+- 孤儿页：`view/ChartView.ets`（250 行）全库零引用，已删除；它原本是「抽查负载」页，内容在报告页的「抽查次数分布」里已有覆盖。
+- 死代码：`PracticeView` 的 `showWrongPair` / `wrongPairOverlay()` / `pairRow` / `openPairCard` / `pairCorrectWord` / `pairCorrectIpa` / `pairWrongText` / `pairWrongIpa` / `pairIpa` 全部删除（`pairOpenable` 仍被 `resultOverlay` 使用，保留）；`resources/base/media/ic_answer_wrong.svg` 零引用，删除。
+- 验证：`run-tests.ps1` 322/322；`assembleHap`（debug）BUILD SUCCESSFUL；改动文件诊断无错误告警。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）
