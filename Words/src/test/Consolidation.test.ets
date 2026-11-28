@@ -60,9 +60,21 @@ export default function consolidationTest() {
       expect(chainOf(state, USER) === undefined).assertFalse();
     });
 
-    it('later_rounds_do_not_create_chain', 0, () => {
-      expect(start(createEmptyState(), 2) === null).assertTrue();
-      expect(start(createEmptyState(), 3) === null).assertTrue();
+    it('every_round_creates_its_own_chain', 0, () => {
+      const state = createEmptyState();
+      const first = mustChain(start(state, 1));
+      expect(first.roundIndex).assertEqual(1);
+      const second = mustChain(start(state, 2));
+      expect(second.roundIndex).assertEqual(2);
+      // 同一用户只保留一条链：新轮次替换旧轮次
+      expect(chainOf(state, USER) === second).assertTrue();
+    });
+
+    it('same_round_reuses_existing_chain', 0, () => {
+      const state = createEmptyState();
+      const first = mustChain(start(state, 1));
+      const again = mustChain(start(state, 1));
+      expect(again === first).assertTrue();
     });
 
     it('first_prompt_expires_after_eight_minutes', 0, () => {

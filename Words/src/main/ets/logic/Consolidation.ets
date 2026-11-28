@@ -84,7 +84,12 @@ export function sampleConsolidation(
   return result;
 }
 
-// 第 1 轮完成时创建链；其它轮次返回 null。同一天重复调用返回已有链，避免重复抽样
+function roundIndexOf(chain: ConsolidationChain): number {
+  const value = chain.roundIndex;
+  return value === undefined || value < 0 ? 0 : value;
+}
+
+// 每一轮结束后都会拥有（或替换）自己的巩固链；同一轮重复调用直接复用
 export function startConsolidation(
   state: AppState,
   userId: string,
@@ -97,17 +102,16 @@ export function startConsolidation(
   singleRoundDay: boolean,
   random?: () => number
 ): ConsolidationChain | null {
-  if (roundIndex !== 1) {
-    return null;
-  }
   const existing = chainOf(state, userId);
-  if (existing && existing.day === day && existing.stage !== STAGE_EXPIRED) {
+  if (existing && existing.day === day && existing.stage !== STAGE_EXPIRED &&
+    roundIndexOf(existing) === roundIndex) {
     return existing;
   }
   const chain: ConsolidationChain = {
     userId: userId,
     day: day,
     roundEndAt: roundEndAt,
+    roundIndex: roundIndex,
     stage: STAGE_WAITING5,
     pack: sampleConsolidation(candidates, newWordKeys, size, singleRoundDay, random),
     firstDoneAt: 0

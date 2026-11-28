@@ -242,6 +242,8 @@ export interface ConsolidationChain {
   pack: ConsolidationItem[];
   // 第一次巩固完成时间，0 表示未完成
   firstDoneAt: number;
+  // 所属学习轮次：每一轮都有自己的巩固链，同一轮重复调用时才复用
+  roundIndex?: number;
   // 窗口内点「开始巩固」的时间；已开始后即使晚完成也不再判超时
   firstStartedAt?: number;
   secondStartedAt?: number;

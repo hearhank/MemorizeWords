@@ -1123,10 +1123,11 @@ export class LearningStore {
       const chain = chainOf(state, quiz.userId);
       if (chain) {
         const index = chain.stage === STAGE_WAITING30 ? 2 : 1;
+        const chainRound = chain.roundIndex === undefined ? 0 : chain.roundIndex;
         // 巩固完成只加总轮次，不占当日普通轮上限
         if (claimRoundCount(state, quiz.userId, day, index, 'consolidation', 'done')) {
           dayState.rounds += 1;
-          this.logConsolidation(index, true);
+          this.logConsolidation(chainRound, index, true);
         }
         if (index === 1) {
           completeFirst(chain, now);
@@ -1143,11 +1144,11 @@ export class LearningStore {
         dayState.rounds += 1;
         dayState.sessions += 1;
       }
-      if (index === 1) {
-        const cfg = dailySettings(state, quiz.userId);
-        startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
-          cfg.maxSessionsPerDay === 1, this.disabledTypes());
-      }
+      // 每一轮都生成自己的巩固链；替换前把上一轮没做完的记成消息
+      this.closeUnfinishedChain(quiz.userId, day);
+      const cfg = dailySettings(state, quiz.userId);
+      startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
+        cfg.maxSessionsPerDay === 1, this.disabledTypes());
     }
     quiz.roundDone = true;
     this.recordRound(quiz);
@@ -1188,9 +1189,10 @@ export class LearningStore {
       refreshStage(chain, now);
     }
     const changed = before !== chain.stage;
+    const chainRound = chain.roundIndex === undefined ? 0 : chain.roundIndex;
     // 超时或跨日作废：记为未完成，每次状态转变只记一条
     if (changed && chain.stage === STAGE_EXPIRED) {
-      this.logConsolidation(before === STAGE_WAITING30 ? 2 : 1, false);
+      this.logConsolidation(chainRound, before === STAGE_WAITING30 ? 2 : 1, false);
     }
     // 定时器会高频调用：没有任何阶段变化时不写盘
     if (changed) {
@@ -1208,17 +1210,31 @@ export class LearningStore {
     return chain.day === dayKeyOf(now);
   }
 
-  // 巩固练习结果写入消息中心：1 = 第一次，2 = 第二次
-  private logConsolidation(round: number, done: boolean): void {
+  // 巩固结果写入消息中心：step = 第几次巩固（1/2），round = 学习轮次
+  private logConsolidation(round: number, step: number, done: boolean): void {
     const zh = this.host.state.settings.uiLanguage === 'zh';
     const title = zh
-      ? `巩固练习${round}${done ? '完成' : '未完成'}`
-      : `Consolidation ${round} ${done ? 'done' : 'missed'}`;
+      ? `第${round}轮 · 巩固练习${step}${done ? '完成' : '未完成'}`
+      : `Round ${round} · consolidation ${step} ${done ? 'done' : 'missed'}`;
     const body = zh
       ? (done ? '按时完成巩固，记忆会更牢。' : '这次巩固没做完，下次记得补上。')
       : (done ? 'Consolidation finished on time. That helps the words stick.'
         : 'This consolidation round was missed.');
     this.host.logMessage(done ? 'consolidation' : 'consolidation-missed', title, body);
+  }
+
+  // 同一用户只保留一条链：新一轮接管前，把上一轮没做完的巩固记成未完成
+  private closeUnfinishedChain(userId: string, day: string): void {
+    const chain = chainOf(this.host.state, userId);
+    if (!chain || chain.day !== day) {
+      return;
+    }
+    const round = chain.roundIndex === undefined ? 0 : chain.roundIndex;
+    if (chain.stage === STAGE_WAITING5) {
+      this.logConsolidation(round, 1, false);
+    } else if (chain.stage === STAGE_WAITING30) {
+      this.logConsolidation(round, 2, false);
+    }
   }
 
   // 是否有需要展示的巩固提示（第一条或第二条）
