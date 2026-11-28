@@ -336,6 +336,7 @@ export struct LibraryManageView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .align(Alignment.TopStart)
     }
     .width('100%')
     .height('100%')

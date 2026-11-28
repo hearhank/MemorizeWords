@@ -167,6 +167,7 @@ export struct SoundsView {
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
+    .align(Alignment.TopStart)
   }
 
   private groupBg(group: string): string {

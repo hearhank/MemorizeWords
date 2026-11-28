@@ -241,7 +241,7 @@
 ## 已处理的问题（保留根因，避免重复排查）
 
 - [x] 用户信息页内容垂直居中 → 根因不是 `justifyContent`，而是 `view/UserView.ets` 的 `Scroll` 未设 `.align()`，而 Scroll 的内容对齐默认是居中，内容不足一屏时就被推成垂直居中。已补 `.align(Alignment.TopStart)`。
-  同类已修：`DictionaryView`（词条列表）、`LibraryDetailView`（词库详情）。同类未修：`UnitDetailView`、`LibraryManageView`、`ReportView`（`PinView` 与弹窗的居中可能是有意设计，未动）。
+  同类已修：`DictionaryView`、`LibraryDetailView`、`UnitDetailView`、`LibraryManageView`、`ReportView`、`SoundsView`。其余含 `Scroll` 但未加对齐的：`CardView`、`PracticeView`、`SoundPracticeView`、`StudyView`、`PinView`、`WordLookupDialog`——这些是单卡片/答题/弹窗布局，垂直居中是有意设计，未动。
 - [x] 词条页与词库详情页的搜索词、分类、页码改用 `@StorageLink` 存活：点开单词信息会重建视图，之前搜索词与过滤结果全丢；现在返回后原搜索与结果保持，从菜单重新进入时才清零。
 - [x] 消息列表的复习提醒写着「点击开始复习」但点了没反应 → `view/MessagesView.ets` 新增 `onReview`/`onExportBackup`/`onOpenReport` 回调，按 `kind` 路由（review → 开始复习，backup → 导出备份，progress → 报告页），带动作的行右侧显示 `›`；其余 kind 不加点击态。
 - [x] 记录页答错后「×N」不即时刷新 → ForEach 的 key 只含 `kind|key`，而该行渲染 `errorCount`/`correctCount`，key 未变时 ArkUI 复用旧组件树；已把渲染字段全部纳入 key（重启后才正常”这类 bug 多源于此）。
