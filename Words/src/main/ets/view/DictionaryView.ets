@@ -47,13 +47,14 @@ export struct DictionaryView {
     return tr(this.store, en, zh);
   }
 
-  @State query: string = '';
+  // 查询词与筛选跨页面存活：点进单词信息会重建本视图，用 AppStorage 保住搜索上下文
+  @StorageLink('dictQuery') query: string = '';
   @State mode: string = 'list';
   // 词条规范：待整理、音标待规范、缺失词条合并成一个列表
   @State specMode: boolean = false;
   @State specKind: string = SPEC_KIND_ALL;
-  @State category: string = CATEGORY_ALL;
-  @State page: number = 0;
+  @StorageLink('dictCategory') category: string = CATEGORY_ALL;
+  @StorageLink('dictPage') page: number = 0;
   @State formWord: string = '';
   @State formIpa: string = '';
   @State formPos: string = '';
@@ -915,6 +916,7 @@ export struct DictionaryView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .align(Alignment.TopStart)
 
       Row({ space: 16 }) {
         Text(this.t('‹ Previous', '‹ 上一页'))

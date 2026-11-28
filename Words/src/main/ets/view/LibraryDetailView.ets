@@ -15,7 +15,7 @@ export struct LibraryDetailView {
   onAddWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
-  @State query: string = '';
+  @StorageLink('libraryQuery') query: string = '';
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -221,6 +221,7 @@ export struct LibraryDetailView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .align(Alignment.TopStart)
     }
     .width('100%')
     .height('100%')

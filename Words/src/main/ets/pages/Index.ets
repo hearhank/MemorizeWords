@@ -708,6 +708,10 @@ struct Index {
     this.dictAddWord = word;
     this.dictSpecMode = false;
     this.dictTitle = this.t('Entry management', '词条管理');
+    // 补词是从零开始的动作，清掉上次的搜索上下文
+    AppStorage.setOrCreate<string>('dictQuery', '');
+    AppStorage.setOrCreate<string>('dictCategory', 'ALL');
+    AppStorage.setOrCreate<number>('dictPage', 0);
     this.nav.enter('dictionary', backRoute);
     this.route = 'dictionary';
     this.bump();
@@ -1033,6 +1037,8 @@ struct Index {
           onBack: () => this.back(),
           onOpenLibrary: (libraryId: string) => {
             this.routeLibraryId = libraryId;
+            // 从列表重新进入词库时清掉上次的搜索词，避免看到旧结果
+            AppStorage.setOrCreate<string>('libraryQuery', '');
             this.nav.enter('library', 'user-libraries');
             this.route = 'library';
             this.bump();
@@ -1204,6 +1210,10 @@ struct Index {
             this.dictSpecMode = false;
             this.dictAddWord = '';
             this.dictTitle = this.t('Browse entries', '浏览词条');
+            // 从菜单重新进入时清掉上次的搜索词与分页，避免看到旧结果
+            AppStorage.setOrCreate<string>('dictQuery', '');
+            AppStorage.setOrCreate<string>('dictCategory', 'ALL');
+            AppStorage.setOrCreate<number>('dictPage', 0);
             this.nav.enter('dictionary', 'settings');
             this.route = 'dictionary';
             this.bump();
@@ -1212,6 +1222,9 @@ struct Index {
             this.dictSpecMode = true;
             this.dictAddWord = '';
             this.dictTitle = this.t('Normalize entries', '词条规范');
+            AppStorage.setOrCreate<string>('dictQuery', '');
+            AppStorage.setOrCreate<string>('dictCategory', 'ALL');
+            AppStorage.setOrCreate<number>('dictPage', 0);
             this.nav.enter('dictionary', 'settings');
             this.route = 'dictionary';
             this.bump();

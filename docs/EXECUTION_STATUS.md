@@ -310,6 +310,13 @@
 - 验证：全库 A/B 对比（开/关新规则）共 **14 个词改变、0 个误伤**：`/tr/` 9（battery、courtroom、dormitory、laboratory、mystery、outrage、outright、restroom、secretary）、`/dr/` 2（bedroom、handwriting）、`/ts/` 3（curtsy、outset、Switzerland）；`tʃ`/`dʒ`/`dz` 0 改动。单测 374 → 387 全绿。
 - 遗留：`footstep`、`sightseeing`、`whatsoever` 仍误判，原因分别是词典音标用了裸 `u`、缺 `seeing` 词条、`what` 与整词 `hw` 写法不一致；已记入 `docs/TODO.md`。
 
+#### 词条搜索列表居中与搜索上下文丢失（代码完成，待真机）
+
+- 现象一：词条列表不满一屏时内容垂直居中。根因是 `Scroll` 未设 `.align()`，默认内容对齐居中；补 `.align(Alignment.TopStart)`。已修 `DictionaryView` 词条列表与 `LibraryDetailView` 详情页。
+- 现象二：点开单词信息返回后，搜索词与过滤结果丢失。根因是 `onOpenWord` 走 `startCard` 切换路由，`DictionaryView` / `LibraryDetailView` 被销毁重建，`@State` 全部重置。
+- 改法：`query`/`category`/`page` 改 `@StorageLink`（`dictQuery`/`dictCategory`/`dictPage`），`LibraryDetailView` 的 `query` 用 `libraryQuery`；在 `Index` 的菜单入口（浏览词条 / 词条规范 / 词库详情 / 补词）主动清零，保证新一次进入是干净的。
+- 验证：`run-tests.ps1` 387 全绿；`DictionaryView`、`LibraryDetailView`、`Index` 无 IDE 诊断。
+
 #### B1 落盘成本显式标脏（代码完成，待真机）
 
 - 目标：`flushState()` 原先无条件把 13 个域置脏，每次落盘都要对全表重建签名；改为按修改点标脏。
