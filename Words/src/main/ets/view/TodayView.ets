@@ -16,6 +16,8 @@ export struct TodayView {
   onPractice: () => void = () => {};
   onConsolidation: () => void = () => {};
   onOpenMessages: () => void = () => {};
+  // 首页初始化会改当天日状态与音标集合，其它视图（尤其记录页）靠 revision 重算
+  onChange: () => void = () => {};
   @State tickerVisible: boolean = false;
   @State tickerIndex: number = 0;
   // 收藏词本地镜像：其他页面 pin/取消后立即刷新错词本
@@ -55,6 +57,9 @@ export struct TodayView {
         this.consolidationDue = due;
       }
     }, 60000);
+    // beginDay 与 syncNotices 已改日状态、音标集合与消息，通知其它视图重算。
+    // 延迟到下一个 tick：避免在 aboutToAppear 期间改父组件状态。
+    setTimeout(() => this.onChange(), 0);
   }
 
   aboutToDisappear(): void {
@@ -241,7 +246,8 @@ export struct TodayView {
     return user ? this.store.hasPracticeSeed(user.id) : false;
   }
 
-  // 短时巩固提示：先用当前时间刷新链，再判断是否到点
+  // 短时巩固提示：先用当前时间刷新链，再判断是否到点。
+  // 只改 meta 域的巩固链，不通知其它视图：定时器每分钟一次，bump 会让记录页全量重算。
   private consolidationPrompt(): boolean {
     const user = this.store.activeUser();
     if (!user) {

@@ -1430,7 +1430,8 @@ struct Index {
                 this.nav.enter('messages', 'main');
                 this.route = 'messages';
                 this.bump();
-              }
+              },
+              onChange: () => this.bump()
               })
             }, (key: number) => `${key}`)
           }
