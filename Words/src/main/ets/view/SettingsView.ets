@@ -4,6 +4,7 @@ import { TtsService } from '../service/TtsService';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings } from '../logic/Scheduler';
+import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
@@ -51,6 +52,8 @@ export struct SettingsView {
   @State newWordsPerDay: number = 6;
   @State phonemeEnabled: boolean = true;
   @State phonemesPerDay: number = 3;
+  @State consolidationMode: string = CONSOLIDATION_FULL;
+  @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
   // TTS：本地镜像 + 设备音色列表（只在 aboutToAppear 拉一次，listVoices 是 IPC）
   @State ttsRateValue: number = 1;
@@ -195,6 +198,18 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
+  private consolidationEstimate(): string {
+    if (this.consolidationMode === CONSOLIDATION_SAMPLE) {
+      return this.t(`About ${this.consolidationSize} cards each time`,
+        `每次约 ${this.consolidationSize} 题`);
+    }
+    let total = this.wordsPerSession;
+    if (this.phonemeEnabled) {
+      total += this.phonemesPerDay;
+    }
+    return this.t(`About ${total} cards each time`, `每次约 ${total} 题`);
+  }
+
   private syncRoundSettings(): void {
     const user = this.store.activeUser();
     const cfg = dailySettings(this.store.state, user ? user.id : '');
@@ -203,6 +218,8 @@ export struct SettingsView {
     this.newWordsPerDay = cfg.newWordsPerDay;
     this.phonemeEnabled = cfg.phonemeEnabled;
     this.phonemesPerDay = cfg.phonemesPerDay;
+    this.consolidationMode = cfg.consolidationMode;
+    this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
   }
 
@@ -393,6 +410,9 @@ export struct SettingsView {
     if (kind === 'newWords') {
       return `${this.newWordsPerDay}`;
     }
+    if (kind === 'consolidation') {
+      return `${this.consolidationSize}`;
+    }
     return `${this.phonemesPerDay}`;
   }
 
@@ -427,7 +447,25 @@ export struct SettingsView {
         this.phonemesPerDay = value;
         this.saveRoundSettings();
       }
+      return;
     }
+    if (kind === 'consolidation') {
+      const value = this.consolidationSize + delta;
+      if (value >= 4 && value <= 12) {
+        this.consolidationSize = value;
+        this.saveConsolidationMode(this.consolidationMode, value);
+      }
+    }
+  }
+
+  // 巩固范围是全局设置，对所有学习者生效
+  private saveConsolidationMode(mode: string, size: number): void {
+    this.consolidationMode = mode;
+    this.consolidationSize = size;
+    const next = this.store.settings();
+    next.consolidationMode = mode;
+    next.consolidationSize = size;
+    this.saveSettings(next);
   }
 
   private togglePhoneme(enabled: boolean): void {
@@ -1148,6 +1186,36 @@ export struct SettingsView {
             }
             .width('100%')
             .padding({ top: 4, bottom: 4 })
+          }
+          .width('100%')
+          .visibility(this.shown('study'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Quick review', '短时巩固') })
+            Row({ space: 8 }) {
+              Chip({
+                label: this.t('Full review', '完全复习'),
+                active: this.consolidationMode === CONSOLIDATION_FULL,
+                onTap: () => this.saveConsolidationMode(CONSOLIDATION_FULL, this.consolidationSize)
+              })
+              Chip({
+                label: this.t('Spot-check', '抽查'),
+                active: this.consolidationMode === CONSOLIDATION_SAMPLE,
+                onTap: () => this.saveConsolidationMode(CONSOLIDATION_SAMPLE, this.consolidationSize)
+              })
+            }
+            .width('100%')
+            if (this.consolidationMode === CONSOLIDATION_SAMPLE) {
+              this.stepper(this.t('Cards per review', '每次抽查题数'), 'consolidation')
+            }
+            Text(this.consolidationEstimate())
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+            Text(this.t('Applies to every learner.', '这个选择对所有学习者生效。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
           }
           .width('100%')
           .visibility(this.shown('study'))

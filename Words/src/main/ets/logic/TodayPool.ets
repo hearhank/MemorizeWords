@@ -1,5 +1,8 @@
-import { AppState, GraduatedWord, ItemKind, PhonemeState } from '../model/Models';
+import { AppState, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
+import { requiredTypes } from './Score';
+import { GRADUATE_PASS_DAYS } from './Graduation';
+import { PHONEME_MAX_SCORE } from './PhonemePlan';
 import { userLibraries } from './Scheduler';
 
 // 池内条目的来源，用于行内标识与排查
@@ -28,6 +31,34 @@ export interface PoolEntry {
   lastAt: number;
   // 仅 POOL_SOURCE_GRAD_TODAY 非 0
   graduatedAt: number;
+  // 完成度 0–1：单词为毕业进度，音标为掌握程度，毕业行恒为 1
+  progress: number;
+}
+
+function clamp01(value: number): number {
+  if (!(value > 0)) {
+    return 0;
+  }
+  return value > 1 ? 1 : value;
+}
+
+// 毕业进度：需通过的题型数与通过天数等权计入，分母 = 题型数 + 3 天
+// scores 由调用方按词分组传入：逐条 filter 全表会让池子大时退化成 O(n²)
+function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled: string[]): number {
+  const required = requiredTypes(scores, disabled);
+  const total = required.length + GRADUATE_PASS_DAYS;
+  if (total <= 0) {
+    return 0;
+  }
+  let passed = 0;
+  for (const type of required) {
+    const score = scores.find((value: TypeScore) => value.type === type);
+    if (score && score.passDay !== '') {
+      passed += 1;
+    }
+  }
+  const days = item && item.passDays > 0 ? item.passDays : 0;
+  return clamp01((passed + days) / total);
 }
 
 function entryId(kind: ItemKind, key: string): string {
@@ -40,9 +71,27 @@ function errorOf(value: number | undefined): number {
 
 // 记录页全集：未毕业词 + 当天音标集合 + 今天抽查过的词 + 待补考词 + 当天毕业的词
 export function poolEntries(state: AppState, userId: string, dayPhonemes: string[],
-  dayStart: number, dayEnd: number): PoolEntry[] {
+  dayStart: number, dayEnd: number, disabled: string[] = []): PoolEntry[] {
   const entries: PoolEntry[] = [];
   const seen: Set<string> = new Set<string>();
+
+  // 一次分组：池内上百条时避免逐条扫 typeScores 全表
+  const scoresByKey: Map<string, TypeScore[]> = new Map<string, TypeScore[]>();
+  for (const score of state.typeScores) {
+    if (score.userId !== userId) {
+      continue;
+    }
+    const bucket = scoresByKey.get(score.wordKey);
+    if (bucket === undefined) {
+      scoresByKey.set(score.wordKey, [score]);
+    } else {
+      bucket.push(score);
+    }
+  }
+  const scoresOf = (wordKey: string): TypeScore[] => {
+    const bucket = scoresByKey.get(wordKey);
+    return bucket === undefined ? [] : bucket;
+  };
 
   const push = (entry: PoolEntry): void => {
     const id = entryId(entry.kind, entry.key);
@@ -63,7 +112,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_RECHECK,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0
+        lastAt: lastAt, graduatedAt: 0, progress: 1
       });
       continue;
     }
@@ -71,7 +120,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_GRAD_TODAY,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: word.graduatedAt
+        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1
       });
       continue;
     }
@@ -79,7 +128,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_SPOT,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0
+        lastAt: lastAt, graduatedAt: 0, progress: 1
       });
     }
   }
@@ -96,7 +145,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       errorCount: current ? errorOf(current.errorCount) : 0,
       correctCount: current ? errorOf(current.correctCount) : 0,
       lastAt: current ? current.lastAt : 0,
-      graduatedAt: 0
+      graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0
     });
   }
 
@@ -107,7 +156,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     push({
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
-      lastAt: item.lastAt, graduatedAt: 0
+      lastAt: item.lastAt, graduatedAt: 0, progress: wordProgress(item, scoresOf(item.wordKey), disabled)
     });
   }
 

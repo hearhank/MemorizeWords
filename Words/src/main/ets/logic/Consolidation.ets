@@ -6,6 +6,12 @@ export const STAGE_WAITING30: string = 'waiting30';
 export const STAGE_DONE: string = 'done';
 export const STAGE_EXPIRED: string = 'expired';
 
+// 巩固范围：full 为整轮全量回归，sample 为抽取固定数量
+export const CONSOLIDATION_FULL: string = 'full';
+export const CONSOLIDATION_SAMPLE: string = 'sample';
+// 传给 consolidationPack 的 0 表示不截断
+const SIZE_FULL: number = 0;
+
 // 第 1 轮结束后 5 分钟发第一条提示，8 分钟内未开始则作废
 // （实际窗口比5分钟宽 3 分钟，给用户留出打开 App、点到按钮的时间）
 export const FIRST_PROMPT_DELAY_MS: number = 5 * 60 * 1000;
@@ -39,16 +45,17 @@ function itemKeyOf(item: ConsolidationItem): string {
   return `${item.kind}|${item.key}`;
 }
 
-// 巩固是整轮回归：本轮出现过的单词与音标全部再练一遍，只去重不截断；
+// 巩固包：去重后按 size 取前 N 个，size <= 0 时整轮全量；
 // 当天只有 1 轮时把当天新词排在前面
- export function consolidationPack(
+export function consolidationPack(
   candidates: ConsolidationItem[],
   newWordKeys: string[],
   singleRoundDay: boolean,
+  size: number = SIZE_FULL,
   random?: () => number
 ): ConsolidationItem[] {
   const rnd = random ? random : defaultRandom;
-  if (candidates.length === 0) {
+  if (candidates.length === 0 || size < 0) {
     return [];
   }
   const seen: string[] = [];
@@ -61,19 +68,25 @@ function itemKeyOf(item: ConsolidationItem): string {
     seen.push(key);
     unique.push(item);
   }
+  let ordered: ConsolidationItem[];
   if (!singleRoundDay) {
-    return shuffle(unique, rnd);
-  }
-  const newItems: ConsolidationItem[] = [];
-  const others: ConsolidationItem[] = [];
-  for (const item of unique) {
-    if (item.kind === ItemKind.WORD && newWordKeys.includes(item.key)) {
-      newItems.push(item);
-    } else {
-      others.push(item);
+    ordered = shuffle(unique, rnd);
+  } else {
+    const newItems: ConsolidationItem[] = [];
+    const others: ConsolidationItem[] = [];
+    for (const item of unique) {
+      if (item.kind === ItemKind.WORD && newWordKeys.includes(item.key)) {
+        newItems.push(item);
+      } else {
+        others.push(item);
+      }
     }
+    ordered = shuffle(newItems, rnd).concat(shuffle(others, rnd));
   }
-  return shuffle(newItems, rnd).concat(shuffle(others, rnd));
+  if (size <= 0) {
+    return ordered;
+  }
+  return ordered.slice(0, Math.min(size, ordered.length));
 }
 
 function roundIndexOf(chain: ConsolidationChain): number {
@@ -89,6 +102,7 @@ export function startConsolidation(
   roundIndex: number,
   roundEndAt: number,
   candidates: ConsolidationItem[],
+  size: number,
   newWordKeys: string[],
   singleRoundDay: boolean,
   random?: () => number
@@ -104,7 +118,7 @@ export function startConsolidation(
     roundEndAt: roundEndAt,
     roundIndex: roundIndex,
     stage: STAGE_WAITING5,
-    pack: consolidationPack(candidates, newWordKeys, singleRoundDay, random),
+    pack: consolidationPack(candidates, newWordKeys, singleRoundDay, size, random),
     firstDoneAt: 0
   };
   if (existing) {

@@ -24,7 +24,8 @@
 | 抽查资格 | 毕业满 7 天且距上次 ≥ 7 天 | — | 常量 |
 | 毕业通过天数 | 3 个不同自然日 | — | 常量 |
 | 巩固提示 | +5 分钟 / `max(+30 分钟, 首次完成 +10 分钟)` | — | 常量 |
-| 巩固范围 | 整轮全部单词与音标（去重，不截断） | — | 规则 |
+| 巩固范围 `consolidationMode` | `full` 完全复习 | `full` / `sample` | 全局设置 |
+| 抽查题数 `consolidationSize` | 6 | 4–12 | 全局设置（仅 sample） |
 
 ### 1.1 一轮的构成
 
@@ -128,7 +129,8 @@ interface ConsolidationChain {
 }
 ```
 
-- 第 1 轮完成：`stage = waiting5`，把本轮全部单词与音标去重后整轮入库，冻结 `type`/`roundKind`。
+- 第 1 轮完成：`stage = waiting5`，把本轮全部单词与音标去重后入库，冻结 `type`/`roundKind`。
+- 范围由设置决定：`consolidationMode = full` 时整轮全量；`= sample` 时按 `consolidationSize` 截断。
 - 若当天只有 1 轮，当天新词排在包的前面，其余顺序打乱。
 - 驱动点：应用进入前台、`Index` 切页/`onPageShow`、Today 页现有 60 秒定时器、轮次结束。只做时间比较，不依赖后台定时器。
 - 判定：

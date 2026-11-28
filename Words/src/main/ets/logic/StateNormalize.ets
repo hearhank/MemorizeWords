@@ -66,6 +66,13 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.maxSessionsPerDay) {
       state.settings.maxSessionsPerDay = 10;
     }
+    // 旧存档没有这两个字段：默认整轮全量，抽查数量沿用旧默认 6
+    if (!state.settings.consolidationMode) {
+      state.settings.consolidationMode = 'full';
+    }
+    if (!state.settings.consolidationSize) {
+      state.settings.consolidationSize = 6;
+    }
     if (!state.settings.uiLanguage) {
       state.settings.uiLanguage = 'en';
     }

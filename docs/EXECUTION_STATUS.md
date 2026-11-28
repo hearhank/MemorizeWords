@@ -246,6 +246,31 @@
 - 验证：`run-tests.ps1` 362 → 364 全绿；新增 `consolidation_pack_covers_every_card_in_round`（14 词 + 1 音标全部入包）与 `pack_keeps_every_candidate_and_drops_duplicates`；变异验证（临时改成 `slice(0, 6)`）仅全量用例变红，其余不受影响，已恢复。`check-i18n.ps1` 通过。
 - 文档：`docs/daily-learning-plan.md` 规则基线/1.6 节/5.2 节/第 9 节同步；ADR 0005 在「巩固包每次全量出」条目下记录 2026-11-29 改判。
 
+#### 巩固范围可设置 + 记录列表术语与进度条（代码完成，待真机）
+
+- 需求：
+  1. 巩固改成「完全复习 / 抽查 N 个」两态，放在设置里由用户选；
+  2. 记录页 tab `学习池 → 学习列表`，过滤 `出错 → 薄弱项`；
+  3. 列表里的音标行改成与单词行同一排列，音标在前并着色；
+  4. 每条显示完成度进度条（单词 = 毕业进度，音标 = 掌握程度）。
+- 改动：
+  - `logic/Consolidation.ets`：新增 `CONSOLIDATION_FULL`/`CONSOLIDATION_SAMPLE`；`consolidationPack` 加回 `size`（`<= 0` 不截断，`> 0` 取前 N）；`startConsolidation` 同步加回 `size`。
+  - `model/Models.ets`：`Settings` 加回 `consolidationSize` 并新增 `consolidationMode`，默认 `full` / `6`；`copySettings` 同步。`logic/StateNormalize.ets` 为旧存档补默认。
+  - `logic/Scheduler.ets`：`effectiveSettings`/`DailySettings`/`dailySettings` 透传两个字段（size 夹在 4–12）；`startConsolidationAfterRound` 仅在 sample 时把数量传给链，full 传 0。
+  - `view/SettingsView.ets`：学习偏好里新增「短时巩固」块：两个 Chip（完全复习 / 抽查）+ 抽查时显数量 stepper（4–12）+ 预估题量文案。
+  - `logic/TodayPool.ets`：`PoolEntry` 新增 `progress`（0–1）；`poolEntries` 新增可选的 `disabled` 参数并先按词分组 `typeScores`（Map），避免逐条 filter 全表。
+  - `view/RecordsView.ets`：tab/过滤/空文案换词；音标行主体用 `Palette.primary` 着色并把例词提到第一行；第二行改为固定 120vp 进度条 + 原有来源/毕业时间标签；`ForEach` key 加入 `progress`。
+  - `data/store/LibraryStore.ets`：`parseImport` 的去重范围从「该用户全部词库」缩到「同一次导入文件内部」，跨词库已有词不再被跳过；`duplicates` 语义随之变为「文件内重复数」。
+- 关键口径：
+  - 单词进度 = `(已通过题型数 + 通过天数) / (需通过题型数 + 3)`。分母用 `requiredTypes` 实时算，禁用与 N/A 题型会退出分母，不写死 `/5` 或 `/6`。
+  - 音标进度 = `score / 5`（`PHONEME_MAX_SCORE`）；毕业行（含当天毕业、抽查、待补考）恒为 1。
+  - 巩固范围放在全局 `Settings` 而不是每用户：每用户字段需要改 `user` 表结构与 `DB_VERSION`，代价远大于收益；设置页已明写「对所有学习者生效」。
+  - 音标与单词共享同一份进度：`item_state`/`type_score` 按 `wordKey` 索引，跨词库重复的词不会学两遍。
+- 验证：`run-tests.ps1` 364 → 369 全绿；新增 `sample_size_truncates_pack`、`chain_uses_sample_size`、`sample_mode_limits_pack_from_settings`（设置值真的限制包长）、`progress_is_zero_for_new_words_and_full_for_graduates`、`word_progress_counts_passed_types_and_days`；`check-i18n.ps1` 通过。
+- 遗留：
+  - 巩固范围为全局设置，若以后要按学习者区分需动 `user` 表迁移。
+  - `parseImport` 不再跨库去重后，同一词可能出现在多个词库；`libraryWordCount` 已用 Set 去重，统计值不受影响。
+
 #### B1 落盘成本显式标脏（代码完成，待真机）
 
 - 目标：`flushState()` 原先无条件把 13 个域置脏，每次落盘都要对全表重建签名；改为按修改点标脏。

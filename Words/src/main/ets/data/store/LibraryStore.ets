@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { Cursor, Library, Unit, newId, normWord } from '../../model/Models';
 import { SEED_UNITS } from '../../data/SeedData';
-import { userLibraries, findEntry } from '../../logic/Scheduler';
+import { findEntry } from '../../logic/Scheduler';
 import {
   LibraryPack,
   LibraryPackIndex,
@@ -370,17 +370,9 @@ export class LibraryStore {
       unitWords.push(currentWords);
     }
 
-    const existingKeys: string[] = [];
-    for (const library of userLibraries(this.host.state, userId)) {
-      for (const unit of library.units) {
-        for (const spelling of unit.words) {
-          const key = normWord(spelling);
-          if (!existingKeys.includes(key)) {
-            existingKeys.push(key);
-          }
-        }
-      }
-    }
+    // 只去同一次导入文件内部的重复：同一用户的其它词库已有这些词也照常导入
+    // （手动加词与合并词库本来就允许跨库重复，导入不应例外）
+    const seenInFile: string[] = [];
 
     let duplicates = 0;
     const missing: string[] = [];
@@ -390,10 +382,11 @@ export class LibraryStore {
       const words: string[] = [];
       for (const spelling of unitWords[i]) {
         const key = normWord(spelling);
-        if (existingKeys.includes(key) || words.some((s: string) => normWord(s) === key)) {
+        if (seenInFile.includes(key)) {
           duplicates += 1;
           continue;
         }
+        seenInFile.push(key);
         words.push(spelling);
         wordCount += 1;
         if (!findEntry(this.host.state, spelling) && !missing.includes(spelling)) {

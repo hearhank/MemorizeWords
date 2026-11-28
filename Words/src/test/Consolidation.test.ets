@@ -38,8 +38,8 @@ function candidates(): ConsolidationItem[] {
   return [wordItem('cat', 'meaning'), phonemeItem('æ'), wordItem('dog', 'spelling')];
 }
 
-function start(state: AppState, roundIndex: number = 1, roundEndAt: number = 0): ConsolidationChain | null {
-  return startConsolidation(state, USER, DAY, roundIndex, roundEndAt, candidates(), [], false, () => 0.5);
+function start(state: AppState, roundIndex: number = 1, roundEndAt: number = 0, size: number = 0): ConsolidationChain | null {
+  return startConsolidation(state, USER, DAY, roundIndex, roundEndAt, candidates(), size, [], false, () => 0.5);
 }
 
 function mustChain(chain: ConsolidationChain | null): ConsolidationChain {
@@ -196,7 +196,7 @@ export default function consolidationTest() {
 
     it('single_round_day_puts_new_words_in_pack_first', 0, () => {
       const list = [wordItem('old', 'spelling'), wordItem('n1', 'audio'), wordItem('n2', 'meaning')];
-      const pack = consolidationPack(list, ['n1', 'n2'], true, () => 0.5);
+      const pack = consolidationPack(list, ['n1', 'n2'], true, 0, () => 0.5);
       expect(pack.length).assertEqual(3);
       expect(pack[0].key).assertEqual('n1');
       expect(pack[1].key).assertEqual('n2');
@@ -205,7 +205,7 @@ export default function consolidationTest() {
 
     it('pack_keeps_every_candidate_and_drops_duplicates', 0, () => {
       const list = [wordItem('a', 'audio'), wordItem('a', 'audio'), phonemeItem('æ'), wordItem('b', 'meaning')];
-      const pack = consolidationPack(list, [], false, () => 0.5);
+      const pack = consolidationPack(list, [], false, 0, () => 0.5);
       // 同词同题型只留一份，其余全部保留
       expect(pack.length).assertEqual(3);
       let sameWord = 0;
@@ -220,6 +220,19 @@ export default function consolidationTest() {
       }
       expect(sameWord).assertEqual(1);
       expect(phoneme).assertEqual(1);
+    });
+
+    it('sample_size_truncates_pack', 0, () => {
+      const list = [wordItem('a', 'audio'), wordItem('b', 'audio'), wordItem('c', 'audio')];
+      // 抽查模式只取前 size 个，去重后仍然截断
+      expect(consolidationPack(list, [], false, 2, () => 0.5).length).assertEqual(2);
+      expect(consolidationPack(list, [], false, 9, () => 0.5).length).assertEqual(3);
+      expect(consolidationPack(list, [], false, 0, () => 0.5).length).assertEqual(3);
+    });
+
+    it('chain_uses_sample_size', 0, () => {
+      const chain = mustChain(start(createEmptyState(), 1, 0, 2));
+      expect(chain.pack.length).assertEqual(2);
     });
 
     it('expires_across_days', 0, () => {

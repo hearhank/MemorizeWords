@@ -12,7 +12,7 @@ import {
 } from '../main/ets/logic/Scheduler';
 import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord, tallyAttempt } from '../main/ets/logic/Score';
 import { applyRecheckResult, applySpotResult, ensureGraduated } from '../main/ets/logic/Graduation';
-import { chainOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
+import { CONSOLIDATION_SAMPLE, chainOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
 import { claimRoundCount } from '../main/ets/logic/Scheduler';
 
 const USER = 'u1';
@@ -60,6 +60,8 @@ export default function schedulerFlowTest() {
       expect(defaults.newWordsPerDay).assertEqual(6);
       expect(defaults.phonemeEnabled).assertTrue();
       expect(defaults.phonemesPerDay).assertEqual(3);
+      expect(defaults.consolidationMode).assertEqual('full');
+      expect(defaults.consolidationSize).assertEqual(6);
 
       const user = addUser(state);
       user.wordsPerSession = 16;
@@ -184,6 +186,23 @@ export default function schedulerFlowTest() {
       if (chain) {
         // 整轮回归：候选全部进包，不按固定数量截断
         expect(chain.pack.length).assertEqual(15);
+      }
+    });
+
+    it('sample_mode_limits_pack_from_settings', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      state.settings.consolidationMode = CONSOLIDATION_SAMPLE;
+      state.settings.consolidationSize = 4;
+      const cards: CardTarget[] = [];
+      for (let i = 0; i < 14; i++) {
+        cards.push({ kind: ItemKind.WORD, key: `w${i}` });
+      }
+      const chain = startConsolidationAfterRound(state, USER, 1, Date.now(), cards, false, [], () => 0.5);
+      expect(chain === null).assertFalse();
+      if (chain) {
+        // 设置里的抽查数量真的限制了包长
+        expect(chain.pack.length).assertEqual(4);
       }
     });
 

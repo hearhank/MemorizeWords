@@ -37,7 +37,7 @@ import {
   spotCandidates,
   syncGraduation
 } from './Graduation';
-import { startConsolidation } from './Consolidation';
+import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -376,6 +376,8 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
   const result: Settings = {
     wordsPerSession: base.wordsPerSession,
     maxSessionsPerDay: base.maxSessionsPerDay,
+    consolidationMode: base.consolidationMode,
+    consolidationSize: base.consolidationSize,
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,
@@ -1032,6 +1034,8 @@ export interface DailySettings {
   newWordsPerDay: number;
   phonemeEnabled: boolean;
   phonemesPerDay: number;
+  consolidationMode: string;
+  consolidationSize: number;
 }
 
 export interface SettleOutcome {
@@ -1073,12 +1077,17 @@ export function dailySettings(state: AppState, userId: string): DailySettings {
       phonemes = clampSetting(user.phonemesPerDay, 0, 6);
     }
   }
+  const mode = state.settings.consolidationMode === CONSOLIDATION_SAMPLE
+    ? CONSOLIDATION_SAMPLE : CONSOLIDATION_FULL;
+  const size = clampSetting(state.settings.consolidationSize, 4, 12);
   return {
     wordsPerSession: words,
     maxSessionsPerDay: rounds,
     newWordsPerDay: newWords,
     phonemeEnabled: phonemeEnabled,
-    phonemesPerDay: phonemes
+    phonemesPerDay: phonemes,
+    consolidationMode: mode,
+    consolidationSize: size
   };
 }
 
@@ -1227,6 +1236,9 @@ export function startConsolidationAfterRound(
   disabledTypes: string[] = [],
   random?: () => number
 ): ConsolidationChain | null {
+  const cfg = dailySettings(state, userId);
+  // 完全复习传 0（不截断）；抽查才使用设置的数量
+  const size = cfg.consolidationMode === CONSOLIDATION_SAMPLE ? cfg.consolidationSize : 0;
   const day = dayKeyOf(roundEndAt);
   const candidates: ConsolidationItem[] = [];
   const newKeys: string[] = [];
@@ -1252,6 +1264,7 @@ export function startConsolidationAfterRound(
     roundIndex,
     roundEndAt,
     candidates,
+    size,
     newKeys,
     singleRoundDay,
     random

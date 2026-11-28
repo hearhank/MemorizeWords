@@ -128,7 +128,8 @@ export struct RecordsView {
       this.practiceTargetList = [];
       return;
     }
-    const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd);
+    const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd,
+      this.store.state.disabledQuizTypes);
     this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode, this.libraryOrder());
     const targets: CardTarget[] = [];
     const practice: CardTarget[] = [];
@@ -308,12 +309,12 @@ export struct RecordsView {
       return this.t('No words graduated today', '今天还没有毕业的词');
     }
     if (this.mode === MODE_ERROR) {
-      return this.t('No errors in the pool', '学习池里没有出错的项');
+      return this.t('No weak items in the list', '学习列表里没有薄弱项');
     }
     if (this.mode === MODE_OTHER) {
       return this.t('Nothing here', '这里还没有内容');
     }
-    return this.t('Nothing in today\u2019s pool yet', '今天的学习池还是空的');
+    return this.t('Nothing in today\u2019s list yet', '今天的学习列表还是空的');
   }
 
   private t(en: string, zh: string): string {
@@ -461,7 +462,7 @@ export struct RecordsView {
   @Builder
   tabsRow() {
     Row({ space: 8 }) {
-      this.tabChip(TAB_POOL, this.t('Study pool', '学习池'))
+      this.tabChip(TAB_POOL, this.t('Study list', '学习列表'))
       this.tabChip(TAB_FAVORITE, this.t('Favorites', '收藏'))
     }
     .width('100%')
@@ -487,7 +488,7 @@ export struct RecordsView {
   modeRow() {
     Row({ space: 8 }) {
       this.modeChip(MODE_ALL, this.t('All', '全部'))
-      this.modeChip(MODE_ERROR, this.t('Errors', '出错'))
+      this.modeChip(MODE_ERROR, this.t('Weak items', '薄弱项'))
       this.modeChip(MODE_GRAD, this.t('Graduated', '毕业'))
       this.modeChip(MODE_OTHER, this.t('Other', '其它'))
     }
@@ -519,21 +520,36 @@ export struct RecordsView {
       this.poolRow(entry, index)
     }, (entry: PoolEntry) =>
       `${this.pinTick}|${entry.kind}|${entry.key}|${entry.errorCount}|${entry.correctCount}|` +
-        `${entry.source}|${entry.graduatedAt}`)
+        `${entry.source}|${entry.graduatedAt}|${entry.progress}`)
+  }
+
+  // 进度条的固定宽度，不随内容变化
+  private progressWidth(entry: PoolEntry): string {
+    const value = entry.progress > 0 ? Math.min(1, entry.progress) : 0;
+    return `${Math.round(value * 100)}%`;
   }
 
   @Builder
   poolRow(entry: PoolEntry, index: number) {
     Row({ space: 10 }) {
-      Column({ space: 3 }) {
+      Column({ space: 6 }) {
         Row({ space: 8 }) {
+          // 音标行与单词行同一排列：主体在前、附属信息在后，只换主体颜色
           Text(this.itemTitle({ kind: entry.kind, key: entry.key }))
             .fontSize(16)
             .fontWeight(FontWeight.Medium)
-            .fontColor(Palette.ink)
+            .fontColor(entry.kind === ItemKind.PHONEME ? Palette.primary : Palette.ink)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.itemIpa({ kind: entry.kind, key: entry.key }).length > 0) {
+          if (entry.kind === ItemKind.PHONEME) {
+            if (this.phonemeExamples(entry.key).length > 0) {
+              Text(this.phonemeExamples(entry.key))
+                .fontSize(12)
+                .fontColor(Palette.sub)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+          } else if (this.itemIpa({ kind: entry.kind, key: entry.key }).length > 0) {
             Text(this.itemIpa({ kind: entry.kind, key: entry.key }))
               .fontSize(12)
               .fontColor(Palette.sub)
@@ -559,21 +575,31 @@ export struct RecordsView {
         }
         .width('100%')
 
-        if (entry.source === POOL_SOURCE_GRAD_TODAY) {
-          Text(this.clockText(entry.graduatedAt))
-            .fontSize(11)
-            .fontColor(Palette.sub)
-        } else if (entry.kind === ItemKind.PHONEME && this.phonemeExamples(entry.key).length > 0) {
-          Text(this.phonemeExamples(entry.key))
-            .fontSize(12)
-            .fontColor(Palette.sub)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        } else if (this.sourceLabel(entry.source).length > 0) {
-          Text(this.sourceLabel(entry.source))
-            .fontSize(11)
-            .fontColor(Palette.primary)
+        Row({ space: 8 }) {
+          Row() {
+            Row()
+              .width(this.progressWidth(entry))
+              .height(4)
+              .backgroundColor(Palette.primary)
+              .borderRadius(2)
+          }
+          .width(120)
+          .height(4)
+          .backgroundColor(Palette.bg)
+          .borderRadius(2)
+          .alignItems(VerticalAlign.Center)
+
+          if (entry.source === POOL_SOURCE_GRAD_TODAY) {
+            Text(this.clockText(entry.graduatedAt))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+          } else if (this.sourceLabel(entry.source).length > 0) {
+            Text(this.sourceLabel(entry.source))
+              .fontSize(11)
+              .fontColor(Palette.primary)
+          }
         }
+        .width('100%')
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)

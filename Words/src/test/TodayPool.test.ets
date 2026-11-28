@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, GraduatedWord, ItemState, createEmptyState } from '../main/ets/model/Models';
+import { AppState, GraduatedWord, ItemState, PhonemeState, createEmptyState } from '../main/ets/model/Models';
 import {
   POOL_ALL,
   POOL_ERROR,
@@ -50,6 +50,22 @@ function graduated(word: string, graduatedAt: number, lastCheckAt: number, pendi
     failCount: pending,
     errorCount: errorCount,
     correctStreak: 0, correctCount: 0, wrongStreak: 0
+  };
+}
+
+function phonemeState(symbol: string, score: number): PhonemeState {
+  return {
+    userId: USER,
+    symbol: symbol,
+    score: score,
+    showCount: 1,
+    lastAt: DAY_START + 100,
+    lastResult: 1,
+    errorCount: 0,
+    correctStreak: 1,
+    correctCount: 1,
+    wrongStreak: 0,
+    studyDays: 1
   };
 }
 
@@ -134,6 +150,46 @@ export default function todayPoolTest() {
       });
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       expect(entries.some((entry: PoolEntry) => entry.key === 'yak')).assertFalse();
+    });
+
+    it('progress_is_zero_for_new_words_and_full_for_graduates', 0, () => {
+      const state = baseState();
+      state.phonemeStates.push(phonemeState('aɪ', 2));
+      const entries = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END);
+      const zebra = entries.find((entry: PoolEntry) => entry.key === 'zebra');
+      if (zebra) {
+        expect(zebra.progress).assertEqual(0);
+      }
+      // 音标进度 = 得分 / 5
+      const sound = entries.find((entry: PoolEntry) => entry.key === 'aɪ');
+      if (sound) {
+        expect(Math.abs(sound.progress - 0.4) < 1e-6).assertTrue();
+      }
+      const bird = entries.find((entry: PoolEntry) => entry.key === 'bird');
+      if (bird) {
+        expect(bird.progress).assertEqual(1);
+      }
+    });
+
+    it('word_progress_counts_passed_types_and_days', 0, () => {
+      const state = createEmptyState();
+      const row = item('apple', DAY_START, 0);
+      row.passDays = 1;
+      state.itemStates.push(row);
+      state.typeScores.push({
+        userId: USER, wordKey: 'apple', type: 'audio', score: 5,
+        passDay: '2026-01-02', passCount: 1, fallbackCount: 0
+      });
+      state.typeScores.push({
+        userId: USER, wordKey: 'apple', type: 'meaning', score: 5,
+        passDay: '2026-01-02', passCount: 1, fallbackCount: 0
+      });
+      // 6 个启用题型中通过 2 个 + 通过天数 1，分母 6 题型 + 3 天
+      const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
+      const apple = entries.find((entry: PoolEntry) => entry.key === 'apple');
+      if (apple) {
+        expect(Math.abs(apple.progress - 3 / 9) < 1e-6).assertTrue();
+      }
     });
 
     it('sorts_by_last_seen_with_new_items_last', 0, () => {
