@@ -16,7 +16,7 @@
     { "id": "ui", "type": "frontend", "label": "UI 层", "sublabel": "Index 单页路由 + 26 个视图", "pos": [330, 160], "size": [220, 170], "tag": "revision + 可见性门控" },
     { "id": "store", "type": "backend", "label": "AppStore", "sublabel": "门面 + 8 个域 Store", "pos": [330, 380], "size": [220, 90] },
     { "id": "db", "type": "database", "label": "AppDatabase", "sublabel": "relationalStore · 19 张表", "pos": [330, 520], "size": [220, 80] },
-    { "id": "logic", "type": "backend", "label": "纯逻辑层", "sublabel": "23 个模块 · 无副作用", "pos": [40, 380], "size": [180, 90] },
+    { "id": "logic", "type": "backend", "label": "纯逻辑层", "sublabel": "25 个模块 · 无副作用", "pos": [40, 380], "size": [180, 90] },
     { "id": "rawfile", "type": "database", "label": "内置词库", "sublabel": "rawfile JSON · 10000 词条", "pos": [40, 650], "size": [180, 70] },
     { "id": "voice", "type": "external", "label": "发音服务", "sublabel": "TTS + 48 个音标录音", "pos": [700, 150], "size": [180, 60] },
     { "id": "lookup", "type": "cloud", "label": "在线查词", "sublabel": "NetworkKit · https 白名单", "pos": [700, 240], "size": [180, 60] },

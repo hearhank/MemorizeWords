@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Memorize 功能地图",
+    "output": "docs/architecture/memorize-feature-map.html",
+    "quality_profile": "showcase",
+    "views": [
+      { "id": "learn-path", "label": "学习主链路", "focus": ["app", "learn", "engine", "store"], "note": "点开始一轮后，选词与计分都在纯逻辑层完成，结果写回本地状态。" },
+      { "id": "review-path", "label": "复习与记录", "focus": ["app", "records", "engine"], "note": "记录页直接读同一份学习状态，练习入口回灌到同一套计分逻辑。" },
+      { "id": "setup-path", "label": "词库与设置", "focus": ["app", "setup", "engine"], "note": "词库决定新词来源，设置决定节奏与巩固范围。" }
+    ]
+  },
+  "components": [
+    { "id": "student", "type": "external", "label": "学习者", "sublabel": "多用户可切换", "pos": [60, 60], "size": [170, 60] },
+    { "id": "sys", "type": "external", "label": "系统能力", "sublabel": "TTS · 提醒 · 桌面卡片", "pos": [740, 60], "size": [220, 60] },
+    { "id": "app", "type": "frontend", "label": "三个 Tab + 设置", "sublabel": "今天 / 音标 / 记录", "pos": [350, 150], "size": [260, 76] },
+    { "id": "learn", "type": "frontend", "label": "学习与练习", "sublabel": "学习卡 · 闭眼回想 · 6 题型", "pos": [50, 300], "size": [190, 76] },
+    { "id": "sound", "type": "frontend", "label": "音标", "sublabel": "48 个 · 学习卡 + 练习卡", "pos": [270, 300], "size": [190, 76] },
+    { "id": "records", "type": "frontend", "label": "记录", "sublabel": "学习列表 · 薄弱项 · 收藏", "pos": [490, 300], "size": [190, 76] },
+    { "id": "setup", "type": "frontend", "label": "词库与设置", "sublabel": "导入 · 合并 · 提醒 · 备份", "pos": [710, 300], "size": [190, 76] },
+    { "id": "engine", "type": "backend", "label": "排程与结算", "sublabel": "选词 · 计分 · 毕业 · 巩固", "pos": [280, 460], "size": [380, 76] },
+    { "id": "store", "type": "database", "label": "本地状态", "sublabel": "19 张表 · 离线优先", "pos": [280, 610], "size": [380, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "应用进程 · WordsAbility", "wraps": ["app", "learn", "sound", "records", "setup", "engine", "store"] }
+  ],
+  "connections": [
+    { "id": "student-app", "from": "student", "to": "app", "label": "点按", "variant": "emphasis", "fromSide": "right", "toSide": "left" },
+    { "id": "app-sys", "from": "app", "to": "sys", "label": "朗读 · 提醒 · 卡片", "fromSide": "right", "toSide": "left" },
+    { "id": "app-learn", "from": "app", "to": "learn", "label": "开始一轮", "fromSide": "bottom", "toSide": "top" },
+    { "id": "app-sound", "from": "app", "to": "sound", "label": "音标 Tab", "fromSide": "bottom", "toSide": "top" },
+    { "id": "app-records", "from": "app", "to": "records", "label": "记录与收藏", "fromSide": "bottom", "toSide": "top" },
+    { "id": "app-setup", "from": "app", "to": "setup", "label": "配置", "fromSide": "bottom", "toSide": "top" },
+    { "id": "learn-engine", "from": "learn", "to": "engine", "label": "取词与作答", "variant": "emphasis", "fromSide": "bottom", "toSide": "top" },
+    { "id": "sound-engine", "from": "sound", "to": "engine", "label": "计分", "fromSide": "bottom", "toSide": "top" },
+    { "id": "records-engine", "from": "records", "to": "engine", "label": "练习与补练", "fromSide": "bottom", "toSide": "top" },
+    { "id": "setup-engine", "from": "setup", "to": "engine", "label": "新词来源与节奏", "fromSide": "bottom", "toSide": "top" },
+    { "id": "engine-store", "from": "engine", "to": "store", "label": "标脏落盘", "fromSide": "bottom", "toSide": "top", "labelDy": 24 }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "学习闭环",
+      "items": [
+        "取词优先级：补考 → 抽查 → 未毕业词 → 新词 → 毕业补位 → 重复兜底",
+        "一轮固定卡位，学习卡与练习卡使用同一批词",
+        "答完立刻写分数，日终结算推进通过天数"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "复习与巩固",
+      "items": [
+        "短时巩固：轮次结束 +5 分钟提示，首次完成 +25 分钟再提示",
+        "抽查：毕业满 7 天、距上次抽查满 7 天",
+        "学习列表低于上限一半时放宽抽查名额，提高覆盖率"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "记录与配置",
+      "items": [
+        "记录页：学习列表 / 收藏，四档过滤，每行带完成度进度条",
+        "设置：节奏、巩固范围、题型开关、提醒、发音、PIN、备份",
+        "全部数据留在设备上，导出 JSON 即可迁移"
+      ]
+    }
+  ]
+}

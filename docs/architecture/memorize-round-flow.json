@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "一轮学习流程",
+    "output": "docs/architecture/memorize-round-flow.html",
+    "quality_profile": "showcase",
+    "views": [
+      { "id": "main", "label": "主路径", "focus": ["start", "pick", "learn", "quiz", "settle"], "note": "点开始一轮后先取词，再学、再练，最后计分。" },
+      { "id": "error", "label": "答错路径", "focus": ["quiz", "wrong", "settle"], "note": "答错的题插回本轮后段重试，错计数同时累加。" }
+    ]
+  },
+  "lanes": [
+    { "id": "user", "label": "用户操作" },
+    { "id": "core", "label": "排程与结算" },
+    { "id": "app", "label": "应用界面" },
+    { "id": "fix", "label": "答错处理", "variant": "exception" }
+  ],
+  "phases": [
+    { "id": "phase-pick", "label": "取词", "fromCol": 1, "toCol": 1 },
+    { "id": "phase-study", "label": "学习与练习", "fromCol": 2, "toCol": 3 },
+    { "id": "phase-quiz", "label": "结算", "fromCol": 4, "toCol": 4 }
+  ],
+  "mainPath": ["start", "pick", "learn", "quiz", "settle"],
+  "nodes": [
+    { "id": "start", "lane": "user", "col": 0, "type": "external", "label": "点「开始一轮」", "sublabel": "或「再学一轮」" },
+    { "id": "pick", "lane": "core", "col": 1, "type": "backend", "label": "按优先级取词", "sublabel": "补考·抽查·未毕·新词", "tag": "补满卡位" },
+    { "id": "learn", "lane": "app", "col": 2, "type": "frontend", "label": "学习卡", "sublabel": "词 · 释义 · 例句" },
+    { "id": "quiz", "lane": "app", "col": 3, "type": "frontend", "label": "练习", "sublabel": "6 种题型" },
+    { "id": "settle", "lane": "core", "col": 4, "type": "backend", "label": "计分与结算", "sublabel": "答对推进通过日", "tag": "写入状态" },
+    { "id": "wrong", "lane": "fix", "col": 3, "type": "backend", "label": "答错", "sublabel": "错 +1", "tag": "插回本轮后段重试" }
+  ],
+  "edges": [
+    { "id": "start-pick", "from": "start", "to": "pick", "label": "发起本轮", "role": "main" },
+    { "id": "pick-learn", "from": "pick", "to": "learn", "label": "本轮词表", "role": "main" },
+    { "id": "learn-quiz", "from": "learn", "to": "quiz", "role": "main" },
+    { "id": "quiz-settle", "from": "quiz", "to": "settle", "label": "全部答完", "role": "main", "variant": "emphasis" },
+    { "id": "quiz-wrong", "from": "quiz", "to": "wrong", "label": "答错", "role": "error" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "单词来源（按优先级）",
+      "items": [
+        "补考：抽查答错挂起来的词，题型冻结为上次错的题型",
+        "抽查：毕业满 7 天且距上次抽查满 7 天，按抽查次数少的优先",
+        "未毕业词：已在学习中、还没毕业的词，随机抽取",
+        "新词：只在当前词库内按单元顺序取，用完不跳别的词库",
+        "毕业补位：以上都不够时用已毕业词填满卡位，只练不重建进度",
+        "兜底：连补位都凑不满时，本轮允许重复同一个词"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "答错之后",
+      "items": [
+        "本轮内：错题随机插回后段，再遇到时重试一次，答错不加出现次数",
+        "计数：错计数 +1、答对 -1，连对 3 次清零",
+        "连续答错 3 次：清空累计答对数，只影响薄弱项判定与排序",
+        "毕业后的抽查答错：挂补考，题型冻结",
+        "补考再答错：降级重学，分数与通过记录清零，重新走毕业流程"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "增加记忆的方法",
+      "items": [
+        "闭眼回想：看完卡片先回想再翻答案，默认 30 秒",
+        "多通道出题：同一词用听、看、拼、音标等多种题型反复触碰",
+        "卡片自动发声与音标录音：听觉编码同时进入",
+        "短时巩固：轮次结束 +5 分钟、首次巩固完成 +25 分钟各一次",
+        "长期间隔：毕业满 7 天起抽查，抽查再错就补考",
+        "音标先学后练：未掌握先出学习卡，答错也退回学习卡"
+      ]
+    }
+  ]
+}

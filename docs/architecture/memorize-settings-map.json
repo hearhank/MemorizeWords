@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "配置项地图",
+    "output": "docs/architecture/memorize-settings-map.html",
+    "quality_profile": "showcase",
+    "views": [
+      { "id": "per-learner", "label": "每个学习者", "focus": ["settings", "rhythm", "sound", "types"], "note": "节奏、音标、题型按学习者分别保存，切换用户会整页重建。" },
+      { "id": "global", "label": "全局设置的项", "focus": ["settings", "memory", "remind", "guard"], "note": "巩固范围、提醒、保护与数据对所有学习者生效。" }
+    ]
+  },
+  "components": [
+    { "id": "settings", "type": "frontend", "label": "设置页", "sublabel": "学习偏好 / 题型 / 提醒 / 发音 / 数据", "pos": [380, 300], "size": [220, 80], "tag": "分六组" },
+    { "id": "rhythm", "type": "frontend", "label": "学习节奏", "sublabel": "卡位 · 轮数 · 新词定额", "pos": [60, 130], "size": [200, 72] },
+    { "id": "sound", "type": "frontend", "label": "音标与发音", "sublabel": "音标额度 · 口音 · 语速", "pos": [340, 130], "size": [200, 72] },
+    { "id": "types", "type": "frontend", "label": "题型", "sublabel": "6 种词题型可关", "pos": [620, 130], "size": [200, 72] },
+    { "id": "memory", "type": "frontend", "label": "记忆辅助", "sublabel": "闭眼回想 · 中文释义 · 巩固范围", "pos": [60, 470], "size": [200, 72] },
+    { "id": "remind", "type": "frontend", "label": "提醒", "sublabel": "每日提醒 · 系统通知权限", "pos": [340, 470], "size": [200, 72] },
+    { "id": "guard", "type": "frontend", "label": "保护与数据", "sublabel": "PIN · 备份 · 词库导入", "pos": [620, 470], "size": [200, 72] }
+  ],
+  "boundaries": [],
+  "connections": [
+    { "id": "settings-rhythm", "from": "settings", "to": "rhythm", "variant": "emphasis", "fromSide": "left", "toSide": "bottom" },
+    { "id": "settings-sound", "from": "settings", "to": "sound", "fromSide": "top", "toSide": "bottom" },
+    { "id": "settings-types", "from": "settings", "to": "types", "fromSide": "right", "toSide": "bottom" },
+    { "id": "settings-memory", "from": "settings", "to": "memory", "variant": "emphasis", "fromSide": "left", "toSide": "top" },
+    { "id": "settings-remind", "from": "settings", "to": "remind", "fromSide": "bottom", "toSide": "top" },
+    { "id": "settings-guard", "from": "settings", "to": "guard", "fromSide": "right", "toSide": "top" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "按学习者保存",
+      "items": [
+        "每轮词数 8–16，默认 12：直接决定一轮有多少张卡",
+        "每天轮数 1–20，默认 10：决定每日抽查额度与音标均摊",
+        "每天新词 0–12，默认 6：第 1 轮先按它引入一批",
+        "学习音标开关 + 每天音标 0–6，默认 3；关掉后名额全给单词",
+        "6 种词题型可单独关闭，至少保留一种；关掉的题型退出毕业分母",
+        "闭眼回想 0–30 秒，默认 30；设 0 则学完直接进练习"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "全局设置",
+      "items": [
+        "巩固范围：完全复习整轮全量，或抽查 4–12 个，默认完全复习",
+        "界面语言：中文 / 英文，影响卡片释义与所有文案",
+        "音标口音：英式 / 美式，没有美式音标的词继续显示英式",
+        "卡片显示中文意思、打开卡片自动发声",
+        "TTS 语速 0.5–2.0 与音色选择",
+        "每日提醒开关与时间；开启时申请系统通知权限"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "改了会怎样",
+      "items": [
+        "改每轮词数或音标额度：学习列表上限随之变化，音标立即重选",
+        "改题型开关：隐藏的题型不出题、不计分、不计入毕业",
+        "改巩固范围：下一轮结束生成的巩固包按新设置",
+        "改提醒时间：旧提醒发布成功后才会被替换，失败则保留旧的",
+        "PIN 可分别保护设置、删除、重置三个动作",
+        "备份导出为 JSON，含全部学习状态，可跨设备导入"
+      ]
+    }
+  ]
+}
