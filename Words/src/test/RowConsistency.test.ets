@@ -1,20 +1,28 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, PhonemeState, TypeScore, UserProfile } from '../main/ets/model/Models';
+import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, Library, PhonemeState, TypeScore, Unit, UserProfile } from '../main/ets/model/Models';
 import {
   DAY_COLUMNS,
   DAY_SCORE_COLUMNS,
   GRADUATED_WORD_COLUMNS,
   ITEM_STATE_COLUMNS,
+  LIBRARY_COLUMNS,
   PHONEME_STATE_COLUMNS,
+  PINNED_COLUMNS,
   TYPE_SCORE_COLUMNS,
+  UNIT_COLUMNS,
+  UNIT_WORD_COLUMNS,
   USER_COLUMNS,
   dayRow,
   dayScoreRow,
   graduatedWordRow,
   itemStateRow,
+  libraryRow,
   phonemeStateRow,
+  pinnedRow,
   rowCells,
   typeScoreRow,
+  unitRow,
+  unitWordRow,
   userRow
 } from '../main/ets/data/RowShape';
 import {
@@ -22,8 +30,12 @@ import {
   DAY_SCORE_DDL,
   GRADUATED_WORD_DDL,
   ITEM_STATE_DDL,
+  LIBRARY_DDL,
   PHONEME_STATE_DDL,
+  PINNED_DDL,
   TYPE_SCORE_DDL,
+  UNIT_DDL,
+  UNIT_WORD_DDL,
   USER_DDL
 } from '../main/ets/data/TableDdl';
 
@@ -96,6 +108,19 @@ function graduated(): GraduatedWord {
     errorCount: 2,
     correctStreak: 0, correctCount: 0, wrongStreak: 0
   };
+}
+
+function library(): Library {
+  return {
+    id: 'l1',
+    userId: 'u1',
+    name: 'Level 1',
+    units: [{ id: 'n1', title: 'Unit 1', words: ['apple'] }]
+  };
+}
+
+function unit(): Unit {
+  return { id: 'n1', title: 'Unit 1', words: ['apple'] };
 }
 
 function typeScore(): TypeScore {
@@ -192,6 +217,46 @@ export default function rowConsistencyTest() {
       expect(DAY_SCORE_COLUMNS.length).assertEqual(ddlColumns(DAY_SCORE_DDL).length);
       expect(sorted(DAY_SCORE_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(DAY_SCORE_DDL)).join(','));
       for (const column of DAY_SCORE_COLUMNS) {
+        expect(row[column] === undefined).assertFalse();
+      }
+    });
+
+    it('pinned_row_covers_every_column', 0, () => {
+      const row = pinnedRow('u1', 'apple', 0);
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(PINNED_COLUMNS).join(','));
+      expect(PINNED_COLUMNS.length).assertEqual(ddlColumns(PINNED_DDL).length);
+      expect(sorted(PINNED_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(PINNED_DDL)).join(','));
+      for (const column of PINNED_COLUMNS) {
+        expect(row[column] === undefined).assertFalse();
+      }
+    });
+
+    it('library_row_covers_every_column', 0, () => {
+      const row = libraryRow(library());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(LIBRARY_COLUMNS).join(','));
+      expect(LIBRARY_COLUMNS.length).assertEqual(ddlColumns(LIBRARY_DDL).length);
+      expect(sorted(LIBRARY_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(LIBRARY_DDL)).join(','));
+      for (const column of LIBRARY_COLUMNS) {
+        expect(row[column] === undefined).assertFalse();
+      }
+    });
+
+    it('unit_row_covers_every_column', 0, () => {
+      const row = unitRow('l1', unit(), 0);
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(UNIT_COLUMNS).join(','));
+      expect(UNIT_COLUMNS.length).assertEqual(ddlColumns(UNIT_DDL).length);
+      expect(sorted(UNIT_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(UNIT_DDL)).join(','));
+      for (const column of UNIT_COLUMNS) {
+        expect(row[column] === undefined).assertFalse();
+      }
+    });
+
+    it('unit_word_row_covers_every_column', 0, () => {
+      const row = unitWordRow('n1', 'apple', 0);
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(UNIT_WORD_COLUMNS).join(','));
+      expect(UNIT_WORD_COLUMNS.length).assertEqual(ddlColumns(UNIT_WORD_DDL).length);
+      expect(sorted(UNIT_WORD_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(UNIT_WORD_DDL)).join(','));
+      for (const column of UNIT_WORD_COLUMNS) {
         expect(row[column] === undefined).assertFalse();
       }
     });

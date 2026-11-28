@@ -8,6 +8,18 @@ export const USER_DDL: string = `CREATE TABLE IF NOT EXISTS user (
   phoneme_enabled INTEGER NOT NULL DEFAULT -1,
   phonemes_per_day INTEGER NOT NULL DEFAULT -1, PRIMARY KEY (id))`;
 
+export const PINNED_DDL: string = `CREATE TABLE IF NOT EXISTS pinned (
+  user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))`;
+
+export const LIBRARY_DDL: string = `CREATE TABLE IF NOT EXISTS library (
+  id TEXT, user_id TEXT, name TEXT, ord INTEGER, PRIMARY KEY (id))`;
+
+export const UNIT_DDL: string = `CREATE TABLE IF NOT EXISTS unit (
+  id TEXT, library_id TEXT, title TEXT, ord INTEGER, PRIMARY KEY (id))`;
+
+export const UNIT_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS unit_word (
+  unit_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (unit_id, ord))`;
+
 export const DAY_DDL: string = `CREATE TABLE IF NOT EXISTS day (
   user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, study_rounds INTEGER,
   new_introduced INTEGER, phonemes TEXT NOT NULL DEFAULT '', phonemes_shown TEXT NOT NULL DEFAULT '',

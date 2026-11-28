@@ -1,4 +1,4 @@
-import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, PhonemeState, TypeScore, UserProfile } from '../model/Models';
+import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, Library, PhonemeState, TypeScore, Unit, UserProfile } from '../model/Models';
 
 // 行形状与列清单同源：增量同步的签名与写库 bucket 都从这里派生。
 // 只加列不改这里 = 每次落盘把新列重置为默认值，且编译器不会报错；
@@ -30,6 +30,49 @@ export function userRow(u: UserProfile): Record<string, string | number> {
     'new_words_per_day': u.newWordsPerDay === undefined ? -1 : u.newWordsPerDay,
     'phoneme_enabled': u.phonemeEnabled === undefined ? -1 : (u.phonemeEnabled ? 1 : 0),
     'phonemes_per_day': u.phonemesPerDay === undefined ? -1 : u.phonemesPerDay
+  };
+}
+
+export const PINNED_COLUMNS: string[] = ['user_id', 'word', 'ord'];
+
+export function pinnedRow(userId: string, word: string, ord: number): Record<string, string | number> {
+  return {
+    'user_id': userId,
+    'word': word,
+    'ord': ord
+  };
+}
+
+export const LIBRARY_COLUMNS: string[] = ['id', 'user_id', 'name', 'ord'];
+
+export function libraryRow(lib: Library): Record<string, string | number> {
+  return {
+    'id': lib.id,
+    'user_id': lib.userId,
+    'name': lib.name,
+    // ord 列现存但从未被读写，词库顺序靠加载顺序表达；保留只为列清单与 DDL 对齐
+    'ord': 0
+  };
+}
+
+export const UNIT_COLUMNS: string[] = ['id', 'library_id', 'title', 'ord'];
+
+export function unitRow(libraryId: string, unit: Unit, ord: number): Record<string, string | number> {
+  return {
+    'id': unit.id,
+    'library_id': libraryId,
+    'title': unit.title,
+    'ord': ord
+  };
+}
+
+export const UNIT_WORD_COLUMNS: string[] = ['unit_id', 'word', 'ord'];
+
+export function unitWordRow(unitId: string, word: string, ord: number): Record<string, string | number> {
+  return {
+    'unit_id': unitId,
+    'word': word,
+    'ord': ord
   };
 }
 

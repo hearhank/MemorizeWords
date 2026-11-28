@@ -9,10 +9,10 @@ import { DirtyFlags } from './DirtyFlags';
 import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
 import { diffRows, RowDiff } from './RowDiff';
 import { DAY_COLUMNS, DAY_SCORE_COLUMNS, GRADUATED_WORD_COLUMNS, ITEM_STATE_COLUMNS, PHONEME_STATE_COLUMNS,
-  TYPE_SCORE_COLUMNS, USER_COLUMNS, dayRow, dayScoreRow, graduatedWordRow, itemStateRow, phonemeStateRow,
-  rowCells, typeScoreRow, userRow } from './RowShape';
-import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, PHONEME_STATE_DDL,
-  TYPE_SCORE_DDL, USER_DDL } from './TableDdl';
+  TYPE_SCORE_COLUMNS, USER_COLUMNS, dayRow, dayScoreRow, graduatedWordRow, itemStateRow, libraryRow,
+  phonemeStateRow, pinnedRow, rowCells, typeScoreRow, unitRow, unitWordRow, userRow } from './RowShape';
+import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, LIBRARY_DDL, PHONEME_STATE_DDL,
+  PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL } from './TableDdl';
 import { persistedEntries } from '../logic/DictionaryMerge';
 import { reportError } from '../common/ErrorReporter';
 
@@ -69,16 +69,16 @@ const TABLES: string[] = [
 const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   USER_DDL,
-  `CREATE TABLE IF NOT EXISTS pinned (user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))`,
+  PINNED_DDL,
   `CREATE TABLE IF NOT EXISTS user_word (
     word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
     meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT)`,
   `CREATE TABLE IF NOT EXISTS dict_edit (
     word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
     meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT)`,
-  `CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, ord INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS unit (id TEXT PRIMARY KEY, library_id TEXT, title TEXT, ord INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS unit_word (unit_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (unit_id, ord))`,
+  LIBRARY_DDL,
+  UNIT_DDL,
+  UNIT_WORD_DDL,
   DAY_DDL,
   ITEM_STATE_DDL,
   TYPE_SCORE_DDL,
@@ -938,7 +938,7 @@ export class AppDatabase {
         await store.executeSql('DELETE FROM pinned WHERE user_id = ?', [user.id]);
         const buckets: relationalStore.ValuesBucket[] = [];
         for (let i = 0; i < words.length; i++) {
-          buckets.push({ user_id: user.id, word: words[i], ord: i });
+          buckets.push(this.pinnedBucket(user.id, words[i], i));
         }
         if (buckets.length > 0) {
           await store.batchInsert('pinned', buckets);
@@ -1279,15 +1279,15 @@ export class AppDatabase {
     await store.executeSql(
       'DELETE FROM unit_word WHERE unit_id IN (SELECT id FROM unit WHERE library_id = ?)', [lib.id]);
     await store.executeSql('DELETE FROM unit WHERE library_id = ?', [lib.id]);
-    await store.insert('library', { id: lib.id, user_id: lib.userId, name: lib.name, ord: 0 },
+    await store.insert('library', this.libraryBucket(lib),
       relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
     const unitBuckets: relationalStore.ValuesBucket[] = [];
     const wordBuckets: relationalStore.ValuesBucket[] = [];
     for (let i = 0; i < lib.units.length; i++) {
       const unit = lib.units[i];
-      unitBuckets.push({ id: unit.id, library_id: lib.id, title: unit.title, ord: i });
+      unitBuckets.push(this.unitBucket(lib.id, unit, i));
       for (let j = 0; j < unit.words.length; j++) {
-        wordBuckets.push({ unit_id: unit.id, word: unit.words[j], ord: j });
+        wordBuckets.push(this.unitWordBucket(unit.id, unit.words[j], j));
       }
     }
     if (unitBuckets.length > 0) {
@@ -2038,7 +2038,7 @@ export class AppDatabase {
       userBuckets.push(this.userBucket(user));
       const words: string[] = user.pinnedWords ? user.pinnedWords : [];
       for (let i = 0; i < words.length; i++) {
-        pinnedBuckets.push({ user_id: user.id, word: words[i], ord: i });
+        pinnedBuckets.push(this.pinnedBucket(user.id, words[i], i));
       }
     }
     if (userBuckets.length > 0) {
@@ -2084,12 +2084,12 @@ export class AppDatabase {
     const unitBuckets: relationalStore.ValuesBucket[] = [];
     const wordBuckets: relationalStore.ValuesBucket[] = [];
     for (const lib of libraries) {
-      libBuckets.push({ id: lib.id, user_id: lib.userId, name: lib.name, ord: 0 });
+      libBuckets.push(this.libraryBucket(lib));
       for (let i = 0; i < lib.units.length; i++) {
         const unit = lib.units[i];
-        unitBuckets.push({ id: unit.id, library_id: lib.id, title: unit.title, ord: i });
+        unitBuckets.push(this.unitBucket(lib.id, unit, i));
         for (let j = 0; j < unit.words.length; j++) {
-          wordBuckets.push({ unit_id: unit.id, word: unit.words[j], ord: j });
+          wordBuckets.push(this.unitWordBucket(unit.id, unit.words[j], j));
         }
       }
     }
@@ -2256,5 +2256,21 @@ export class AppDatabase {
 
   private dayScoreBucket(score: DayScore): relationalStore.ValuesBucket {
     return dayScoreRow(score);
+  }
+
+  private pinnedBucket(userId: string, word: string, ord: number): relationalStore.ValuesBucket {
+    return pinnedRow(userId, word, ord);
+  }
+
+  private libraryBucket(lib: Library): relationalStore.ValuesBucket {
+    return libraryRow(lib);
+  }
+
+  private unitBucket(libraryId: string, unit: Unit, ord: number): relationalStore.ValuesBucket {
+    return unitRow(libraryId, unit, ord);
+  }
+
+  private unitWordBucket(unitId: string, word: string, ord: number): relationalStore.ValuesBucket {
+    return unitWordRow(unitId, word, ord);
   }
 }
