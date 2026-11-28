@@ -236,9 +236,9 @@
 11. 设置：PIN 解锁、修改密码、语言切换、音标口音切换、按用户参数、重置当前用户进度、输入 DELETE 清空全部数据。
 12. 数据可靠性：强制结束应用后重新打开，学习进度与设置保持；手动破坏主 JSON 后可从 `.bak` 恢复。
 
-## 待处理（架构优化批次全部完成后再动）
+## 已处理的问题（保留根因，避免重复排查）
 
-> 与 B0–B5 的数据层改动放在一起排查会互相干扰，所以排到架构批次之后。
-
-- [x] 用户信息页内容垂直居中 → 已修。根因不是 `justifyContent`，而是 `view/UserView.ets` 的 `Scroll` 没设 `.align()`，而 Scroll 的内容对齐默认是居中，内容不足一屏时就被推成垂直居中。已补 `.align(Alignment.TopStart)`。
-- [x] 消息列表的复习提醒写着「点击开始复习」但点了没反应 → 已修。`view/MessagesView.ets` 新增 `onReview`/`onExportBackup`/`onOpenReport` 回调，按 `kind` 路由（review → 开始复习，backup → 导出备份，progress → 报告页），带动作的行右侧显示 `›`；其余 kind 不加点击态。
+- [x] 用户信息页内容垂直居中 → 根因不是 `justifyContent`，而是 `view/UserView.ets` 的 `Scroll` 未设 `.align()`，而 Scroll 的内容对齐默认是居中，内容不足一屏时就被推成垂直居中。已补 `.align(Alignment.TopStart)`。
+  同类未修：`UnitDetailView`、`LibraryDetailView`、`LibraryManageView`、`ReportView` 等页面的 `Scroll` 也缺该设置，词少时可能同样居中（`PinView` 与弹窗的居中可能是有意设计，未动）。
+- [x] 消息列表的复习提醒写着「点击开始复习」但点了没反应 → `view/MessagesView.ets` 新增 `onReview`/`onExportBackup`/`onOpenReport` 回调，按 `kind` 路由（review → 开始复习，backup → 导出备份，progress → 报告页），带动作的行右侧显示 `›`；其余 kind 不加点击态。
+- [x] 记录页答错后「×N」不即时刷新 → ForEach 的 key 只含 `kind|key`，而该行渲染 `errorCount`/`correctCount`，key 未变时 ArkUI 复用旧组件树；已把渲染字段全部纳入 key（重启后才正常”这类 bug 多源于此）。
