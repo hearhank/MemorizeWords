@@ -1268,6 +1268,8 @@ export class LearningStore {
       return;
     }
     await this.finalizeQuiz(quiz);
+    // 今日轮次可能刚好完成，提醒要跳过今天
+    this.host.refreshReminder();
   }
 
   quizFirstTryCorrect(): number {

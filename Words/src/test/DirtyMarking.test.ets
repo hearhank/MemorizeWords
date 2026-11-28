@@ -143,6 +143,9 @@ class DomainProbe implements StoreHost {
   markLibrariesDirty(): void {
     this.mark('libraries');
   }
+
+  refreshReminder(): void {
+  }
 }
 
 function dictFingerprint(list: DictEntry[]): string {

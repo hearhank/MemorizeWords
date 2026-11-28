@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { UserProfile, Library, Settings, MAX_TTS_RATE, MIN_TTS_RATE, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { TtsService } from '../service/TtsService';
-import { ReminderService } from '../service/ReminderService';
+
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings } from '../logic/Scheduler';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
@@ -305,7 +305,6 @@ export struct SettingsView {
     next.reminderHour = this.reminderHour;
     next.reminderMinute = this.reminderMinute;
     this.saveSettings(next);
-    ReminderService.reschedule(this.store).catch(() => {});
     this.onToast(enabled
       ? this.t('Daily reminder is on', '每日提醒已开启')
       : this.t('Daily reminder is off', '每日提醒已关闭'));
@@ -319,7 +318,6 @@ export struct SettingsView {
     next.reminderHour = this.reminderHour;
     next.reminderMinute = this.reminderMinute;
     this.saveSettings(next);
-    ReminderService.reschedule(this.store).catch(() => {});
   }
 
   private changePinScope(kind: string, value: boolean): void {

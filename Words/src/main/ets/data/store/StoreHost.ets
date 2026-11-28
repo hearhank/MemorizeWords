@@ -32,4 +32,6 @@ export interface StoreHost {
   markGraduatedWordsDirty(): void;
   markItemStatesDirty(): void;
   markLibrariesDirty(): void;
+  // 提醒重排：任务完成或设置/用户变更后由 store 自行发起，视图不再各自调用
+  refreshReminder(): void;
 }

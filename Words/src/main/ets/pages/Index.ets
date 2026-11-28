@@ -3,7 +3,7 @@ import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, UserProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_USER, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { FileService, SaveResult } from './../service/FileService';
 import { TtsService } from './../service/TtsService';
-import { ReminderService } from './../service/ReminderService';
+
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
@@ -255,7 +255,7 @@ struct Index {
     this.syncTts();
     this.consumeCardRoute();
     // 启动时按当前设置刷新提醒；当天任务已完成会跳过今天
-    ReminderService.reschedule(this.store).catch(() => {});
+    this.store.refreshReminder();
   }
 
   private bump(): void {
@@ -332,8 +332,6 @@ struct Index {
   private switchUser(userId: string): void {
     this.store.switchUser(userId);
     this.syncTts();
-    // 提醒跳过今天的判断依赖当前用户，切换后重新发布
-    ReminderService.reschedule(this.store).catch(() => {});
     this.selectTab(1);
     // 整页重建交给 bump() 里的 activeUserId 检测
     this.bump();

@@ -27,6 +27,7 @@ import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
 import { ReminderContext } from '../service/ReminderContext';
 import { monthRounds, weekRounds } from '../logic/Records';
+import { ReminderService } from '../service/ReminderService';
 import { normalizeState } from '../logic/StateNormalize';
 import {
   archiveLegacyState,
@@ -396,10 +397,22 @@ export class AppStore implements StoreHost, ReminderContext {
     }
     await this.userStore.switchUser(userId);
     this.learningStore.refreshConsolidation(userId);
+    // 提醒文案与“今天是否跳过”都取决于当前用户
+    this.refreshReminder();
   }
 
   async createUser(name: string): Promise<string> {
-    return this.userStore.createUser(name);
+    const userId = await this.userStore.createUser(name);
+    this.refreshReminder();
+    return userId;
+  }
+
+  // 提醒重排的唯一入口：失败只上报，不影响调用方流程
+  refreshReminder(): void {
+    if (this.demo) {
+      return;
+    }
+    ReminderService.reschedule(this).catch(() => {});
   }
 
   async renameUser(userId: string, name: string): Promise<void> {
@@ -407,7 +420,8 @@ export class AppStore implements StoreHost, ReminderContext {
   }
 
   async deleteUser(userId: string): Promise<void> {
-    return this.userStore.deleteUser(userId);
+    await this.userStore.deleteUser(userId);
+    this.refreshReminder();
   }
 
   createStarterLibrary(userId: string): string {
@@ -527,7 +541,13 @@ export class AppStore implements StoreHost, ReminderContext {
   }
 
   async updateSettings(next: Settings): Promise<void> {
-    return this.userStore.updateSettings(next);
+    const before = this.state.settings;
+    const reminderChanged = before.reminderEnabled !== next.reminderEnabled ||
+      before.reminderHour !== next.reminderHour || before.reminderMinute !== next.reminderMinute;
+    await this.userStore.updateSettings(next);
+    if (reminderChanged) {
+      this.refreshReminder();
+    }
   }
 
   // 系统提醒发布后回写 id；没有变化时不重复写盘
@@ -572,11 +592,14 @@ export class AppStore implements StoreHost, ReminderContext {
   }
 
   async resetUserProgress(userId: string): Promise<void> {
-    return this.userStore.resetUserProgress(userId);
+    await this.userStore.resetUserProgress(userId);
+    // 未毕业数量归零后提醒文案会变
+    this.refreshReminder();
   }
 
   async resetAllData(): Promise<void> {
-    return this.userStore.resetAllData();
+    await this.userStore.resetAllData();
+    this.refreshReminder();
   }
 
   verifyPin(pin: string): boolean {

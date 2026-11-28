@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
-import { ReminderService } from '../service/ReminderService';
+
 import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeTypeBgFor,
   phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord } from '../model/Models';
@@ -188,8 +188,6 @@ export struct PracticeView {
       // 到达小结即视为本轮完成，兜底避免个别路径漏记轮次
       this.store.ensureRoundCompleted();
       this.announceMilestones();
-      // 今日轮次可能刚好完成，刷新提醒以跳过今天
-      ReminderService.reschedule(this.store).catch(() => {});
       this.qDone = true;
       this.qEmpty = false;
       return;
