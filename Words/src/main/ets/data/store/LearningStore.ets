@@ -598,6 +598,8 @@ export class LearningStore {
       markPhonemeShown(state, userId, plan.phonemes, now);
       markPhonemeShownInDay(dayState, plan.phonemes);
       this.host.markPhonemeStatesDirty();
+      // materializeWord 与 markWordShown 都会建行或写 show_count/last_at
+      this.host.markItemStatesDirty();
     }
     const cards: SessionCard[] = [];
     for (const key of plan.words) {
@@ -921,6 +923,7 @@ export class LearningStore {
       return;
     }
     applyToItemState(row, correct);
+    this.host.markItemStatesDirty();
   }
 
   // 题目处理完（答对或三次答错）后应用抽查/补考结果，以首次作答判定对错
@@ -940,6 +943,7 @@ export class LearningStore {
       // 补考失败会清零该词全部题型的 type_score 并重建 item_state
       this.host.markTypeScoresDirty();
       this.host.markGraduatedWordsDirty();
+      this.host.markItemStatesDirty();
       return;
     }
     applySpotResult(state, quiz.userId, key, item.question.type, passed, now);
@@ -1170,6 +1174,8 @@ export class LearningStore {
     this.host.markDayScoresDirty();
     this.host.markTypeScoresDirty();
     this.host.markGraduatedWordsDirty();
+    // settleDay 写 pass_days，syncGraduation 会在毕业时删除 item_state 行
+    this.host.markItemStatesDirty();
     this.host.save();
   }
 

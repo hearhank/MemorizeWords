@@ -350,6 +350,10 @@ export class AppStore implements StoreHost {
     this.persistenceStore.markGraduatedWordsDirty();
   }
 
+  markItemStatesDirty(): void {
+    this.persistenceStore.markItemStatesDirty();
+  }
+
   reportError(scope: string, code: string, detail: string): void {
     this.messageStore.reportError(scope, code, detail);
   }

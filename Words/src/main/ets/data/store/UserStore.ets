@@ -208,6 +208,7 @@ export class UserStore {
   // 清掉某用户在五张新表与巩固链里的行，避免删档后同步时被重新写回
   private clearLearningRows(userId: string): void {
     this.host.state.itemStates = this.host.state.itemStates.filter((s: ItemState) => s.userId !== userId);
+    this.host.markItemStatesDirty();
     this.host.state.typeScores = this.host.state.typeScores.filter((s: TypeScore) => s.userId !== userId);
     this.host.markTypeScoresDirty();
     this.host.state.graduatedWords =
@@ -243,6 +244,7 @@ export class UserStore {
     this.host.state.users = [];
     this.host.state.libraries = [];
     this.host.state.itemStates = [];
+    this.host.markItemStatesDirty();
     this.host.state.typeScores = [];
     this.host.markTypeScoresDirty();
     this.host.state.graduatedWords = [];

@@ -263,6 +263,7 @@ export class DictionaryStore {
         item.wordKey = newKey;
       }
     }
+    this.host.markItemStatesDirty();
     for (const score of this.host.state.typeScores) {
       if (score.wordKey === oldKey) {
         score.wordKey = newKey;

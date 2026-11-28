@@ -157,6 +157,10 @@ export class PersistenceStore {
     this.dirty.graduatedWords = true;
   }
 
+  markItemStatesDirty(): void {
+    this.dirty.itemStates = true;
+  }
+
   flushState(): void {
     if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
       this.lastFlushFailed = !this.flushStateFile();
@@ -173,7 +177,6 @@ export class PersistenceStore {
     // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
     dirty.users = true;
     dirty.libraries = true;
-    dirty.itemStates = true;
     dirty.days = true;
     dirty.cursors = true;
     dirty.messages = true;

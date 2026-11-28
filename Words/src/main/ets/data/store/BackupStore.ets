@@ -127,10 +127,10 @@ export class BackupStore {
       const exists = this.host.state.itemStates.some((s: ItemState) =>
         s.userId === targetUserId && s.wordKey === item.wordKey);
       if (!exists) {
-        item.userId = targetUserId;
         this.host.state.itemStates.push(item);
       }
     }
+    this.host.markItemStatesDirty();
     for (const score of parsed.typeScores) {
       const targetUserId = userMap.get(score.userId);
       if (!targetUserId) {
