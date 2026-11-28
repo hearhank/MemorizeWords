@@ -75,3 +75,13 @@ export const MILESTONE_DDL: string = `CREATE TABLE IF NOT EXISTS milestone (
 
 export const MESSAGE_DDL: string = `CREATE TABLE IF NOT EXISTS message (
   id TEXT, kind TEXT, title TEXT, body TEXT, created_at INTEGER, read_flag INTEGER, PRIMARY KEY (id))`;
+
+export const USER_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS user_word (
+  word_key TEXT, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
+  meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT,
+  PRIMARY KEY (word_key))`;
+
+export const DICT_EDIT_DDL: string = `CREATE TABLE IF NOT EXISTS dict_edit (
+  word_key TEXT, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
+  meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT,
+  PRIMARY KEY (word_key))`;

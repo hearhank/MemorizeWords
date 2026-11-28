@@ -57,6 +57,7 @@
 | D16.3 记录页与卡片滑动 | M6 | 代码完成，待真机 | - | - | `RecordsView` 三列表 + tab 替换；卡片左右滑；一键生成混合练习 |
 | D16.4 收藏支持音标 | M6 | 代码完成，待真机 | - | - | 收藏编码向后兼容，无需 schema 迁移；卡片页加收藏星标 |
 | D16.5 学习记录列表与分页 | M6 | 代码完成，待真机 | - | - | 扁平列表：值 + 音标/例词 + 发声；每页 50 条 |
+| B0 行形状与列守卫 | M6 | 代码完成，待真机 | - | aca7d6f / 7f2edac / 83cd909 | 除 app_meta 外 18 张表接入 RowShape；RowConsistency 用例 322→336 |
 
 ## 执行日志
 
@@ -197,6 +198,22 @@
     - `rebuildDatabase()` 的 `db.importAll` 挂到 `writeChain` 并复用 `flushing`：导入期间不再有并发 `db.sync`；成功后补写导入期间的新修改，失败时整库标脏并排一次增量写，错误仍向调用方抛出。
   - `view/StudyView.ets`：`advance()` 改 async 并 `await gradeStudy`。
   - `view/PracticeView.ets`：`continueReview()` 改 async 并 `await continueQuizReview`；答题/下一题保持不 await（状态在首个 await 前已更新，写盘同步启动）。
+
+#### B0 行形状与列守卫（代码完成，待真机）
+
+- 目标：让「表有列、代码要读」的漂移在单测阶段暴露，而不是落盘时静默丢字段。
+- 改动（分 4 组）：
+  - B0-1：`user` / `type_score` / `day_score` 接入 `RowShape`；`putUser`、`insertUsers`、两个 `sync*` 与两个 `insert*` 共 6 处手写 bucket 收敛。
+  - B0-2：`pinned` / `library` / `unit` / `unit_word` 接入；`syncUsers`/`insertUsers` 与 `rewriteLibrary`/`insertLibraries` 的 8 处重复 bucket 收敛。
+  - B0-3：`round_log` / `cursor` / `cleanup_done` / `milestone` / `message` 接入；10 处 bucket 收敛；`roundSignature` 的 `|` 分隔符改为 `SEP`。
+  - B0-4：`user_word` / `dict_edit` 补 `DICT_COLUMNS` 与 DDL 常量，`DictRow` 纳入一致性校验（无逻辑改动）。
+  - 全部 DDL 从 `AppDatabase.SCHEMA` 内联搬到 `data/TableDdl.ets`；除 `app_meta` 外 18 张表都由常量建表。
+- 关键决策：
+  - `pause_new_ratio`（移除暂停新词后的孤儿列）保留列并恒写 0，不删列；删除需 `DB_VERSION` 迁移，留后。
+  - 列内主键（`id TEXT PRIMARY KEY`）统一改末尾 `PRIMARY KEY (id)`，让测试的 DDL 列解析无需特例；存量库由 `CREATE TABLE IF NOT EXISTS` 保证不受影响，全新安装已验证建表正常。
+  - 签名与落库值同源，顺带修掉 `user` 表「undefined 字段签名不一致导致每次启动重写该行」的隐性问题。
+- 验证：`run-tests.ps1` 322 → 336 全绿；`check-i18n.ps1` 通过；真机已验证设置修改与用户切换持久化、词库/单元/固定错词结构、全新安装建库。`round_log`/`cursor`/`message`/`milestone`/`cleanup_done` 的真机回归待补。
+- 遗留：`app_meta` 为纯 key/value 表，不纳入 RowShape；`library.ord` 与 `user.pause_new_ratio` 为历史遗留无用列，留待统一清账。
 - 验证：`assembleHap` BUILD SUCCESSFUL（8.3 s / 修复后 7.3 s），无新增警告；现有单测不引用 AppStore，API 变更不影响编译；无设备，手工"杀进程重启不丢"待 D14 回归。
 - 评审：第 1 轮 **PASS**。确认关键路径覆盖齐全、UI 时序未变、`rebuildDatabase` 写链化后 `flushing` 成对、`writeChain` 不会变为 rejected、导入失败可由调用方感知。
 - 采纳建议（非阻塞）：导入失败时补 `allDirty()` 并排一次增量写，避免内存新状态等不到下次 flush。

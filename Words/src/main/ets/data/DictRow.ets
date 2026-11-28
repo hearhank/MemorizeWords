@@ -16,6 +16,11 @@ export interface DictRow {
 
 const SEP: string = '\u0001';
 
+// 与 user_word / dict_edit 两表 DDL 的列顺序一致；RowConsistency 会同时比对三边
+export const DICT_COLUMNS: string[] = [
+  'word_key', 'word', 'ipa', 'ipa_us', 'pos', 'meaning', 'meaning_cn', 'example', 'builtin', 'origin'
+];
+
 export function dictRowOf(entry: DictEntry): DictRow {
   return {
     word_key: normWord(entry.word),

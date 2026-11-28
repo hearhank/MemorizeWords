@@ -15,7 +15,7 @@ import { DAY_COLUMNS, DAY_SCORE_COLUMNS, GRADUATED_WORD_COLUMNS, ITEM_STATE_COLU
   messageRow, milestoneRow, roundLogRow } from './RowShape';
 import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, LIBRARY_DDL, PHONEME_STATE_DDL,
   PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL, CLEANUP_DONE_DDL, CURSOR_DDL,
-  MESSAGE_DDL, MILESTONE_DDL, ROUND_LOG_DDL } from './TableDdl';
+  MESSAGE_DDL, MILESTONE_DDL, ROUND_LOG_DDL, DICT_EDIT_DDL, USER_WORD_DDL } from './TableDdl';
 import { persistedEntries } from '../logic/DictionaryMerge';
 import { reportError } from '../common/ErrorReporter';
 
@@ -73,12 +73,8 @@ const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   USER_DDL,
   PINNED_DDL,
-  `CREATE TABLE IF NOT EXISTS user_word (
-    word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
-    meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT)`,
-  `CREATE TABLE IF NOT EXISTS dict_edit (
-    word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
-    meaning TEXT, meaning_cn TEXT, example TEXT, builtin INTEGER, origin TEXT)`,
+  USER_WORD_DDL,
+  DICT_EDIT_DDL,
   LIBRARY_DDL,
   UNIT_DDL,
   UNIT_WORD_DDL,

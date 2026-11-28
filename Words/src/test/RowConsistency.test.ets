@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppMessage, Cursor, DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemKind, ItemState, Library, PhonemeState, RoundLog, TypeScore, Unit, UserProfile } from '../main/ets/model/Models';
+import { AppMessage, Cursor, DayScore, DayState, DEFAULT_RECALL_SECONDS, DictEntry, GraduatedWord, ItemKind, ItemState, Library, PhonemeState, RoundLog, TypeScore, Unit, UserProfile } from '../main/ets/model/Models';
 import {
   DAY_COLUMNS,
   DAY_SCORE_COLUMNS,
@@ -49,10 +49,13 @@ import {
   USER_DDL,
   CLEANUP_DONE_DDL,
   CURSOR_DDL,
+  DICT_EDIT_DDL,
   MESSAGE_DDL,
   MILESTONE_DDL,
-  ROUND_LOG_DDL
+  ROUND_LOG_DDL,
+  USER_WORD_DDL
 } from '../main/ets/data/TableDdl';
+import { DICT_COLUMNS, dictRowOf } from '../main/ets/data/DictRow';
 
 // 从 CREATE TABLE 里取列名：先切掉 PRIMARY KEY 子句，再取括号内按逗号分段的第一个词
 function ddlColumns(ddl: string): string[] {
@@ -153,6 +156,19 @@ function cursor(): Cursor {
 
 function appMessage(): AppMessage {
   return { id: 'm1', kind: 'review', title: 'Review', body: 'Tap to review', createdAt: 12, read: false };
+}
+
+function dictEntry(): DictEntry {
+  return {
+    word: 'apple',
+    ipa: '/ˈæp.əl/',
+    ipaUs: '/ˈæp.əl/',
+    pos: 'n.',
+    meaning: 'a fruit',
+    meaningCn: '苹果',
+    example: 'I ate an apple.',
+    builtin: false
+  };
 }
 
 function typeScore(): TypeScore {
@@ -328,6 +344,15 @@ export default function rowConsistencyTest() {
       expect(MESSAGE_COLUMNS.length).assertEqual(ddlColumns(MESSAGE_DDL).length);
       expect(sorted(MESSAGE_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(MESSAGE_DDL)).join(','));
       expect(row['read_flag']).assertEqual(0);
+    });
+
+    it('dict_row_covers_every_column', 0, () => {
+      const row = dictRowOf(dictEntry());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(DICT_COLUMNS).join(','));
+      // user_word 与 dict_edit 列结构相同，一条用例同时守卫两边
+      expect(DICT_COLUMNS.length).assertEqual(ddlColumns(USER_WORD_DDL).length);
+      expect(sorted(DICT_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(USER_WORD_DDL)).join(','));
+      expect(sorted(DICT_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(DICT_EDIT_DDL)).join(','));
     });
 
     it('item_state_row_covers_every_column', 0, () => {
