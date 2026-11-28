@@ -13,6 +13,7 @@ import {
 } from '../main/ets/model/Models';
 import { LearningStore } from '../main/ets/data/store/LearningStore';
 import { StoreHost } from '../main/ets/data/store/StoreHost';
+import { chainOf, firstPromptDue } from '../main/ets/logic/Consolidation';
 
 const USER = 'u1';
 const WORD_COUNT = 12;
@@ -226,6 +227,44 @@ function finishStudy(store: LearningStore, host: MockHost): void {
 
 export default function roundContentTest() {
   describe('RoundContent', () => {
+    it('completing_a_round_creates_consolidation_chain', 0, async () => {
+      const state = makeState();
+      const hs = makeHost(state);
+      const host = hs.host;
+      const store = hs.store;
+      expect(store.startStudy(USER, false).reason).assertEqual(REASON_NONE);
+      for (let i = 0; i < WORD_COUNT + 2; i++) {
+        const session = host.session;
+        if (session === null || session.index >= session.cards.length) {
+          break;
+        }
+        await store.advanceCard();
+      }
+      expect(store.startPractice(USER)).assertEqual(REASON_NONE);
+      // 全部答对并推进到最后一题，触发结算
+      for (let i = 0; i < 200; i++) {
+        const quiz = host.quiz;
+        if (quiz === null || quiz.roundDone) {
+          break;
+        }
+        if (quiz.index >= quiz.items.length) {
+          await store.ensureRoundCompleted();
+          break;
+        }
+        const item = quiz.items[quiz.index];
+        await store.answerChoice(item.question.correctIndex);
+        await store.nextQuestion();
+      }
+      expect(host.quiz === null || host.quiz.roundDone).assertTrue();
+      const chain = chainOf(state, USER);
+      expect(chain === undefined).assertFalse();
+      if (chain) {
+        expect(chain.roundIndex !== undefined && chain.roundIndex > 0).assertTrue();
+        // 轮次结束后 5 分钟应到点
+        expect(firstPromptDue(chain, chain.roundEndAt + 6 * 60 * 1000)).assertTrue();
+      }
+    });
+
     it('fresh_practice_uses_only_words_just_learned', 0, () => {
       const state = makeState();
       const hs = makeHost(state);
