@@ -90,6 +90,7 @@ export class UserStore {
   async deleteUser(userId: string): Promise<void> {
     this.host.state.users = this.host.state.users.filter((c: UserProfile) => c.id !== userId);
     this.host.state.libraries = this.host.state.libraries.filter((l: Library) => l.userId !== userId);
+    this.host.markLibrariesDirty();
     this.clearLearningRows(userId);
     dropCountedRoundsOf(this.host.state, userId);
     this.host.state.days = this.host.state.days.filter((d: DayState) => d.userId !== userId);
@@ -243,6 +244,7 @@ export class UserStore {
   async resetAllData(): Promise<void> {
     this.host.state.users = [];
     this.host.state.libraries = [];
+    this.host.markLibrariesDirty();
     this.host.state.itemStates = [];
     this.host.markItemStatesDirty();
     this.host.state.typeScores = [];

@@ -119,6 +119,7 @@ export class BackupStore {
         }
       }
     }
+    this.host.markLibrariesDirty();
     for (const item of parsed.itemStates) {
       const targetUserId = userMap.get(item.userId);
       if (!targetUserId) {

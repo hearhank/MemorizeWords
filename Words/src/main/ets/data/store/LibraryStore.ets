@@ -80,7 +80,7 @@ export class LibraryStore {
       name: existing === 0 ? 'Starter Library' : `Starter Library ${existing + 1}`,
       units: units
     });
-    this.host.markCardDirty();
+    this.touchLibraries();
     return libraryId;
   }
 
@@ -132,14 +132,14 @@ export class LibraryStore {
     }
     const chinese = this.host.state.settings.uiLanguage === 'zh';
     this.host.state.libraries.push(libraryFromPack(pack, userId, newId('lib'), chinese));
-    this.host.markCardDirty();
+    this.touchLibraries();
     return true;
   }
 
   async deleteLibrary(libraryId: string): Promise<void> {
     this.host.state.libraries = this.host.state.libraries.filter((l: Library) => l.id !== libraryId);
     this.host.state.cursors = this.host.state.cursors.filter((c: Cursor) => c.libraryId !== libraryId);
-    this.host.markCardDirty();
+    this.touchLibraries();
     await this.host.persist();
   }
 
@@ -147,13 +147,19 @@ export class LibraryStore {
     const library = this.findLibrary(libraryId);
     if (library) {
       library.name = name.trim().length > 0 ? name.trim() : 'Library';
-      this.host.markCardDirty();
+      this.touchLibraries();
       await this.host.persist();
     }
   }
 
   private findLibrary(libraryId: string): Library | undefined {
     return this.host.state.libraries.find((l: Library) => l.id === libraryId);
+  }
+
+  // 词库内容变更统一入口：卡片快照与 libraries 脏标记必须成对，避免漏标导致词库不落库
+  private touchLibraries(): void {
+    this.host.markCardDirty();
+    this.host.markLibrariesDirty();
   }
 
   async addUnit(libraryId: string, title: string): Promise<void> {
@@ -167,7 +173,7 @@ export class LibraryStore {
       title: clean.length > 0 ? clean : 'Unit',
       words: []
     });
-    this.host.markCardDirty();
+    this.touchLibraries();
     await this.host.persist();
   }
 
@@ -180,7 +186,7 @@ export class LibraryStore {
     if (unit) {
       const clean = title.trim();
       unit.title = clean.length > 0 ? clean : 'Unit';
-      this.host.markCardDirty();
+      this.touchLibraries();
       await this.host.persist();
     }
   }
@@ -192,7 +198,7 @@ export class LibraryStore {
     }
     library.units = library.units.filter((u: Unit) => u.id !== unitId);
     this.host.state.cursors = this.host.state.cursors.filter((c: Cursor) => c.unitId !== unitId);
-    this.host.markCardDirty();
+    this.touchLibraries();
     await this.host.persist();
   }
 
@@ -219,7 +225,7 @@ export class LibraryStore {
       added += 1;
     }
     if (added > 0) {
-      this.host.markCardDirty();
+      this.touchLibraries();
       await this.host.persist();
     }
     return added;
@@ -236,7 +242,7 @@ export class LibraryStore {
     }
     const key = normWord(spelling);
     unit.words = unit.words.filter((w: string) => normWord(w) !== key);
-    this.host.markCardDirty();
+    this.touchLibraries();
     await this.host.persist();
   }
 
@@ -255,7 +261,7 @@ export class LibraryStore {
       name: `${library.name} Copy`,
       units: units
     });
-    this.host.markCardDirty();
+    this.touchLibraries();
     await this.host.persist();
   }
 
@@ -283,7 +289,7 @@ export class LibraryStore {
     }
     this.host.state.libraries = this.host.state.libraries.filter((l: Library) => l.id !== sourceId);
     this.host.state.cursors = this.host.state.cursors.filter((c: Cursor) => c.libraryId !== sourceId);
-    this.host.markCardDirty();
+    this.touchLibraries();
     await this.host.persist();
   }
 
@@ -427,6 +433,7 @@ export class LibraryStore {
     for (const unit of newUnits) {
       library.units.push(unit);
     }
+    this.touchLibraries();
     return {
       libraryId: library.id,
       libraryName: library.name,

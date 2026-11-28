@@ -286,6 +286,7 @@ export class DictionaryStore {
         }
       }
     }
+    this.host.markLibrariesDirty();
   }
 
   async markCleanupDone(word: string): Promise<void> {

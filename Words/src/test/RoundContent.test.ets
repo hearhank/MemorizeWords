@@ -104,6 +104,9 @@ class MockHost implements StoreHost {
 
   markItemStatesDirty(): void {
   }
+
+  markLibrariesDirty(): void {
+  }
 }
 
 function makeHost(state: AppState): HostStore {

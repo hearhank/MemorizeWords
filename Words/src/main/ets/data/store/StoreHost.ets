@@ -31,4 +31,5 @@ export interface StoreHost {
   markTypeScoresDirty(): void;
   markGraduatedWordsDirty(): void;
   markItemStatesDirty(): void;
+  markLibrariesDirty(): void;
 }

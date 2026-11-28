@@ -161,6 +161,10 @@ export class PersistenceStore {
     this.dirty.itemStates = true;
   }
 
+  markLibrariesDirty(): void {
+    this.dirty.libraries = true;
+  }
+
   flushState(): void {
     if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
       this.lastFlushFailed = !this.flushStateFile();
@@ -174,9 +178,9 @@ export class PersistenceStore {
     // 取脏域副本并清空实时标记：写库期间的新修改留在 this.dirty，不会被本次清除
     const dirty: DirtyFlags = copyDirty(this.dirty);
     this.dirty = emptyDirty();
-    // 中小表每次都比对，行级 diff 后只写变化行；大表由修改点显式标脏
+    // 小表每次都比对：行数受用户数、天数和 24 小时消息上限约束，成本可忽略。
+    // 词库、词典、学习进度、成绩、轮次等大表由修改点显式标脏。
     dirty.users = true;
-    dirty.libraries = true;
     dirty.days = true;
     dirty.cursors = true;
     dirty.messages = true;
