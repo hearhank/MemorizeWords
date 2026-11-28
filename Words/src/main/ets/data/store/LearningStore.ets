@@ -538,7 +538,9 @@ export class LearningStore {
     const day = todayKey();
     const dayState = getDayState(state, userId, day);
     const cfg = dailySettings(state, userId);
-    settlePhonemeDays(state, userId, day);
+    if (settlePhonemeDays(state, userId, day) > 0) {
+      this.host.markPhonemeStatesDirty();
+    }
     const count = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
     ensureDailyPhonemes(state, userId, dayState, count);
     this.host.save();
@@ -590,6 +592,7 @@ export class LearningStore {
       }
       markPhonemeShown(state, userId, plan.phonemes, now);
       markPhonemeShownInDay(dayState, plan.phonemes);
+      this.host.markPhonemeStatesDirty();
     }
     const cards: SessionCard[] = [];
     for (const key of plan.words) {
@@ -874,6 +877,7 @@ export class LearningStore {
     const state = this.host.state;
     if (item.question.kind === ItemKind.PHONEME) {
       applyPhonemeResult(state, userId, item.question.key, correct, now);
+      this.host.markPhonemeStatesDirty();
       return;
     }
     const word = graduatedOf(state, userId, item.question.key);
@@ -896,6 +900,7 @@ export class LearningStore {
       const row = phonemeStateOf(state, userId, key);
       if (row) {
         applyToPhonemeState(row, correct);
+        this.host.markPhonemeStatesDirty();
       }
       return;
     }
@@ -1309,6 +1314,7 @@ export class LearningStore {
     if (row) {
       applyToPhonemeState(row, correct);
     }
+    this.host.markPhonemeStatesDirty();
     this.host.save();
   }
 

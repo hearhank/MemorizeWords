@@ -213,6 +213,7 @@ export class UserStore {
       this.host.state.graduatedWords.filter((g: GraduatedWord) => g.userId !== userId);
     this.host.state.phonemeStates =
       this.host.state.phonemeStates.filter((s: PhonemeState) => s.userId !== userId);
+    this.host.markPhonemeStatesDirty();
     this.host.state.dayScores = this.host.state.dayScores.filter((s: DayScore) => s.userId !== userId);
     this.host.state.consolidation =
       this.host.state.consolidation.filter((c: ConsolidationChain) => c.userId !== userId);
@@ -243,6 +244,7 @@ export class UserStore {
     this.host.state.typeScores = [];
     this.host.state.graduatedWords = [];
     this.host.state.phonemeStates = [];
+    this.host.markPhonemeStatesDirty();
     this.host.state.dayScores = [];
     this.host.markDayScoresDirty();
     this.host.state.consolidation = [];

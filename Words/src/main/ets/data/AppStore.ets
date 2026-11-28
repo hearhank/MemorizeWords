@@ -338,6 +338,10 @@ export class AppStore implements StoreHost {
     this.persistenceStore.markDayScoresDirty();
   }
 
+  markPhonemeStatesDirty(): void {
+    this.persistenceStore.markPhonemeStatesDirty();
+  }
+
   reportError(scope: string, code: string, detail: string): void {
     this.messageStore.reportError(scope, code, detail);
   }

@@ -163,10 +163,10 @@ export class BackupStore {
       const exists = this.host.state.phonemeStates.some((s: PhonemeState) =>
         s.userId === targetUserId && s.symbol === state.symbol);
       if (!exists) {
-        state.userId = targetUserId;
         this.host.state.phonemeStates.push(state);
       }
     }
+    this.host.markPhonemeStatesDirty();
     // 当日作答按（用户，日期，题型）去重；同一行再次导入时累加次数并保持未结算
     for (const score of parsed.dayScores) {
       const targetUserId = userMap.get(score.userId);

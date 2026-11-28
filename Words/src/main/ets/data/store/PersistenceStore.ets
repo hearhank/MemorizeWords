@@ -145,6 +145,10 @@ export class PersistenceStore {
     this.dirty.dayScores = true;
   }
 
+  markPhonemeStatesDirty(): void {
+    this.dirty.phonemeStates = true;
+  }
+
   flushState(): void {
     if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
       this.lastFlushFailed = !this.flushStateFile();
@@ -164,7 +168,6 @@ export class PersistenceStore {
     dirty.itemStates = true;
     dirty.typeScores = true;
     dirty.graduatedWords = true;
-    dirty.phonemeStates = true;
     dirty.days = true;
     dirty.cursors = true;
     dirty.messages = true;
