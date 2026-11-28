@@ -58,6 +58,10 @@
 | D16.4 收藏支持音标 | M6 | 代码完成，待真机 | - | - | 收藏编码向后兼容，无需 schema 迁移；卡片页加收藏星标 |
 | D16.5 学习记录列表与分页 | M6 | 代码完成，待真机 | - | - | 扁平列表：值 + 音标/例词 + 发声；每页 50 条 |
 | B0 行形状与列守卫 | M6 | 代码完成，待真机 | - | aca7d6f / 7f2edac / 83cd909 | 除 app_meta 外 18 张表接入 RowShape；RowConsistency 用例 322→336 |
+| B1 落盘成本显式标脏 | M6 | 代码完成，待真机 | - | 2af642e…7d5c1de / d86b70d / 59026e9 | 6 个大表域改为显式标脏；新增脏标记探针用例 |
+| B3 数据边界 | M6 | 代码完成，待真机 | - | 8b84b83 / 39891cc | settings() 返回副本；TodayView 补 onChange |
+| B4 杂项清理 | M6 | 代码完成，待真机 | - | 5059c95 / 7a44371 | 常量与文案收敛、ReminderContext、demo 守卫、日期统计下沉 |
+| B5 主线程与门面 | M6 | 代码完成，待真机 | - | 915da87 / 591f49e | 记录页可见性门控与缓存；提醒重排收敛为单入口 |
 
 ## 执行日志
 
@@ -214,6 +218,37 @@
   - 签名与落库值同源，顺带修掉 `user` 表「undefined 字段签名不一致导致每次启动重写该行」的隐性问题。
 - 验证：`run-tests.ps1` 322 → 336 全绿；`check-i18n.ps1` 通过；真机已验证设置修改与用户切换持久化、词库/单元/固定错词结构、全新安装建库。`round_log`/`cursor`/`message`/`milestone`/`cleanup_done` 的真机回归待补。
 - 遗留：`app_meta` 为纯 key/value 表，不纳入 RowShape；`library.ord` 与 `user.pause_new_ratio` 为历史遗留无用列，留待统一清账。
+
+#### B1 落盘成本显式标脏（代码完成，待真机）
+
+- 目标：`flushState()` 原先无条件把 13 个域置脏，每次落盘都要对全表重建签名；改为按修改点标脏。
+- 改动（6 批 + 1 批测试基建）：
+  - B1-1 `day_score`、B1-2 `phoneme_state`、B1-3 `type_score`、B1-4 `graduated_word`、B1-5 `item_state`、B1-6 `library/unit/unit_word`
+  - `StoreHost` 增加对应 `markXxxDirty`；因写入逻辑多在 logic 层纯函数内，标脏落在调用方
+  - `logic/Score` 的 `recordFallback`/`resetFallback` 改为返回「是否真的变化」，否则出题热路径每张卡都会标脏、等于没优化
+  - `libraries` 的失效信号复用 `markLibrariesDirty`，同时供记录页缓存判定
+  - `days` 未纳入：每人每天一行，比对成本可忽略，写点分散在惰性建行/轮次累加/音标结算/每日重选，漏标会丢当天轮次
+- 收益：每次落盘参与比对的范围从 13 张表（含 day_score/type_score/item_state/libraries 等万行级）降到 7 张小表（user/day/cursor/message/cleanup_done/milestone/meta）
+- 测试：新增 `DirtyMarking.test`（15 条）。DomainProbe 记录标脏调用，逐域指纹差分断言「实际变化的域 ⊆ 标脏的域」。**用例有效性用变异测试验证**：分别删除 `parseImport`/`settleToday`/`startRound`/`applyStatCount` 的标脏后对应用例全部失败，恢复后回到全绿。第一版结算用例曾因答题未命中原解而空转，正是变异测试暴露的。
+
+#### B3 数据边界（代码完成，待真机）
+
+- B3-1 `settings()` 返回副本：原先直接返回 `state.settings`，视图「取一份 → 改 → 提交」实际是「先改活状态再提交」。只改这一处，`SettingsView` 十处调用因此自动正确。
+- B3-2 `TodayView` 补 `onChange` 通道：原先 `aboutToAppear` 里 `beginDay()` 物化当天音标集合后无人通知，记录页可能读到旧 `day.phonemes`。定时器内的巩固链刷新不通知（每分钟一次，会让记录页全量重算）。
+
+#### B4 杂项清理（代码完成，待真机）
+
+- P2-1 `WORD_QUIZ_TYPES` 去重；题型显示名收敛到 `Score` 的 `quizTypeLabelEn/Zh`，报表页与设置页共用（可见变化：报表页改用长文案）。
+- P2-7 新增 `ReminderContext` 窄接口，`service` 层不再 import `AppStore`。
+- P2-4 `DictionaryStore` 四个写方法与 `CardView.addOnlineWord` 补 demo 守卫，并新增用例验证 demo 下写库不发生。
+- P2-3 `weekSessions/monthSessions` 下沉为 `logic/Records` 的 `weekRounds/monthRounds`（+3 条用例）；删除重复的旧版收藏 API（`pinId` 对 WORD 与旧格式同值，数据兼容）。
+- 放弃项：P2-5 路由常量（唯一一次漂移 P1-4 已修，替换几十处字符串还要逐条回归返回路径，宜与 P1-1 合并）；P2-3 的 `init()` 迁移编排（当前无缺陷，风险最高）。
+
+#### B5 主线程与门面（部分完成）
+
+- B5-1 记录页：新增 `active` 门控（不可见时不算池子，切回时无条件刷新）+ 库内顺序缓存（键为 userId 与词库版本号）。
+- B5-2 提醒重排收敛：`AppStore.refreshReminder()` 成为唯一入口，触发点八处，视图层不再 import `ReminderService`。删除用户/重置进度/清空数据三处为新增行为（原先提醒仍指向旧数据）。
+- 未做：`AudioFacade`（音频涉及播放时序与音频锁，D1.x 已踩坑，收益不抵风险）；P1-1 `Index` 拆分待定。
 - 验证：`assembleHap` BUILD SUCCESSFUL（8.3 s / 修复后 7.3 s），无新增警告；现有单测不引用 AppStore，API 变更不影响编译；无设备，手工"杀进程重启不丢"待 D14 回归。
 - 评审：第 1 轮 **PASS**。确认关键路径覆盖齐全、UI 时序未变、`rebuildDatabase` 写链化后 `flushing` 成对、`writeChain` 不会变为 rejected、导入失败可由调用方感知。
 - 采纳建议（非阻塞）：导入失败时补 `allDirty()` 并排一次增量写，避免内存新状态等不到下次 flush。

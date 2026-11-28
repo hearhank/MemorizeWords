@@ -4949,7 +4949,7 @@
       </div>
     </div>
 
-    <script id="archify-guided-views-data" type="application/json">[{"id":"main-path","label":"主链路","focus":["users","ui","store","db"],"note":"用户操作从单页路由进入视图，写操作一律经 AppStore 落到关系库。"},{"id":"pure-logic","label":"纯逻辑","focus":["store","logic"],"note":"logic 层全是纯函数，输入 AppState，输出新状态。"},{"id":"kits","label":"系统能力","focus":["ui","store","voice","lookup","reminder"],"note":"发音、查词、提醒由视图直接调用，桌面卡片由 Store 推送。"}]</script>
+    <script id="archify-guided-views-data" type="application/json">[{"id":"main-path","label":"主链路","focus":["users","ui","store","db"],"note":"用户操作从单页路由进入视图，写操作一律经 AppStore 落到关系库。"},{"id":"pure-logic","label":"纯逻辑","focus":["store","logic"],"note":"logic 层全是纯函数，输入 AppState，输出新状态。"},{"id":"kits","label":"系统能力","focus":["ui","store","voice","lookup","reminder"],"note":"发音与查词由视图直接调用；提醒由 Store 在轮次完成或设置变更后统一触发；桌面卡片由 Store 推送。"}]</script>
 
     <div class="guided-views no-print" id="guided-views" hidden aria-label="Guided diagram views">
       <button id="guided-view-prev" type="button" aria-label="Previous guided view" title="Previous guided view ([)">&#8592;</button>
@@ -5023,13 +5023,13 @@
         <!-- Connection paths (before components for correct z-order) -->
         <path data-edge-from="users" data-edge-to="ui" data-edge-label="点按 / 滑动" data-edge-key="0" data-edge-id="users-to-ui" data-composition-points="430,96;430,120;456,120;456,136;440,136;440,160" d="M 430 96 L 430 112 Q 430 120 438 120 L 448 120 Q 456 120 456 128 L 456 128 Q 456 136 448 136 L 448 136 Q 440 136 440 144 L 440 160" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="ui" data-edge-to="store" data-edge-label="读 state · 调 action" data-edge-key="1" data-edge-id="ui-to-store" data-composition-points="440,330;440,380" d="M 440 330 L 440 380" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="store" data-edge-to="db" data-edge-label="行级增量落盘" data-edge-key="2" data-edge-id="store-to-db" data-composition-points="440,470;440,520" d="M 440 470 L 440 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="store" data-edge-to="db" data-edge-label="按脏域增量落盘" data-edge-key="2" data-edge-id="store-to-db" data-composition-points="440,470;440,520" d="M 440 470 L 440 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="store" data-edge-to="logic" data-edge-label="排程 / 结算" data-edge-key="3" data-edge-id="store-to-logic" data-composition-points="330,425;220,425" d="M 330 425 L 220 425" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="rawfile" data-edge-to="store" data-edge-label="启动重建内置词典" data-edge-key="4" data-edge-id="rawfile-to-store" data-composition-points="220,685;290,685;290,500;440,500;440,470" d="M 220 685 L 282 685 Q 290 685 290 677 L 290 508 Q 290 500 298 500 L 432 500 Q 440 500 440 492 L 440 470" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
-        <path data-edge-from="ui" data-edge-to="voice" data-edge-label="朗读与播放" data-edge-key="5" data-edge-id="ui-to-voice" data-composition-points="550,231;625,231;625,180;700,180" d="M 550 231 L 617 231 Q 625 231 625 223 L 625 188 Q 625 180 633 180 L 700 180" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="ui" data-edge-to="lookup" data-edge-label="查词" data-edge-key="6" data-edge-id="ui-to-lookup" data-composition-points="550,245;625,245;625,270;700,270" d="M 550 245 L 617 245 Q 625 245 625 253 L 625 262 Q 625 270 633 270 L 700 270" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="ui" data-edge-to="reminder" data-edge-label="重排提醒" data-edge-key="7" data-edge-id="ui-to-reminder" data-composition-points="550,259;625,259;625,340;700,340" d="M 550 259 L 617 259 Q 625 259 625 267 L 625 332 Q 625 340 633 340 L 700 340" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="store" data-edge-to="formcard" data-edge-label="推送卡片" data-edge-key="8" data-edge-id="store-to-formcard" data-composition-points="550,425;700,425" d="M 550 425 L 700 425" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="ui" data-edge-to="voice" data-edge-label="朗读与播放" data-edge-key="5" data-edge-id="ui-to-voice" data-composition-points="550,238;625,238;625,180;700,180" d="M 550 238 L 617 238 Q 625 238 625 230 L 625 188 Q 625 180 633 180 L 700 180" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="ui" data-edge-to="lookup" data-edge-label="查词" data-edge-key="6" data-edge-id="ui-to-lookup" data-composition-points="550,252;625,252;625,270;700,270" d="M 550 252 L 617 252 Q 625 252 625 260 L 625 262 Q 625 270 633 270 L 700 270" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="store" data-edge-to="reminder" data-edge-label="任务完成 / 设置变更" data-edge-key="7" data-edge-id="store-to-reminder" data-composition-points="550,418;625,418;625,340;700,340" d="M 550 418 L 617 418 Q 625 418 625 410 L 625 348 Q 625 340 633 340 L 700 340" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="store" data-edge-to="formcard" data-edge-label="推送卡片" data-edge-key="8" data-edge-id="store-to-formcard" data-composition-points="550,432;700,432" d="M 550 432 L 700 432" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
         <!-- Components -->
         <g id="node-users" data-node-id="users" data-node-label="用户" tabindex="0" role="button" aria-label="Focus 用户, 学生 / 家长, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="学生 / 家长" data-node-context="Architecture component">
@@ -5044,8 +5044,8 @@
         <text data-detail="context" x="430" y="82" class="t-muted" font-size="9" text-anchor="middle">学生 / 家长</text>
         </g>
 
-        <g id="node-ui" data-node-id="ui" data-node-label="UI 层" tabindex="0" role="button" aria-label="Focus UI 层, Index 单页路由 + 26 个视图, 应用进程 · WordsAbility" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="Index 单页路由 + 26 个视图" data-node-tag="revision 驱动刷新" data-node-context="应用进程 · WordsAbility">
-          <title>UI 层 · Index 单页路由 + 26 个视图 · 应用进程 · WordsAbility · revision 驱动刷新</title>
+        <g id="node-ui" data-node-id="ui" data-node-label="UI 层" tabindex="0" role="button" aria-label="Focus UI 层, Index 单页路由 + 26 个视图, 应用进程 · WordsAbility" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="Index 单页路由 + 26 个视图" data-node-tag="revision + 可见性门控" data-node-context="应用进程 · WordsAbility">
+          <title>UI 层 · Index 单页路由 + 26 个视图 · 应用进程 · WordsAbility · revision + 可见性门控</title>
           <rect x="330" y="160" width="220" height="170" rx="6" class="c-mask"/>
           <rect x="330" y="160" width="220" height="170" rx="6" class="c-frontend" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(336 166) scale(0.6875)">
@@ -5056,7 +5056,7 @@
           </g>
           <text data-node-label data-detail-anchor x="440" y="243" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">UI 层</text>
         <text data-detail="context" x="440" y="259" class="t-muted" font-size="9" text-anchor="middle">Index 单页路由 + 26 个视图</text>
-        <text data-detail="fine" x="440" y="322" class="t-frontend" font-size="7" text-anchor="middle">revision 驱动刷新</text>
+        <text data-detail="fine" x="440" y="322" class="t-frontend" font-size="7" text-anchor="middle">revision + 可见性门控</text>
         </g>
 
         <g id="node-store" data-node-id="store" data-node-label="AppStore" tabindex="0" role="button" aria-label="Focus AppStore, 门面 + 8 个域 Store, 应用进程 · WordsAbility" aria-pressed="false" data-node-kind="backend" data-node-sublabel="门面 + 8 个域 Store" data-node-context="应用进程 · WordsAbility">
@@ -5161,9 +5161,9 @@
           <rect x="387" y="334" width="106" height="14" rx="3" class="c-mask"/>
           <text x="440" y="344" class="t-backend" font-size="8" text-anchor="middle">读 state · 调 action</text>
         </g>
-        <g data-detail="context" data-edge-from="store" data-edge-to="db" data-edge-label="行级增量落盘" data-edge-key="2" data-edge-id="store-to-db">
-          <rect x="346.2" y="474" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="380" y="484" class="t-muted" font-size="8" text-anchor="middle">行级增量落盘</text>
+        <g data-detail="context" data-edge-from="store" data-edge-to="db" data-edge-label="按脏域增量落盘" data-edge-key="2" data-edge-id="store-to-db">
+          <rect x="341.4" y="474" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="380" y="484" class="t-muted" font-size="8" text-anchor="middle">按脏域增量落盘</text>
         </g>
         <g data-detail="context" data-edge-from="store" data-edge-to="logic" data-edge-label="排程 / 结算" data-edge-key="3" data-edge-id="store-to-logic">
           <rect x="243.6" y="405" width="62.8" height="14" rx="3" class="c-mask"/>
@@ -5174,20 +5174,20 @@
           <text x="266" y="582.5" class="t-messagebus" font-size="8" text-anchor="middle">启动重建内置词典</text>
         </g>
         <g data-detail="context" data-edge-from="ui" data-edge-to="voice" data-edge-label="朗读与播放" data-edge-key="5" data-edge-id="ui-to-voice">
-          <rect x="596" y="185.5" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="625" y="195.5" class="t-muted" font-size="8" text-anchor="middle">朗读与播放</text>
+          <rect x="596" y="189" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="625" y="199" class="t-muted" font-size="8" text-anchor="middle">朗读与播放</text>
         </g>
         <g data-detail="context" data-edge-from="ui" data-edge-to="lookup" data-edge-label="查词" data-edge-key="6" data-edge-id="ui-to-lookup">
-          <rect x="610" y="237.5" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="625" y="247.5" class="t-muted" font-size="8" text-anchor="middle">查词</text>
+          <rect x="610" y="255" width="30" height="14" rx="3" class="c-mask"/>
+          <text x="625" y="265" class="t-muted" font-size="8" text-anchor="middle">查词</text>
         </g>
-        <g data-detail="context" data-edge-from="ui" data-edge-to="reminder" data-edge-label="重排提醒" data-edge-key="7" data-edge-id="ui-to-reminder">
-          <rect x="600.8" y="279.5" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="625" y="289.5" class="t-muted" font-size="8" text-anchor="middle">重排提醒</text>
+        <g data-detail="context" data-edge-from="store" data-edge-to="reminder" data-edge-label="任务完成 / 设置变更" data-edge-key="7" data-edge-id="store-to-reminder">
+          <rect x="574.4" y="359" width="101.2" height="14" rx="3" class="c-mask"/>
+          <text x="625" y="369" class="t-muted" font-size="8" text-anchor="middle">任务完成 / 设置变更</text>
         </g>
         <g data-detail="context" data-edge-from="store" data-edge-to="formcard" data-edge-label="推送卡片" data-edge-key="8" data-edge-id="store-to-formcard">
-          <rect x="600.8" y="405" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="625" y="415" class="t-muted" font-size="8" text-anchor="middle">推送卡片</text>
+          <rect x="600.8" y="428" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="625" y="438" class="t-muted" font-size="8" text-anchor="middle">推送卡片</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
@@ -5425,7 +5425,7 @@
         </div>
         <ul>
           <li>&bull; relationalStore 19 张表，DB_VERSION 4</li>
-          <li>&bull; 逐行增量落盘 + 快照 diff，只提交变化的行</li>
+          <li>&bull; 按脏域标脏 + 快照 diff，热表不再每次全表扫描</li>
           <li>&bull; 内置词条不落库，只存用户自建词与修改副本</li>
         </ul>
       </div>
