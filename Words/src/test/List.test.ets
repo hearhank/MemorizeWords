@@ -33,6 +33,8 @@ import rowConsistencyTest from './RowConsistency.test';
 import errorStatsTest from './ErrorStats.test';
 import phonemeDayTest from './PhonemeDay.test';
 import todayPoolTest from './TodayPool.test';
+import wordSearchTest from './WordSearch.test';
+import voiceOrderTest from './VoiceOrder.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -70,4 +72,6 @@ export default function testsuite() {
   todayPoolTest();
   libraryPacksTest();
   quizQueueTest();
+  wordSearchTest();
+  voiceOrderTest();
 }

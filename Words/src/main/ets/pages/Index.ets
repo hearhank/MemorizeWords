@@ -1439,7 +1439,8 @@ struct Index {
           RecordsView({
             revision: this.revision,
             onOpenCards: (items: CardTarget[], index: number) => this.openCardList(items, index),
-            onPracticeFrom: (items: CardTarget[], index: number) => this.practiceFromCards(items, index)
+            onPracticeFrom: (items: CardTarget[], index: number) => this.practiceFromCards(items, index),
+            onToast: (message: string) => this.toast(message)
           })
         }
         .tabBar(this.t('Records', '记录'))

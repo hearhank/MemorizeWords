@@ -140,17 +140,29 @@ export struct PinButton {
 @Component
 export struct Chip {
   @Prop label: string = '';
+  // 副标题：音色 chip 用来放「需下载」或设备给的角色描述
+  @Prop note: string = '';
   @Prop active: boolean = false;
   onTap: () => void = () => {};
 
   build() {
-    Text(this.label)
-      .fontSize(14)
-      .fontColor(this.active ? Palette.onPrimary : Palette.ink)
-      .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-      .backgroundColor(this.active ? Palette.primary : Palette.chipBg)
-      .borderRadius(20)
-      .onClick(() => this.onTap())
+    Column({ space: 1 }) {
+      Text(this.label)
+        .fontSize(14)
+        .fontColor(this.active ? Palette.onPrimary : Palette.ink)
+      if (this.note.length > 0) {
+        Text(this.note)
+          .fontSize(10)
+          .fontColor(this.active ? Palette.onPrimary : Palette.sub)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+    }
+    .alignItems(HorizontalAlign.Center)
+    .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+    .backgroundColor(this.active ? Palette.primary : Palette.chipBg)
+    .borderRadius(20)
+    .onClick(() => this.onTap())
   }
 }
 

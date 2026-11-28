@@ -744,6 +744,17 @@
 - 验证：`run-tests.ps1` 312/312；`check-i18n.ps1` 通过；`assembleHap`（debug）BUILD SUCCESSFUL；改动文件诊断无错误告警。
 - 计划与评审：`docs/practice-card-polish-plan.md`（一审 P1–P7 必改 + S1–S5 建议全部落入）。
 
+#### D16.10 词语搜索与发音配置（代码完成，待真机）
+
+- 需求：记录页上方加词语搜索（用户库 → 系统库 → 在线）；TTS 增加更多配置。
+- 搜索：新增 `logic/WordSearch.ets`（纯函数）与 `view/WordSearchDialog.ets`（弹层）。先扫本地：用户自建词在前、系统词条在后（`isSystemEntry` = `builtin || origin`，内置词的修改副本算系统），各自按 完全匹配 > 前缀 > 包含；本地命中即不联网，未命中才调 `LookupService`。结果行带来源标签 / 音标 / 释义 / 扫伊；缺音标或缺释义时给「补全」；在线结果带「加入词库」，不满足「至少一个音标 + 至少一种释义」时转 `WordLookupDialog`。「是否已在本地」用 `findEntry`（含变形词回退）。弹层在 `aboutToDisappear` 关闭。
+- 发音：`TtsVoice` 扩为 `person/gender/description/installed`，`englishVoices()` 按 `status === 'INSTALLED'` 标已装；新增 `installVoice(person)`（`downloadVoice`），旧 `installEnglishVoice()` 保留为 `installVoice(0)`。设置 › 发音新增速度滑块与音色 chips（标签本地化 + 需下载 + `description`）与试听，状态在 `refreshLists()` 同步；`common/Ui.ets` 的 `Chip` 增 `note` 副标题。用户页的朗读速度/声音区块移除，改为一行指向提示。
+- SDK 硬限制（已核实）：TTS 无质量/模型参数（`online` 仅 0/1 且 0 不支持）；`VoiceInfo` 无年龄字段，因此不做「儿童男/儿童女」硬编码，设备报了 `description` 则原样展示。
+- 数据：零 DDL（`tts_rate` / `tts_person` 早已存在）。
+- 单测：新增 `WordSearch.test.ets`（8）与 `VoiceOrder.test.ets`（2），总数 312 → 322。
+- 验证：`run-tests.ps1` 322/322；`check-i18n.ps1` 通过；`assembleHap`（debug）BUILD SUCCESSFUL；改动文件诊断无错误告警。
+- 计划与评审：`docs/word-search-and-tts-plan.md`（一审 P1–P12 必改 + S1–S8 建议均已处置）。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

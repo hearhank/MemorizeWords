@@ -5,6 +5,7 @@ import { reportError } from '../common/ErrorReporter';
 import { AUDIO_OWNER_TTS, markAudioBusy } from '../common/AudioState';
 import { DeadlineQueue } from '../common/DeadlineQueue';
 import { clampTtsRate } from '../model/Models';
+import { TtsVoice } from '../logic/VoiceOrder';
 
 const DOMAIN = 0x0100;
 const TAG = 'MemorizeTts';
@@ -16,11 +17,6 @@ const WATCHDOG_MARGIN_MS = 4000;
 const ENGINE_CREATE_TIMEOUT_MS = 8000;
 // 语音包下载的总超时：下载卡住时按失败处理，避免排队请求的锁一直被占着
 const VOICE_INSTALL_TIMEOUT_MS = 15000;
-
-export interface TtsVoice {
-  person: number;
-  label: string;
-}
 
 // 一次朗读请求：token 在 speak() 时创建，收到终态回调后释放
 interface SpeechRequest {
@@ -118,7 +114,7 @@ export class TtsService {
     this.ensure();
   }
 
-  // 供设置页展示可选音色；只保留可用的英文音色，并按 person 去重
+  // 供设置页展示可选音色；只要可用或可下载的英文音色，并按 person 去重
   static async englishVoices(): Promise<TtsVoice[]> {
     try {
       const voices = await textToSpeech.listVoices({
@@ -133,8 +129,14 @@ export class TtsService {
         if (result.some((item: TtsVoice) => item.person === voice.person)) {
           continue;
         }
-        const label = voice.gender.length > 0 ? `${voice.gender} #${voice.person}` : `Voice #${voice.person}`;
-        result.push({ person: voice.person, label: label });
+        // description 在声明里是必填 string，但老固件运行时不保证
+        const description: string = typeof voice.description === 'string' ? voice.description : '';
+        result.push({
+          person: voice.person,
+          gender: typeof voice.gender === 'string' ? voice.gender : '',
+          description: description,
+          installed: voice.status === 'INSTALLED'
+        });
       }
       return result;
     } catch (error) {
@@ -483,14 +485,25 @@ export class TtsService {
     return `${AUDIO_OWNER_TTS}:${requestId}`;
   }
 
-  async installEnglishVoice(): Promise<boolean> {
+  // person 为 0 时自动选：优先已安装，其次第一个英文音色
+  async installVoice(person: number): Promise<boolean> {
     try {
       const voices = await textToSpeech.listVoices({ requestId: 'memorize-voice-list', online: 1 });
       let target: textToSpeech.VoiceInfo | null = null;
-      for (const voice of voices) {
-        if (voice.language.toLowerCase().startsWith('en') && voice.status === 'INSTALLED') {
-          target = voice;
-          break;
+      if (person > 0) {
+        for (const voice of voices) {
+          if (voice.person === person && voice.language.toLowerCase().startsWith('en')) {
+            target = voice;
+            break;
+          }
+        }
+      }
+      if (target === null) {
+        for (const voice of voices) {
+          if (voice.language.toLowerCase().startsWith('en') && voice.status === 'INSTALLED') {
+            target = voice;
+            break;
+          }
         }
       }
       if (target === null) {
@@ -556,5 +569,10 @@ export class TtsService {
     } catch (error) {
       return false;
     }
+  }
+
+  // 保留旧入口：自动挑一个英文音色
+  async installEnglishVoice(): Promise<boolean> {
+    return this.installVoice(0);
   }
 }

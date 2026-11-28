@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
-import { CardTarget, DayState, DictEntry, ItemKind, ipaFor, todayKey } from '../model/Models';
+import { CardTarget, DayState, DictEntry, ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
 import { canPlayPhoneme, displayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
@@ -20,6 +20,8 @@ import {
   sortEntries
 } from '../logic/TodayPool';
 import { Palette, PinButton, SpeakerButton } from '../common/Ui';
+import { WordSearchDialog } from './WordSearchDialog';
+import { WordLookupDialog } from './WordLookupDialog';
 import { tr } from '../common/I18n';
 import { TtsService } from '../service/TtsService';
 import { PhonemeAudio } from '../service/PhonemeAudio';
@@ -40,6 +42,7 @@ export struct RecordsView {
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onOpenCards: (items: CardTarget[], index: number) => void = () => {};
   onPracticeFrom: (items: CardTarget[], index: number) => void = () => {};
+  onToast: (message: string) => void = () => {};
 
   @State tab: string = TAB_POOL;
   @State mode: string = MODE_ALL;
@@ -54,6 +57,9 @@ export struct RecordsView {
   private poolTargetList: CardTarget[] = [];
   private practiceTargetList: CardTarget[] = [];
   private lastUserId: string = '';
+  // 弹层按需创建（本组件会随切用户/切语言整页重建）
+  private searchDialog: CustomDialogController | null = null;
+  private lookupDialog: CustomDialogController | null = null;
 
   aboutToAppear(): void {
     this.lastUserId = this.userId();
@@ -286,6 +292,79 @@ export struct RecordsView {
     return tr(this.store, en, zh);
   }
 
+  aboutToDisappear(): void {
+    // 页面被销毁时不关弹层会留下孤儿弹窗
+    try {
+      if (this.searchDialog !== null) {
+        this.searchDialog.close();
+        this.searchDialog = null;
+      }
+      if (this.lookupDialog !== null) {
+        this.lookupDialog.close();
+        this.lookupDialog = null;
+      }
+    } catch (error) {
+    }
+  }
+
+  private openSearch(): void {
+    const dialog = new CustomDialogController({
+      builder: WordSearchDialog({
+        onPick: (word: string) => this.openPickedWord(word),
+        onManualAdd: (word: string) => this.openManualAdd(word),
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.searchDialog = dialog;
+    dialog.open();
+  }
+
+  // 先关弹层再开卡片：打开卡片会切 route，本页当场销毁
+  private openPickedWord(word: string): void {
+    try {
+      if (this.searchDialog !== null) {
+        this.searchDialog.close();
+        this.searchDialog = null;
+      }
+    } catch (error) {
+    }
+    this.onOpenCards([{ kind: ItemKind.WORD, key: normWord(word) }], 0);
+  }
+
+  private openManualAdd(word: string): void {
+    try {
+      if (this.searchDialog !== null) {
+        this.searchDialog.close();
+        this.searchDialog = null;
+      }
+    } catch (error) {
+    }
+    const dialog = new CustomDialogController({
+      builder: WordLookupDialog({
+        initialWord: word,
+        showForm: true,
+        onSaved: () => {
+          this.refresh();
+        },
+        onClosed: (): void => {
+          if (this.lookupDialog !== null) {
+            this.lookupDialog.close();
+            this.lookupDialog = null;
+          }
+        },
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.lookupDialog = dialog;
+    dialog.open();
+  }
+
   build() {
     Column() {
       Column({ space: 6 }) {
@@ -302,6 +381,25 @@ export struct RecordsView {
       .alignItems(HorizontalAlign.Start)
       .width('100%')
       .padding({ left: 20, right: 20, top: 16, bottom: 8 })
+
+      Column() {
+        Row({ space: 8 }) {
+          Text(this.t('Search words or phrases', '搜索单词或短语'))
+            .fontSize(14)
+            .fontColor(Palette.sub)
+            .layoutWeight(1)
+          Text('›')
+            .fontSize(18)
+            .fontColor(Palette.sub)
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, top: 11, bottom: 11 })
+        .backgroundColor(Palette.surface)
+        .borderRadius(12)
+        .onClick(() => this.openSearch())
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, bottom: 8 })
 
       this.tabsRow()
       if (this.tab === TAB_POOL) {

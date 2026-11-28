@@ -1,7 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, Library, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
-import { TtsService, TtsVoice } from '../service/TtsService';
-import { Chip, Palette, SpeakerButton } from '../common/Ui';
+import { UserProfile, Library, recallSecondsOf } from '../model/Models';
+import { Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
@@ -10,27 +9,17 @@ const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
 export struct UserView {
   store: AppStore = AppStore.get();
   @Prop @Watch('onRevisionChanged') revision: number = 0;
-  @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
   onSwitch: (userId: string) => void = () => {};
   onOpenFavorites: () => void = () => {};
   onOpenLibraries: () => void = () => {};
   onChange: () => void = () => {};
-  @State ttsVoices: TtsVoice[] = [];
-  // 本地镜像，点击后立即刷新选中样式，不依赖重新进入页面
   @State recallValue: number = 30;
-  @State ttsRateValue: number = 0.9;
-  @State ttsPersonValue: number = 0;
   // 切换用户后强制重建本页内容（收藏夹、词库、设置值都依赖当前用户）
   @State userTick: number = 0;
 
   aboutToAppear(): void {
     this.recallValue = recallSecondsOf(this.user());
-    this.ttsRateValue = ttsRateOf(this.user());
-    this.ttsPersonValue = ttsPersonOf(this.user());
-    TtsService.englishVoices().then((voices: TtsVoice[]) => {
-      this.ttsVoices = voices;
-    });
   }
 
   private t(en: string, zh: string): string {
@@ -52,8 +41,6 @@ export struct UserView {
 
   private onRevisionChanged(): void {
     this.recallValue = recallSecondsOf(this.user());
-    this.ttsRateValue = ttsRateOf(this.user());
-    this.ttsPersonValue = ttsPersonOf(this.user());
     this.userTick = this.userTick + 1;
   }
 
@@ -106,56 +93,6 @@ export struct UserView {
     this.store.updateRecallSeconds(user.id, seconds).then(() => this.onChange());
   }
 
-  private ttsRate(): number {
-    return this.ttsRateValue;
-  }
-
-  private ttsPerson(): number {
-    return this.ttsPersonValue;
-  }
-
-  private setTtsRate(rate: number): void {
-    const user = this.user();
-    if (!user) {
-      return;
-    }
-    this.ttsRateValue = rate;
-    const person = this.ttsPersonValue;
-    this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      TtsService.get().configure(rate, person);
-      this.onChange();
-    });
-  }
-
-  // 拖动时只更新本地显示，松手或点击轨道后再写入设置
-  private onSpeedChange(value: number, mode: SliderChangeMode): void {
-    const rate = Math.round(value * 10) / 10;
-    if (rate !== this.ttsRateValue) {
-      this.ttsRateValue = rate;
-    }
-    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      this.setTtsRate(rate);
-    }
-  }
-
-  private setTtsVoice(person: number): void {
-    const user = this.user();
-    if (!user) {
-      return;
-    }
-    this.ttsPersonValue = person;
-    const rate = this.ttsRateValue;
-    this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      TtsService.get().configure(rate, person);
-      this.onChange();
-    });
-  }
-
-  private previewVoice(): void {
-    TtsService.get().configure(this.ttsRate(), this.ttsPerson());
-    TtsService.get().speak('Hello, this is your reading voice.');
-  }
-
   build() {
     Column() {
       Row() {
@@ -198,33 +135,6 @@ export struct UserView {
                 if (index >= 0 && index < users.length) {
                   this.onSwitch(users[index].id);
                 }
-              })
-          }
-          .width('100%')
-
-          Column({ space: 10 }) {
-            Row() {
-              Text(this.t('Reading speed', '朗读速度'))
-                .fontSize(13)
-                .fontColor(Palette.sub)
-              Blank()
-              Text(`${this.ttsRate().toFixed(1)}x`)
-                .fontSize(11)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
-
-            Slider({
-              value: this.ttsRate(),
-              min: MIN_TTS_RATE,
-              max: MAX_TTS_RATE,
-              step: 0.1,
-              style: SliderStyle.OutSet
-            })
-              .width('100%')
-              .selectedColor(Palette.primary)
-              .onChange((value: number, mode: SliderChangeMode) => {
-                this.onSpeedChange(value, mode);
               })
           }
           .width('100%')
@@ -306,49 +216,11 @@ export struct UserView {
           .width('100%')
 
           Column({ space: 10 }) {
-            Text(this.t('Reading voice', '朗读声音'))
-              .fontSize(13)
-              .fontColor(Palette.sub)
-              .width('100%')
-
-            Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
-              '作用于单词和例句朗读，音标录音保持原始速度。'))
+            Text(this.t('Reading speed and voice moved to Settings › Voice.',
+              '朗读速度与朗读声音已移到设置 › 发音。'))
               .fontSize(11)
               .fontColor(Palette.sub)
-              .lineHeight(16)
               .width('100%')
-
-            Flex({ wrap: FlexWrap.Wrap }) {
-              Column() {
-                Chip({
-                  label: this.t('Auto', '自动'),
-                  active: this.ttsPerson() === 0,
-                  onTap: () => this.setTtsVoice(0)
-                })
-              }
-              .margin({ right: 8, bottom: 6 })
-
-              ForEach(this.ttsVoices, (voice: TtsVoice) => {
-                Column() {
-                  Chip({
-                    label: voice.label,
-                    active: this.ttsPerson() === voice.person,
-                    onTap: () => this.setTtsVoice(voice.person)
-                  })
-                }
-                .margin({ right: 8, bottom: 6 })
-              }, (voice: TtsVoice) => `tts_voice_${this.ttsPerson()}_${voice.person}`)
-            }
-            .width('100%')
-
-            Row() {
-              SpeakerButton({
-                canPlay: !this.audioBusy,
-                diameter: 38,
-                onTap: () => this.previewVoice()
-              })
-            }
-            .width('100%')
           }
           .width('100%')
         }
