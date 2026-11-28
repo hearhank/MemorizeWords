@@ -186,7 +186,7 @@ export struct CardView {
   }
 
   private async addOnlineWord(): Promise<void> {
-    if (this.lookupBusy || !this.lookupOk) {
+    if (this.store.demo || this.lookupBusy || !this.lookupOk) {
       return;
     }
     const added = await this.store.addWord(this.cardKey, this.onlineIpa, this.onlinePos,

@@ -25,6 +25,7 @@ import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
+import { ReminderContext } from '../service/ReminderContext';
 import { normalizeState } from '../logic/StateNormalize';
 import {
   archiveLegacyState,
@@ -66,7 +67,7 @@ export type ImportReport = LibraryImportReport;
 
 export type BackupPreview = BackupStorePreview;
 
-export class AppStore implements StoreHost {
+export class AppStore implements StoreHost, ReminderContext {
   private static instance: AppStore | null = null;
 
   static get(): AppStore {

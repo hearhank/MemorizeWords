@@ -4,7 +4,7 @@ import { TtsService } from '../service/TtsService';
 import { ReminderService } from '../service/ReminderService';
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings } from '../logic/Scheduler';
-import { WORD_QUIZ_TYPES } from '../logic/Score';
+import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
@@ -268,22 +268,7 @@ export struct SettingsView {
   }
 
   private typeLabel(type: string): string {
-    if (type === 'audio') {
-      return this.t('Listen and choose the meaning', '听音选义');
-    }
-    if (type === 'meaning') {
-      return this.t('Choose the word for a meaning', '看义选词');
-    }
-    if (type === 'spelling') {
-      return this.t('Spell from the meaning', '看义拼词');
-    }
-    if (type === 'sound') {
-      return this.t('Choose the word with a sound', '音标辨词');
-    }
-    if (type === 'listen-word') {
-      return this.t('Listen and choose the word', '听音选词');
-    }
-    return this.t('Spell from the sound', '听音拼词');
+    return this.t(quizTypeLabelEn(type), quizTypeLabelZh(type));
   }
 
   private async saveSettings(next: Settings): Promise<void> {

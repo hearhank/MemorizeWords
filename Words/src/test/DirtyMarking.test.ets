@@ -18,6 +18,7 @@ import {
 } from '../main/ets/model/Models';
 import { StoreHost } from '../main/ets/data/store/StoreHost';
 import { LearningStore } from '../main/ets/data/store/LearningStore';
+import { DictionaryStore } from '../main/ets/data/store/DictionaryStore';
 import { LibraryStore } from '../main/ets/data/store/LibraryStore';
 import { UserStore } from '../main/ets/data/store/UserStore';
 import {
@@ -384,6 +385,18 @@ export default function dirtyMarkingTest() {
       const changed = changedDomains(before, fingerprints(state));
       expect(changed.length > 0).assertTrue();
       assertAllChangedAreMarked(probe, changed);
+    });
+
+    it('demo_mode_blocks_dictionary_writes', 0, async () => {
+      // StoreHost 契约：demo 置位时任何地方都不得写 state
+      const state = makeLibraryState();
+      const probe = new DomainProbe(state);
+      probe.demo = true;
+      const store = new DictionaryStore(probe);
+      const before = fingerprints(state);
+      const added = await store.addWord('zebra', '', 'n.', 'a striped animal', '');
+      expect(added).assertFalse();
+      expect(changedDomains(before, fingerprints(state)).length).assertEqual(0);
     });
 
     it('add_words_marks_libraries', 0, async () => {

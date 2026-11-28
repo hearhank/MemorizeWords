@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { PHONEMES } from '../data/PhonemeData';
 import { UserProfile, Library } from '../model/Models';
 import { userLibraries, masteredCount } from '../logic/Scheduler';
-import { WORD_QUIZ_TYPES } from '../logic/Score';
+import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
@@ -143,22 +143,7 @@ export struct ReportView {
   }
 
   private typeLabel(type: string): string {
-    if (type === 'audio') {
-      return this.t('Listening', '听音选义');
-    }
-    if (type === 'meaning') {
-      return this.t('Meaning', '看义选词');
-    }
-    if (type === 'spelling') {
-      return this.t('Spelling', '看义拼词');
-    }
-    if (type === 'sound') {
-      return this.t('Sound', '音标辨词');
-    }
-    if (type === 'listen-word') {
-      return this.t('Listen and pick', '听音选词');
-    }
-    return this.t('Sound spelling', '听音拼词');
+    return this.t(quizTypeLabelEn(type), quizTypeLabelZh(type));
   }
 
   private percent(value: number, total: number): number {

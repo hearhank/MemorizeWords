@@ -1,5 +1,5 @@
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
-import { AppStore } from '../data/AppStore';
+import { ReminderContext } from './ReminderContext';
 import { reminderDaysOfWeek, roundsFinishedToday } from '../logic/Scheduler';
 import { todayKey } from '../model/Models';
 import { reportError } from '../common/ErrorReporter';
@@ -9,7 +9,7 @@ const ABILITY_NAME = 'WordsAbility';
 
 export class ReminderService {
   // 取消旧提醒后按当前设置重新发布；当天任务已完成时跳过今天
-  static async reschedule(store: AppStore): Promise<void> {
+  static async reschedule(store: ReminderContext): Promise<void> {
     const settings = store.settings();
     // 旧提醒只在明确关闭或当天无需提醒时取消；其余情况等新提醒发布成功后再替换
     if (!settings.reminderEnabled) {

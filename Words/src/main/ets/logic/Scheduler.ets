@@ -28,7 +28,8 @@ import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } f
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { RoundContext, RoundPlan, buildRound, spotBacklog } from './Queue';
-import { enabledTypes, graduatedOf, itemStateOf, pickType, settleDay, typeScoresOf } from './Score';
+import { enabledTypes, graduatedOf, itemStateOf, pickType, settleDay, typeScoresOf,
+  WORD_QUIZ_TYPES } from './Score';
 import {
   checksToday,
   dailySpotQuota,
@@ -642,8 +643,6 @@ export function buildQuiz(state: AppState, userId: string, now: number,
   }
   return buildQuizForKeys(state, userId, keys, disabledTypes);
 }
-
-export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell', 'listen-word'];
 
 const QUIZ_SAMPLE_TRIES = 240;
 

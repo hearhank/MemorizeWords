@@ -3,6 +3,45 @@ import { AppState, DayScore, GraduatedWord, ItemState, TypeScore } from '../mode
 // 五个词题型及其固定顺序，分数并列时按此顺序取舍
 export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell', 'listen-word'];
 
+// 六种词题型的显示名：设置页与报表页共用，避免两处英文文案各自漂移
+export function quizTypeLabelEn(type: string): string {
+  if (type === 'audio') {
+    return 'Listen and choose the meaning';
+  }
+  if (type === 'meaning') {
+    return 'Choose the word for a meaning';
+  }
+  if (type === 'spelling') {
+    return 'Spell from the meaning';
+  }
+  if (type === 'sound') {
+    return 'Choose the word with a sound';
+  }
+  if (type === 'listen-word') {
+    return 'Listen and choose the word';
+  }
+  return 'Spell from the sound';
+}
+
+export function quizTypeLabelZh(type: string): string {
+  if (type === 'audio') {
+    return '听音选义';
+  }
+  if (type === 'meaning') {
+    return '看义选词';
+  }
+  if (type === 'spelling') {
+    return '看义拼词';
+  }
+  if (type === 'sound') {
+    return '音标辩词';
+  }
+  if (type === 'listen-word') {
+    return '听音选词';
+  }
+  return '听音拼词';
+}
+
 // 同一轮同一（词，题型）最多作答次数
 export const MAX_ATTEMPTS_PER_ROUND: number = 3;
 

@@ -94,6 +94,10 @@ export class DictionaryStore {
 
   async addWord(word: string, ipa: string, pos: string, meaning: string, example: string,
     meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
+    // 示例模式只展示卡片，StoreHost 契约要求任何地方都不得写状态
+    if (this.host.demo) {
+      return false;
+    }
     const clean = word.trim();
     if (clean.length === 0 || findEntry(this.host.state, clean)) {
       return false;
@@ -115,6 +119,9 @@ export class DictionaryStore {
 
   // 搜索未命中的变形词一键入库，释义和词性复制自原形
   async addDerivedWord(word: string, ipa: string, ipaUs: string, base: DictEntry): Promise<boolean> {
+    if (this.host.demo) {
+      return false;
+    }
     const clean = word.trim();
     if (clean.length === 0 || findEntry(this.host.state, clean)) {
       return false;
@@ -187,6 +194,9 @@ export class DictionaryStore {
 
   async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string,
     meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
+    if (this.host.demo) {
+      return false;
+    }
     const entry = findEntry(this.host.state, original);
     if (!entry) {
       return false;
@@ -304,6 +314,9 @@ export class DictionaryStore {
   }
 
   async deleteWord(word: string): Promise<boolean> {
+    if (this.host.demo) {
+      return false;
+    }
     const entry = findEntry(this.host.state, word);
     if (!entry) {
       return false;
