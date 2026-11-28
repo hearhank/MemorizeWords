@@ -216,6 +216,7 @@ export class UserStore {
     this.host.state.dayScores = this.host.state.dayScores.filter((s: DayScore) => s.userId !== userId);
     this.host.state.consolidation =
       this.host.state.consolidation.filter((c: ConsolidationChain) => c.userId !== userId);
+    this.host.markDayScoresDirty();
   }
 
   async resetUserProgress(userId: string): Promise<void> {
@@ -243,6 +244,7 @@ export class UserStore {
     this.host.state.graduatedWords = [];
     this.host.state.phonemeStates = [];
     this.host.state.dayScores = [];
+    this.host.markDayScoresDirty();
     this.host.state.consolidation = [];
     this.host.state.days = [];
     this.host.state.roundLogs = [];

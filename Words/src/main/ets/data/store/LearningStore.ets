@@ -882,6 +882,7 @@ export class LearningStore {
       return;
     }
     tallyAttempt(state, userId, todayKey(), 'word', item.question.key, item.question.type, correct);
+    this.host.markDayScoresDirty();
   }
 
   // 出错计数唯一写入口：每题首次作答记一次，与 noRound 无关（记录页练习也要计入）
@@ -1151,6 +1152,7 @@ export class LearningStore {
       return;
     }
     settleAndGraduate(this.host.state, userId, dayKeyOf(now), now, this.disabledTypes());
+    this.host.markDayScoresDirty();
     this.host.save();
   }
 

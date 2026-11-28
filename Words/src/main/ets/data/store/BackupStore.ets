@@ -184,6 +184,7 @@ export class BackupStore {
         existing.settled = 0;
       }
     }
+    this.host.markDayScoresDirty();
     for (const chain of parsed.consolidation) {
       const targetUserId = userMap.get(chain.userId);
       if (!targetUserId) {
