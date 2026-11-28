@@ -54,7 +54,7 @@ export struct FavoritesView {
     if (!user) {
       return;
     }
-    this.store.togglePinned(user.id, key);
+    this.store.togglePinnedItem(user.id, ItemKind.WORD, key);
     this.pinnedKeys = this.store.pinnedWords(user.id);
     this.onChange();
   }

@@ -26,6 +26,7 @@ import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
 import { ReminderContext } from '../service/ReminderContext';
+import { monthRounds, weekRounds } from '../logic/Records';
 import { normalizeState } from '../logic/StateNormalize';
 import {
   archiveLegacyState,
@@ -703,27 +704,6 @@ export class AppStore implements StoreHost, ReminderContext {
     return true;
   }
 
-  isPinned(userId: string, key: string): boolean {
-    const user = this.state.users.find((c: UserProfile) => c.id === userId);
-    return user !== undefined && user.pinnedWords !== undefined && user.pinnedWords.includes(key);
-  }
-
-  togglePinned(userId: string, key: string): void {
-    const user = this.state.users.find((c: UserProfile) => c.id === userId);
-    if (!user) {
-      return;
-    }
-    const list = user.pinnedWords ? user.pinnedWords.slice() : [];
-    const index = list.indexOf(key);
-    if (index >= 0) {
-      list.splice(index, 1);
-    } else {
-      list.push(key);
-    }
-    user.pinnedWords = list;
-    this.save();
-  }
-
   // 弱项学习：按弱项分排序取前 10 个，不限制学习次数，也不消耗每日轮次
   startWeakStudy(userId: string): number {
     return this.learningStore.startWeakStudy(userId);
@@ -838,35 +818,11 @@ export class AppStore implements StoreHost, ReminderContext {
   }
 
   weekSessions(userId: string): number[] {
-    const result: number[] = [];
-    const now = Date.now();
-    for (let offset = 6; offset >= 0; offset--) {
-      const date = new Date(now - offset * 24 * 60 * 60 * 1000);
-      const month = date.getMonth() + 1;
-      const dayOfMonth = date.getDate();
-      const monthText = month < 10 ? `0${month}` : `${month}`;
-      const dayText = dayOfMonth < 10 ? `0${dayOfMonth}` : `${dayOfMonth}`;
-      const key = `${date.getFullYear()}-${monthText}-${dayText}`;
-      const day = this.state.days.find((d: DayState) => d.userId === userId && d.date === key);
-      result.push(day ? day.rounds : 0);
-    }
-    return result;
+    return weekRounds(this.state, userId, Date.now());
   }
 
   monthSessions(userId: string): number[] {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const monthText = month + 1 < 10 ? `0${month + 1}` : `${month + 1}`;
-    const result: number[] = [];
-    for (let day = 1; day <= daysInMonth; day++) {
-      const dayText = day < 10 ? `0${day}` : `${day}`;
-      const key = `${year}-${monthText}-${dayText}`;
-      const item = this.state.days.find((d: DayState) => d.userId === userId && d.date === key);
-      result.push(item ? item.rounds : 0);
-    }
-    return result;
+    return monthRounds(this.state, userId, Date.now());
   }
 
   async answerChoice(index: number): Promise<void> {

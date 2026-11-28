@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, CardTarget, DictEntry, ItemKind, Library, REASON_NO_LEARNED, TypeScore, Unit,
+import { AppState, CardTarget, DayState, DictEntry, ItemKind, Library, REASON_NO_LEARNED, TypeScore, Unit,
   UserProfile, createEmptyState, defaultSettings } from '../main/ets/model/Models';
-import { buildMixedQuiz, favoriteItems, phonemeItemsOnly, sliceFrom, weakItems,
-  wordItemsOnly } from '../main/ets/logic/Records';
+import { buildMixedQuiz, favoriteItems, monthRounds, phonemeItemsOnly, sliceFrom, weekRounds,
+  weakItems, wordItemsOnly } from '../main/ets/logic/Records';
 
 function typeScore(wordKey: string, type: string, score: number, userId: string = 'u1'): TypeScore {
   return {
@@ -13,6 +13,21 @@ function typeScore(wordKey: string, type: string, score: number, userId: string 
     passDay: '',
     passCount: 0,
     fallbackCount: 0
+  };
+}
+
+function dayState(date: string, rounds: number): DayState {
+  return {
+    key: `u1|${date}`,
+    userId: 'u1',
+    date: date,
+    sessions: rounds,
+    rounds: rounds,
+    studyRounds: rounds,
+    newIntroduced: 0,
+    phonemes: [],
+    phonemesShown: [],
+    phonemesSettled: 0
   };
 }
 
@@ -87,6 +102,44 @@ export default function recordsTest() {
       ];
       expect(wordItemsOnly(items).length).assertEqual(1);
       expect(phonemeItemsOnly(items).length).assertEqual(1);
+    });
+  });
+
+  describe('Rounds', () => {
+    it('week_rounds_reads_each_day_of_the_last_seven', 0, () => {
+      const state = createEmptyState();
+      const now = new Date(2026, 0, 15, 12, 0, 0).getTime();
+      state.days.push(dayState('2026-01-15', 3));
+      state.days.push(dayState('2026-01-12', 2));
+      const week = weekRounds(state, 'u1', now);
+      expect(week.length).assertEqual(7);
+      // 末位是今天，向前依次递减
+      expect(week[6]).assertEqual(3);
+      expect(week[3]).assertEqual(2);
+      expect(week[0]).assertEqual(0);
+    });
+
+    it('week_rounds_ignores_other_users', 0, () => {
+      const state = createEmptyState();
+      const now = new Date(2026, 0, 15, 12, 0, 0).getTime();
+      const other: DayState = dayState('2026-01-15', 5);
+      other.userId = 'u2';
+      other.key = 'u2|2026-01-15';
+      state.days.push(other);
+      const week = weekRounds(state, 'u1', now);
+      expect(week[6]).assertEqual(0);
+    });
+
+    it('month_rounds_fills_every_day_of_the_month', 0, () => {
+      const state = createEmptyState();
+      const now = new Date(2026, 0, 15, 12, 0, 0).getTime();
+      state.days.push(dayState('2026-01-15', 4));
+      const month = monthRounds(state, 'u1', now);
+      // 2026 年 1 月有 31 天
+      expect(month.length).assertEqual(31);
+      expect(month[14]).assertEqual(4);
+      expect(month[0]).assertEqual(0);
+      expect(month[30]).assertEqual(0);
     });
   });
 

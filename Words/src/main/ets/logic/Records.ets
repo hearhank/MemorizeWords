@@ -1,8 +1,41 @@
-import { AppState, CardTarget, ItemKind, QuizPlan, QuizQuestion, REASON_NO_LEARNED, REASON_NONE, TypeScore } from '../model/Models';
+import { AppState, CardTarget, DayState, ItemKind, QuizPlan, QuizQuestion, REASON_NO_LEARNED, REASON_NONE, TypeScore } from '../model/Models';
 import { buildSoundQuestion, buildWordQuestion } from './Scheduler';
 
 // 记录页与卡片组共用的条目单位直接复用 CardTarget；轮次展示已改为学习池，
 // 轮次排序函数随之删除（round_log 仍写入，供以后做历史回看）
+
+// 近 7 天每日轮次；日期键由本地时间直接拼出，与 DayState.date 同格式
+export function weekRounds(state: AppState, userId: string, now: number): number[] {
+  const result: number[] = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const date = new Date(now - offset * 24 * 60 * 60 * 1000);
+    const month = date.getMonth() + 1;
+    const dayOfMonth = date.getDate();
+    const monthText = month < 10 ? `0${month}` : `${month}`;
+    const dayText = dayOfMonth < 10 ? `0${dayOfMonth}` : `${dayOfMonth}`;
+    const key = `${date.getFullYear()}-${monthText}-${dayText}`;
+    const day = state.days.find((d: DayState) => d.userId === userId && d.date === key);
+    result.push(day ? day.rounds : 0);
+  }
+  return result;
+}
+
+// 当月每日轮次，缺失的日期补 0
+export function monthRounds(state: AppState, userId: string, now: number): number[] {
+  const date = new Date(now);
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthText = month + 1 < 10 ? `0${month + 1}` : `${month + 1}`;
+  const result: number[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dayText = day < 10 ? `0${day}` : `${day}`;
+    const key = `${year}-${monthText}-${dayText}`;
+    const item = state.days.find((d: DayState) => d.userId === userId && d.date === key);
+    result.push(item ? item.rounds : 0);
+  }
+  return result;
+}
 
 // 弱项：负分（词条，题型）按绝对值排序，同一词只保留最差的一条
 export function weakItems(typeScores: TypeScore[], userId: string): CardTarget[] {
