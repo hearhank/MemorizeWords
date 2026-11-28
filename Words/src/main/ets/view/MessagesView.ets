@@ -83,10 +83,13 @@ export struct MessagesView {
     return Palette.primarySoft;
   }
 
-  // 只有这些消息带可执行动作，其余仅作记录
+  // 只有这些消息带可执行动作，其余仅作记录。
+  // 巩固补练的链接按天失效：链跨日作废后，这条消息不再可点。
   private hasAction(kind: string): boolean {
-    return kind === 'review' || kind === 'backup' || kind === 'progress' ||
-      kind === 'consolidation-missed';
+    if (kind === 'consolidation-missed') {
+      return this.store.canResumeConsolidation();
+    }
+    return kind === 'review' || kind === 'backup' || kind === 'progress';
   }
 
   private openMessage(kind: string): void {

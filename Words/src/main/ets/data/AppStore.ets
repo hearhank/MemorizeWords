@@ -822,6 +822,12 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.learningStore.startPractice(userId);
   }
 
+  // 只读：今天的巩固链是否仍可补练（消息中心用它决定是否显示可点击箭头）
+  canResumeConsolidation(): boolean {
+    const user = this.activeUser();
+    return user ? this.learningStore.canResumeConsolidation(user.id) : false;
+  }
+
   startQuiz(userId: string): string {
     return this.learningStore.startQuiz(userId);
   }

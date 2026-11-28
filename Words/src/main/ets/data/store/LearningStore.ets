@@ -1194,6 +1194,16 @@ export class LearningStore {
     this.host.save();
   }
 
+  // 只读判断：今天的巩固链是否还在（同一天内错过窗口也可补练）。
+  // 供消息中心决定「未完成」那条消息是否可点击，因此不能在这里改写状态。
+  canResumeConsolidation(userId: string, now: number = Date.now()): boolean {
+    const chain = chainOf(this.host.state, userId);
+    if (!chain) {
+      return false;
+    }
+    return chain.day === dayKeyOf(now);
+  }
+
   // 巩固练习结果写入消息中心：1 = 第一次，2 = 第二次
   private logConsolidation(round: number, done: boolean): void {
     const zh = this.host.state.settings.uiLanguage === 'zh';
@@ -1225,6 +1235,10 @@ export class LearningStore {
     const state = this.host.state;
     const chain = chainOf(state, userId);
     if (!chain) {
+      return REASON_NO_CARDS;
+    }
+    // 链接按天失效：链记录的日期与今天不同，昨天的巩固不再补练
+    if (chain.day !== dayKeyOf(now)) {
       return REASON_NO_CARDS;
     }
     expireIfStaleDay(chain, dayKeyOf(now));
