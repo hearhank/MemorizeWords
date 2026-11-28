@@ -151,10 +151,10 @@ export class BackupStore {
       const exists = this.host.state.graduatedWords.some((g: GraduatedWord) =>
         g.userId === targetUserId && g.wordKey === word.wordKey);
       if (!exists) {
-        word.userId = targetUserId;
         this.host.state.graduatedWords.push(word);
       }
     }
+    this.host.markGraduatedWordsDirty();
     for (const state of parsed.phonemeStates) {
       const targetUserId = userMap.get(state.userId);
       if (!targetUserId) {

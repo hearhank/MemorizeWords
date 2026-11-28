@@ -275,6 +275,7 @@ export class DictionaryStore {
         word.wordKey = newKey;
       }
     }
+    this.host.markGraduatedWordsDirty();
     for (const library of this.host.state.libraries) {
       for (const unit of library.units) {
         for (let i = 0; i < unit.words.length; i++) {

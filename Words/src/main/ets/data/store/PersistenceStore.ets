@@ -153,6 +153,10 @@ export class PersistenceStore {
     this.dirty.typeScores = true;
   }
 
+  markGraduatedWordsDirty(): void {
+    this.dirty.graduatedWords = true;
+  }
+
   flushState(): void {
     if (!this.db.ready() || this.pendingImportAll || this.degradedToFile) {
       this.lastFlushFailed = !this.flushStateFile();
@@ -170,7 +174,6 @@ export class PersistenceStore {
     dirty.users = true;
     dirty.libraries = true;
     dirty.itemStates = true;
-    dirty.graduatedWords = true;
     dirty.days = true;
     dirty.cursors = true;
     dirty.messages = true;

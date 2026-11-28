@@ -912,6 +912,7 @@ export class LearningStore {
     const graduated = graduatedOf(state, userId, key);
     if (graduated) {
       applyToGraduatedWord(graduated, correct);
+      this.host.markGraduatedWordsDirty();
       return;
     }
     const row = itemStateOf(state, userId, key);
@@ -938,9 +939,11 @@ export class LearningStore {
       applyRecheckResult(state, quiz.userId, key, passed, now);
       // 补考失败会清零该词全部题型的 type_score 并重建 item_state
       this.host.markTypeScoresDirty();
+      this.host.markGraduatedWordsDirty();
       return;
     }
     applySpotResult(state, quiz.userId, key, item.question.type, passed, now);
+    this.host.markGraduatedWordsDirty();
   }
 
   // 只有首次作答计入记忆；答错后进入学习卡复习，错题随机插回剩余题目中
@@ -1166,6 +1169,7 @@ export class LearningStore {
     settleAndGraduate(this.host.state, userId, dayKeyOf(now), now, this.disabledTypes());
     this.host.markDayScoresDirty();
     this.host.markTypeScoresDirty();
+    this.host.markGraduatedWordsDirty();
     this.host.save();
   }
 

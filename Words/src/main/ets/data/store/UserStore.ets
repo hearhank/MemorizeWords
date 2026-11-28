@@ -212,6 +212,7 @@ export class UserStore {
     this.host.markTypeScoresDirty();
     this.host.state.graduatedWords =
       this.host.state.graduatedWords.filter((g: GraduatedWord) => g.userId !== userId);
+    this.host.markGraduatedWordsDirty();
     this.host.state.phonemeStates =
       this.host.state.phonemeStates.filter((s: PhonemeState) => s.userId !== userId);
     this.host.markPhonemeStatesDirty();
@@ -245,6 +246,7 @@ export class UserStore {
     this.host.state.typeScores = [];
     this.host.markTypeScoresDirty();
     this.host.state.graduatedWords = [];
+    this.host.markGraduatedWordsDirty();
     this.host.state.phonemeStates = [];
     this.host.markPhonemeStatesDirty();
     this.host.state.dayScores = [];
