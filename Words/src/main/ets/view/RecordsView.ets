@@ -489,7 +489,9 @@ export struct RecordsView {
   poolList() {
     ForEach(this.poolPage(), (entry: PoolEntry, index: number) => {
       this.poolRow(entry, index)
-    }, (entry: PoolEntry) => `${this.pinTick}|${entry.kind}|${entry.key}`)
+    }, (entry: PoolEntry) =>
+      `${this.pinTick}|${entry.kind}|${entry.key}|${entry.errorCount}|${entry.correctCount}|` +
+        `${entry.source}|${entry.graduatedAt}`)
   }
 
   @Builder
