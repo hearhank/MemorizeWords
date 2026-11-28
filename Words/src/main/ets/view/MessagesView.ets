@@ -12,6 +12,8 @@ export struct MessagesView {
   onReview: () => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenReport: () => void = () => {};
+  // 错过窗口的巩固可以从消息里补练，不计当日轮次
+  onConsolidation: () => void = () => {};
 
   aboutToAppear(): void {
     this.store.syncNotices();
@@ -46,6 +48,9 @@ export struct MessagesView {
     if (kind === 'consolidation') {
       return this.t('Consolidation', '巩固');
     }
+    if (kind === 'consolidation-missed') {
+      return this.t('Consolidation', '巩固');
+    }
     if (kind === 'error') {
       return this.t('Error', '错误');
     }
@@ -78,9 +83,10 @@ export struct MessagesView {
     return Palette.primarySoft;
   }
 
-  // 只有这三类消息带可执行动作，其余仅作记录
+  // 只有这些消息带可执行动作，其余仅作记录
   private hasAction(kind: string): boolean {
-    return kind === 'review' || kind === 'backup' || kind === 'progress';
+    return kind === 'review' || kind === 'backup' || kind === 'progress' ||
+      kind === 'consolidation-missed';
   }
 
   private openMessage(kind: string): void {
@@ -94,6 +100,10 @@ export struct MessagesView {
     }
     if (kind === 'progress') {
       this.onOpenReport();
+      return;
+    }
+    if (kind === 'consolidation-missed') {
+      this.onConsolidation();
     }
   }
 

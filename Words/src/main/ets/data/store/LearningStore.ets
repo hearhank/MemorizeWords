@@ -1204,7 +1204,7 @@ export class LearningStore {
       ? (done ? '按时完成巩固，记忆会更牢。' : '这次巩固没做完，下次记得补上。')
       : (done ? 'Consolidation finished on time. That helps the words stick.'
         : 'This consolidation round was missed.');
-    this.host.logMessage('consolidation', title, body);
+    this.host.logMessage(done ? 'consolidation' : 'consolidation-missed', title, body);
   }
 
   // 是否有需要展示的巩固提示（第一条或第二条）
@@ -1229,7 +1229,9 @@ export class LearningStore {
     }
     expireIfStaleDay(chain, dayKeyOf(now));
     refreshStage(chain, now);
-    if (chain.stage !== STAGE_WAITING5 && chain.stage !== STAGE_WAITING30) {
+    const active = chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
+    // 已作废的链仍允许从消息中心补练：只练不记轮次，也不改写完成状态
+    if (!active && chain.stage !== STAGE_EXPIRED) {
       return REASON_NO_CARDS;
     }
     const questions: QuizQuestion[] = [];
@@ -1251,12 +1253,15 @@ export class LearningStore {
       return REASON_NO_CARDS;
     }
     // 窗口内点开始就锁定本次巩固，之后晚完成也不再判超时
-    if (chain.stage === STAGE_WAITING5) {
-      markFirstStarted(chain, now);
-    } else {
-      markSecondStarted(chain, now);
+    if (active) {
+      if (chain.stage === STAGE_WAITING5) {
+        markFirstStarted(chain, now);
+      } else {
+        markSecondStarted(chain, now);
+      }
     }
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, 1, 'consolidation');
+    // 错过窗口的补练走 noRound：不计今日轮次，也不写完成消息
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), !active, 1, 'consolidation');
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();

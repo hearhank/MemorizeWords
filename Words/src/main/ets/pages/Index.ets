@@ -1234,7 +1234,8 @@ struct Index {
             this.nav.enter('report', 'main');
             this.route = 'report';
             this.bump();
-          }
+          },
+          onConsolidation: () => this.startConsolidation()
         })
       }
     }
