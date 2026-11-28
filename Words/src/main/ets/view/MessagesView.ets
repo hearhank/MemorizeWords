@@ -43,6 +43,9 @@ export struct MessagesView {
     if (kind === 'progress') {
       return this.t('Progress', '进度');
     }
+    if (kind === 'consolidation') {
+      return this.t('Consolidation', '巩固');
+    }
     if (kind === 'error') {
       return this.t('Error', '错误');
     }

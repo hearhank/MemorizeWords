@@ -13,6 +13,9 @@ import {
   countConsolidationRound,
   firstPromptDue,
   expireIfStaleDay,
+  markFirstStarted,
+  markSecondStarted,
+  refreshStage,
   sampleConsolidation,
   secondPromptAt,
   secondPromptDue,
@@ -62,32 +65,54 @@ export default function consolidationTest() {
       expect(start(createEmptyState(), 3) === null).assertTrue();
     });
 
-    it('expires_after_thirty_minutes', 0, () => {
+    it('first_prompt_expires_after_eight_minutes', 0, () => {
       const chain = mustChain(start(createEmptyState()));
       expect(firstPromptDue(chain, 6 * MIN)).assertTrue();
-      expect(firstPromptDue(chain, 31 * MIN)).assertFalse();
+      expect(firstPromptDue(chain, 9 * MIN)).assertFalse();
       expect(chain.stage).assertEqual(STAGE_EXPIRED);
     });
 
-    it('second_prompt_waits_for_both_conditions', 0, () => {
+    it('started_first_consolidation_does_not_expire', 0, () => {
+      // 8 分钟内点了开始：之后多晚完成都算完成
+      const chain = mustChain(start(createEmptyState()));
+      markFirstStarted(chain, 6 * MIN);
+      refreshStage(chain, 20 * MIN);
+      expect(chain.stage).assertEqual(STAGE_WAITING5);
+      completeFirst(chain, 20 * MIN);
+      expect(chain.stage).assertEqual(STAGE_WAITING30);
+    });
+
+    it('second_prompt_waits_twenty_five_minutes_after_first_done', 0, () => {
       const chain = mustChain(start(createEmptyState()));
       completeFirst(chain, 10 * MIN);
       expect(chain.stage).assertEqual(STAGE_WAITING30);
-      expect(secondPromptAt(chain)).assertEqual(30 * MIN);
-      expect(secondPromptDue(chain, 29 * MIN)).assertFalse();
-      expect(secondPromptDue(chain, 30 * MIN)).assertTrue();
+      expect(secondPromptAt(chain)).assertEqual(35 * MIN);
+      expect(secondPromptDue(chain, 34 * MIN)).assertFalse();
+      expect(secondPromptDue(chain, 35 * MIN)).assertTrue();
+    });
 
-      const late = mustChain(start(createEmptyState()));
-      completeFirst(late, 25 * MIN);
-      expect(secondPromptAt(late)).assertEqual(35 * MIN);
+    it('second_prompt_expires_thirty_minutes_after_first_done', 0, () => {
+      const chain = mustChain(start(createEmptyState()));
+      completeFirst(chain, 10 * MIN);
+      // 首次完成 + 30 分钟未开始 → 作废（此时还没到 25 分钟的提示点也会先作废）
+      expect(secondPromptDue(chain, 41 * MIN)).assertFalse();
+      expect(chain.stage).assertEqual(STAGE_EXPIRED);
+    });
+
+    it('started_second_consolidation_does_not_expire', 0, () => {
+      const chain = mustChain(start(createEmptyState()));
+      completeFirst(chain, 10 * MIN);
+      markSecondStarted(chain, 36 * MIN);
+      refreshStage(chain, 90 * MIN);
+      expect(chain.stage).assertEqual(STAGE_WAITING30);
     });
 
     it('late_first_completion_still_gets_second_prompt', 0, () => {
       const chain = mustChain(start(createEmptyState()));
       completeFirst(chain, 40 * MIN);
       expect(chain.stage).assertEqual(STAGE_WAITING30);
-      expect(secondPromptAt(chain)).assertEqual(50 * MIN);
-      expect(secondPromptDue(chain, 50 * MIN)).assertTrue();
+      expect(secondPromptAt(chain)).assertEqual(65 * MIN);
+      expect(secondPromptDue(chain, 65 * MIN)).assertTrue();
     });
 
     it('second_completion_finishes_chain', 0, () => {

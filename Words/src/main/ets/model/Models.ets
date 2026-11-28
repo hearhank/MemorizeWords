@@ -242,6 +242,9 @@ export interface ConsolidationChain {
   pack: ConsolidationItem[];
   // 第一次巩固完成时间，0 表示未完成
   firstDoneAt: number;
+  // 窗口内点「开始巩固」的时间；已开始后即使晚完成也不再判超时
+  firstStartedAt?: number;
+  secondStartedAt?: number;
 }
 
 export interface Cursor {

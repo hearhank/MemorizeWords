@@ -13,7 +13,6 @@ export struct TodayView {
   onExportBackup: () => void = () => {};
   onReviewPinned: () => void = () => {};
   onReviewDue: () => void = () => {};
-  onPractice: () => void = () => {};
   onConsolidation: () => void = () => {};
   onOpenMessages: () => void = () => {};
   // 首页初始化会改当天日状态与音标集合，其它视图（尤其记录页）靠 revision 重算
@@ -22,11 +21,9 @@ export struct TodayView {
   @State tickerIndex: number = 0;
   // 收藏词本地镜像：其他页面 pin/取消后立即刷新错词本
   @State pinnedList: string[] = [];
-  // 30 分钟待练入口会过期，定时同步可见性，避免过期后仍显示
-  @State practiceVisible: boolean = false;
-  // 短时巩固提示：第 1 轮后 +5 分钟出现，+30 分钟过期
+  // 短时巩固提示：第 1 轮后 5 分钟出现，8 分钟内未开始则作废
   @State consolidationDue: boolean = false;
-  private practiceTimer: number = -1;
+  private consolidationTimer: number = -1;
   private tickerTimer: number = -1;
   private tickerStartedAt: number = 0;
   private lastMessageCount: number = 0;
@@ -45,13 +42,8 @@ export struct TodayView {
     if (this.lastMessageCount > 0) {
       this.startTicker();
     }
-    this.practiceVisible = this.pendingPractice();
     this.consolidationDue = this.consolidationPrompt();
-    this.practiceTimer = setInterval(() => {
-      const visible = this.pendingPractice();
-      if (visible !== this.practiceVisible) {
-        this.practiceVisible = visible;
-      }
+    this.consolidationTimer = setInterval(() => {
       const due = this.consolidationPrompt();
       if (due !== this.consolidationDue) {
         this.consolidationDue = due;
@@ -64,9 +56,9 @@ export struct TodayView {
 
   aboutToDisappear(): void {
     this.stopTicker();
-    if (this.practiceTimer >= 0) {
-      clearInterval(this.practiceTimer);
-      this.practiceTimer = -1;
+    if (this.consolidationTimer >= 0) {
+      clearInterval(this.consolidationTimer);
+      this.consolidationTimer = -1;
     }
   }
 
@@ -78,7 +70,6 @@ export struct TodayView {
     }
     this.lastMessageCount = count;
     this.pinnedList = this.pinned();
-    this.practiceVisible = this.pendingPractice();
     this.consolidationDue = this.consolidationPrompt();
   }
 
@@ -238,12 +229,6 @@ export struct TodayView {
 
   private canStart(): boolean {
     return this.rounds() < this.maxRounds();
-  }
-
-  // 刚学完但还没练：30 分钟内提供继续练习入口，避免退出后练到另一批词
-  private pendingPractice(): boolean {
-    const user = this.store.activeUser();
-    return user ? this.store.hasPracticeSeed(user.id) : false;
   }
 
   // 短时巩固提示：先用当前时间刷新链，再判断是否到点。
@@ -410,50 +395,6 @@ export struct TodayView {
       .width('100%')
       .padding({ top: 8 })
 
-      // 刚学完的待练提示放在顶部，避免被底部按钮挤到看不见的位置
-      if (this.practiceVisible) {
-        Row({ space: 10 }) {
-          Text(this.t('Just finished learning. Practice the same words within 30 minutes.',
-            '刚学完，30 分钟内可以练同一批单词。'))
-            .fontSize(12)
-            .fontColor(Palette.sub)
-            .layoutWeight(1)
-          Text(this.t('Practice', '去练习'))
-            .fontSize(13)
-            .fontColor(Palette.primary)
-            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(10)
-            .onClick(() => this.onPractice())
-        }
-        .width('100%')
-        .padding(14)
-        .backgroundColor(Palette.surface)
-        .borderRadius(14)
-      }
-
-      // 短时巩固：第 1 轮后 5 分钟提醒，30 分钟内有效
-      if (this.consolidationDue) {
-        Row({ space: 10 }) {
-          Text(this.t('Quick review: go over a few cards from the last round.',
-            '短时巩固：把上一轮的几张卡再练一遍。'))
-            .fontSize(12)
-            .fontColor(Palette.sub)
-            .layoutWeight(1)
-          Text(this.t('Start', '开始巩固'))
-            .fontSize(13)
-            .fontColor(Palette.onPrimary)
-            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-            .backgroundColor(Palette.primary)
-            .borderRadius(10)
-            .onClick(() => this.onConsolidation())
-        }
-        .width('100%')
-        .padding(14)
-        .backgroundColor(Palette.primarySoft)
-        .borderRadius(14)
-      }
-
       if (!this.hasLibrary()) {
         EmptyState({
           title: this.t('No word library yet', '还没有词库'),
@@ -543,6 +484,28 @@ export struct TodayView {
         }
         .width('100%')
         .layoutWeight(1)
+
+        // 短时巩固：第 1 轮后 5 分钟提示，8 分钟内未开始则作废
+        if (this.consolidationDue) {
+          Row({ space: 10 }) {
+            Text(this.t('Quick review: go over a few cards from the last round.',
+              '短时巩固：把上一轮的几张卡再练一遍。'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .layoutWeight(1)
+            Text(this.t('Start', '开始巩固'))
+              .fontSize(13)
+              .fontColor(Palette.onPrimary)
+              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+              .backgroundColor(Palette.primary)
+              .borderRadius(10)
+              .onClick(() => this.onConsolidation())
+          }
+          .width('100%')
+          .padding(14)
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(14)
+        }
 
         AppButton({
           label: this.buttonLabel(),

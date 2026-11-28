@@ -1431,7 +1431,6 @@ struct Index {
               },
               onReviewPinned: () => this.startPinnedReview(),
               onReviewDue: () => this.startReview(),
-              onPractice: () => this.startPractice(),
               onConsolidation: () => this.startConsolidation(),
               onOpenMessages: () => {
                 this.nav.enter('messages', 'main');

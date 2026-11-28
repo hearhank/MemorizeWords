@@ -371,11 +371,6 @@ export class AppStore implements StoreHost, ReminderContext {
     this.messageStore.reportError(scope, code, detail);
   }
 
-  // 只读判断：是否有 30 分钟内可用的待练内容（供入口决定是否显示“继续练习”）
-  hasPracticeSeed(userId: string): boolean {
-    return this.learningStore.hasPracticeSeed(userId);
-  }
-
   // 打开首页/记录页时幂等做一次日初始化：结算音标学习天数 + 定下当天集合
   beginDay(userId: string): void {
     this.learningStore.beginDay(userId);

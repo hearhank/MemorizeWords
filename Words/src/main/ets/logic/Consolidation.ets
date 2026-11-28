@@ -6,13 +6,14 @@ export const STAGE_WAITING30: string = 'waiting30';
 export const STAGE_DONE: string = 'done';
 export const STAGE_EXPIRED: string = 'expired';
 
-// 第 1 轮结束后 5 分钟发第一条提示，30 分钟内没点则作废
+// 第 1 轮结束后 5 分钟发第一条提示，8 分钟内未开始则作废
+// （实际窗口比5分钟宽 3 分钟，给用户留出打开 App、点到按钮的时间）
 export const FIRST_PROMPT_DELAY_MS: number = 5 * 60 * 1000;
-export const FIRST_PROMPT_EXPIRE_MS: number = 30 * 60 * 1000;
+export const FIRST_PROMPT_EXPIRE_MS: number = 8 * 60 * 1000;
 
-// 第二次提示最早时间：max(第 1 轮结束 + 30 分钟, 首次完成 + 10 分钟)
-export const SECOND_PROMPT_DELAY_MS: number = 30 * 60 * 1000;
-export const SECOND_PROMPT_GAP_MS: number = 10 * 60 * 1000;
+// 第二次提示：首次巩固完成后 25 分钟出现，30 分钟内未开始则作废
+export const SECOND_PROMPT_DELAY_MS: number = 25 * 60 * 1000;
+export const SECOND_PROMPT_EXPIRE_MS: number = 30 * 60 * 1000;
 
 function defaultRandom(): number {
   return Math.random();
@@ -120,12 +121,36 @@ export function startConsolidation(
   return chain;
 }
 
-// 超过 30 分钟未点击 → 作废
+function startedAtOf(value: number | undefined): number {
+  return value === undefined || value < 0 ? 0 : value;
+}
+
+// 超过窗口且未开始才作废：已开始的巩固不再被计时器判超时
 export function refreshStage(chain: ConsolidationChain, now: number): string {
-  if (chain.stage === STAGE_WAITING5 && now >= chain.roundEndAt + FIRST_PROMPT_EXPIRE_MS) {
+  if (chain.stage === STAGE_WAITING5 && startedAtOf(chain.firstStartedAt) === 0 &&
+    now >= chain.roundEndAt + FIRST_PROMPT_EXPIRE_MS) {
+    chain.stage = STAGE_EXPIRED;
+  }
+  if (chain.stage === STAGE_WAITING30 && startedAtOf(chain.secondStartedAt) === 0 &&
+    chain.firstDoneAt > 0 && now >= chain.firstDoneAt + SECOND_PROMPT_EXPIRE_MS) {
     chain.stage = STAGE_EXPIRED;
   }
   return chain.stage;
+}
+
+// 窗口内点开始即锁定本次巩固：之后多晚完成都算完成
+export function markFirstStarted(chain: ConsolidationChain, now: number): void {
+  if (chain.stage !== STAGE_WAITING5 || startedAtOf(chain.firstStartedAt) > 0) {
+    return;
+  }
+  chain.firstStartedAt = now;
+}
+
+export function markSecondStarted(chain: ConsolidationChain, now: number): void {
+  if (chain.stage !== STAGE_WAITING30 || startedAtOf(chain.secondStartedAt) > 0) {
+    return;
+  }
+  chain.secondStartedAt = now;
 }
 
 export function firstPromptDue(chain: ConsolidationChain, now: number): boolean {
@@ -133,17 +158,13 @@ export function firstPromptDue(chain: ConsolidationChain, now: number): boolean 
   return stage === STAGE_WAITING5 && now >= chain.roundEndAt + FIRST_PROMPT_DELAY_MS;
 }
 
-// 第二次提示时间：max(第 1 轮结束 + 30 分钟, 首次完成 + 10 分钟)
+// 第二次提示时间：首次完成后 25 分钟
 export function secondPromptAt(chain: ConsolidationChain): number {
-  const byRound = chain.roundEndAt + SECOND_PROMPT_DELAY_MS;
-  const byFirst = chain.firstDoneAt > 0
-    ? chain.firstDoneAt + SECOND_PROMPT_GAP_MS
-    : byRound;
-  return Math.max(byRound, byFirst);
+  return chain.firstDoneAt + SECOND_PROMPT_DELAY_MS;
 }
 
 export function secondPromptDue(chain: ConsolidationChain, now: number): boolean {
-  if (chain.stage !== STAGE_WAITING30) {
+  if (refreshStage(chain, now) !== STAGE_WAITING30) {
     return false;
   }
   return now >= secondPromptAt(chain);

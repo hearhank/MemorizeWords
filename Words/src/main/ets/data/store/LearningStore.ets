@@ -61,6 +61,7 @@ import {
 import { markWordShown } from '../../logic/Queue';
 import { applyRecheckResult, applySpotResult } from '../../logic/Graduation';
 import {
+  STAGE_EXPIRED,
   STAGE_WAITING30,
   STAGE_WAITING5,
   chainOf,
@@ -68,6 +69,8 @@ import {
   completeSecond,
   expireIfStaleDay,
   firstPromptDue,
+  markFirstStarted,
+  markSecondStarted,
   refreshStage,
   secondPromptDue
 } from '../../logic/Consolidation';
@@ -376,16 +379,6 @@ export class LearningStore {
     this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), content.noRound, index, kind);
     this.host.quiz.resumable = true;
     return true;
-  }
-
-  // 只读判断：是否有 30 分钟内可用的待练内容（供入口决定是否显示“继续练习”）
-  hasPracticeSeed(userId: string): boolean {
-    const snapshot = parsePracticeSnapshot(this.host.state.practiceSnapshot);
-    if (snapshot === null || !canResumeSnapshot(snapshot.savedAt, Date.now())) {
-      return false;
-    }
-    const seed = snapshot.seed;
-    return seed.userId === userId && (seed.words.length > 0 || seed.sounds.length > 0);
   }
 
   // 学完那一轮后 30 分钟内再练习：沿用同一批单词与音标，不额外混入弱项词
@@ -1133,6 +1126,7 @@ export class LearningStore {
         // 巩固完成只加总轮次，不占当日普通轮上限
         if (claimRoundCount(state, quiz.userId, day, index, 'consolidation', 'done')) {
           dayState.rounds += 1;
+          this.logConsolidation(index, true);
         }
         if (index === 1) {
           completeFirst(chain, now);
@@ -1188,11 +1182,29 @@ export class LearningStore {
     if (!chain) {
       return;
     }
-    expireIfStaleDay(chain, dayKeyOf(now));
-    if (chain.stage === STAGE_WAITING5) {
+    const before = chain.stage;
+    const staleDay = expireIfStaleDay(chain, dayKeyOf(now));
+    if (!staleDay) {
       refreshStage(chain, now);
     }
+    // 超时或跨日作废：记为未完成，每次状态转变只记一条
+    if (before !== chain.stage && chain.stage === STAGE_EXPIRED) {
+      this.logConsolidation(before === STAGE_WAITING30 ? 2 : 1, false);
+    }
     this.host.save();
+  }
+
+  // 巩固练习结果写入消息中心：1 = 第一次，2 = 第二次
+  private logConsolidation(round: number, done: boolean): void {
+    const zh = this.host.state.settings.uiLanguage === 'zh';
+    const title = zh
+      ? `巩固练习${round}${done ? '完成' : '未完成'}`
+      : `Consolidation ${round} ${done ? 'done' : 'missed'}`;
+    const body = zh
+      ? (done ? '按时完成巩固，记忆会更牢。' : '这次巩固没做完，下次记得补上。')
+      : (done ? 'Consolidation finished on time. That helps the words stick.'
+        : 'This consolidation round was missed.');
+    this.host.logMessage('consolidation', title, body);
   }
 
   // 是否有需要展示的巩固提示（第一条或第二条）
@@ -1237,6 +1249,12 @@ export class LearningStore {
     }
     if (questions.length === 0) {
       return REASON_NO_CARDS;
+    }
+    // 窗口内点开始就锁定本次巩固，之后晚完成也不再判超时
+    if (chain.stage === STAGE_WAITING5) {
+      markFirstStarted(chain, now);
+    } else {
+      markSecondStarted(chain, now);
     }
     this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, 1, 'consolidation');
     this.host.quiz.resumable = true;
