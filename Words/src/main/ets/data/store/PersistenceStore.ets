@@ -29,6 +29,7 @@ export class PersistenceStore {
   private lastFlushFailed: boolean = false;
   // 当前内存状态是否完整可合并：读库失败且无存档时为空状态，不能反过来覆盖数据库
   private stateMergeable: boolean = false;
+  private librariesVersion: number = 0;
 
   constructor(host: StoreHost, db: AppDatabase) {
     this.host = host;
@@ -163,6 +164,12 @@ export class PersistenceStore {
 
   markLibrariesDirty(): void {
     this.dirty.libraries = true;
+    // 词库内容的版本号：视图拿它做缓存失效信号，与脏标记同源就不会漏刷
+    this.librariesVersion += 1;
+  }
+
+  librariesVersionOf(): number {
+    return this.librariesVersion;
   }
 
   flushState(): void {

@@ -1443,6 +1443,7 @@ struct Index {
         TabContent() {
           RecordsView({
             revision: this.revision,
+            active: this.route === 'main' && this.tab === 2,
             onOpenCards: (items: CardTarget[], index: number) => this.openCardList(items, index),
             onPracticeFrom: (items: CardTarget[], index: number) => this.practiceFromCards(items, index),
             onToast: (message: string) => this.toast(message)

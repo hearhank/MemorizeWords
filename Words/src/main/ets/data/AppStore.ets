@@ -361,6 +361,11 @@ export class AppStore implements StoreHost, ReminderContext {
     this.persistenceStore.markLibrariesDirty();
   }
 
+  // 词库内容版本号：每次词库变更递增，供视图缓存判定失效
+  librariesVersion(): number {
+    return this.persistenceStore.librariesVersionOf();
+  }
+
   reportError(scope: string, code: string, detail: string): void {
     this.messageStore.reportError(scope, code, detail);
   }

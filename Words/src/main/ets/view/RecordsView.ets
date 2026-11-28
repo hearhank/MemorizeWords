@@ -39,6 +39,8 @@ const PAGE_SIZE: number = 20;
 export struct RecordsView {
   store: AppStore = AppStore.get();
   @Prop @Watch('onRevisionChanged') revision: number = 0;
+  // 常驻 Tabs 下 revision 变化会在后台触发本组件；不可见时推迟到 active 变真再算
+  @Prop @Watch('onActiveChanged') active: boolean = true;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onOpenCards: (items: CardTarget[], index: number) => void = () => {};
   onPracticeFrom: (items: CardTarget[], index: number) => void = () => {};
@@ -57,6 +59,10 @@ export struct RecordsView {
   private poolTargetList: CardTarget[] = [];
   private practiceTargetList: CardTarget[] = [];
   private lastUserId: string = '';
+  // 库内顺序缓存：万词库下 libraryOrderOf 是 O(词数)，只在词库版本或用户变化时重算
+  private orderUserId: string = '';
+  private orderVersion: number = -1;
+  private orderCache: string[] = [];
   // 弹层按需创建（本组件会随切用户/切语言整页重建）
   private searchDialog: CustomDialogController | null = null;
   private lookupDialog: CustomDialogController | null = null;
@@ -85,7 +91,30 @@ export struct RecordsView {
       this.mode = MODE_ALL;
       this.beginDay();
     }
+    if (!this.active) {
+      // 不在记录页时不算池子；切回来由 onActiveChanged 补一次
+      return;
+    }
     this.refresh();
+  }
+
+  private onActiveChanged(): void {
+    if (this.active) {
+      this.refresh();
+    }
+  }
+
+  // 库内顺序按（用户，词库版本）缓存：词库变更都走 markLibrariesDirty，版本号不会漏增
+  private libraryOrder(): string[] {
+    const id = this.userId();
+    const version = this.store.librariesVersion();
+    if (id === this.orderUserId && version === this.orderVersion) {
+      return this.orderCache;
+    }
+    this.orderUserId = id;
+    this.orderVersion = version;
+    this.orderCache = libraryOrderOf(this.store.state, id);
+    return this.orderCache;
   }
 
   private refresh(): void {
@@ -100,8 +129,7 @@ export struct RecordsView {
       return;
     }
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd);
-    this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode,
-      libraryOrderOf(this.store.state, id));
+    this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode, this.libraryOrder());
     const targets: CardTarget[] = [];
     const practice: CardTarget[] = [];
     for (const entry of this.poolCache) {
