@@ -1075,7 +1075,7 @@ export class LearningStore {
     this.host.markRoundsDirty();
   }
 
-  // 本轮条目去重后的卡片列表，用于第 1 轮结束后的巩固抽样
+  // 本轮条目去重后的卡片列表，用于第 1 轮结束后的整轮巩固
   private roundCardsOf(quiz: QuizSession): CardTarget[] {
     const cards: CardTarget[] = [];
     const seen: Set<string> = new Set<string>();

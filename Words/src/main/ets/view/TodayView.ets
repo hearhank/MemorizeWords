@@ -491,8 +491,8 @@ export struct TodayView {
         // 短时巩固：第 1 轮后 5 分钟提示，8 分钟内未开始则作废
         if (this.consolidationDue) {
           Row({ space: 10 }) {
-            Text(this.t('Quick review: go over a few cards from the last round.',
-              '短时巩固：把上一轮的几张卡再练一遍。'))
+            Text(this.t('Quick review: go over the whole last round again.',
+              '短时巩固：把上一轮的卡片全部再练一遍。'))
               .fontSize(12)
               .fontColor(Palette.sub)
               .layoutWeight(1)

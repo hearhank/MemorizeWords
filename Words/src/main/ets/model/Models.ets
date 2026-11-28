@@ -259,8 +259,6 @@ export interface Cursor {
 export interface Settings {
   wordsPerSession: number;
   maxSessionsPerDay: number;
-  // 巩固包抽样数，4–12
-  consolidationSize: number;
   uiLanguage: string;
   studyMode: string;
   ipaAccent: string;
@@ -439,7 +437,6 @@ export function defaultSettings(): Settings {
   return {
     wordsPerSession: 12,
     maxSessionsPerDay: 10,
-    consolidationSize: 6,
     uiLanguage: 'en',
     studyMode: 'mixed',
     ipaAccent: 'uk',
@@ -462,7 +459,6 @@ export function copySettings(source: Settings): Settings {
   return {
     wordsPerSession: source.wordsPerSession,
     maxSessionsPerDay: source.maxSessionsPerDay,
-    consolidationSize: source.consolidationSize,
     uiLanguage: source.uiLanguage,
     studyMode: source.studyMode,
     ipaAccent: source.ipaAccent,

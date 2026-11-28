@@ -17,7 +17,6 @@ export default function settingsCopyTest() {
       const source: Settings = defaultSettings();
       source.wordsPerSession = 7;
       source.maxSessionsPerDay = 3;
-      source.consolidationSize = 9;
       source.uiLanguage = 'zh';
       source.studyMode = 'ipa';
       source.ipaAccent = 'us';
@@ -35,7 +34,6 @@ export default function settingsCopyTest() {
       const copy: Settings = copySettings(source);
       expect(copy.wordsPerSession).assertEqual(7);
       expect(copy.maxSessionsPerDay).assertEqual(3);
-      expect(copy.consolidationSize).assertEqual(9);
       expect(copy.uiLanguage).assertEqual('zh');
       expect(copy.studyMode).assertEqual('ipa');
       expect(copy.ipaAccent).assertEqual('us');

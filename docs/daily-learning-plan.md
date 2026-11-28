@@ -24,7 +24,7 @@
 | 抽查资格 | 毕业满 7 天且距上次 ≥ 7 天 | — | 常量 |
 | 毕业通过天数 | 3 个不同自然日 | — | 常量 |
 | 巩固提示 | +5 分钟 / `max(+30 分钟, 首次完成 +10 分钟)` | — | 常量 |
-| 巩固抽样数 `consolidationSize` | 6 | 4–12 | 用户设置 |
+| 巩固范围 | 整轮全部单词与音标（去重，不截断） | — | 规则 |
 
 ### 1.1 一轮的构成
 
@@ -128,8 +128,8 @@ interface ConsolidationChain {
 }
 ```
 
-- 第 1 轮完成：`stage = waiting5`，从本轮全部单词与音标随机抽 `consolidationSize` 个，冻结 `type`/`roundKind`。
-- 若当天只有 1 轮，抽样时**优先包含当天新词**，再补旧词与音标。
+- 第 1 轮完成：`stage = waiting5`，把本轮全部单词与音标去重后整轮入库，冻结 `type`/`roundKind`。
+- 若当天只有 1 轮，当天新词排在包的前面，其余顺序打乱。
 - 驱动点：应用进入前台、`Index` 切页/`onPageShow`、Today 页现有 60 秒定时器、轮次结束。只做时间比较，不依赖后台定时器。
 - 判定：
   - `now >= roundEndAt + 5min` 且 `now < roundEndAt + 30min` 且 `stage = waiting5` → 显示第一条提示。
@@ -393,7 +393,7 @@ pass = net >= 1
 | `logic/Score.ets`（新） | 结算、`pass_days`、题型通过、N/A 判定、题型选择 |
 | `logic/Queue.ets`（新） | 轮次构成：补考 → 今日新词复现 → 待满日 → 抽查 → 旧词 → 新词；音标额度均摊；新词闸门 |
 | `logic/Graduation.ets`（新） | 毕业判定、毕业表 upsert、抽查候选与排序、补考、降级 |
-| `logic/Consolidation.ets`（新） | 巩固链状态机与时间判定、抽样、幂等键 |
+| `logic/Consolidation.ets`（新） | 巩固链状态机与时间判定、整轮全量入库、幂等键 |
 | `logic/PhonemePlan.ets`（新） | 音标池、排序、额度分配、卡片形态 |
 | `logic/Scheduler.ets` | 删除 `ensureReview` / `applyGrade` / `dueWordKeys` / `weakWordKeys` / `reviewWordTotal` / `oldLearnedWordCards` / `newPhonemeSymbol` / `dueWordBuckets` / `masteredCount` 等旧实现；改为调用纯逻辑；保留 `random` 注入 |
 | `logic/Records.ets` | 弱项改为"负分（词条，题型）按绝对值排序" |
@@ -554,4 +554,4 @@ pass = net >= 1
 
 ## 9. 仍需你确认的只剩一处
 
-`consolidationSize`（巩固抽样数）默认 6。若你希望"第 1 轮学过的全部复现"，把它调到 12 即可，不需要改代码。
+`consolidationSize`（巩固抽样数）已删除：巩固改为整轮全量回归，不再有抽样上限（见 ADR 0005 的改判记录）。

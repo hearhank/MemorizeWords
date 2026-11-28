@@ -66,9 +66,6 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.maxSessionsPerDay) {
       state.settings.maxSessionsPerDay = 10;
     }
-    if (!state.settings.consolidationSize) {
-      state.settings.consolidationSize = 6;
-    }
     if (!state.settings.uiLanguage) {
       state.settings.uiLanguage = 'en';
     }

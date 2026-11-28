@@ -376,7 +376,6 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
   const result: Settings = {
     wordsPerSession: base.wordsPerSession,
     maxSessionsPerDay: base.maxSessionsPerDay,
-    consolidationSize: base.consolidationSize,
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,
@@ -1033,7 +1032,6 @@ export interface DailySettings {
   newWordsPerDay: number;
   phonemeEnabled: boolean;
   phonemesPerDay: number;
-  consolidationSize: number;
 }
 
 export interface SettleOutcome {
@@ -1075,14 +1073,12 @@ export function dailySettings(state: AppState, userId: string): DailySettings {
       phonemes = clampSetting(user.phonemesPerDay, 0, 6);
     }
   }
-  const size = clampSetting(state.settings.consolidationSize, 4, 12);
   return {
     wordsPerSession: words,
     maxSessionsPerDay: rounds,
     newWordsPerDay: newWords,
     phonemeEnabled: phonemeEnabled,
-    phonemesPerDay: phonemes,
-    consolidationSize: size
+    phonemesPerDay: phonemes
   };
 }
 
@@ -1231,7 +1227,6 @@ export function startConsolidationAfterRound(
   disabledTypes: string[] = [],
   random?: () => number
 ): ConsolidationChain | null {
-  const cfg = dailySettings(state, userId);
   const day = dayKeyOf(roundEndAt);
   const candidates: ConsolidationItem[] = [];
   const newKeys: string[] = [];
@@ -1257,7 +1252,6 @@ export function startConsolidationAfterRound(
     roundIndex,
     roundEndAt,
     candidates,
-    cfg.consolidationSize,
     newKeys,
     singleRoundDay,
     random

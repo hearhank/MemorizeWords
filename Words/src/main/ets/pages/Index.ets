@@ -591,7 +591,7 @@ struct Index {
     this.bump();
   }
 
-  // 短时巩固：沿用第 1 轮冻结的抽样与题型，按普通练习流程进入
+  // 短时巩固：沿用第 1 轮冻结的整轮卡片与题型，按普通练习流程进入
   // replay = true：从消息中心补练，不计任何一轮的完成
   private startConsolidation(replay: boolean = false): void {
     const user = this.store.activeUser();

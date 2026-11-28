@@ -230,6 +230,22 @@
 - 验证：`run-tests.ps1` 362 全绿；`check-i18n.ps1` 通过；`AppStore.ets` 无 IDE 诊断。真机待验：开启提醒弹授权框、授权后提醒可达、拒权后只留一条 permission 错误、已授权改时间替换旧提醒。
 - 遗留：权限被用户在系统设置里关闭时不会二次弹框，仅记一条错误（系统授权框每应用只弹有限次，静默失败更可控）。
 
+#### 巩固改为整轮全量回归（代码完成，待真机）
+
+- 目标：「短时巩固」的语义是把上一轮内容整体再练一遍，抽样 N 个与之矛盾，且 `consolidationSize` 从未在设置页暴露，用户改不了。取消抽样概念。
+- 改动：
+  - `logic/Consolidation.ets`：`sampleConsolidation(candidates, newWordKeys, size, singleRoundDay, random)` 改为 `consolidationPack(candidates, newWordKeys, singleRoundDay, random)`——去重后全量返回，删除 `size`/`limit`；`startConsolidation` 同步去掉 `size` 参数。
+  - `logic/Scheduler.ets`：`DailySettings` 删 `consolidationSize`，`dailySettings` 删 `clampSetting(..., 4, 12)`，`effectiveSettings` 对象字面量删该键，`startConsolidationAfterRound` 不再读 `cfg`。
+  - `model/Models.ets`：`Settings` 删字段，`defaultSettings`/`copySettings` 同步；`logic/StateNormalize.ets` 删补默认值。
+  - `view/TodayView.ets`：巩固条文案改为「把上一轮的卡片全部再练一遍」。
+  - 注释同步：`LearningStore.roundCardsOf`、`Index.startConsolidation`。
+- 取舍：
+  - 两次巩固用的是同一条 `chain.pack`，即同一批题连着考两遍，这是「短时重复覆盖全部内容」的代价，已与 Han 确认接受。
+  - 题量由「一轮 12 词 + 3 音标 + 抽样 6 ×2」变为「一轮 15 + 15 ×2」；负担控制交给每轮词数（8–16）与音标数（0–6）。
+  - 存档兼容：`settings` 存在 `app_meta` 的 JSON blob 里，旧档多出的 `consolidationSize` 键被忽略，不动 `STATE_VERSION`；已生成的 6 项旧包随当天跨日作废，不做数据订正。
+- 验证：`run-tests.ps1` 362 → 364 全绿；新增 `consolidation_pack_covers_every_card_in_round`（14 词 + 1 音标全部入包）与 `pack_keeps_every_candidate_and_drops_duplicates`；变异验证（临时改成 `slice(0, 6)`）仅全量用例变红，其余不受影响，已恢复。`check-i18n.ps1` 通过。
+- 文档：`docs/daily-learning-plan.md` 规则基线/1.6 节/5.2 节/第 9 节同步；ADR 0005 在「巩固包每次全量出」条目下记录 2026-11-29 改判。
+
 #### B1 落盘成本显式标脏（代码完成，待真机）
 
 - 目标：`flushState()` 原先无条件把 13 个域置脏，每次落盘都要对全表重建签名；改为按修改点标脏。

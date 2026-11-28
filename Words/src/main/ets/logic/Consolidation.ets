@@ -39,16 +39,16 @@ function itemKeyOf(item: ConsolidationItem): string {
   return `${item.kind}|${item.key}`;
 }
 
-// 从本轮全部单词与音标中抽取巩固包；当天只有 1 轮时优先包含当天新词
-export function sampleConsolidation(
+// 巩固是整轮回归：本轮出现过的单词与音标全部再练一遍，只去重不截断；
+// 当天只有 1 轮时把当天新词排在前面
+ export function consolidationPack(
   candidates: ConsolidationItem[],
   newWordKeys: string[],
-  size: number,
   singleRoundDay: boolean,
   random?: () => number
 ): ConsolidationItem[] {
   const rnd = random ? random : defaultRandom;
-  if (size <= 0 || candidates.length === 0) {
+  if (candidates.length === 0) {
     return [];
   }
   const seen: string[] = [];
@@ -61,27 +61,19 @@ export function sampleConsolidation(
     seen.push(key);
     unique.push(item);
   }
-  let ordered: ConsolidationItem[];
-  if (singleRoundDay) {
-    const newItems: ConsolidationItem[] = [];
-    const others: ConsolidationItem[] = [];
-    for (const item of unique) {
-      if (item.kind === ItemKind.WORD && newWordKeys.includes(item.key)) {
-        newItems.push(item);
-      } else {
-        others.push(item);
-      }
+  if (!singleRoundDay) {
+    return shuffle(unique, rnd);
+  }
+  const newItems: ConsolidationItem[] = [];
+  const others: ConsolidationItem[] = [];
+  for (const item of unique) {
+    if (item.kind === ItemKind.WORD && newWordKeys.includes(item.key)) {
+      newItems.push(item);
+    } else {
+      others.push(item);
     }
-    ordered = shuffle(newItems, rnd).concat(shuffle(others, rnd));
-  } else {
-    ordered = shuffle(unique, rnd);
   }
-  const limit = Math.min(size, ordered.length);
-  const result: ConsolidationItem[] = [];
-  for (let i = 0; i < limit; i++) {
-    result.push(ordered[i]);
-  }
-  return result;
+  return shuffle(newItems, rnd).concat(shuffle(others, rnd));
 }
 
 function roundIndexOf(chain: ConsolidationChain): number {
@@ -97,7 +89,6 @@ export function startConsolidation(
   roundIndex: number,
   roundEndAt: number,
   candidates: ConsolidationItem[],
-  size: number,
   newWordKeys: string[],
   singleRoundDay: boolean,
   random?: () => number
@@ -113,7 +104,7 @@ export function startConsolidation(
     roundEndAt: roundEndAt,
     roundIndex: roundIndex,
     stage: STAGE_WAITING5,
-    pack: sampleConsolidation(candidates, newWordKeys, size, singleRoundDay, random),
+    pack: consolidationPack(candidates, newWordKeys, singleRoundDay, random),
     firstDoneAt: 0
   };
   if (existing) {

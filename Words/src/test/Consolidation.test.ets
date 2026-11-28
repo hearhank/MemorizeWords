@@ -10,13 +10,13 @@ import {
   completeFirst,
   completeSecond,
   consolidationRoundKey,
+  consolidationPack,
   countConsolidationRound,
   firstPromptDue,
   expireIfStaleDay,
   markFirstStarted,
   markSecondStarted,
   refreshStage,
-  sampleConsolidation,
   secondPromptAt,
   secondPromptDue,
   startConsolidation
@@ -39,7 +39,7 @@ function candidates(): ConsolidationItem[] {
 }
 
 function start(state: AppState, roundIndex: number = 1, roundEndAt: number = 0): ConsolidationChain | null {
-  return startConsolidation(state, USER, DAY, roundIndex, roundEndAt, candidates(), 2, [], false, () => 0.5);
+  return startConsolidation(state, USER, DAY, roundIndex, roundEndAt, candidates(), [], false, () => 0.5);
 }
 
 function mustChain(chain: ConsolidationChain | null): ConsolidationChain {
@@ -55,7 +55,8 @@ export default function consolidationTest() {
       const state = createEmptyState();
       const chain = mustChain(start(state));
       expect(chain.stage).assertEqual(STAGE_WAITING5);
-      expect(chain.pack.length).assertEqual(2);
+      // 整轮全量：三个候选全部进包
+      expect(chain.pack.length).assertEqual(3);
       expect(chain.firstDoneAt).assertEqual(0);
       expect(chainOf(state, USER) === undefined).assertFalse();
     });
@@ -194,11 +195,31 @@ export default function consolidationTest() {
     });
 
     it('single_round_day_puts_new_words_in_pack_first', 0, () => {
-      const list = [wordItem('n1', 'audio'), wordItem('n2', 'meaning'), wordItem('old', 'spelling')];
-      const pack = sampleConsolidation(list, ['n1', 'n2'], 2, true, () => 0.5);
-      expect(pack.length).assertEqual(2);
+      const list = [wordItem('old', 'spelling'), wordItem('n1', 'audio'), wordItem('n2', 'meaning')];
+      const pack = consolidationPack(list, ['n1', 'n2'], true, () => 0.5);
+      expect(pack.length).assertEqual(3);
       expect(pack[0].key).assertEqual('n1');
       expect(pack[1].key).assertEqual('n2');
+      expect(pack[2].key).assertEqual('old');
+    });
+
+    it('pack_keeps_every_candidate_and_drops_duplicates', 0, () => {
+      const list = [wordItem('a', 'audio'), wordItem('a', 'audio'), phonemeItem('æ'), wordItem('b', 'meaning')];
+      const pack = consolidationPack(list, [], false, () => 0.5);
+      // 同词同题型只留一份，其余全部保留
+      expect(pack.length).assertEqual(3);
+      let sameWord = 0;
+      let phoneme = 0;
+      for (const item of pack) {
+        if (item.kind === ItemKind.WORD && item.key === 'a') {
+          sameWord += 1;
+        }
+        if (item.kind === ItemKind.PHONEME && item.key === 'æ') {
+          phoneme += 1;
+        }
+      }
+      expect(sameWord).assertEqual(1);
+      expect(phoneme).assertEqual(1);
     });
 
     it('expires_across_days', 0, () => {
