@@ -155,7 +155,10 @@ export class LearningStore {
     const disabled = this.disabledTypes();
     // 补齐题型行：新增题型对旧词也可立即参与出题
     for (const type of WORD_QUIZ_TYPES) {
-      ensureTypeScore(this.host.state, userId, key, type);
+      if (typeScoreOf(this.host.state, userId, key, type) === undefined) {
+        ensureTypeScore(this.host.state, userId, key, type);
+        this.host.markTypeScoresDirty();
+      }
     }
     const type = questionTypeFor(this.host.state, userId, key, disabled);
     if (type.length > 0) {
@@ -175,10 +178,9 @@ export class LearningStore {
     const question = buildWordQuestionOfType(this.host.state, entry, target);
     const score = typeScoreOf(this.host.state, userId, key, target);
     if (score) {
-      if (question.type === target) {
-        resetFallback(score);
-      } else {
-        recordFallback(score);
+      const changed = question.type === target ? resetFallback(score) : recordFallback(score);
+      if (changed) {
+        this.host.markTypeScoresDirty();
       }
     }
     return question;
@@ -570,7 +572,10 @@ export class LearningStore {
     for (let i = 0; i < plan.words.length; i++) {
       const key = plan.words[i];
       for (const type of WORD_QUIZ_TYPES) {
-        ensureTypeScore(state, userId, key, type);
+        if (typeScoreOf(state, userId, key, type) === undefined) {
+          ensureTypeScore(state, userId, key, type);
+          this.host.markTypeScoresDirty();
+        }
       }
       if (allowed.length === 0) {
         types.push('audio');
@@ -931,6 +936,8 @@ export class LearningStore {
     const passed = item.firstTry === 1;
     if (word.pendingRecheck === 1) {
       applyRecheckResult(state, quiz.userId, key, passed, now);
+      // 补考失败会清零该词全部题型的 type_score 并重建 item_state
+      this.host.markTypeScoresDirty();
       return;
     }
     applySpotResult(state, quiz.userId, key, item.question.type, passed, now);
@@ -1158,6 +1165,7 @@ export class LearningStore {
     }
     settleAndGraduate(this.host.state, userId, dayKeyOf(now), now, this.disabledTypes());
     this.host.markDayScoresDirty();
+    this.host.markTypeScoresDirty();
     this.host.save();
   }
 

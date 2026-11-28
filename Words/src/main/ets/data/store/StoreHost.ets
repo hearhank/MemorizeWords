@@ -28,4 +28,5 @@ export interface StoreHost {
   markRoundsDirty(): void;
   markDayScoresDirty(): void;
   markPhonemeStatesDirty(): void;
+  markTypeScoresDirty(): void;
 }

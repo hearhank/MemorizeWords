@@ -95,6 +95,9 @@ class MockHost implements StoreHost {
 
   markPhonemeStatesDirty(): void {
   }
+
+  markTypeScoresDirty(): void {
+  }
 }
 
 function makeHost(state: AppState): HostStore {

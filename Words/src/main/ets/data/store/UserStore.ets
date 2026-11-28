@@ -209,6 +209,7 @@ export class UserStore {
   private clearLearningRows(userId: string): void {
     this.host.state.itemStates = this.host.state.itemStates.filter((s: ItemState) => s.userId !== userId);
     this.host.state.typeScores = this.host.state.typeScores.filter((s: TypeScore) => s.userId !== userId);
+    this.host.markTypeScoresDirty();
     this.host.state.graduatedWords =
       this.host.state.graduatedWords.filter((g: GraduatedWord) => g.userId !== userId);
     this.host.state.phonemeStates =
@@ -242,6 +243,7 @@ export class UserStore {
     this.host.state.libraries = [];
     this.host.state.itemStates = [];
     this.host.state.typeScores = [];
+    this.host.markTypeScoresDirty();
     this.host.state.graduatedWords = [];
     this.host.state.phonemeStates = [];
     this.host.markPhonemeStatesDirty();

@@ -268,6 +268,8 @@ export class DictionaryStore {
         score.wordKey = newKey;
       }
     }
+    // 主键变更：syncTypeScores 以 key 做 diff，旧行会被识别为 stale 删除、新行插入
+    this.host.markTypeScoresDirty();
     for (const word of this.host.state.graduatedWords) {
       if (word.wordKey === oldKey) {
         word.wordKey = newKey;

@@ -205,13 +205,18 @@ export function pickType(scores: TypeScore[], disabled: string[]): string {
   return best;
 }
 
-export function recordFallback(score: TypeScore): void {
+export function recordFallback(score: TypeScore): boolean {
   score.fallbackCount += 1;
+  return true;
 }
 
-// 成功按目标题型出题后，连续降级计数归零
-export function resetFallback(score: TypeScore): void {
+// 成功按目标题型出题后，连续降级计数归零；返回是否真的发生了变化
+export function resetFallback(score: TypeScore): boolean {
+  if (score.fallbackCount === 0) {
+    return false;
+  }
   score.fallbackCount = 0;
+  return true;
 }
 
 export function netOf(row: DayScore): number {

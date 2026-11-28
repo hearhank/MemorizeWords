@@ -139,10 +139,10 @@ export class BackupStore {
       const exists = this.host.state.typeScores.some((s: TypeScore) =>
         s.userId === targetUserId && s.wordKey === score.wordKey && s.type === score.type);
       if (!exists) {
-        score.userId = targetUserId;
         this.host.state.typeScores.push(score);
       }
     }
+    this.host.markTypeScoresDirty();
     for (const word of parsed.graduatedWords) {
       const targetUserId = userMap.get(word.userId);
       if (!targetUserId) {
