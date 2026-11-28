@@ -1,0 +1,55 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { Settings, copySettings, defaultSettings } from '../main/ets/model/Models';
+
+export default function settingsCopyTest() {
+  describe('SettingsCopy', () => {
+    it('copy_is_independent_of_source', 0, () => {
+      const source: Settings = defaultSettings();
+      const copy: Settings = copySettings(source);
+      copy.wordsPerSession = 99;
+      copy.uiLanguage = 'zh';
+      // 改副本不得影响原对象：否则 settings() 又会把活引用泄漏出去
+      expect(source.wordsPerSession).assertEqual(12);
+      expect(source.uiLanguage).assertEqual('en');
+    });
+
+    it('copy_carries_every_field', 0, () => {
+      const source: Settings = defaultSettings();
+      source.wordsPerSession = 7;
+      source.maxSessionsPerDay = 3;
+      source.consolidationSize = 9;
+      source.uiLanguage = 'zh';
+      source.studyMode = 'ipa';
+      source.ipaAccent = 'us';
+      source.showMeaningCn = true;
+      source.autoSpeakOnCard = false;
+      source.reminderEnabled = true;
+      source.reminderHour = 8;
+      source.reminderMinute = 45;
+      source.reminderId = 42;
+      source.pinSettings = false;
+      source.pinDelete = false;
+      source.pinReset = false;
+      source.lookupUrl = 'https://example.com/{word}';
+      source.lookupHosts = 'example.com';
+      const copy: Settings = copySettings(source);
+      expect(copy.wordsPerSession).assertEqual(7);
+      expect(copy.maxSessionsPerDay).assertEqual(3);
+      expect(copy.consolidationSize).assertEqual(9);
+      expect(copy.uiLanguage).assertEqual('zh');
+      expect(copy.studyMode).assertEqual('ipa');
+      expect(copy.ipaAccent).assertEqual('us');
+      expect(copy.showMeaningCn).assertTrue();
+      expect(copy.autoSpeakOnCard).assertFalse();
+      expect(copy.reminderEnabled).assertTrue();
+      expect(copy.reminderHour).assertEqual(8);
+      expect(copy.reminderMinute).assertEqual(45);
+      expect(copy.reminderId).assertEqual(42);
+      expect(copy.pinSettings).assertFalse();
+      expect(copy.pinDelete).assertFalse();
+      expect(copy.pinReset).assertFalse();
+      expect(copy.lookupUrl).assertEqual('https://example.com/{word}');
+      expect(copy.lookupHosts).assertEqual('example.com');
+    });
+  });
+}

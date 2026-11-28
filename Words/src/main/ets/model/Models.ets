@@ -452,6 +452,29 @@ export function defaultSettings(): Settings {
   };
 }
 
+// Settings 是扁平结构，浅拷贝即隔离；对外暴露活引用会让视图绕过 updateSettings 改写状态
+export function copySettings(source: Settings): Settings {
+  return {
+    wordsPerSession: source.wordsPerSession,
+    maxSessionsPerDay: source.maxSessionsPerDay,
+    consolidationSize: source.consolidationSize,
+    uiLanguage: source.uiLanguage,
+    studyMode: source.studyMode,
+    ipaAccent: source.ipaAccent,
+    showMeaningCn: source.showMeaningCn,
+    autoSpeakOnCard: source.autoSpeakOnCard,
+    reminderEnabled: source.reminderEnabled,
+    reminderHour: source.reminderHour,
+    reminderMinute: source.reminderMinute,
+    reminderId: source.reminderId,
+    pinSettings: source.pinSettings,
+    pinDelete: source.pinDelete,
+    pinReset: source.pinReset,
+    lookupUrl: source.lookupUrl,
+    lookupHosts: source.lookupHosts
+  };
+}
+
 export function createEmptyState(): AppState {
   return {
     version: 1,

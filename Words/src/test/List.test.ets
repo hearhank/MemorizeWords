@@ -36,6 +36,7 @@ import todayPoolTest from './TodayPool.test';
 import wordSearchTest from './WordSearch.test';
 import voiceOrderTest from './VoiceOrder.test';
 import dirtyMarkingTest from './DirtyMarking.test';
+import settingsCopyTest from './SettingsCopy.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -76,4 +77,5 @@ export default function testsuite() {
   wordSearchTest();
   voiceOrderTest();
   dirtyMarkingTest();
+  settingsCopyTest();
 }

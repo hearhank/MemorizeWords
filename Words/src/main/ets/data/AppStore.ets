@@ -16,6 +16,7 @@ import {
   Settings,
   Unit,
   createEmptyState,
+  copySettings,
   todayKey
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
@@ -515,7 +516,7 @@ export class AppStore implements StoreHost {
   }
 
   settings(): Settings {
-    return this.state.settings;
+    return copySettings(this.state.settings);
   }
 
   async updateSettings(next: Settings): Promise<void> {
