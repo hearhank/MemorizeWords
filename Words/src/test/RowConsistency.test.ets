@@ -1,21 +1,30 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { DayState, GraduatedWord, ItemState, PhonemeState } from '../main/ets/model/Models';
+import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, PhonemeState, TypeScore, UserProfile } from '../main/ets/model/Models';
 import {
   DAY_COLUMNS,
+  DAY_SCORE_COLUMNS,
   GRADUATED_WORD_COLUMNS,
   ITEM_STATE_COLUMNS,
   PHONEME_STATE_COLUMNS,
+  TYPE_SCORE_COLUMNS,
+  USER_COLUMNS,
   dayRow,
+  dayScoreRow,
   graduatedWordRow,
   itemStateRow,
   phonemeStateRow,
-  rowCells
+  rowCells,
+  typeScoreRow,
+  userRow
 } from '../main/ets/data/RowShape';
 import {
   DAY_DDL,
+  DAY_SCORE_DDL,
   GRADUATED_WORD_DDL,
   ITEM_STATE_DDL,
-  PHONEME_STATE_DDL
+  PHONEME_STATE_DDL,
+  TYPE_SCORE_DDL,
+  USER_DDL
 } from '../main/ets/data/TableDdl';
 
 // 从 CREATE TABLE 里取列名：先切掉 PRIMARY KEY 子句，再取括号内按逗号分段的第一个词
@@ -55,6 +64,23 @@ function item(): ItemState {
   };
 }
 
+function user(): UserProfile {
+  return {
+    id: 'u1',
+    name: 'Han',
+    color: '#4a90d9',
+    createdAt: 1700000000000,
+    wordsPerSession: 20,
+    maxSessionsPerDay: 3,
+    newWordsPerDay: 5,
+    phonemeEnabled: true,
+    phonemesPerDay: 2,
+    recallSeconds: 30,
+    ttsRate: 1,
+    ttsPerson: 1
+  };
+}
+
 function graduated(): GraduatedWord {
   return {
     userId: 'u1',
@@ -69,6 +95,31 @@ function graduated(): GraduatedWord {
     failCount: 1,
     errorCount: 2,
     correctStreak: 0, correctCount: 0, wrongStreak: 0
+  };
+}
+
+function typeScore(): TypeScore {
+  return {
+    userId: 'u1',
+    wordKey: 'apple',
+    type: 'meaning',
+    score: 2.5,
+    passDay: '2026-01-02',
+    passCount: 1,
+    fallbackCount: 0
+  };
+}
+
+function dayScore(): DayScore {
+  return {
+    userId: 'u1',
+    day: '2026-01-02',
+    kind: 'word',
+    itemKey: 'apple',
+    type: 'meaning',
+    correct: 3,
+    wrong: 1,
+    settled: 0
   };
 }
 
@@ -103,6 +154,48 @@ function day(): DayState {
 
 export default function rowConsistencyTest() {
   describe('RowShape', () => {
+    it('user_row_covers_every_column', 0, () => {
+      const row = userRow(user());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(USER_COLUMNS).join(','));
+      expect(USER_COLUMNS.length).assertEqual(ddlColumns(USER_DDL).length);
+      expect(sorted(USER_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(USER_DDL)).join(','));
+      for (const column of USER_COLUMNS) {
+        expect(row[column] === undefined).assertFalse();
+      }
+    });
+
+    it('user_row_fills_undefined_fields_with_persisted_defaults', 0, () => {
+      const minimal = JSON.parse('{"id":"u1","name":"Han","color":"#fff","createdAt":7}') as UserProfile;
+      const row = userRow(minimal);
+      expect(row['words_per_session']).assertEqual(0);
+      expect(row['recall_seconds']).assertEqual(DEFAULT_RECALL_SECONDS);
+      expect(row['new_words_per_day']).assertEqual(-1);
+      expect(row['phoneme_enabled']).assertEqual(-1);
+      expect(row['phonemes_per_day']).assertEqual(-1);
+      // 遗留死列：模型无对应字段，恒为 0，保证与 DDL 列数对齐
+      expect(row['pause_new_ratio']).assertEqual(0);
+    });
+
+    it('type_score_row_covers_every_column', 0, () => {
+      const row = typeScoreRow(typeScore());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(TYPE_SCORE_COLUMNS).join(','));
+      expect(TYPE_SCORE_COLUMNS.length).assertEqual(ddlColumns(TYPE_SCORE_DDL).length);
+      expect(sorted(TYPE_SCORE_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(TYPE_SCORE_DDL)).join(','));
+      for (const column of TYPE_SCORE_COLUMNS) {
+        expect(row[column] === undefined).assertFalse();
+      }
+    });
+
+    it('day_score_row_covers_every_column', 0, () => {
+      const row = dayScoreRow(dayScore());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(DAY_SCORE_COLUMNS).join(','));
+      expect(DAY_SCORE_COLUMNS.length).assertEqual(ddlColumns(DAY_SCORE_DDL).length);
+      expect(sorted(DAY_SCORE_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(DAY_SCORE_DDL)).join(','));
+      for (const column of DAY_SCORE_COLUMNS) {
+        expect(row[column] === undefined).assertFalse();
+      }
+    });
+
     it('item_state_row_covers_every_column', 0, () => {
       const row = itemStateRow(item());
       expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(ITEM_STATE_COLUMNS).join(','));

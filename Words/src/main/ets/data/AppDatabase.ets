@@ -4,14 +4,15 @@ import {
   AppMessage, AppState, UserProfile, CardTarget, ConsolidationChain, Cursor, DayScore, DayState, DictEntry,
   GraduatedWord, ItemKind, ItemState, Library, PhonemeState, RoundLog, Settings, TypeScore, Unit
 } from '../model/Models';
-import { defaultSettings, DEFAULT_RECALL_SECONDS, normWord } from '../model/Models';
+import { defaultSettings, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
 import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
 import { diffRows, RowDiff } from './RowDiff';
-import { DAY_COLUMNS, GRADUATED_WORD_COLUMNS, ITEM_STATE_COLUMNS, PHONEME_STATE_COLUMNS,
-  dayRow, graduatedWordRow, itemStateRow, phonemeStateRow, rowCells } from './RowShape';
+import { DAY_COLUMNS, DAY_SCORE_COLUMNS, GRADUATED_WORD_COLUMNS, ITEM_STATE_COLUMNS, PHONEME_STATE_COLUMNS,
+  TYPE_SCORE_COLUMNS, USER_COLUMNS, dayRow, dayScoreRow, graduatedWordRow, itemStateRow, phonemeStateRow,
+  rowCells, typeScoreRow, userRow } from './RowShape';
 import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, PHONEME_STATE_DDL,
-  TYPE_SCORE_DDL } from './TableDdl';
+  TYPE_SCORE_DDL, USER_DDL } from './TableDdl';
 import { persistedEntries } from '../logic/DictionaryMerge';
 import { reportError } from '../common/ErrorReporter';
 
@@ -67,13 +68,7 @@ const TABLES: string[] = [
 
 const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS user (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT, created_at INTEGER,
-    words_per_session INTEGER, max_sessions_per_day INTEGER, pause_new_ratio REAL,
-    recall_seconds INTEGER, tts_rate REAL, tts_person INTEGER,
-    new_words_per_day INTEGER NOT NULL DEFAULT -1,
-    phoneme_enabled INTEGER NOT NULL DEFAULT -1,
-    phonemes_per_day INTEGER NOT NULL DEFAULT -1)`,
+  USER_DDL,
   `CREATE TABLE IF NOT EXISTS pinned (user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))`,
   `CREATE TABLE IF NOT EXISTS user_word (
     word_key TEXT PRIMARY KEY, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,
@@ -208,15 +203,8 @@ function dayTextOf(ms: number): string {
 
 const SEP: string = '\u0001';
 
-function num(v: number | undefined): string {
-  return v === undefined ? '' : `${v}`;
-}
-
 function userSignature(c: UserProfile): string {
-  return [c.id, c.name, c.color, `${c.createdAt}`, num(c.wordsPerSession), num(c.maxSessionsPerDay),
-    num(c.recallSeconds), num(c.ttsRate), num(c.ttsPerson), num(c.newWordsPerDay),
-    c.phonemeEnabled === undefined ? '' : (c.phonemeEnabled ? '1' : '0'),
-    num(c.phonemesPerDay)].join(SEP);
+  return rowCells(USER_COLUMNS, userRow(c)).join(SEP);
 }
 
 // 签名由 RowShape 派生：字段清单与写库 bucket 同源，漏列会立刻在单测里暴露
@@ -229,8 +217,7 @@ function itemStateSignature(s: ItemState): string {
 }
 
 function typeScoreSignature(s: TypeScore): string {
-  return [s.userId, s.wordKey, s.type, `${s.score}`, s.passDay, `${s.passCount}`,
-    `${s.fallbackCount}`].join(SEP);
+  return rowCells(TYPE_SCORE_COLUMNS, typeScoreRow(s)).join(SEP);
 }
 
 function graduatedSignature(g: GraduatedWord): string {
@@ -242,8 +229,7 @@ function phonemeSignature(p: PhonemeState): string {
 }
 
 function dayScoreSignature(s: DayScore): string {
-  return [s.userId, s.day, s.kind, s.itemKey, s.type, `${s.correct}`, `${s.wrong}`,
-    `${s.settled}`].join(SEP);
+  return rowCells(DAY_SCORE_COLUMNS, dayScoreRow(s)).join(SEP);
 }
 
 function cursorSignature(c: Cursor): string {
@@ -1000,15 +986,8 @@ export class AppDatabase {
     for (const score of state.typeScores) {
       const key = this.typeScoreKey(score);
       if (this.snapTypeScore.get(key) !== next.get(key)) {
-        await store.insert('type_score', {
-          user_id: score.userId,
-          word_key: score.wordKey,
-          type: score.type,
-          score: score.score,
-          pass_day: score.passDay,
-          pass_count: score.passCount,
-          fallback_count: score.fallbackCount
-        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+        await store.insert('type_score', this.typeScoreBucket(score),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
     for (const key of this.staleKeys(this.snapTypeScore, next)) {
@@ -1082,16 +1061,8 @@ export class AppDatabase {
     for (const score of state.dayScores) {
       const key = this.dayScoreKey(score);
       if (this.snapDayScore.get(key) !== next.get(key)) {
-        await store.insert('day_score', {
-          user_id: score.userId,
-          day: score.day,
-          kind: score.kind,
-          item_key: score.itemKey,
-          type: score.type,
-          correct: score.correct,
-          wrong: score.wrong,
-          settled: score.settled
-        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+        await store.insert('day_score', this.dayScoreBucket(score),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
     for (const key of this.staleKeys(this.snapDayScore, next)) {
@@ -1296,20 +1267,8 @@ export class AppDatabase {
     if (store === null) {
       return;
     }
-    await store.insert('user', {
-      id: user.id,
-      name: user.name,
-      color: user.color,
-      created_at: user.createdAt,
-      words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
-      max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
-      recall_seconds: user.recallSeconds === undefined ? DEFAULT_RECALL_SECONDS : user.recallSeconds,
-      tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
-      tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson,
-      new_words_per_day: user.newWordsPerDay === undefined ? -1 : user.newWordsPerDay,
-      phoneme_enabled: user.phonemeEnabled === undefined ? -1 : (user.phonemeEnabled ? 1 : 0),
-      phonemes_per_day: user.phonemesPerDay === undefined ? -1 : user.phonemesPerDay
-    }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+    await store.insert('user', this.userBucket(user),
+      relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
   }
 
   private async rewriteLibrary(lib: Library): Promise<void> {
@@ -2076,20 +2035,7 @@ export class AppDatabase {
     const userBuckets: relationalStore.ValuesBucket[] = [];
     const pinnedBuckets: relationalStore.ValuesBucket[] = [];
     for (const user of users) {
-      userBuckets.push({
-        id: user.id,
-        name: user.name,
-        color: user.color,
-        created_at: user.createdAt,
-        words_per_session: user.wordsPerSession === undefined ? 0 : user.wordsPerSession,
-        max_sessions_per_day: user.maxSessionsPerDay === undefined ? 0 : user.maxSessionsPerDay,
-        recall_seconds: user.recallSeconds === undefined ? DEFAULT_RECALL_SECONDS : user.recallSeconds,
-        tts_rate: user.ttsRate === undefined ? 0 : user.ttsRate,
-        tts_person: user.ttsPerson === undefined ? 0 : user.ttsPerson,
-        new_words_per_day: user.newWordsPerDay === undefined ? -1 : user.newWordsPerDay,
-        phoneme_enabled: user.phonemeEnabled === undefined ? -1 : (user.phonemeEnabled ? 1 : 0),
-        phonemes_per_day: user.phonemesPerDay === undefined ? -1 : user.phonemesPerDay
-      });
+      userBuckets.push(this.userBucket(user));
       const words: string[] = user.pinnedWords ? user.pinnedWords : [];
       for (let i = 0; i < words.length; i++) {
         pinnedBuckets.push({ user_id: user.id, word: words[i], ord: i });
@@ -2177,15 +2123,7 @@ export class AppDatabase {
     }
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const score of list) {
-      buckets.push({
-        user_id: score.userId,
-        word_key: score.wordKey,
-        type: score.type,
-        score: score.score,
-        pass_day: score.passDay,
-        pass_count: score.passCount,
-        fallback_count: score.fallbackCount
-      });
+      buckets.push(this.typeScoreBucket(score));
     }
     await store.batchInsert('type_score', buckets);
   }
@@ -2221,16 +2159,7 @@ export class AppDatabase {
     }
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const score of list) {
-      buckets.push({
-        user_id: score.userId,
-        day: score.day,
-        kind: score.kind,
-        item_key: score.itemKey,
-        type: score.type,
-        correct: score.correct,
-        wrong: score.wrong,
-        settled: score.settled
-      });
+      buckets.push(this.dayScoreBucket(score));
     }
     await store.batchInsert('day_score', buckets);
   }
@@ -2315,5 +2244,17 @@ export class AppDatabase {
 
   private dayBucket(day: DayState): relationalStore.ValuesBucket {
     return dayRow(day);
+  }
+
+  private userBucket(user: UserProfile): relationalStore.ValuesBucket {
+    return userRow(user);
+  }
+
+  private typeScoreBucket(score: TypeScore): relationalStore.ValuesBucket {
+    return typeScoreRow(score);
+  }
+
+  private dayScoreBucket(score: DayScore): relationalStore.ValuesBucket {
+    return dayScoreRow(score);
   }
 }

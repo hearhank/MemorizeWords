@@ -1,5 +1,13 @@
 // 列定义固定的表 DDL。新增列时同步 data/RowShape.ets 的列清单，
 // 两边由 RowConsistency 单测守卫，避免"表里没列 / 代码要读"的漂移。
+export const USER_DDL: string = `CREATE TABLE IF NOT EXISTS user (
+  id TEXT, name TEXT NOT NULL, color TEXT, created_at INTEGER,
+  words_per_session INTEGER, max_sessions_per_day INTEGER, pause_new_ratio REAL,
+  recall_seconds INTEGER, tts_rate REAL, tts_person INTEGER,
+  new_words_per_day INTEGER NOT NULL DEFAULT -1,
+  phoneme_enabled INTEGER NOT NULL DEFAULT -1,
+  phonemes_per_day INTEGER NOT NULL DEFAULT -1, PRIMARY KEY (id))`;
+
 export const DAY_DDL: string = `CREATE TABLE IF NOT EXISTS day (
   user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, study_rounds INTEGER,
   new_introduced INTEGER, phonemes TEXT NOT NULL DEFAULT '', phonemes_shown TEXT NOT NULL DEFAULT '',

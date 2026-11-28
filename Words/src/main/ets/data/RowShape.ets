@@ -1,4 +1,4 @@
-import { DayState, GraduatedWord, ItemState, PhonemeState } from '../model/Models';
+import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, PhonemeState, TypeScore, UserProfile } from '../model/Models';
 
 // 行形状与列清单同源：增量同步的签名与写库 bucket 都从这里派生。
 // 只加列不改这里 = 每次落盘把新列重置为默认值，且编译器不会报错；
@@ -6,6 +6,31 @@ import { DayState, GraduatedWord, ItemState, PhonemeState } from '../model/Model
 // 注意：ArkTS 的对象字面量必须用带引号的键才能对应 Record 的下标签名。
 function symbolListText(list: string[]): string {
   return JSON.stringify(Array.isArray(list) ? list : []);
+}
+
+export const USER_COLUMNS: string[] = [
+  'id', 'name', 'color', 'created_at', 'words_per_session', 'max_sessions_per_day',
+  'pause_new_ratio', 'recall_seconds', 'tts_rate', 'tts_person', 'new_words_per_day',
+  'phoneme_enabled', 'phonemes_per_day'
+];
+
+export function userRow(u: UserProfile): Record<string, string | number> {
+  return {
+    'id': u.id,
+    'name': u.name,
+    'color': u.color,
+    'created_at': u.createdAt,
+    'words_per_session': u.wordsPerSession === undefined ? 0 : u.wordsPerSession,
+    'max_sessions_per_day': u.maxSessionsPerDay === undefined ? 0 : u.maxSessionsPerDay,
+    // pause_new_ratio 是移除暂停新词功能后遗留的死列：模型中已无对应字段，恒写 0，仅为列清单与 DDL 对齐
+    'pause_new_ratio': 0,
+    'recall_seconds': u.recallSeconds === undefined ? DEFAULT_RECALL_SECONDS : u.recallSeconds,
+    'tts_rate': u.ttsRate === undefined ? 0 : u.ttsRate,
+    'tts_person': u.ttsPerson === undefined ? 0 : u.ttsPerson,
+    'new_words_per_day': u.newWordsPerDay === undefined ? -1 : u.newWordsPerDay,
+    'phoneme_enabled': u.phonemeEnabled === undefined ? -1 : (u.phonemeEnabled ? 1 : 0),
+    'phonemes_per_day': u.phonemesPerDay === undefined ? -1 : u.phonemesPerDay
+  };
 }
 
 export const ITEM_STATE_COLUMNS: string[] = [
@@ -26,6 +51,22 @@ export function itemStateRow(s: ItemState): Record<string, string | number> {
     'correct_streak': s.correctStreak === undefined ? 0 : s.correctStreak,
     'correct_count': s.correctCount === undefined ? 0 : s.correctCount,
     'wrong_streak': s.wrongStreak === undefined ? 0 : s.wrongStreak
+  };
+}
+
+export const TYPE_SCORE_COLUMNS: string[] = [
+  'user_id', 'word_key', 'type', 'score', 'pass_day', 'pass_count', 'fallback_count'
+];
+
+export function typeScoreRow(s: TypeScore): Record<string, string | number> {
+  return {
+    'user_id': s.userId,
+    'word_key': s.wordKey,
+    'type': s.type,
+    'score': s.score,
+    'pass_day': s.passDay,
+    'pass_count': s.passCount,
+    'fallback_count': s.fallbackCount
   };
 }
 
@@ -91,6 +132,23 @@ export function dayRow(d: DayState): Record<string, string | number> {
     'phonemes': symbolListText(d.phonemes),
     'phonemes_shown': symbolListText(d.phonemesShown),
     'phonemes_settled': d.phonemesSettled === undefined ? 0 : d.phonemesSettled
+  };
+}
+
+export const DAY_SCORE_COLUMNS: string[] = [
+  'user_id', 'day', 'kind', 'item_key', 'type', 'correct', 'wrong', 'settled'
+];
+
+export function dayScoreRow(s: DayScore): Record<string, string | number> {
+  return {
+    'user_id': s.userId,
+    'day': s.day,
+    'kind': s.kind,
+    'item_key': s.itemKey,
+    'type': s.type,
+    'correct': s.correct,
+    'wrong': s.wrong,
+    'settled': s.settled
   };
 }
 
