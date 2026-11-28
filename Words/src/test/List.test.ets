@@ -1,6 +1,6 @@
 import localUnitTest from './LocalUnit.test';
 import schedulerTest from './Scheduler.test';
-import phonemeTest from './PhonemeData.test';
+import phonemeDataTest from './PhonemeData.test';
 import wordFormsTest from './WordForms.test';
 import dictionaryCsvTest from './DictionaryCsv.test';
 import dictionaryCleanupTest from './DictionaryCleanup.test';
@@ -37,11 +37,12 @@ import wordSearchTest from './WordSearch.test';
 import voiceOrderTest from './VoiceOrder.test';
 import dirtyMarkingTest from './DirtyMarking.test';
 import settingsCopyTest from './SettingsCopy.test';
+import phonemeSplitTest from './PhonemeSplit.test';
 
 export default function testsuite() {
   localUnitTest();
   schedulerTest();
-  phonemeTest();
+  phonemeDataTest();
   wordFormsTest();
   dictionaryCsvTest();
   dictionaryCleanupTest();
@@ -78,4 +79,5 @@ export default function testsuite() {
   voiceOrderTest();
   dirtyMarkingTest();
   settingsCopyTest();
+  phonemeSplitTest();
 }

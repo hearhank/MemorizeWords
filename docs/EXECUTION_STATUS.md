@@ -295,7 +295,20 @@
   - 抽查绕过的是**当日额度**，不是“毕业满 7 天、距上次抽查满 7 天”这两个资格条件——资格是抽查的语义基础，放宽它就变成随机重练了。
   - “加更多抽查”不能提高学习列表数量（抽查不写 `item_state`），它只能提高每轮里已毕业词的曝光；列表数量本身受词库词量硬上限约束。
 - 验证：`run-tests.ps1` 370 → 374 全绿；新增 `thin_pool_raises_spot_limit`、`full_pool_keeps_spot_limit_at_two`、`limits_derive_from_pool_cap`、`new_word_candidates_stay_in_current_library`；两个原“每轮最多 2 个抽查”用例的种子词从 12 改到 60（现在只有列表不低于下限时才走额度规则）。
-- 变异验证过程中的真问题：`thin_pool_raises_spot_limit` 最初用“本轮出现过几个抽查词”断言，**被打红失败却仍然通过**——因为第 7 步毕业词补位也会把同样的词拉进本轮。改成断言“本轮前 5 个卡位都是抽查词”（抽查排在最前）后才能真的捕捉变异。
+- 变异验证过程中的真问题：`thin_pool_raises_spot_limit` 最初用「本轮出现过几个抽查词」断言，**被打红失败却仍然通过**——因为第 7 步毕业词补位也会把同样的词拉进本轮。改成断言「本轮前 5 个卡位都是抽查词」（抽查排在最前）后才能真的捕捉变异。
+
+#### 音标跨音节误合并与全库字符清理（代码完成，待真机）
+
+- 现象：`bedroom` 被归入含 `/dr/` 的词。根因是 `ipaPhonemes` 纯贪婪字符串匹配，只有重音符号与空格能打断合并，**音节边界不在数据里**。
+- 全库摸底（10000 条）：多符号辅音簇命中 `/tʃ/` 311、`/dʒ/` 528、`/tr/` 372、`/dr/` 73、`/ts/` 34、`/dz/` 21；元音类 13 个多符号音标结构上无法跨音节误合（短语带空格、复合词后半多为辅音开头）。
+- 新增 `logic/PhonemeSplit.ets`：`phonemesForWord` / `wordHasPhoneme`，先分词再按词素边界拆簇。
+  - A 复合词切分：把拼写切成若干词典已有词，**只有切出的音标序列与整词完全一致**才认边界，宁可漏拆也不误拆。
+  - B 弱读音节：词尾 `-tery/-tory/-tary/-tury/-tsy` 时簇后只剩一个元音则拆开，`-try` 不拆（`geometry` 的 `tr` 是真 onset）。
+  - 两条护栏：`KEEP_CLUSTER`（`cartridge`/`portray`/`wardrobe`，拼写能切但音节不是那回事）、`FORCE_SPLIT`（`switzerland`）。
+- 接入点：`Scheduler.buildSoundQuestion`（正确选项候选）、`LearningStore.phonemeExamples`（音标页例词）。干扰项排除仍用旧的纯音标判定——多排除一个词只是少个选项，不会出错题。
+- 数据清理：`pep_dictionary.json` 修 64 行——西里尔 `є`→`e`（46）、希腊 `ε`→`e`（1）、编码损坏的 `^`→`ɡ`（14）、音标里的多余 `?`（4）。内置词条每次启动从 rawfile 重建，存量用户同样生效。
+- 验证：全库 A/B 对比（开/关新规则）共 **14 个词改变、0 个误伤**：`/tr/` 9（battery、courtroom、dormitory、laboratory、mystery、outrage、outright、restroom、secretary）、`/dr/` 2（bedroom、handwriting）、`/ts/` 3（curtsy、outset、Switzerland）；`tʃ`/`dʒ`/`dz` 0 改动。单测 374 → 387 全绿。
+- 遗留：`footstep`、`sightseeing`、`whatsoever` 仍误判，原因分别是词典音标用了裸 `u`、缺 `seeing` 词条、`what` 与整词 `hw` 写法不一致；已记入 `docs/TODO.md`。
 
 #### B1 落盘成本显式标脏（代码完成，待真机）
 

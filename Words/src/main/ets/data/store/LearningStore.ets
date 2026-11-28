@@ -21,7 +21,8 @@ import {
   normWord,
   todayKey
 } from '../../model/Models';
-import { PHONEMES, PhonemeInfo, containsPhoneme } from '../../data/PhonemeData';
+import { PHONEMES, PhonemeInfo } from '../../data/PhonemeData';
+import { IpaSource, wordHasPhoneme } from '../../logic/PhonemeSplit';
 import { buildMixedQuiz, weakItems } from '../../logic/Records';
 import {
   advanceCursorIfGraduated,
@@ -36,6 +37,7 @@ import {
   dayKeyOf,
   findEntry,
   getDayState,
+  ipaSourceOf,
   newWordCandidates,
   nextRoundIndex,
   phonemeCard,
@@ -1412,9 +1414,10 @@ export class LearningStore {
       }
     }
     const result: SessionCard[] = [];
+    const source: IpaSource = ipaSourceOf(this.host.state);
     for (const key of libraryKeys) {
       const entry = findEntry(this.host.state, key);
-      if (entry && containsPhoneme(entry.ipa, symbol)) {
+      if (entry && wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
         result.push(this.toExample(entry));
       }
     }
@@ -1422,7 +1425,7 @@ export class LearningStore {
       if (result.length >= 5) {
         break;
       }
-      if (containsPhoneme(entry.ipa, symbol)) {
+      if (wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
         let exists = false;
         for (const item of result) {
           if (item.key === normWord(entry.word)) {

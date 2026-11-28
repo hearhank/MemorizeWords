@@ -38,6 +38,7 @@ import {
   syncGraduation
 } from './Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
+import { IpaSource, wordHasPhoneme } from './PhonemeSplit';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -894,9 +895,29 @@ export function buildWordQuestionOfType(state: AppState, entry: DictEntry, type:
   return wordQuestionOfType(state, entry, type);
 }
 
+// 音标判定需要拼写：复合词与弱读音节要按词素边界拆开簇
+// 用词典注入，避免纯逻辑层直接拿整个 AppState 做字符串查表
+class DictionaryIpaSource implements IpaSource {
+  private state: AppState;
+
+  constructor(state: AppState) {
+    this.state = state;
+  }
+
+  ipaOf(word: string): string {
+    const entry = findEntry(this.state, word);
+    return entry ? entry.ipa : '';
+  }
+}
+
+export function ipaSourceOf(state: AppState): IpaSource {
+  return new DictionaryIpaSource(state);
+}
+
 // 音标练习：播放音标，从选项中选出含有该音标的单词
 export function buildSoundQuestion(state: AppState, userId: string, symbol: string): QuizQuestion | null {
   const candidates: string[] = [];
+  const source: IpaSource = ipaSourceOf(state);
   for (const library of userLibraries(state, userId)) {
     for (const unit of library.units) {
       for (const spelling of unit.words) {
@@ -905,7 +926,7 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
           continue;
         }
         const entry = findEntry(state, key);
-        if (entry && containsPhoneme(entry.ipa, symbol)) {
+        if (entry && wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
           candidates.push(key);
         }
       }
@@ -916,7 +937,7 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
       if (candidates.length >= 5) {
         break;
       }
-      if (containsPhoneme(entry.ipa, symbol)) {
+      if (wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
         const key = normWord(entry.word);
         if (!candidates.includes(key)) {
           candidates.push(key);
@@ -949,7 +970,7 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
       break;
     }
     const key = normWord(entry.word);
-    if (key === correctKey || containsPhoneme(entry.ipa, symbol)) {
+    if (key === correctKey || wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
       continue;
     }
     if (!distractors.includes(entry.word)) {
