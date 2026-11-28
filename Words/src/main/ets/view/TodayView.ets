@@ -43,12 +43,14 @@ export struct TodayView {
       this.startTicker();
     }
     this.consolidationDue = this.consolidationPrompt();
+    // 15 秒一次：巩固窗口最短只有几分钟，60 秒的粒度会让提示错过窗口
+    // （refreshConsolidation 只在阶段真正变化时写盘，高频调用不会频繁落盘）
     this.consolidationTimer = setInterval(() => {
       const due = this.consolidationPrompt();
       if (due !== this.consolidationDue) {
         this.consolidationDue = due;
       }
-    }, 60000);
+    }, 15000);
     // beginDay 与 syncNotices 已改日状态、音标集合与消息，通知其它视图重算。
     // 延迟到下一个 tick：避免在 aboutToAppear 期间改父组件状态。
     setTimeout(() => this.onChange(), 0);

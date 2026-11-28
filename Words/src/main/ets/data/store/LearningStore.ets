@@ -1187,11 +1187,15 @@ export class LearningStore {
     if (!staleDay) {
       refreshStage(chain, now);
     }
+    const changed = before !== chain.stage;
     // 超时或跨日作废：记为未完成，每次状态转变只记一条
-    if (before !== chain.stage && chain.stage === STAGE_EXPIRED) {
+    if (changed && chain.stage === STAGE_EXPIRED) {
       this.logConsolidation(before === STAGE_WAITING30 ? 2 : 1, false);
     }
-    this.host.save();
+    // 定时器会高频调用：没有任何阶段变化时不写盘
+    if (changed) {
+      this.host.save();
+    }
   }
 
   // 只读判断：今天的巩固链是否还在（同一天内错过窗口也可补练）。
