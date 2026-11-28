@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, Library, PhonemeState, TypeScore, Unit, UserProfile } from '../main/ets/model/Models';
+import { AppMessage, Cursor, DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemKind, ItemState, Library, PhonemeState, RoundLog, TypeScore, Unit, UserProfile } from '../main/ets/model/Models';
 import {
   DAY_COLUMNS,
   DAY_SCORE_COLUMNS,
@@ -12,6 +12,11 @@ import {
   UNIT_COLUMNS,
   UNIT_WORD_COLUMNS,
   USER_COLUMNS,
+  CLEANUP_DONE_COLUMNS,
+  CURSOR_COLUMNS,
+  MESSAGE_COLUMNS,
+  MILESTONE_COLUMNS,
+  ROUND_LOG_COLUMNS,
   dayRow,
   dayScoreRow,
   graduatedWordRow,
@@ -23,7 +28,12 @@ import {
   typeScoreRow,
   unitRow,
   unitWordRow,
-  userRow
+  userRow,
+  cleanupDoneRow,
+  cursorRow,
+  messageRow,
+  milestoneRow,
+  roundLogRow
 } from '../main/ets/data/RowShape';
 import {
   DAY_DDL,
@@ -36,7 +46,12 @@ import {
   TYPE_SCORE_DDL,
   UNIT_DDL,
   UNIT_WORD_DDL,
-  USER_DDL
+  USER_DDL,
+  CLEANUP_DONE_DDL,
+  CURSOR_DDL,
+  MESSAGE_DDL,
+  MILESTONE_DDL,
+  ROUND_LOG_DDL
 } from '../main/ets/data/TableDdl';
 
 // 从 CREATE TABLE 里取列名：先切掉 PRIMARY KEY 子句，再取括号内按逗号分段的第一个词
@@ -121,6 +136,23 @@ function library(): Library {
 
 function unit(): Unit {
   return { id: 'n1', title: 'Unit 1', words: ['apple'] };
+}
+
+function roundLog(): RoundLog {
+  return {
+    id: 'r1',
+    userId: 'u1',
+    startedAt: 9,
+    items: [{ kind: ItemKind.WORD, key: 'apple' }]
+  };
+}
+
+function cursor(): Cursor {
+  return { userId: 'u1', libraryId: 'l1', unitId: 'n1', updatedAt: 13 };
+}
+
+function appMessage(): AppMessage {
+  return { id: 'm1', kind: 'review', title: 'Review', body: 'Tap to review', createdAt: 12, read: false };
 }
 
 function typeScore(): TypeScore {
@@ -259,6 +291,43 @@ export default function rowConsistencyTest() {
       for (const column of UNIT_WORD_COLUMNS) {
         expect(row[column] === undefined).assertFalse();
       }
+    });
+
+    it('round_log_row_covers_every_column', 0, () => {
+      const row = roundLogRow(roundLog());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(ROUND_LOG_COLUMNS).join(','));
+      expect(ROUND_LOG_COLUMNS.length).assertEqual(ddlColumns(ROUND_LOG_DDL).length);
+      expect(sorted(ROUND_LOG_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(ROUND_LOG_DDL)).join(','));
+      expect(row['items']).assertEqual('[{"kind":"word","key":"apple"}]');
+    });
+
+    it('cursor_row_covers_every_column', 0, () => {
+      const row = cursorRow(cursor());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(CURSOR_COLUMNS).join(','));
+      expect(CURSOR_COLUMNS.length).assertEqual(ddlColumns(CURSOR_DDL).length);
+      expect(sorted(CURSOR_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(CURSOR_DDL)).join(','));
+    });
+
+    it('cleanup_done_row_covers_every_column', 0, () => {
+      const row = cleanupDoneRow('apple');
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(CLEANUP_DONE_COLUMNS).join(','));
+      expect(CLEANUP_DONE_COLUMNS.length).assertEqual(ddlColumns(CLEANUP_DONE_DDL).length);
+      expect(sorted(CLEANUP_DONE_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(CLEANUP_DONE_DDL)).join(','));
+    });
+
+    it('milestone_row_covers_every_column', 0, () => {
+      const row = milestoneRow('streak7');
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(MILESTONE_COLUMNS).join(','));
+      expect(MILESTONE_COLUMNS.length).assertEqual(ddlColumns(MILESTONE_DDL).length);
+      expect(sorted(MILESTONE_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(MILESTONE_DDL)).join(','));
+    });
+
+    it('message_row_covers_every_column', 0, () => {
+      const row = messageRow(appMessage());
+      expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(MESSAGE_COLUMNS).join(','));
+      expect(MESSAGE_COLUMNS.length).assertEqual(ddlColumns(MESSAGE_DDL).length);
+      expect(sorted(MESSAGE_COLUMNS).join(',')).assertEqual(sorted(ddlColumns(MESSAGE_DDL)).join(','));
+      expect(row['read_flag']).assertEqual(0);
     });
 
     it('item_state_row_covers_every_column', 0, () => {

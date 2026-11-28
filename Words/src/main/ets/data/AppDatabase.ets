@@ -10,9 +10,12 @@ import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
 import { diffRows, RowDiff } from './RowDiff';
 import { DAY_COLUMNS, DAY_SCORE_COLUMNS, GRADUATED_WORD_COLUMNS, ITEM_STATE_COLUMNS, PHONEME_STATE_COLUMNS,
   TYPE_SCORE_COLUMNS, USER_COLUMNS, dayRow, dayScoreRow, graduatedWordRow, itemStateRow, libraryRow,
-  phonemeStateRow, pinnedRow, rowCells, typeScoreRow, unitRow, unitWordRow, userRow } from './RowShape';
+  phonemeStateRow, pinnedRow, rowCells, typeScoreRow, unitRow, unitWordRow, userRow, CLEANUP_DONE_COLUMNS,
+  CURSOR_COLUMNS, MESSAGE_COLUMNS, MILESTONE_COLUMNS, ROUND_LOG_COLUMNS, cleanupDoneRow, cursorRow,
+  messageRow, milestoneRow, roundLogRow } from './RowShape';
 import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, LIBRARY_DDL, PHONEME_STATE_DDL,
-  PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL } from './TableDdl';
+  PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL, CLEANUP_DONE_DDL, CURSOR_DDL,
+  MESSAGE_DDL, MILESTONE_DDL, ROUND_LOG_DDL } from './TableDdl';
 import { persistedEntries } from '../logic/DictionaryMerge';
 import { reportError } from '../common/ErrorReporter';
 
@@ -85,14 +88,11 @@ const SCHEMA: string[] = [
   GRADUATED_WORD_DDL,
   PHONEME_STATE_DDL,
   DAY_SCORE_DDL,
-  `CREATE TABLE IF NOT EXISTS round_log (
-    id TEXT PRIMARY KEY, user_id TEXT, started_at INTEGER, items TEXT)`,
-  `CREATE TABLE IF NOT EXISTS cursor (
-    user_id TEXT PRIMARY KEY, library_id TEXT, unit_id TEXT, updated_at INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS cleanup_done (word_key TEXT PRIMARY KEY)`,
-  `CREATE TABLE IF NOT EXISTS milestone (key TEXT PRIMARY KEY)`,
-  `CREATE TABLE IF NOT EXISTS message (
-    id TEXT PRIMARY KEY, kind TEXT, title TEXT, body TEXT, created_at INTEGER, read_flag INTEGER)`
+  ROUND_LOG_DDL,
+  CURSOR_DDL,
+  CLEANUP_DONE_DDL,
+  MILESTONE_DDL,
+  MESSAGE_DDL
 ];
 
 // 查询与级联删除依赖的索引；IF NOT EXISTS 让旧库升级时直接补建，无需重建表
@@ -233,11 +233,11 @@ function dayScoreSignature(s: DayScore): string {
 }
 
 function cursorSignature(c: Cursor): string {
-  return [c.userId, c.libraryId, c.unitId, `${c.updatedAt}`].join(SEP);
+  return rowCells(CURSOR_COLUMNS, cursorRow(c)).join(SEP);
 }
 
 function messageSignature(m: AppMessage): string {
-  return [m.id, m.kind, m.title, m.body, `${m.createdAt}`, m.read ? '1' : '0'].join(SEP);
+  return rowCells(MESSAGE_COLUMNS, messageRow(m)).join(SEP);
 }
 
 // SQLite 存储层：分表保存基础数据与评分数据，flush 时只提交发生变化的行
@@ -1138,12 +1138,8 @@ export class AppDatabase {
       const json = cursorSignature(cursor);
       next.set(cursor.userId, json);
       if (this.snapCursor.get(cursor.userId) !== json) {
-        await store.insert('cursor', {
-          user_id: cursor.userId,
-          library_id: cursor.libraryId,
-          unit_id: cursor.unitId,
-          updated_at: cursor.updatedAt
-        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+        await store.insert('cursor', this.cursorBucket(cursor),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
     for (const id of this.snapCursor.keys()) {
@@ -1164,14 +1160,8 @@ export class AppDatabase {
       const json = messageSignature(message);
       next.set(message.id, json);
       if (this.snapMessage.get(message.id) !== json) {
-        await store.insert('message', {
-          id: message.id,
-          kind: message.kind,
-          title: message.title,
-          body: message.body,
-          created_at: message.createdAt,
-          read_flag: message.read ? 1 : 0
-        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+        await store.insert('message', this.messageBucket(message),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
     for (const id of this.snapMessage.keys()) {
@@ -1190,7 +1180,7 @@ export class AppDatabase {
     const next: Set<string> = new Set<string>(state.cleanupDone);
     for (const value of next) {
       if (!this.snapCleanup.has(value)) {
-        await store.insert('cleanup_done', { word_key: value },
+        await store.insert('cleanup_done', this.cleanupDoneBucket(value),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
@@ -1210,7 +1200,7 @@ export class AppDatabase {
     const next: Set<string> = new Set<string>(state.milestones);
     for (const value of next) {
       if (!this.snapMilestone.has(value)) {
-        await store.insert('milestone', { key: value },
+        await store.insert('milestone', this.milestoneBucket(value),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
@@ -1935,7 +1925,7 @@ export class AppDatabase {
   // ---------- 轮次记录 ----------
 
   private roundSignature(round: RoundLog): string {
-    return [round.userId, `${round.startedAt}`, JSON.stringify(round.items)].join('|');
+    return rowCells(ROUND_LOG_COLUMNS, roundLogRow(round)).join(SEP);
   }
 
   private snapshotRounds(rounds: RoundLog[]): Map<string, string> {
@@ -1954,12 +1944,8 @@ export class AppDatabase {
     const next: Map<string, string> = this.snapshotRounds(state.roundLogs);
     for (const round of state.roundLogs) {
       if (this.snapRound.get(round.id) !== next.get(round.id)) {
-        await store.insert('round_log', {
-          id: round.id,
-          user_id: round.userId,
-          started_at: round.startedAt,
-          items: JSON.stringify(round.items)
-        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+        await store.insert('round_log', this.roundLogBucket(round),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
     }
     const stale: string[] = [];
@@ -2015,12 +2001,7 @@ export class AppDatabase {
     }
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const round of rounds) {
-      buckets.push({
-        id: round.id,
-        user_id: round.userId,
-        started_at: round.startedAt,
-        items: JSON.stringify(round.items)
-      });
+      buckets.push(this.roundLogBucket(round));
     }
     await store.batchInsert('round_log', buckets);
   }
@@ -2185,12 +2166,7 @@ export class AppDatabase {
     }
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const cursor of cursors) {
-      buckets.push({
-        user_id: cursor.userId,
-        library_id: cursor.libraryId,
-        unit_id: cursor.unitId,
-        updated_at: cursor.updatedAt
-      });
+      buckets.push(this.cursorBucket(cursor));
     }
     if (buckets.length > 0) {
       await store.batchInsert('cursor', buckets);
@@ -2204,7 +2180,7 @@ export class AppDatabase {
     }
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const value of values) {
-      buckets.push({ word_key: value });
+      buckets.push(this.cleanupDoneBucket(value));
     }
     await store.batchInsert('cleanup_done', buckets);
   }
@@ -2216,7 +2192,7 @@ export class AppDatabase {
     }
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const value of values) {
-      buckets.push({ key: value });
+      buckets.push(this.milestoneBucket(value));
     }
     await store.batchInsert('milestone', buckets);
   }
@@ -2228,14 +2204,7 @@ export class AppDatabase {
     }
     const buckets: relationalStore.ValuesBucket[] = [];
     for (const message of messages) {
-      buckets.push({
-        id: message.id,
-        kind: message.kind,
-        title: message.title,
-        body: message.body,
-        created_at: message.createdAt,
-        read_flag: message.read ? 1 : 0
-      });
+      buckets.push(this.messageBucket(message));
     }
     if (buckets.length > 0) {
       await store.batchInsert('message', buckets);
@@ -2272,5 +2241,25 @@ export class AppDatabase {
 
   private unitWordBucket(unitId: string, word: string, ord: number): relationalStore.ValuesBucket {
     return unitWordRow(unitId, word, ord);
+  }
+
+  private roundLogBucket(round: RoundLog): relationalStore.ValuesBucket {
+    return roundLogRow(round);
+  }
+
+  private cursorBucket(cursor: Cursor): relationalStore.ValuesBucket {
+    return cursorRow(cursor);
+  }
+
+  private cleanupDoneBucket(wordKey: string): relationalStore.ValuesBucket {
+    return cleanupDoneRow(wordKey);
+  }
+
+  private milestoneBucket(key: string): relationalStore.ValuesBucket {
+    return milestoneRow(key);
+  }
+
+  private messageBucket(message: AppMessage): relationalStore.ValuesBucket {
+    return messageRow(message);
   }
 }

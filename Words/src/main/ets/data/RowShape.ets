@@ -1,4 +1,4 @@
-import { DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, Library, PhonemeState, TypeScore, Unit, UserProfile } from '../model/Models';
+import { AppMessage, Cursor, DayScore, DayState, DEFAULT_RECALL_SECONDS, GraduatedWord, ItemState, Library, PhonemeState, RoundLog, TypeScore, Unit, UserProfile } from '../model/Models';
 
 // 行形状与列清单同源：增量同步的签名与写库 bucket 都从这里派生。
 // 只加列不改这里 = 每次落盘把新列重置为默认值，且编译器不会报错；
@@ -192,6 +192,53 @@ export function dayScoreRow(s: DayScore): Record<string, string | number> {
     'correct': s.correct,
     'wrong': s.wrong,
     'settled': s.settled
+  };
+}
+
+export const ROUND_LOG_COLUMNS: string[] = ['id', 'user_id', 'started_at', 'items'];
+
+export function roundLogRow(r: RoundLog): Record<string, string | number> {
+  return {
+    'id': r.id,
+    'user_id': r.userId,
+    'started_at': r.startedAt,
+    'items': JSON.stringify(r.items)
+  };
+}
+
+export const CURSOR_COLUMNS: string[] = ['user_id', 'library_id', 'unit_id', 'updated_at'];
+
+export function cursorRow(c: Cursor): Record<string, string | number> {
+  return {
+    'user_id': c.userId,
+    'library_id': c.libraryId,
+    'unit_id': c.unitId,
+    'updated_at': c.updatedAt
+  };
+}
+
+export const CLEANUP_DONE_COLUMNS: string[] = ['word_key'];
+
+export function cleanupDoneRow(wordKey: string): Record<string, string | number> {
+  return { 'word_key': wordKey };
+}
+
+export const MILESTONE_COLUMNS: string[] = ['key'];
+
+export function milestoneRow(key: string): Record<string, string | number> {
+  return { 'key': key };
+}
+
+export const MESSAGE_COLUMNS: string[] = ['id', 'kind', 'title', 'body', 'created_at', 'read_flag'];
+
+export function messageRow(m: AppMessage): Record<string, string | number> {
+  return {
+    'id': m.id,
+    'kind': m.kind,
+    'title': m.title,
+    'body': m.body,
+    'created_at': m.createdAt,
+    'read_flag': m.read ? 1 : 0
   };
 }
 

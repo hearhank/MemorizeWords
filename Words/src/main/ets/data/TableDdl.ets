@@ -60,3 +60,18 @@ export const DAY_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS day_score (
   user_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, item_key TEXT NOT NULL,
   type TEXT NOT NULL, correct INTEGER NOT NULL DEFAULT 0, wrong INTEGER NOT NULL DEFAULT 0,
   settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day, kind, item_key, type))`;
+
+export const ROUND_LOG_DDL: string = `CREATE TABLE IF NOT EXISTS round_log (
+  id TEXT, user_id TEXT, started_at INTEGER, items TEXT, PRIMARY KEY (id))`;
+
+export const CURSOR_DDL: string = `CREATE TABLE IF NOT EXISTS cursor (
+  user_id TEXT, library_id TEXT, unit_id TEXT, updated_at INTEGER, PRIMARY KEY (user_id))`;
+
+export const CLEANUP_DONE_DDL: string = `CREATE TABLE IF NOT EXISTS cleanup_done (
+  word_key TEXT, PRIMARY KEY (word_key))`;
+
+export const MILESTONE_DDL: string = `CREATE TABLE IF NOT EXISTS milestone (
+  key TEXT, PRIMARY KEY (key))`;
+
+export const MESSAGE_DDL: string = `CREATE TABLE IF NOT EXISTS message (
+  id TEXT, kind TEXT, title TEXT, body TEXT, created_at INTEGER, read_flag INTEGER, PRIMARY KEY (id))`;
