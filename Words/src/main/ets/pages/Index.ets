@@ -34,7 +34,8 @@ import {
   ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
   ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
-  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY
+  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
+  settingsEntryRoute
 } from './../logic/Routes';
 import {
   DEMO_SOUND_CARD,
@@ -223,11 +224,7 @@ struct Index {
     }
     if (route === CARD_LINK_SETTINGS) {
       AppStorage.setOrCreate('cardRoute', '');
-      const target = this.store.settings().pinSettings ? ROUTE_PIN : ROUTE_SETTINGS;
-      this.settingsSection = '';
-      this.nav.enter(target, ROUTE_MAIN);
-      this.route = target;
-      this.bump();
+      this.openSettings();
       return;
     }
     if (route === CARD_LINK_CONFIG) {
@@ -452,12 +449,30 @@ struct Index {
   }
 
   private openMissingDictionary(): void {
-    const from = this.nav.route();
     this.dictSpecMode = true;
     this.dictAddWord = '';
     this.dictTitle = this.t('Normalize entries', '词条规范');
-    this.nav.enter(ROUTE_DICTIONARY, from.length > 0 ? from : ROUTE_SETTINGS);
-    this.route = ROUTE_DICTIONARY;
+    this.applyOutcome(this.actions.openDictionary(this.nav.route()));
+  }
+
+  // 进词典页的统一切口：模式、标题、搜索上下文一次清干净。
+  // 之前三处入口各写一遍，漏改一处就会出现“进来还带着上次的搜索结果”。
+  private openDictionary(specMode: boolean, title: string, backRoute: string, addWord: string = ''): void {
+    this.dictSpecMode = specMode;
+    this.dictAddWord = addWord;
+    this.dictTitle = title;
+    AppStorage.setOrCreate<string>('dictQuery', '');
+    AppStorage.setOrCreate<string>('dictCategory', 'ALL');
+    AppStorage.setOrCreate<number>('dictPage', 0);
+    this.applyOutcome(this.actions.openDictionary(backRoute));
+  }
+
+  // 进设置页：落点由 Routes 的规则决定（家长密码开着先进解锁），分区入口留给调用方
+  private openSettings(section: string = ''): void {
+    const target = settingsEntryRoute(this.store.settings().pinSettings);
+    this.settingsSection = target === ROUTE_SETTINGS ? section : '';
+    this.nav.enter(target, ROUTE_MAIN);
+    this.route = target;
     this.bump();
   }
 
@@ -591,16 +606,7 @@ struct Index {
 
   // 从缺失单词处进入词典，并预填新增表单
   private openDictionaryAdd(word: string, backRoute: string): void {
-    this.dictAddWord = word;
-    this.dictSpecMode = false;
-    this.dictTitle = this.t('Entry management', '词条管理');
-    // 补词是从零开始的动作，清掉上次的搜索上下文
-    AppStorage.setOrCreate<string>('dictQuery', '');
-    AppStorage.setOrCreate<string>('dictCategory', 'ALL');
-    AppStorage.setOrCreate<number>('dictPage', 0);
-    this.nav.enter(ROUTE_DICTIONARY, backRoute);
-    this.route = ROUTE_DICTIONARY;
-    this.bump();
+    this.openDictionary(false, this.t('Entry management', '词条管理'), backRoute, word);
   }
 
   // 收藏夹点词：从该词起取一段学习，学完接着练这一段
@@ -804,13 +810,7 @@ struct Index {
             this.route = ROUTE_USER_LIBRARIES;
             this.bump();
           },
-          onOpenSettings: () => {
-            const target = this.store.settings().pinSettings ? ROUTE_PIN : ROUTE_SETTINGS;
-            this.settingsSection = target === ROUTE_SETTINGS ? 'general' : '';
-            this.nav.enter(target, ROUTE_MAIN);
-            this.route = target;
-            this.bump();
-          },
+          onOpenSettings: () => this.openSettings('general'),
           onChange: () => this.bump()
         })
       } else if (this.route === ROUTE_ROUND_WORDS) {
@@ -1002,27 +1002,10 @@ struct Index {
             this.exportBackup();
           },
           onOpenDictionary: () => {
-            this.dictSpecMode = false;
-            this.dictAddWord = '';
-            this.dictTitle = this.t('Browse entries', '浏览词条');
-            // 从菜单重新进入时清掉上次的搜索词与分页，避免看到旧结果
-            AppStorage.setOrCreate<string>('dictQuery', '');
-            AppStorage.setOrCreate<string>('dictCategory', 'ALL');
-            AppStorage.setOrCreate<number>('dictPage', 0);
-            this.nav.enter(ROUTE_DICTIONARY, ROUTE_SETTINGS);
-            this.route = ROUTE_DICTIONARY;
-            this.bump();
+            this.openDictionary(false, this.t('Browse entries', '浏览词条'), ROUTE_SETTINGS);
           },
           onOpenDictionarySpec: () => {
-            this.dictSpecMode = true;
-            this.dictAddWord = '';
-            this.dictTitle = this.t('Normalize entries', '词条规范');
-            AppStorage.setOrCreate<string>('dictQuery', '');
-            AppStorage.setOrCreate<string>('dictCategory', 'ALL');
-            AppStorage.setOrCreate<number>('dictPage', 0);
-            this.nav.enter(ROUTE_DICTIONARY, ROUTE_SETTINGS);
-            this.route = ROUTE_DICTIONARY;
-            this.bump();
+            this.openDictionary(true, this.t('Normalize entries', '词条规范'), ROUTE_SETTINGS);
           },
           onOpenReport: () => {
             this.nav.enter(ROUTE_REPORT, ROUTE_SETTINGS);
@@ -1177,13 +1160,7 @@ struct Index {
             .padding({ left: 12, right: 12, top: 6, bottom: 6 })
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
-            .onClick(() => {
-              const target = this.store.settings().pinSettings ? ROUTE_PIN : ROUTE_SETTINGS;
-              this.settingsSection = '';
-              this.nav.enter(target, ROUTE_MAIN);
-              this.route = target;
-              this.bump();
-            })
+            .onClick(() => this.openSettings())
           Blank()
           Text(this.activeUserName)
             .fontSize(13)

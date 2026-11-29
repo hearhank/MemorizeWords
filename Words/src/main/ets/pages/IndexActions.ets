@@ -5,7 +5,7 @@ import { FileService, SaveResult } from '../service/FileService';
 import { serializeBackup } from '../logic/Scheduler';
 import { pastedLibraryName } from '../logic/ImportName';
 import { sliceFrom } from '../logic/Records';
-import { ROUTE_MAIN, ROUTE_PRACTICE, ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_WEAK_STUDY } from '../logic/Routes';
+import { ROUTE_MAIN, ROUTE_PRACTICE, ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_WEAK_STUDY, ROUTE_DICTIONARY, ROUTE_SETTINGS } from '../logic/Routes';
 import { tr } from '../common/I18n';
 
 // 一次导入/导出的结果。动作层只负责“读文件 → 解析 → 落盘 → 组织一句话”，
@@ -406,6 +406,15 @@ export class IndexActions {
     outcome.route = ROUTE_PRACTICE;
     outcome.backTo = ROUTE_USER;
     outcome.tab = 1;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // 词条管理页：补词是从零开始的动作；backRoute 为空时回设置
+  openDictionary(backRoute: string): ActionOutcome {
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_DICTIONARY;
+    outcome.backTo = backRoute.length > 0 ? backRoute : ROUTE_SETTINGS;
     outcome.changed = true;
     return outcome;
   }

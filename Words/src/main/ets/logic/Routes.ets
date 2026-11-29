@@ -30,6 +30,12 @@ export const ROUTE_SETTINGS: string = 'settings';
 export const ROUTE_PIN: string = 'pin';
 export const ROUTE_MESSAGES: string = 'messages';
 
+// 进设置页的落点：家长密码开着时先进解锁页。
+// 这个判断原先在 Index 里被拄了三份（卡片深链、设置按钮、用户页回链）。
+export function settingsEntryRoute(pinEnabled: boolean): string {
+  return pinEnabled ? ROUTE_PIN : ROUTE_SETTINGS;
+}
+
 // 桌面卡片深链参数（AppStorage cardRoute / want memorize_route）的取值。
 // 与本文件的路由 id 是两个命名空间：值恰好相同（settings/card-config）但语义不同，
 // 改这里不会影响应用内路由，反之亦然。
