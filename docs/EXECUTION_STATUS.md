@@ -317,6 +317,17 @@
 - 改法：`query`/`category`/`page` 改 `@StorageLink`（`dictQuery`/`dictCategory`/`dictPage`），`LibraryDetailView` 的 `query` 用 `libraryQuery`；在 `Index` 的菜单入口（浏览词条 / 词条规范 / 词库详情 / 补词）主动清零，保证新一次进入是干净的。
 - 验证：`run-tests.ps1` 387 全绿；`DictionaryView`、`LibraryDetailView`、`Index` 无 IDE 诊断。
 
+#### 练习卡答完后可跳对应学习卡（代码完成，待真机）
+
+- 需求：不论选择题还是拼写题，答完都要能跳到对应卡片：单词→单词学习卡，音标→音标例词卡。
+- 现状与缺口：结果弹层（错满时才出现）原本点了结果词能进单词卡；**音标题没有任何例词入口**，`onOpenPhoneme` 在练习页里从未被调用；答题中内联区（选择/拼词/拼写）与复习层都没有链接。
+- 改动（`view/PracticeView.ets`）：
+  - 新增作答快照 `ansPhoneme`：音标题取 `qKey`，单词的 sound 题取 `qPhoneme`。跳卡不再读会随题号变化的活值。
+  - 统一入口 `openAnswerCard()`：有音标进例词卡，否则进单词卡；**不推进题目**——作答后会自动朗读并上 400ms 输入锁，`resultNext` 会被挡住，点了没反应比多留一步更糟。返回后仍停在已答的那一步，直接点「下一个」。
+  - 选择、拼词、拼写三个内联区在答完后多一行「查看学习卡片 / 查看音标例词」；结果弹层把音标符号做成可点色块；复习层（三次用完那张）词与音标也可点，且不推进题目。
+  - `view/SoundPracticeView.ets`：音标练习答完后除原来的下划线，补一行「查看音标例词」明示入口。
+- 验证：`run-tests.ps1` 387 全绿；`check-i18n.ps1` 通过；两个视图无 IDE 诊断。
+
 #### B1 落盘成本显式标脏（代码完成，待真机）
 
 - 目标：`flushState()` 原先无条件把 13 个域置脏，每次落盘都要对全表重建签名；改为按修改点标脏。

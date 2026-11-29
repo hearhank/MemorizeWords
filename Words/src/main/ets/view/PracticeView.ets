@@ -55,6 +55,8 @@ export struct PracticeView {
   @State ansCorrectIndex: number = -1;
   @State ansPicked: number = -1;
   @State ansTyped: string = '';
+  // 作答时的音标快照：题号推进后 qKey/qPhoneme 会变，跳卡片不能读活值
+  @State ansPhoneme: string = '';
   @State reviewIsSound: boolean = false;
   @State reviewKey: string = '';
   @State reviewWord: string = '';
@@ -328,6 +330,8 @@ export struct PracticeView {
     this.ansCorrectIndex = this.qCorrectIndex;
     this.ansPicked = picked;
     this.ansTyped = typed;
+    // 音标题的 key 就是音标；单词的 sound 题把被问的音标记下来
+    this.ansPhoneme = this.qKind === 'phoneme' ? this.qKey : this.qPhoneme;
   }
 
   private checkFill(): void {
@@ -737,6 +741,28 @@ export struct PracticeView {
     .height('100%')
   }
 
+  // 答完后给出跳卡入口：有音标进例词卡，否则进单词学习卡
+  @Builder
+  answerCardLink() {
+    if (this.resultPhoneme().length > 0) {
+      Text(this.t('Open sound examples', '查看音标例词'))
+        .fontSize(12)
+        .fontColor(Palette.primary)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .padding({ top: 2, bottom: 2 })
+        .onClick(() => this.openAnswerCard())
+    } else if (this.pairOpenable(this.ansKey)) {
+      Text(this.t('Open word card', '查看学习卡片'))
+        .fontSize(12)
+        .fontColor(Palette.primary)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .padding({ top: 2, bottom: 2 })
+        .onClick(() => this.openAnswerCard())
+    }
+  }
+
   @Builder
   choiceArea() {
     Column({ space: 10 }) {
@@ -769,6 +795,7 @@ export struct PracticeView {
       }, (option: string, index: number) => `${this.qIndex}_${index}_${option}`)
       // 按钮常驻占位：不可见时叠 isEnabled 兜底，避免看不见却点到直接跳题
       Column() {
+        this.answerCardLink()
         AppButton({
           label: this.t('Next', '下一个'),
           isEnabled: this.qAnswered,
@@ -890,6 +917,7 @@ export struct PracticeView {
       // 填错时在下方直接给出正确单词与音标
       this.revealSlot()
       if (this.qAnswered) {
+        this.answerCardLink()
         AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
       } else {
         AppButton({
@@ -922,6 +950,7 @@ export struct PracticeView {
         })
       this.revealSlot()
       if (this.qAnswered) {
+        this.answerCardLink()
         AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
       } else {
         AppButton({
@@ -987,9 +1016,21 @@ export struct PracticeView {
             Text(this.reviewWord)
               .fontSize(this.reviewIsSound ? 56 : 40)
               .fontWeight(FontWeight.Bold)
-              .fontColor(Palette.ink)
+              .fontColor(this.reviewOpenable() ? Palette.primary : Palette.ink)
               .textAlign(TextAlign.Center)
               .width('100%')
+              .onClick(() => this.openReviewCard())
+
+            if (this.reviewOpenable()) {
+              Text(this.reviewIsSound
+                ? this.t('Open sound examples', '查看音标例词')
+                : this.t('Open word card', '查看学习卡片'))
+                .fontSize(11)
+                .fontColor(Palette.primary)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+                .onClick(() => this.openReviewCard())
+            }
 
             if (this.reviewIpa.length > 0) {
               Text(this.reviewIpa)
@@ -1084,19 +1125,42 @@ export struct PracticeView {
             .width(46)
             .height(46)
         }
+        // 音标题：音标本身可点，直接进音标例词卡
+        if (this.resultPhoneme().length > 0) {
+          Column({ space: 4 }) {
+            Text(displayPhoneme(this.resultPhoneme()))
+              .fontSize(30)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.resultPhonemeColor())
+              .padding({ left: 18, right: 18, top: 6, bottom: 6 })
+              .backgroundColor(this.resultPhonemeBg())
+              .borderRadius(16)
+              .onClick(() => this.openAnswerCard())
+            Text(this.t('Open sound examples', '查看音标例词'))
+              .fontSize(11)
+              .fontColor(Palette.primary)
+              .onClick(() => this.openAnswerCard())
+          }
+          .alignItems(HorizontalAlign.Center)
+        }
         Row({ space: 8 }) {
           Text(this.resultInfo())
             .fontSize(this.qKind === 'phoneme' ? 28 : 26)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.pairOpenable(this.resultInfo()) ? Palette.primary : Palette.ink)
             .textAlign(TextAlign.Center)
-            .onClick(() => {
-              this.openResultCard();
-            })
+            .onClick(() => this.openAnswerCard())
         }
         .width('100%')
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
+        // 单词题：结果词本身就是入口，这里补一行明示
+        if (this.qKind !== 'phoneme' && this.pairOpenable(this.resultInfo())) {
+          Text(this.t('Open word card', '查看学习卡片'))
+            .fontSize(11)
+            .fontColor(Palette.primary)
+            .onClick(() => this.openAnswerCard())
+        }
         if (this.resultIpa().length > 0) {
           Row() {
             this.ipaLine(this.resultIpa(), 15)
@@ -1297,6 +1361,58 @@ export struct PracticeView {
     this.onOpenWord(key);
   }
 
+  // 音标题的结果层要能跳到音标例词卡；这里读作答快照，不读会随题号变化的活值
+  private resultPhoneme(): string {
+    return this.ansPhoneme;
+  }
+
+  private resultPhonemeColor(): string {
+    return this.resultPhoneme().length > 0 ? phonemeTypeColorFor(this.resultPhoneme()) : Palette.ink;
+  }
+
+  private resultPhonemeBg(): string {
+    return this.resultPhoneme().length > 0 ? phonemeTypeBgFor(this.resultPhoneme()) : Palette.chipBg;
+  }
+
+  // 练习卡答完后跳对应学习卡：有音标就进音标例词卡，否则进单词卡。
+  // 不推进题目：作答后会自动朗读并上 400ms 输入锁，resultNext 会被挡住，
+  // 点了没反应比多留一步更糟；返回后仍停在已答的这一步，直接点「下一个」即可
+  private openAnswerCard(): void {
+    const symbol = this.resultPhoneme();
+    if (symbol.length > 0) {
+      this.onOpenPhoneme(symbol);
+      return;
+    }
+    const key = normWord(this.ansKey);
+    if (key.length === 0 || findEntry(this.store.state, key) === undefined) {
+      return;
+    }
+    this.onOpenWord(key);
+  }
+
+  // 复习层能否打开卡片：音标只要有符号，单词要能查到词条
+  private reviewOpenable(): boolean {
+    if (this.reviewIsSound) {
+      return this.reviewKey.length > 0;
+    }
+    return this.reviewKey.length > 0 &&
+      findEntry(this.store.state, normWord(this.reviewKey)) !== undefined;
+  }
+
+  // 复习层不推进题目，返回后仍然停在当前复习卡
+  private openReviewCard(): void {
+    if (this.reviewIsSound) {
+      if (this.reviewKey.length > 0) {
+        this.onOpenPhoneme(this.reviewKey);
+      }
+      return;
+    }
+    const key = normWord(this.reviewKey);
+    if (findEntry(this.store.state, key) !== undefined) {
+      this.onOpenWord(key);
+    }
+  }
+
   // 答对弹层里朗读当前单词
   private speakResultWord(): void {
     TtsService.get().speak(this.qKey);
@@ -1309,21 +1425,5 @@ export struct PracticeView {
     }
     const entry = findEntry(this.store.state, normWord(word));
     return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
-  }
-
-  private openResultCard(): void {
-    const word = this.resultInfo();
-    // 推进下一题会改写 qKey/qKind，分支和单词都要先定下来
-    const kind = this.qKind;
-    // 先推进练习，避免从学习卡返回后停留在已答但无 Next 的状态
-    this.resultNext(false);
-    if (kind === 'phoneme') {
-      // 结果层展示的是单词，打开它的单词卡
-      if (findEntry(this.store.state, normWord(word)) !== undefined) {
-        this.onOpenWord(normWord(word));
-      }
-      return;
-    }
-    this.onOpenWord(normWord(word));
   }
 }

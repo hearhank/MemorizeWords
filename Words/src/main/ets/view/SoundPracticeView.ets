@@ -475,6 +475,14 @@ export struct SoundPracticeView {
           Text(this.t('Which word has this sound?', '哪个单词包含这个音？'))
             .fontSize(15)
             .fontColor(Palette.sub)
+          if (this.answered) {
+            Text(this.t('Open sound examples', '查看音标例词'))
+              .fontSize(11)
+              .fontColor(Palette.primary)
+              .onClick(() => {
+                this.showDetail = true;
+              })
+          }
         }
         .width('100%')
         .padding(22)
