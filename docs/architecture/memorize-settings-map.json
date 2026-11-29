@@ -11,9 +11,9 @@
     ]
   },
   "components": [
-    { "id": "settings", "type": "frontend", "label": "设置页", "sublabel": "学习偏好 / 题型 / 提醒 / 发音 / 数据", "pos": [380, 300], "size": [220, 80], "tag": "分六组" },
+    { "id": "settings", "type": "frontend", "label": "设置页", "sublabel": "学习安排 / 显示 / 查词 / 数据", "pos": [380, 300], "size": [220, 80], "tag": "分六组 + 用户页" },
     { "id": "rhythm", "type": "frontend", "label": "学习节奏", "sublabel": "卡位 · 轮数 · 新词定额", "pos": [60, 130], "size": [200, 72] },
-    { "id": "sound", "type": "frontend", "label": "音标与发音", "sublabel": "音标额度 · 口音 · 语速", "pos": [340, 130], "size": [200, 72] },
+    { "id": "sound", "type": "frontend", "label": "音标与显示", "sublabel": "音标额度 · 口音 · 卡片显示", "pos": [340, 130], "size": [200, 72] },
     { "id": "types", "type": "frontend", "label": "题型", "sublabel": "6 种词题型可关", "pos": [620, 130], "size": [200, 72] },
     { "id": "memory", "type": "frontend", "label": "记忆辅助", "sublabel": "闭眼回想 · 中文释义 · 巩固范围", "pos": [60, 470], "size": [200, 72] },
     { "id": "remind", "type": "frontend", "label": "提醒", "sublabel": "每日提醒 · 系统通知权限", "pos": [340, 470], "size": [200, 72] },
@@ -49,7 +49,7 @@
         "界面语言：中文 / 英文，影响卡片释义与所有文案",
         "音标口音：英式 / 美式，没有美式音标的词继续显示英式",
         "卡片显示中文意思、打开卡片自动发声",
-        "TTS 语速 0.5–2.0 与音色选择",
+        "朗读速度与音色不在设置页：在用户页，只列系统已安装音色，不提供下载",
         "每日提醒开关与时间；开启时申请系统通知权限"
       ]
     },

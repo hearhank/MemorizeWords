@@ -7,8 +7,8 @@
     "quality_profile": "showcase",
     "views": [
       { "id": "main-path", "label": "主链路", "focus": ["users", "ui", "store", "db"], "note": "用户操作从单页路由进入视图，写操作一律经 AppStore 落到关系库。" },
-      { "id": "pure-logic", "label": "纯逻辑", "focus": ["store", "logic"], "note": "logic 层全是纯函数，输入 AppState，输出新状态。" },
-      { "id": "kits", "label": "系统能力", "focus": ["ui", "store", "voice", "lookup", "reminder"], "note": "发音与查词由视图直接调用；提醒由 Store 在轮次完成或设置变更后统一触发；桌面卡片由 Store 推送。" }
+      { "id": "pure-logic", "label": "纯逻辑", "focus": ["store", "logic"], "note": "logic 层全是纯函数：选词、计分、毕业、进度分布、巩固阶段都在这里算，视图只负责画。" },
+      { "id": "kits", "label": "系统能力", "focus": ["ui", "store", "voice", "lookup", "reminder"], "note": "发音经 AudioFacade 由视图调用；提醒与巩固消息由 Store 统一发布；桌面卡片由 Store 推送。" }
     ]
   },
   "components": [
@@ -16,7 +16,7 @@
     { "id": "ui", "type": "frontend", "label": "UI 层", "sublabel": "Index 单页路由 + 26 个视图", "pos": [330, 160], "size": [220, 170], "tag": "revision + 可见性门控" },
     { "id": "store", "type": "backend", "label": "AppStore", "sublabel": "门面 + 8 个域 Store", "pos": [330, 380], "size": [220, 90] },
     { "id": "db", "type": "database", "label": "AppDatabase", "sublabel": "relationalStore · 19 张表", "pos": [330, 520], "size": [220, 80] },
-    { "id": "logic", "type": "backend", "label": "纯逻辑层", "sublabel": "25 个模块 · 无副作用", "pos": [40, 380], "size": [180, 90] },
+    { "id": "logic", "type": "backend", "label": "纯逻辑层", "sublabel": "29 个模块 · 无副作用", "pos": [40, 380], "size": [180, 90] },
     { "id": "rawfile", "type": "database", "label": "内置词库", "sublabel": "rawfile JSON · 10000 词条", "pos": [40, 650], "size": [180, 70] },
     { "id": "voice", "type": "external", "label": "发音服务", "sublabel": "TTS + 48 个音标录音", "pos": [700, 150], "size": [180, 60] },
     { "id": "lookup", "type": "cloud", "label": "在线查词", "sublabel": "NetworkKit · https 白名单", "pos": [700, 240], "size": [180, 60] },
@@ -44,7 +44,8 @@
       "items": [
         "视图只读 store.state，写操作一律走 action",
         "logic 全是纯函数，Store 与视图都会直接调用",
-        "路由裁决在 logic/NavState 纯函数，Index 只执行副作用"
+        "发音不直连 TtsService：视图只调 service/AudioFacade 门面",
+        "路由与返回键裁决在 logic/NavState 纯函数（含主界面双击退出），Index 只执行副作用"
       ]
     },
     {

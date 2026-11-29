@@ -14,16 +14,17 @@
   "components": [
     { "id": "student", "type": "external", "label": "学习者", "sublabel": "多用户可切换", "pos": [60, 60], "size": [170, 60] },
     { "id": "sys", "type": "external", "label": "系统能力", "sublabel": "TTS · 提醒 · 桌面卡片", "pos": [740, 60], "size": [220, 60] },
-    { "id": "app", "type": "frontend", "label": "三个 Tab + 设置", "sublabel": "今天 / 音标 / 记录", "pos": [350, 150], "size": [260, 76] },
+    { "id": "app", "type": "frontend", "label": "三个 Tab + 设置 + 用户页", "sublabel": "今天 / 音标 / 记录", "pos": [350, 150], "size": [260, 76] },
     { "id": "learn", "type": "frontend", "label": "学习与练习", "sublabel": "学习卡 · 闭眼回想 · 6 题型", "pos": [50, 300], "size": [190, 76] },
     { "id": "sound", "type": "frontend", "label": "音标", "sublabel": "48 个 · 学习卡 + 练习卡", "pos": [270, 300], "size": [190, 76] },
     { "id": "records", "type": "frontend", "label": "记录", "sublabel": "学习列表 · 薄弱项 · 收藏", "pos": [490, 300], "size": [190, 76] },
     { "id": "setup", "type": "frontend", "label": "词库与设置", "sublabel": "导入 · 合并 · 提醒 · 备份", "pos": [710, 300], "size": [190, 76] },
+    { "id": "msg", "type": "frontend", "label": "消息中心", "sublabel": "复习 · 巩固 · 备份提醒", "pos": [50, 560], "size": [180, 76] },
     { "id": "engine", "type": "backend", "label": "排程与结算", "sublabel": "选词 · 计分 · 毕业 · 巩固", "pos": [280, 460], "size": [380, 76] },
     { "id": "store", "type": "database", "label": "本地状态", "sublabel": "19 张表 · 离线优先", "pos": [280, 610], "size": [380, 70] }
   ],
   "boundaries": [
-    { "kind": "region", "label": "应用进程 · WordsAbility", "wraps": ["app", "learn", "sound", "records", "setup", "engine", "store"] }
+    { "kind": "region", "label": "应用进程 · WordsAbility", "wraps": ["app", "learn", "sound", "records", "setup", "msg", "engine", "store"] }
   ],
   "connections": [
     { "id": "student-app", "from": "student", "to": "app", "label": "点按", "variant": "emphasis", "fromSide": "right", "toSide": "left" },
@@ -36,6 +37,7 @@
     { "id": "sound-engine", "from": "sound", "to": "engine", "label": "计分", "fromSide": "bottom", "toSide": "top" },
     { "id": "records-engine", "from": "records", "to": "engine", "label": "练习与补练", "fromSide": "bottom", "toSide": "top" },
     { "id": "setup-engine", "from": "setup", "to": "engine", "label": "新词来源与节奏", "fromSide": "bottom", "toSide": "top" },
+    { "id": "engine-msg", "from": "engine", "to": "msg", "label": "提醒与巩固", "fromSide": "left", "toSide": "top" },
     { "id": "engine-store", "from": "engine", "to": "store", "label": "标脏落盘", "fromSide": "bottom", "toSide": "top", "labelDy": 24 }
   ],
   "cards": [
@@ -52,7 +54,8 @@
       "dot": "emerald",
       "title": "复习与巩固",
       "items": [
-        "短时巩固：轮次结束 +5 分钟提示，首次完成 +25 分钟再提示",
+        "短时巩固：轮次 +5 分钟提示，首次完成后 +25 分钟再提示；提示不过期，只在换轮与跨天时消失",
+        "巩固只发一条消息（30 秒轮询推送），首页不再占提示条",
         "抽查：毕业满 7 天、距上次抽查满 7 天",
         "学习列表低于上限一半时放宽抽查名额，提高覆盖率"
       ]
@@ -62,8 +65,9 @@
       "title": "记录与配置",
       "items": [
         "记录页：学习列表 / 收藏，四档过滤，每行带完成度进度条",
-        "设置：节奏、巩固范围、题型开关、提醒、发音、PIN、备份",
-        "全部数据留在设备上，导出 JSON 即可迁移"
+        "首页：待毕业进度分布 + 未毕业 / 将毕业 / 待抽查 + 短时复习次数",
+        "朗读速度与音色在用户页，只列已安装音色，不提供下载入口",
+        "词库页显示当前单元；设置保留题型开关、提醒、PIN 与备份"
       ]
     }
   ]

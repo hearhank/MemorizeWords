@@ -5031,7 +5031,8 @@
         <path data-edge-from="sound" data-edge-to="engine" data-edge-label="计分" data-edge-key="7" data-edge-id="sound-engine" data-composition-points="365,376;365,418;463,418;463,460" d="M 365 376 L 365 410 Q 365 418 373 418 L 455 418 Q 463 418 463 426 L 463 460" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="records" data-edge-to="engine" data-edge-label="练习与补练" data-edge-key="8" data-edge-id="records-engine" data-composition-points="585,376;585,418;477,418;477,460" d="M 585 376 L 585 410 Q 585 418 577 418 L 485 418 Q 477 418 477 426 L 477 460" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="setup" data-edge-to="engine" data-edge-label="新词来源与节奏" data-edge-key="9" data-edge-id="setup-engine" data-composition-points="805,376;805,418;491,418;491,460" d="M 805 376 L 805 410 Q 805 418 797 418 L 499 418 Q 491 418 491 426 L 491 460" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="engine" data-edge-to="store" data-edge-label="标脏落盘" data-edge-key="10" data-edge-id="engine-store" data-composition-points="470,536;470,610" d="M 470 536 L 470 610" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="engine" data-edge-to="msg" data-edge-label="提醒与巩固" data-edge-key="10" data-edge-id="engine-msg" data-composition-points="280,498;140,498;140,560" d="M 280 498 L 148 498 Q 140 498 140 506 L 140 560" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="engine" data-edge-to="store" data-edge-label="标脏落盘" data-edge-key="11" data-edge-id="engine-store" data-composition-points="470,536;470,610" d="M 470 536 L 470 610" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
         <!-- Components -->
         <g id="node-student" data-node-id="student" data-node-label="学习者" tabindex="0" role="button" aria-label="Focus 学习者, 多用户可切换, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="多用户可切换" data-node-context="Architecture component">
@@ -5058,8 +5059,8 @@
         <text data-detail="context" x="850" y="104" class="t-muted" font-size="9" text-anchor="middle">TTS · 提醒 · 桌面卡片</text>
         </g>
 
-        <g id="node-app" data-node-id="app" data-node-label="三个 Tab + 设置" tabindex="0" role="button" aria-label="Focus 三个 Tab + 设置, 今天 / 音标 / 记录, 应用进程 · WordsAbility" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="今天 / 音标 / 记录" data-node-context="应用进程 · WordsAbility">
-          <title>三个 Tab + 设置 · 今天 / 音标 / 记录 · 应用进程 · WordsAbility</title>
+        <g id="node-app" data-node-id="app" data-node-label="三个 Tab + 设置 + 用户页" tabindex="0" role="button" aria-label="Focus 三个 Tab + 设置 + 用户页, 今天 / 音标 / 记录, 应用进程 · WordsAbility" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="今天 / 音标 / 记录" data-node-context="应用进程 · WordsAbility">
+          <title>三个 Tab + 设置 + 用户页 · 今天 / 音标 / 记录 · 应用进程 · WordsAbility</title>
           <rect x="350" y="150" width="260" height="76" rx="6" class="c-mask"/>
           <rect x="350" y="150" width="260" height="76" rx="6" class="c-frontend" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(356 156) scale(0.6875)">
@@ -5068,7 +5069,7 @@
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label data-detail-anchor x="480" y="186" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">三个 Tab + 设置</text>
+          <text data-node-label data-detail-anchor x="480" y="186" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">三个 Tab + 设置 + 用户页</text>
         <text data-detail="context" x="480" y="202" class="t-muted" font-size="9" text-anchor="middle">今天 / 音标 / 记录</text>
         </g>
 
@@ -5126,6 +5127,20 @@
           </g>
           <text data-node-label data-detail-anchor x="805" y="336" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">词库与设置</text>
         <text data-detail="context" x="805" y="352" class="t-muted" font-size="9" text-anchor="middle">导入 · 合并 · 提醒 · 备份</text>
+        </g>
+
+        <g id="node-msg" data-node-id="msg" data-node-label="消息中心" tabindex="0" role="button" aria-label="Focus 消息中心, 复习 · 巩固 · 备份提醒, 应用进程 · WordsAbility" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="复习 · 巩固 · 备份提醒" data-node-context="应用进程 · WordsAbility">
+          <title>消息中心 · 复习 · 巩固 · 备份提醒 · 应用进程 · WordsAbility</title>
+          <rect x="50" y="560" width="180" height="76" rx="6" class="c-mask"/>
+          <rect x="50" y="560" width="180" height="76" rx="6" class="c-frontend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(56 566) scale(0.6875)">
+            <rect x="2" y="3" width="12" height="10" rx="2"/>
+            <path d="M2 6.5h12"/>
+            <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
+            <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
+          </g>
+          <text data-node-label data-detail-anchor x="140" y="596" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">消息中心</text>
+        <text data-detail="context" x="140" y="612" class="t-muted" font-size="9" text-anchor="middle">复习 · 巩固 · 备份提醒</text>
         </g>
 
         <g id="node-engine" data-node-id="engine" data-node-label="排程与结算" tabindex="0" role="button" aria-label="Focus 排程与结算, 选词 · 计分 · 毕业 · 巩固, 应用进程 · WordsAbility" aria-pressed="false" data-node-kind="backend" data-node-sublabel="选词 · 计分 · 毕业 · 巩固" data-node-context="应用进程 · WordsAbility">
@@ -5192,7 +5207,11 @@
           <rect x="609.4" y="398" width="77.2" height="14" rx="3" class="c-mask"/>
           <text x="648" y="408" class="t-muted" font-size="8" text-anchor="middle">新词来源与节奏</text>
         </g>
-        <g data-detail="context" data-edge-from="engine" data-edge-to="store" data-edge-label="标脏落盘" data-edge-key="10" data-edge-id="engine-store">
+        <g data-detail="context" data-edge-from="engine" data-edge-to="msg" data-edge-label="提醒与巩固" data-edge-key="10" data-edge-id="engine-msg">
+          <rect x="111" y="509" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="140" y="519" class="t-muted" font-size="8" text-anchor="middle">提醒与巩固</text>
+        </g>
+        <g data-detail="context" data-edge-from="engine" data-edge-to="store" data-edge-label="标脏落盘" data-edge-key="11" data-edge-id="engine-store">
           <rect x="445.8" y="540" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="470" y="550" class="t-muted" font-size="8" text-anchor="middle">标脏落盘</text>
         </g>
@@ -5427,7 +5446,8 @@
           <h3>复习与巩固</h3>
         </div>
         <ul>
-          <li>&bull; 短时巩固：轮次结束 +5 分钟提示，首次完成 +25 分钟再提示</li>
+          <li>&bull; 短时巩固：轮次 +5 分钟提示，首次完成后 +25 分钟再提示；提示不过期，只在换轮与跨天时消失</li>
+          <li>&bull; 巩固只发一条消息（30 秒轮询推送），首页不再占提示条</li>
           <li>&bull; 抽查：毕业满 7 天、距上次抽查满 7 天</li>
           <li>&bull; 学习列表低于上限一半时放宽抽查名额，提高覆盖率</li>
         </ul>
@@ -5440,8 +5460,9 @@
         </div>
         <ul>
           <li>&bull; 记录页：学习列表 / 收藏，四档过滤，每行带完成度进度条</li>
-          <li>&bull; 设置：节奏、巩固范围、题型开关、提醒、发音、PIN、备份</li>
-          <li>&bull; 全部数据留在设备上，导出 JSON 即可迁移</li>
+          <li>&bull; 首页：待毕业进度分布 + 未毕业 / 将毕业 / 待抽查 + 短时复习次数</li>
+          <li>&bull; 朗读速度与音色在用户页，只列已安装音色，不提供下载入口</li>
+          <li>&bull; 词库页显示当前单元；设置保留题型开关、提醒、PIN 与备份</li>
         </ul>
       </div>
     </div>

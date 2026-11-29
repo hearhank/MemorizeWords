@@ -24,12 +24,14 @@ node "C:/Users/Hank/.agents/skills/archify/bin/archify.mjs" deliver <type> <json
 | 取词优先级与抽查额度 | `logic/Queue.ets` `buildRound`、`roundSpotLimit` |
 | 毕业条件、抽查间隔、补考与降级 | `logic/Graduation.ets` |
 | 题型与通过判定 | `logic/Score.ets` `WORD_QUIZ_TYPES` / `requiredTypes` |
-| 巩固时机与范围 | `logic/Consolidation.ets` |
+| 巩固时机与范围 | `logic/Consolidation.ets`（提示不过期，只保留跨日作废） |
 | 配置项字段与范围 | `model/Models.ets` `Settings` / `UserProfile`，`logic/Scheduler.ets` `dailySettings` |
-| 进度条与薄弱项口径 | `logic/TodayPool.ets` `wordProgress` / `isWeak` |
+| 进度条、四档分布与「将毕业」 | `logic/TodayPool.ets` `wordProgress` / `progressBucketIndex` / `pendingProgressSpread` |
+| 薄弱项判定 | `logic/TodayPool.ets` `isWeak` |
+| 路由与返回键策略 | `logic/NavState.ets` `resolveBack` / `resolveMainBack` |
 
 ## 校验状态
 
-全部 5 张图 `deliver` 通过 showcase 校验：9/9 artifact checks，0 error，0 warning。
+2026-11-30 更新：`memorize-architecture` / `memorize-feature-map` / `memorize-word-lifecycle` / `memorize-settings-map` 四张图重新 `deliver`，全部 9/9 artifact checks、0 error、0 warning。`memorize-round-flow` 本轮未改动（取词与计分链路无变化）。
 
 桌面截图证据缺失：`visual-check` 需要本机 Chrome/Chromium，当前环境不可用（exit 2，receipt 记为 skipped）。容器宽度与可读性未做像素级实测。

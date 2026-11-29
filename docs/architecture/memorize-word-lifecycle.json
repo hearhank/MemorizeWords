@@ -16,9 +16,9 @@
     { "id": "exception", "label": "出错与降级" }
   ],
   "states": [
-    { "id": "new", "type": "start", "label": "未学", "sublabel": "词库里的生词", "lane": "main", "col": 0, "step": "01", "tag": "进池" },
-    { "id": "learning", "type": "active", "label": "学习中", "sublabel": "逐题型通过", "lane": "main", "col": 1, "step": "02", "tag": "有进度" },
-    { "id": "fullday", "type": "waiting", "label": "待满日", "sublabel": "题型齐，天数未满", "lane": "main", "col": 2, "step": "03", "tag": "只差天数" },
+    { "id": "new", "type": "start", "label": "未学", "sublabel": "词库导入后成为候选", "lane": "main", "col": 0, "step": "01", "tag": "进池" },
+    { "id": "learning", "type": "active", "label": "学习中", "sublabel": "逐题型通过 · 累计通过天数", "lane": "main", "col": 1, "step": "02", "tag": "有进度" },
+    { "id": "fullday", "type": "waiting", "label": "待满日", "sublabel": "题型齐，等满 3 天", "lane": "main", "col": 2, "step": "03", "tag": "只差天数" },
     { "id": "graduated", "type": "success", "label": "已毕业", "sublabel": "进入抽查期", "lane": "main", "col": 3, "step": "04", "tag": "进度 100%" },
     { "id": "spot", "type": "decision", "label": "抽查", "sublabel": "毕业满 7 天", "lane": "main", "col": 4, "tag": "答对则重新计时" },
     { "id": "recheck", "type": "waiting", "label": "待补考", "sublabel": "题型被冻结", "lane": "exception", "col": 2, "tag": "优先安排" }
@@ -55,12 +55,22 @@
     },
     {
       "dot": "emerald",
-      "title": "进度怎么看",
+      "title": "进度与「将毕业」",
       "items": [
-        "进度条 =（已通过题型数 + 通过天数）/（需通过题型数 + 3）",
-        "分母是实时的：关掉的题型与 N/A 题型会退出分母",
-        "进度只增不减，它回答「离毕业多远」，不回答「掌握得牢不牢」",
-        "薄弱项另用比值判定：错误净计数 ≥ 累计答对次数才算"
+        "进度 =（已通过题型数 + 通过天数）/（需通过题型数 + 3）",
+        "未毕业时天数最多为 2，所以上限是 8/9 ≈ 88.9%，永远到不了 100%",
+        "首页四档分布：0-25 / 25-50 / 50-75 / 75-100，左闭右开",
+        "「将毕业」不按百分比取：必修题型全过且只差最后一个自然日"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "短时巩固",
+      "items": [
+        "每轮结束生成一条巩固链，冻结该轮卡片与题型",
+        "轮次结束 +5 分钟提示第一次；首次完成后 +25 分钟提示第二次",
+        "提示不过期：只在开始后完成、换新一轮、跨天时消失",
+        "第二次依赖第一次；从消息中心补练不计轮次"
       ]
     }
   ]
