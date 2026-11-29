@@ -1,8 +1,11 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from '../data/AppStore';
+import { CardTarget, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_LEARNED, REASON_NO_LIBRARY, REASON_NO_USER } from '../model/Models';
 import { FileService, SaveResult } from '../service/FileService';
 import { serializeBackup } from '../logic/Scheduler';
 import { pastedLibraryName } from '../logic/ImportName';
+import { sliceFrom } from '../logic/Records';
+import { ROUTE_MAIN, ROUTE_PRACTICE, ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_WEAK_STUDY } from '../logic/Routes';
 import { tr } from '../common/I18n';
 
 // 一次导入/导出的结果。动作层只负责“读文件 → 解析 → 落盘 → 组织一句话”，
@@ -16,6 +19,15 @@ export class ActionOutcome {
   report: ImportReport | undefined = undefined;
   // 是否改动了数据：视图据此决定要不要 bump()
   changed: boolean = false;
+  // 以下四项是「跳转意图」：动作层只声明该去哪儿，执行与页面栈仍归 Index
+  route: string = '';
+  backTo: string = '';
+  // 返回主界面时要回到哪个标签；-1 表示不变
+  tab: number = -1;
+  // true 表示同一段流程内换页（nav.replace），不叠返回记录
+  replace: boolean = false;
+  // 弱项/收藏学习结束后练习开不起来时，视图应离开该页
+  leaveOnFailure: boolean = false;
 }
 
 // 「导入备份」的三选一确认。文案由动作层按当前语言生成，视图只负责弹出来。
@@ -190,5 +202,211 @@ export class IndexActions {
       outcome.record = 'error';
       return outcome;
     }
+  }
+
+  // 开不了的原因转成一句人话（原来在 Index 里，只被这些入口用到）
+  private reasonText(reason: string): string {
+    if (reason === REASON_NO_USER) {
+      return this.t('Add a user first', '请先添加用户');
+    }
+    if (reason === REASON_NO_LIBRARY) {
+      return this.t('Add a word library first', '请先添加词库');
+    }
+    if (reason === REASON_ALL_DONE) {
+      return this.t('No more words to learn', '没有更多单词了');
+    }
+    if (reason === REASON_DAILY_LIMIT) {
+      return this.t('Daily rounds finished. Come back tomorrow', '今天的学习轮次已用完，明天再来');
+    }
+    if (reason === REASON_NO_LEARNED) {
+      return this.t('Learn a few words before practising', '先学几个词再练习');
+    }
+    if (reason === REASON_NO_CARDS) {
+      return this.t('Nothing is due right now', '现在没有到期的内容');
+    }
+    return this.t('Nothing to do right now', '现在没有需要学习的内容');
+  }
+
+  private noUserOutcome(): ActionOutcome {
+    const outcome = new ActionOutcome();
+    outcome.message = this.t('Add a user first', '请先添加用户');
+    return outcome;
+  }
+
+  // 开始一轮学习。backRoute 记录从哪进来，退出时原路返回
+  learn(backRoute: string): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    // 从单元进入是明确指定内容，不恢复上一轮学习快照
+    const plan: PlanResult = this.store.startStudy(user.id, backRoute !== ROUTE_UNIT);
+    if (plan.cards.length === 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.reasonText(plan.reason);
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_STUDY;
+    outcome.backTo = backRoute;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // Today 页的复习提醒：只复习到期内容，数量取每轮学习个数
+  review(): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    const plan: PlanResult = this.store.startReview(user.id);
+    if (plan.cards.length === 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.reasonText(plan.reason);
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_STUDY;
+    outcome.backTo = ROUTE_MAIN;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // fromStudy：学完直接进练习是同一段流程内的切换，不叠返回记录
+  practice(backRoute: string, fromStudy: boolean): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    // 练习刚学完的那一轮内容，单词与音标在同一个队列里
+    const reason = this.store.startPractice(user.id);
+    if (reason.length > 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.reasonText(reason);
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_PRACTICE;
+    outcome.backTo = backRoute;
+    outcome.tab = 1;
+    outcome.replace = fromStudy;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // 短时巩固：沿用该轮冻结的卡片与题型，按普通练习流程进；replay 表示从消息中心补练
+  consolidation(replay: boolean): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    const reason = this.store.startConsolidationQuiz(user.id, replay);
+    if (reason.length > 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.reasonText(reason);
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_PRACTICE;
+    outcome.backTo = ROUTE_MAIN;
+    outcome.tab = 1;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // 弱项/收藏的一键练习：从指定卡片往后取一轮的数量
+  mixedPractice(items: CardTarget[], index: number): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    const count = Math.max(1, this.store.settingsFor(user.id).wordsPerSession);
+    const picked = sliceFrom(items, index, count);
+    const reason = this.store.startMixedPractice(user.id, picked);
+    if (reason.length > 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.reasonText(reason);
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_PRACTICE;
+    outcome.backTo = ROUTE_MAIN;
+    outcome.tab = 2;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // 首页错词本的一键重练：临时队列，不消耗每日轮次
+  quickReview(): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    const keys = this.store.pinnedWords(user.id);
+    if (keys.length === 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.t('No pinned words yet', '还没有固定的错词');
+      outcome.changed = true;
+      return outcome;
+    }
+    const reason = this.store.startQuickReview(user.id, keys);
+    if (reason.length > 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.reasonText(reason);
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_PRACTICE;
+    outcome.backTo = ROUTE_MAIN;
+    outcome.tab = 1;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // 收藏夹点词：从该词起取一段学习，学完接着练这一段
+  pinnedStudy(keys: string[], backRoute: string): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    const count = this.store.startPinnedStudy(user.id, keys);
+    if (count === 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.t('No pinned words yet', '还没有固定的错词');
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_WEAK_STUDY;
+    outcome.backTo = backRoute;
+    outcome.changed = true;
+    return outcome;
+  }
+
+  // 弱项学习结束后的那一轮练习；开不起来时由视图离开该页
+  pinnedPractice(keys: string[]): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    const reason = this.store.startQuickReview(user.id, keys);
+    if (reason.length > 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.reasonText(reason);
+      outcome.leaveOnFailure = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_PRACTICE;
+    outcome.backTo = ROUTE_USER;
+    outcome.tab = 1;
+    outcome.changed = true;
+    return outcome;
   }
 }

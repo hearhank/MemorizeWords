@@ -1055,6 +1055,20 @@
 - 验证：`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；文件无诊断。
 - 同类风险：其他 `@CustomDialog` 里如果有“随内容长的文本控件”也会出同样问题。已逐个核过：`WordLookupDialog`（表单字段数固定）、`WordSearchDialog`（结果列表高 320）、`ImportResultDialog`（缺词列表截断到 10 条）都不会无限长高，不用改。
 
+#### P1-1 批次②：学习/练习入口移出 Index（代码完成，待真机）
+
+- 目标：`Index` 不再自己算“能不能开、开到哪里”，只执行跳转意图。
+- `ActionOutcome` 扩四项：`route` / `backTo` / `tab` / `replace`，另加 `leaveOnFailure`（弱项练习开不起来时视图要离开该页）。
+- `IndexActions` 新增：`reasonText`（开不了的原因转人话，原来在 Index）、`learn` / `review` / `practice` / `consolidation` / `mixedPractice` / `quickReview` / `pinnedStudy` / `pinnedPractice`。
+  - `practice(backRoute, fromStudy)`：`nav.route() === ROUTE_STUDY` 的判断留在 Index 传入，动作层只置 `replace`。
+- `Index`：8 个方法（共约 130 行）变成一行包装（`this.applyOutcome(this.actions.xxx(...))`）；`applyOutcome` 扩成“toast → 结果层 → 导航 → bump”四步；**1385 → 1259 行**。
+- 视图态留在视图：`pinnedStudyKeys` / `weakPracticeAfter` 由 Index 根据 `outcome.route` 自己写，没塞进动作层。
+- 删除 Index 不再用的导入：`PlanResult`、6 个 `REASON_*`、`sliceFrom`。
+- 行为对齐（逐条对照原实现）：失败/无用户路径的 bump 差异、practice 的 `replace` 条件、tab 参数（practice/consolidation/quickReview/pinnedPractice = 1，mixedPractice = 2）、`leaveOnFailure` 只在原因失败时置位。
+- 验证：408 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目诊断零错误。
+- 真机待验：学习/练习/短时巩固/消息中心补练/弱项一键练习/首页错词重练/收藏夹点词学习→练完接练习，七条入口的跳转与返回路径。
+- 未做：批次③（设置与词典入口），`revision` 迁 `AppStorage`。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

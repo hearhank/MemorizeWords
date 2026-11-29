@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
-import { CardTarget, UserProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_USER, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
+import { CardTarget, UserProfile, ItemKind, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { AudioFacade } from './../service/AudioFacade';
 
 import { AppButton, Palette, applyTheme } from './../common/Ui';
@@ -50,7 +50,6 @@ import {
   demoSession,
   demoStudyCards
 } from './../logic/CardDemo';
-import { sliceFrom } from './../logic/Records';
 import {
   CardStackState,
   cardAt,
@@ -502,45 +501,9 @@ struct Index {
     return target === undefined ? '' : target.key;
   }
 
-  private reasonText(reason: string): string {
-    if (reason === REASON_NO_USER) {
-      return this.t('Add a user first', '请先添加用户');
-    }
-    if (reason === REASON_NO_LIBRARY) {
-      return this.t('Add a word library first', '请先添加词库');
-    }
-    if (reason === REASON_ALL_DONE) {
-      return this.t('No more words to learn', '没有更多单词了');
-    }
-    if (reason === REASON_DAILY_LIMIT) {
-      return this.t('Daily rounds finished. Come back tomorrow', '今天的学习轮次已用完，明天再来');
-    }
-    if (reason === REASON_NO_LEARNED) {
-      return this.t('Learn a few words before practising', '先学几个词再练习');
-    }
-    if (reason === REASON_NO_CARDS) {
-      return this.t('Nothing is due right now', '现在没有到期的内容');
-    }
-    return this.t('Nothing to do right now', '现在没有需要学习的内容');
-  }
-
   // backRoute 记录学习从哪个页面进入，退出时原路返回
   private startStudy(backRoute: string = ROUTE_MAIN): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    // 从单元进入是明确指定内容，不恢复上一轮学习快照
-    const plan: PlanResult = this.store.startStudy(user.id, backRoute !== ROUTE_UNIT);
-    if (plan.cards.length === 0) {
-      this.toast(this.reasonText(plan.reason));
-      this.bump();
-      return;
-    }
-    this.nav.enter(ROUTE_STUDY, backRoute);
-    this.route = ROUTE_STUDY;
-    this.bump();
+    this.applyOutcome(this.actions.learn(backRoute));
   }
 
   private leaveStudy(): void {
@@ -553,62 +516,17 @@ struct Index {
 
   // Today 页的复习提醒：只复习到期内容，数量取用户设置的每轮学习个数
   private startReview(): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    const plan: PlanResult = this.store.startReview(user.id);
-    if (plan.cards.length === 0) {
-      this.toast(this.reasonText(plan.reason));
-      this.bump();
-      return;
-    }
-    this.nav.enter(ROUTE_STUDY, ROUTE_MAIN);
-    this.route = ROUTE_STUDY;
-    this.bump();
+    this.applyOutcome(this.actions.review());
   }
 
   private startPractice(backRoute: string = ROUTE_MAIN): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    // 练习刚学完的那一轮内容，单词与音标在同一个队列里
-    const reason = this.store.startPractice(user.id);
-    if (reason.length > 0) {
-      this.toast(this.reasonText(reason));
-      this.bump();
-      return;
-    }
-    // 学完直接进练习是同一段流程内的切换，不叠返回记录
-    if (this.nav.route() === ROUTE_STUDY) {
-      this.nav.replace(ROUTE_PRACTICE, backRoute, 1);
-    } else {
-      this.nav.enter(ROUTE_PRACTICE, backRoute, 1);
-    }
-    this.route = ROUTE_PRACTICE;
-    this.bump();
+    this.applyOutcome(this.actions.practice(backRoute, this.nav.route() === ROUTE_STUDY));
   }
 
   // 短时巩固：沿用第 1 轮冻结的整轮卡片与题型，按普通练习流程进入
   // replay = true：从消息中心补练，不计任何一轮的完成
   private startConsolidation(replay: boolean = false): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    const reason = this.store.startConsolidationQuiz(user.id, replay);
-    if (reason.length > 0) {
-      this.toast(this.reasonText(reason));
-      this.bump();
-      return;
-    }
-    this.nav.enter(ROUTE_PRACTICE, ROUTE_MAIN, 1);
-    this.route = ROUTE_PRACTICE;
-    this.bump();
+    this.applyOutcome(this.actions.consolidation(replay));
   }
 
   // 回到前台/切页时结算当天作答并刷新巩固链，再让 Today 重新计算提示
@@ -655,46 +573,12 @@ struct Index {
 
   // 弱项/收藏的一键练习：从指定卡片往后取一轮的数量，单词与音标同一队列
   private practiceFromCards(items: CardTarget[], index: number): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    const count = Math.max(1, this.store.settingsFor(user.id).wordsPerSession);
-    const picked = sliceFrom(items, index, count);
-    const reason = this.store.startMixedPractice(user.id, picked);
-    if (reason.length > 0) {
-      this.toast(this.reasonText(reason));
-      this.bump();
-      return;
-    }
-    this.nav.enter(ROUTE_PRACTICE, ROUTE_MAIN, 2);
-    this.route = ROUTE_PRACTICE;
-    this.bump();
+    this.applyOutcome(this.actions.mixedPractice(items, index));
   }
 
   // 首页错词本的一键重练：同样是临时队列，不消耗每日轮次
   private startPinnedReview(): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    const keys = this.store.pinnedWords(user.id);
-    if (keys.length === 0) {
-      this.toast(this.t('No pinned words yet', '还没有固定的错词'));
-      this.bump();
-      return;
-    }
-    const reason = this.store.startQuickReview(user.id, keys);
-    if (reason.length > 0) {
-      this.toast(this.reasonText(reason));
-      this.bump();
-      return;
-    }
-    this.nav.enter(ROUTE_PRACTICE, ROUTE_MAIN, 1);
-    this.route = ROUTE_PRACTICE;
-    this.bump();
+    this.applyOutcome(this.actions.quickReview());
   }
 
   private leaveWeakStudy(): void {
@@ -721,39 +605,22 @@ struct Index {
 
   // 收藏夹点词：从该词起取一段学习，学完接着练这一段
   private startPinnedStudy(keys: string[], backRoute: string = ROUTE_USER): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
+    const outcome = this.actions.pinnedStudy(keys, backRoute);
+    // 这两个是视图态：学完后要接着练，且练的是这批词
+    if (outcome.route.length > 0) {
+      this.pinnedStudyKeys = keys;
+      this.weakPracticeAfter = true;
     }
-    const count = this.store.startPinnedStudy(user.id, keys);
-    if (count === 0) {
-      this.toast(this.t('No pinned words yet', '还没有固定的错词'));
-      this.bump();
-      return;
-    }
-    this.pinnedStudyKeys = keys;
-    this.nav.enter(ROUTE_WEAK_STUDY, backRoute);
-    this.weakPracticeAfter = true;
-    this.route = ROUTE_WEAK_STUDY;
-    this.bump();
+    this.applyOutcome(outcome);
   }
 
   private startPinnedPractice(): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    const reason = this.store.startQuickReview(user.id, this.pinnedStudyKeys);
-    if (reason.length > 0) {
-      this.toast(this.reasonText(reason));
+    const outcome = this.actions.pinnedPractice(this.pinnedStudyKeys);
+    const leave = outcome.leaveOnFailure;
+    this.applyOutcome(outcome);
+    if (leave) {
       this.leaveWeakStudy();
-      return;
     }
-    this.nav.enter(ROUTE_PRACTICE, ROUTE_USER, 1);
-    this.route = ROUTE_PRACTICE;
-    this.bump();
   }
 
   // 卡片示例：内容每次随机生成，全程不写 state、不落盘
@@ -830,16 +697,23 @@ struct Index {
     this.applyOutcome(await this.actions.importFromPasted(text, targetLibraryId));
   }
 
-  // 动作层只给结果，显示留在视图：缺词要弹结果层，其余走 toast
+  // 动作层只给结果与跳转意图，显示与导航执行留在视图
   private applyOutcome(outcome: ActionOutcome): void {
-    if (outcome.report !== undefined) {
-      this.showImportResult(outcome.report);
-      return;
-    }
     if (outcome.message.length > 0) {
       this.toast(outcome.message, outcome.record);
     }
-    if (outcome.changed) {
+    if (outcome.report !== undefined) {
+      this.showImportResult(outcome.report);
+    }
+    if (outcome.route.length > 0) {
+      if (outcome.replace) {
+        this.nav.replace(outcome.route, outcome.backTo, outcome.tab);
+      } else {
+        this.nav.enter(outcome.route, outcome.backTo, outcome.tab);
+      }
+      this.route = outcome.route;
+    }
+    if (outcome.changed || outcome.route.length > 0) {
       this.bump();
     }
   }
