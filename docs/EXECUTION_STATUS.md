@@ -1081,6 +1081,23 @@
 - 真机待验：卡片深链进设置（有/无密码）、用户页回链落在「显示与发音」、设置菜单三个词典入口、导入结果页的「缺词清单」入口。
 - 战略备注：批次③的收益明显小于① ②——剩下的都是“设 route + 写视图态”，没有可搬的业务逻辑。`Index` 再往下降只能拆 `build()` 里的 20 个路由分支（属于组件化改造，不是搬方法能解决的），不建议为凑行数硬拆。
 
+#### P1-2 中期：revision 迁到全局状态计数（代码完成，待真机）
+
+- 背景：`revision` 一直靠「谁改状态谁记得调 `Index.bump()`」。漏调就停在旧数据——`TodayView` 就出过一次（B3-2 只能算短期止血：给它补了一份 `onChange`）。
+- 新增 `common/StateRevision.ets`：
+  - `bumpStateRevision()`：**合并通知**——一个宏任务内只推一次。一次答题会连标 2–3 个脏域，逐个通知会让记录页这类重页面重复全量重算。
+  - `ensureStateRevision()`：必须在组件挂载前建键，否则 `@StorageProp` 可能订阅不上。入口在 `WordsAbility.onCreate`，`Index.aboutToAppear` 再确认一次。
+- `PersistenceStore` 的 9 个 `mark*Dirty` 统一调 `touched()` → 推版本号。**标脏 = 数据真变了 = 视图必须重算**，这条约束从此由数据层自己保证，调用方不需要知道有这个计数器。
+- 18 个视图：`@Prop revision` → `@StorageProp('stateRev')`（8 个带 `@Watch` 的、10 个只靠 prop 变化重渲染的）。
+- `Index`：删掉 `@State revision` 与 23 处 `revision: this.revision` 传参；`bump()` 末尾改调 `bumpStateRevision()`（它仍负责语言/用户变更的 `pageGen`）。
+- 覆盖范围（诚实说明，没有一次性包圆）：
+  - 数据写入（item / score / graduated / phoneme / dayScore / round / dictionary / library）→ 自动通知 ✓
+  - 导航 + 设置/用户/PIN/消息写入 → 仍走 `Index.bump()`。这些域没有细粒度标脏（每次 flush 都无条件置脏），行为与改动前一致，没有变差。
+  - 定时器里的 `save()` 不标脏 → 不通知（与改动前一致；否则记录页会被每分钟一次的全量重算拖死）。
+- 收益：一次操作里的多次通知被合并成一次；数据层写入不再依赖调用方记得 bump。
+- 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；18 个视图 + `PersistenceStore` + `Index` 诊断零错误。
+- 真机待验：【重点】① 答题后回记录页数字是否变；② 切用户/切语言后整页文案与数据；③ 收藏星标点完立刻变；④ 设置改完返回不丢；⑤ 词典增删改后列表刷新；⑥ 导入完成后的列表；⑦ 连续快速答题时录屏看是否有掉帧（合并通知应比原来更少重算）。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

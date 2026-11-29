@@ -39,7 +39,7 @@ const PAGE_SIZE: number = 20;
 @Component
 export struct RecordsView {
   store: AppStore = AppStore.get();
-  @Prop @Watch('onRevisionChanged') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevisionChanged') revision: number = 0;
   // 常驻 Tabs 下 revision 变化会在后台触发本组件；不可见时推迟到 active 变真再算
   @Prop @Watch('onActiveChanged') active: boolean = true;
   @StorageProp('audioBusy') audioBusy: boolean = false;

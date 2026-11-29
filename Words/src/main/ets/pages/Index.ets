@@ -27,6 +27,7 @@ import { MessagesView } from './../view/MessagesView';
 import { ConfirmDialog } from './../view/ConfirmDialog';
 import { ImportResultDialog } from './../view/ImportResultDialog';
 import { tr } from './../common/I18n';
+import { bumpStateRevision, ensureStateRevision } from './../common/StateRevision';
 import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
 import { ActionOutcome, BackupPrompt, IndexActions } from './IndexActions';
 import {
@@ -66,8 +67,6 @@ import {
 struct Index {
   private store: AppStore = AppStore.get();
   @State ready: boolean = false;
-  // 数据/界面版本号：写操作或导航后 +1，驱动各 Tab 子视图重新读取 store（不销毁 Tabs）
-  @State revision: number = 0;
   @State tab: number = 1;
   @State route: string = ROUTE_BOOT;
   @State routeSymbol: string = '';
@@ -113,6 +112,8 @@ struct Index {
   @StorageProp('cardRouteSeq') @Watch('onCardRoute') cardRouteSeq: number = 0;
 
   aboutToAppear(): void {
+    // 双保险：Ability 已经建好，这里再确认一次（热重载/异常路径下 Ability 可能没重新走 onCreate）
+    ensureStateRevision();
     applyTheme(this.isDark);
     this.uiLang = this.store.state.settings.uiLanguage;
     this.uiUser = this.store.state.activeUserId;
@@ -284,7 +285,8 @@ struct Index {
     }
     // 顶部用户名是构建期算出的裸字符串，只有写回 @State 才能让那个 chip 重绘
     this.activeUserName = this.userNameOfActive();
-    this.revision += 1;
+    // 通知全部视图重算：数据层的标脏也会推同一个计数，这里只需管导航与设置/用户类写入
+    bumpStateRevision();
   }
 
   // tab 与导航栈保持同步：手动切标签后返回主界面才能回到原标签
@@ -795,7 +797,6 @@ struct Index {
         })
       } else if (this.route === ROUTE_USER) {
         UserView({
-          revision: this.revision,
           onBack: () => this.goMain(1),
           onSwitch: (userId: string) => {
             this.switchUser(userId);
@@ -815,20 +816,17 @@ struct Index {
         })
       } else if (this.route === ROUTE_ROUND_WORDS) {
         RoundWordsView({
-          revision: this.revision,
           onBack: () => this.goMain(1),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_ROUND_WORDS)
         })
       } else if (this.route === ROUTE_FAVORITES) {
         FavoritesView({
-          revision: this.revision,
           onBack: () => this.back(),
           onStartPinnedStudy: (keys: string[]) => this.startPinnedStudy(keys, ROUTE_FAVORITES),
           onChange: () => this.bump()
         })
       } else if (this.route === ROUTE_USER_LIBRARIES) {
         UserLibrariesView({
-          revision: this.revision,
           onBack: () => this.back(),
           onOpenLibrary: (libraryId: string) => {
             this.routeLibraryId = libraryId;
@@ -866,7 +864,6 @@ struct Index {
         this.cardDemoView()
       } else if (this.route === ROUTE_CARD) {
         CardView({
-          revision: this.revision,
           cardKind: this.currentCardKind(),
           cardKey: this.currentCardKey(),
           cardIndex: this.cardIndex,
@@ -892,7 +889,6 @@ struct Index {
         })
       } else if (this.route === ROUTE_SOUND_PRACTICE) {
         SoundPracticeView({
-          revision: this.revision,
           symbol: this.routeSymbol,
           symbols: this.soundSymbols,
           onBack: () => this.back(),
@@ -901,7 +897,6 @@ struct Index {
         })
       } else if (this.route === ROUTE_PIN) {
         PinView({
-          revision: this.revision,
           onSuccess: () => {
             this.settingsSection = '';
             this.nav.replace(ROUTE_SETTINGS, this.nav.backTo());
@@ -912,7 +907,6 @@ struct Index {
         })
       } else if (this.route === ROUTE_LIBRARY) {
         LibraryDetailView({
-          revision: this.revision,
           libraryId: this.routeLibraryId,
           onBack: () => this.closeLibrary(),
           onOpenUnit: (libraryId: string, unitId: string) => {
@@ -925,13 +919,11 @@ struct Index {
         })
       } else if (this.route === ROUTE_REPORT) {
         ReportView({
-          revision: this.revision,
           onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_REPORT)
         })
       } else if (this.route === ROUTE_LIBRARY_MANAGE) {
         LibraryManageView({
-          revision: this.revision,
           libraryId: this.routeLibraryId,
           onBack: () => this.back(),
           onImportUnits: (libraryId: string) => this.importWords(libraryId),
@@ -949,7 +941,6 @@ struct Index {
         })
       } else if (this.route === ROUTE_UNIT) {
         UnitDetailView({
-          revision: this.revision,
           libraryId: this.routeLibraryId,
           unitId: this.routeUnitId,
           onBack: () => this.back(),
@@ -961,7 +952,6 @@ struct Index {
         })
       } else if (this.route === ROUTE_DICTIONARY) {
         DictionaryView({
-          revision: this.revision,
           startSpec: this.dictSpecMode,
           prefillWord: this.dictAddWord,
           titleText: this.dictTitle,
@@ -972,14 +962,12 @@ struct Index {
         })
       } else if (this.route === ROUTE_CARD_CONFIG) {
         CardConfigView({
-          revision: this.revision,
           formId: this.cardFormId,
           onBack: () => this.goMain(1),
           onChange: () => this.bump()
         })
       } else if (this.route === ROUTE_SETTINGS) {
         SettingsView({
-          revision: this.revision,
           backTick: this.settingsBackTick,
           initialSection: this.settingsSection,
           onSectionChange: (section: string) => {
@@ -1016,7 +1004,6 @@ struct Index {
         })
       } else if (this.route === ROUTE_MESSAGES) {
         MessagesView({
-          revision: this.revision,
           onBack: () => this.back(),
           onReview: () => this.startReview(),
           onExportBackup: () => {
@@ -1041,7 +1028,6 @@ struct Index {
   cardDemoView() {
     if (this.demoType === DEMO_WORD_CARD || this.demoType === DEMO_SOUND_VIEW_CARD) {
       CardView({
-        revision: this.revision,
         demo: true,
         cardKind: this.demoCardKind(),
         cardKey: this.demoCardKey(),
@@ -1062,7 +1048,6 @@ struct Index {
       })
     } else if (this.demoType === DEMO_SOUND_CARD) {
       SoundPracticeView({
-        revision: this.revision,
         symbol: this.routeSymbol,
         symbols: this.soundSymbols,
         onBack: () => this.back(),
@@ -1185,7 +1170,6 @@ struct Index {
       Tabs({ barPosition: BarPosition.End, index: this.tab, controller: this.tabsController }) {
         TabContent() {
           SoundsView({
-            revision: this.revision,
             onOpenSound: (symbol: string) => {
               this.selectTab(0);
               this.startCard(ItemKind.PHONEME, symbol, ROUTE_MAIN);
@@ -1202,7 +1186,6 @@ struct Index {
           Column() {
             ForEach([this.todayKey], (key: number) => {
               TodayView({
-              revision: this.revision,
               onStudy: () => this.startStudy(),
               onOpenReport: () => {
                 this.nav.enter(ROUTE_REPORT, ROUTE_MAIN);
@@ -1235,7 +1218,6 @@ struct Index {
 
         TabContent() {
           RecordsView({
-            revision: this.revision,
             active: this.route === ROUTE_MAIN && this.tab === 2,
             onOpenCards: (items: CardTarget[], index: number) => this.openCardList(items, index),
             onPracticeFrom: (items: CardTarget[], index: number) => this.practiceFromCards(items, index),

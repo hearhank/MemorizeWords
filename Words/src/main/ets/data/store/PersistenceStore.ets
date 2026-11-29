@@ -5,6 +5,7 @@ import { AppDatabase } from '../AppDatabase';
 import { SAVE_RETRY_LIMIT, retryDelayMs } from '../SaveRetry';
 import { clearPendingMerge, hasPendingMerge, markPendingMerge, readLegacyState } from '../StateFiles';
 import { StoreHost } from './StoreHost';
+import { bumpStateRevision } from '../../common/StateRevision';
 
 const STATE_FILE = 'memorize-state.json';
 // 状态变化先合并，避免答题时每个操作都同步全量写盘
@@ -130,42 +131,57 @@ export class PersistenceStore {
   markDictionaryDirty(): void {
     this.dirty.dictionary = true;
     this.host.markCardDirty();
+    this.touched();
   }
 
   markDictionaryEditsDirty(): void {
     this.dirty.dictionaryEdits = true;
     this.host.markCardDirty();
+    this.touched();
   }
 
   // 记录页数据只写 round_log，不影响卡片快照
   markRoundsDirty(): void {
     this.dirty.rounds = true;
+    this.touched();
   }
 
   markDayScoresDirty(): void {
     this.dirty.dayScores = true;
+    this.touched();
   }
 
   markPhonemeStatesDirty(): void {
     this.dirty.phonemeStates = true;
+    this.touched();
   }
 
   markTypeScoresDirty(): void {
     this.dirty.typeScores = true;
+    this.touched();
   }
 
   markGraduatedWordsDirty(): void {
     this.dirty.graduatedWords = true;
+    this.touched();
   }
 
   markItemStatesDirty(): void {
     this.dirty.itemStates = true;
+    this.touched();
+  }
+
+  // 标脏 = 数据真变了 = 视图必须重算。放在这里而不是靠调用方记得 bump()：
+  // 调用方漏一次就是界面停在旧数据，而那类漏调在工程里已经真实发生过。
+  private touched(): void {
+    bumpStateRevision();
   }
 
   markLibrariesDirty(): void {
     this.dirty.libraries = true;
     // 词库内容的版本号：视图拿它做缓存失效信号，与脏标记同源就不会漏刷
     this.librariesVersion += 1;
+    this.touched();
   }
 
   librariesVersionOf(): number {

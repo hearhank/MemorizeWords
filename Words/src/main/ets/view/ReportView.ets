@@ -9,7 +9,7 @@ import { isChinese, tr } from '../common/I18n';
 @Component
 export struct ReportView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   onBack: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
 

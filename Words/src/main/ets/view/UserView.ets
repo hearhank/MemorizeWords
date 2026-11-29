@@ -8,7 +8,7 @@ const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
 @Component
 export struct UserView {
   store: AppStore = AppStore.get();
-  @Prop @Watch('onRevisionChanged') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevisionChanged') revision: number = 0;
   onBack: () => void = () => {};
   onSwitch: (userId: string) => void = () => {};
   onOpenFavorites: () => void = () => {};

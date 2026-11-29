@@ -8,7 +8,7 @@ import { isChinese, tr } from '../common/I18n';
 @Component
 export struct SoundsView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   onOpenSound: (symbol: string) => void = () => {};
   onOpenLetter: (letter: string) => void = () => {};
 

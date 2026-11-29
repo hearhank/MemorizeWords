@@ -7,7 +7,7 @@ import { tr } from '../common/I18n';
 @Component
 export struct RoundWordsView {
   store: AppStore = AppStore.get();
-  @Prop @Watch('onRevisionChanged') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevisionChanged') revision: number = 0;
   onBack: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
   @State words: CardWord[] = [];

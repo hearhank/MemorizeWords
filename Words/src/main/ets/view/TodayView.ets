@@ -6,7 +6,7 @@ import { tr } from '../common/I18n';
 @Component
 export struct TodayView {
   store: AppStore = AppStore.get();
-  @Prop @Watch('onRevisionChanged') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevisionChanged') revision: number = 0;
   onStudy: () => void = () => {};
   onOpenReport: () => void = () => {};
   onOpenChart: () => void = () => {};

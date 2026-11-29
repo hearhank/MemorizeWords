@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { AppStore } from '../data/AppStore';
 import { resetAudioBusy } from '../common/AudioState';
+import { ensureStateRevision } from '../common/StateRevision';
 import { CARD_LINK_CONFIG } from '../logic/Routes';
 
 const DOMAIN = 0x0000;
@@ -10,6 +11,8 @@ const DOMAIN = 0x0000;
 export default class WordsAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+    // 全局状态版本号必须在任何视图挂载前存在，否则 @StorageProp 订阅不上
+    ensureStateRevision();
     this.applyWantRoute(want);
   }
 

@@ -22,7 +22,7 @@ function shufflePractice(items: string[]): string[] {
 @Component
 export struct SoundPracticeView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   symbol: string = '';
   symbols: string[] = [];
   onBack: () => void = () => {};

@@ -7,7 +7,7 @@ import { tr } from '../common/I18n';
 @Component
 export struct MessagesView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   onBack: () => void = () => {};
   onReview: () => void = () => {};
   onExportBackup: () => void = () => {};

@@ -5,7 +5,7 @@ import { KeyboardAvoidMode } from '@kit.ArkUI';
 @Component
 export struct PinView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   onSuccess: () => void = () => {};
   onBack: () => void = () => {};
   @State pin: string = '';

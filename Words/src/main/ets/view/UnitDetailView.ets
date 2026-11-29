@@ -8,7 +8,7 @@ import { tr } from '../common/I18n';
 @Component
 export struct UnitDetailView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   libraryId: string = '';
   unitId: string = '';

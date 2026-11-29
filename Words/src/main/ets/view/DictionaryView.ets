@@ -30,7 +30,7 @@ const SEARCH_DEBOUNCE_MS: number = 200;
 @Component
 export struct DictionaryView {
   store: AppStore = AppStore.get();
-  @Prop @Watch('onRevision') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevision') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 从“缺 X 个词”进入时直接打开词条规范
   startSpec: boolean = false;

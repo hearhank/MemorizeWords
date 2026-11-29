@@ -8,7 +8,7 @@ import { PasteImportDialog } from './PasteImportDialog';
 @Component
 export struct LibraryManageView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   libraryId: string = '';
   onBack: () => void = () => {};
   onImportUnits: (libraryId: string) => Promise<void> = async () => {};

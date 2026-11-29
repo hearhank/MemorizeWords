@@ -7,7 +7,7 @@ import { tr } from '../common/I18n';
 @Component
 export struct LibraryDetailView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   libraryId: string = '';
   onBack: () => void = () => {};
   onOpenUnit: (libraryId: string, unitId: string) => void = () => {};

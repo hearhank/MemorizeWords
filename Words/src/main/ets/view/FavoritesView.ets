@@ -7,7 +7,7 @@ import { tr } from '../common/I18n';
 @Component
 export struct FavoritesView {
   store: AppStore = AppStore.get();
-  @Prop @Watch('onRevisionChanged') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevisionChanged') revision: number = 0;
   onBack: () => void = () => {};
   onStartPinnedStudy: (keys: string[]) => void = () => {};
   onChange: () => void = () => {};

@@ -22,7 +22,7 @@ const EXAMPLE_LIMIT: number = 4;
 @Component
 export struct CardView {
   store: AppStore = AppStore.get();
-  @Prop revision: number = 0;
+  @StorageProp('stateRev') revision: number = 0;
   @Prop cardKind: string = 'word';
   @Prop @Watch('onCardChanged') cardKey: string = '';
   @Prop cardIndex: number = 0;

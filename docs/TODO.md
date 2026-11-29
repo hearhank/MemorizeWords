@@ -220,7 +220,7 @@
   - 分三批，每批独立回归：① 导入导出与备份（`importWords` / `importPastedWords` / `importBackup` / `exportBackup` / 导入结果弹窗）→ ② 学习入口（`startStudy` / `startReview` / `startWeakStudy` / `startPinnedStudy` / `startMixedPractice`）→ ③ 设置与词典入口（`openSettings` / `openDictionary` / `openDictionaryAdd` / `openMissingDictionary`）。
   - 风险：UI 层无自动化，只能逐路由点验；不要一次搬完，也不要在搬的过程中顺手改行为。
   - `@State cardStack/cardIndex` **不要**挪进类里：渲染依赖 @State 观测，挪走会静默不刷新。
-- [ ] **P1-2 中期：`revision` 迁到 `AppStorage` 计数**。现在靠“谁改状态谁记得 bump”，`TodayView` 已用 `onChange` 止血，但口径仍分散。目标是写操作在 store 内部统一自增（照抄 `cardRouteSeq` 的成熟模式），把 20 个 `@Prop revision` 换掉。
+- [x] **P1-2 中期：`revision` 迁到 `AppStorage` 计数**（2026-11-29 完成）。`common/StateRevision.ets` + `PersistenceStore` 标脏即通知 + 18 个视图改 `@StorageProp`；设置/用户/消息类写入仍走 `Index.bump()`（这些域没有细粒度标脏）。
 - [ ] **一级页「在线查词」并入「数据与工具」**：做完是 6 → 5 项。需把查词块（物理位置在数据块之前）搬到卡片示例之后，否则分区内顺序是“查词打头”。收益小、改动在 2017 行的 `SettingsView` 里，留到下次动设置页时顺手做。
 - [x] ~~S1 家长 PIN 加固（PBKDF2 取代 `parentPin` 明文）~~ —— **Han 明确不做**（2026-11-29）。`Models.ets` 的 `parentPin: '1234'` 明文默认值保留；以后不要再当遗留项反复提。
 - [ ] 设置页重构的真机走查（7 项）见 `docs/settings-reorg-plan.md` 第七节。

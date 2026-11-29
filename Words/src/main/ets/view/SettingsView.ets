@@ -16,7 +16,7 @@ import { WordLookupDialog } from './WordLookupDialog';
 @Component
 export struct SettingsView {
   store: AppStore = AppStore.get();
-  @Prop @Watch('onRevisionChanged') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevisionChanged') revision: number = 0;
   @Prop @Watch('onBackTick') backTick: number = 0;
   onSectionChange: (section: string) => void = () => {};
   onBack: () => void = () => {};
