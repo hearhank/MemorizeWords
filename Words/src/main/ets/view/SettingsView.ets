@@ -1,6 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { UserProfile, Library, Settings, MAX_TTS_RATE, MIN_TTS_RATE, ttsPersonOf, ttsRateOf } from '../model/Models';
-import { AudioFacade } from '../service/AudioFacade';
+import { UserProfile, Library, Settings } from '../model/Models';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings } from '../logic/Scheduler';
@@ -8,8 +7,7 @@ import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
-import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
-import { AppButton, Chip, Palette, SectionTitle, SpeakerButton, Tag } from '../common/Ui';
+import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { PasteImportDialog } from './PasteImportDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 
@@ -55,12 +53,6 @@ export struct SettingsView {
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
-  // TTS：本地镜像 + 设备音色列表（只在 aboutToAppear 拉一次，listVoices 是 IPC）
-  @State ttsRateValue: number = 1;
-  @State ttsPersonValue: number = 0;
-  @State ttsVoices: TtsVoice[] = [];
-  @State voiceBusy: boolean = false;
-  @StorageProp('audioBusy') audioBusy: boolean = false;
   @State studyMode: string = 'mixed';
   @State ipaAccent: string = 'uk';
   @State showMeaningCn: boolean = false;
@@ -135,9 +127,6 @@ export struct SettingsView {
     this.lookupHosts = settings.lookupHosts;
     this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
     this.refreshLists();
-    AudioFacade.englishVoices().then((voices: TtsVoice[]) => {
-      this.ttsVoices = sortVoices(voices);
-    });
   }
 
   // 系统返回键在二级页时只回到设置列表，不直接退出设置
@@ -163,9 +152,6 @@ export struct SettingsView {
     this.showMeaningCn = this.store.settings().showMeaningCn;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.syncRoundSettings();
-    const active = this.store.activeUser();
-    this.ttsRateValue = ttsRateOf(active);
-    this.ttsPersonValue = ttsPersonOf(active);
   }
 
   private changeStudyMode(mode: string): void {
@@ -532,92 +518,6 @@ export struct SettingsView {
     }
   }
 
-  private async installVoice(): Promise<void> {
-    const ok = await AudioFacade.installEnglishVoice();
-    this.onToast(ok
-      ? this.t('English voice is ready', '英文语音已就绪')
-      : this.t('Could not install the English voice', '无法安装英文语音'));
-  }
-
-  private setTtsRate(rate: number): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      return;
-    }
-    this.ttsRateValue = rate;
-    const person = this.ttsPersonValue;
-    this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      AudioFacade.configure(rate, person);
-      this.onChange();
-    });
-  }
-
-  // 拖动只改本地显示，松手或点击轨道后才写入
-  private onSpeedChange(value: number, mode: SliderChangeMode): void {
-    const rate = Math.round(value * 10) / 10;
-    if (rate !== this.ttsRateValue) {
-      this.ttsRateValue = rate;
-    }
-    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      this.setTtsRate(rate);
-    }
-  }
-
-  private setTtsVoice(person: number): void {
-    const user = this.store.activeUser();
-    if (!user) {
-      return;
-    }
-    this.ttsPersonValue = person;
-    const rate = this.ttsRateValue;
-    this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      AudioFacade.configure(rate, person);
-      this.onChange();
-    });
-  }
-
-  private previewVoice(): void {
-    AudioFacade.configure(this.ttsRateValue, this.ttsPersonValue);
-    AudioFacade.speak('Hello, this is your reading voice.');
-  }
-
-  // 「需下载」的 chip：按 person 下载该音色，完成后刷新列表
-  private async fetchVoice(person: number): Promise<void> {
-    if (this.voiceBusy) {
-      return;
-    }
-    this.voiceBusy = true;
-    try {
-      const ok = await AudioFacade.installVoice(person);
-      this.onToast(ok
-        ? this.t('Voice is ready', '语音已就绪')
-        : this.t('Could not download this voice', '无法下载该语音'));
-      const voices = await AudioFacade.englishVoices();
-      this.ttsVoices = sortVoices(voices);
-    } finally {
-      this.voiceBusy = false;
-    }
-  }
-
-  private voiceLabel(voice: TtsVoice): string {
-    const n = `${voice.person}`;
-    const gender = voice.gender.toLowerCase();
-    if (gender === 'female') {
-      return this.t(`Female voice · ${n}`, `女声 · ${n}`);
-    }
-    if (gender === 'male') {
-      return this.t(`Male voice · ${n}`, `男声 · ${n}`);
-    }
-    return this.t(`Voice · ${n}`, `音色 · ${n}`);
-  }
-
-  private voiceNote(voice: TtsVoice): string {
-    if (!voice.installed) {
-      return this.t('Needs download', '需下载');
-    }
-    return voice.description.length > 0 ? voice.description : this.t('Installed', '已安装');
-  }
-
   private async savePin(): Promise<void> {
     if (this.newPin.length !== 4) {
       this.pinError = this.t('PIN must be 4 digits', '密码必须是 4 位数字');
@@ -807,18 +707,11 @@ export struct SettingsView {
             .width('100%')
           }
 
-          Text(this.t(`Speech speed and voice apply to ${this.activeLearnerName()} only; everything else on this page applies to every learner.`,
-            `朗读速度与朗读声音仅对 ${this.activeLearnerName()} 生效，本页其余设置对所有学习者生效。`))
+          Text(this.t('These display and language options apply to every learner on this device.',
+            '以下显示与语言选项对这台设备上的所有学习者生效。'))
             .fontSize(11)
             .fontColor(Palette.sub)
             .lineHeight(16)
-            .width('100%')
-            .visibility(this.shown('general'))
-
-          Text(this.t('Moved here from Study preferences and Lookup & voice.',
-            '内容原在「学习偏好」与「查词与发音」。'))
-            .fontSize(11)
-            .fontColor(Palette.sub)
             .width('100%')
             .visibility(this.shown('general'))
 
@@ -1500,113 +1393,6 @@ export struct SettingsView {
           }
           .width('100%')
           .visibility(this.shown('data'))
-
-          Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Voice', '发音') })
-
-            Row({ space: 12 }) {
-              Text(this.t('Reading speed', '朗读速度'))
-                .fontSize(14)
-                .fontColor(Palette.ink)
-                .layoutWeight(1)
-              Text(`${this.ttsRateValue.toFixed(1)}×`)
-                .fontSize(13)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
-
-            Slider({
-              value: this.ttsRateValue,
-              min: MIN_TTS_RATE,
-              max: MAX_TTS_RATE,
-              step: 0.1,
-              style: SliderStyle.OutSet
-            })
-              .width('100%')
-              .onChange((value: number, mode: SliderChangeMode) => {
-                this.onSpeedChange(value, mode);
-              })
-
-            Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
-              '作用于单词和例句朗读，音标录音保持原始速度。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .lineHeight(16)
-              .width('100%')
-
-            Text(this.t('Reading voice', '朗读声音'))
-              .fontSize(14)
-              .fontColor(Palette.ink)
-              .width('100%')
-
-            Flex({ wrap: FlexWrap.Wrap }) {
-              Column() {
-                Chip({
-                  label: this.t('Auto', '自动'),
-                  active: this.ttsPersonValue === 0,
-                  onTap: () => this.setTtsVoice(0)
-                })
-              }
-              .margin({ right: 8, bottom: 6 })
-
-              ForEach(this.ttsVoices, (voice: TtsVoice) => {
-                Column() {
-                  Chip({
-                    label: this.voiceLabel(voice),
-                    note: this.voiceNote(voice),
-                    active: this.ttsPersonValue === voice.person,
-                    onTap: () => {
-                      if (voice.installed) {
-                        this.setTtsVoice(voice.person);
-                      } else {
-                        this.fetchVoice(voice.person);
-                      }
-                    }
-                  })
-                }
-                .margin({ right: 8, bottom: 6 })
-              }, (voice: TtsVoice) => `voice_${this.ttsPersonValue}_${voice.person}_${voice.installed}`)
-            }
-            .width('100%')
-
-            Row({ space: 12 }) {
-              SpeakerButton({
-                canPlay: !this.audioBusy,
-                diameter: 38,
-                onTap: () => this.previewVoice()
-              })
-              Text(this.t('Preview', '试听'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
-
-            AppButton({
-              label: this.t('Test English voice', '测试英文发音'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => {
-                AudioFacade.ensure();
-                AudioFacade.speak('Hello, let us learn some English words.');
-                this.onToast(this.t('Playing a test sentence', '正在播放测试语音'));
-              }
-            })
-            AppButton({
-              label: this.t('Install English voice', '安装英文语音'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => {
-                this.installVoice();
-              }
-            })
-            Text(this.t('The English voice model may need to be downloaded the first time.',
-              '首次使用时可能需要下载英文语音模型。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
-          }
-          .width('100%')
-          .visibility(this.shown('general'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Parent PIN', '家长密码') })

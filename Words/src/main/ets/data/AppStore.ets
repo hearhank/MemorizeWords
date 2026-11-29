@@ -714,6 +714,11 @@ export class AppStore implements StoreHost, ReminderContext {
 
   // 收藏项（含音标）：记录页与卡片页共用
   pinnedItems(userId: string): CardTarget[] {
+    // 示例模式的收藏只在内存里，读路径必须跟着切——否则 demoPins 与 pinnedWords 两套来源
+    // 会让“星标亮不亮”与“列表里有没有”各说一套（当前没有可见入口，属预防性一致）。
+    if (this.demo) {
+      return pinTargets(this.demoPins);
+    }
     return pinTargets(this.pinnedWords(userId));
   }
 

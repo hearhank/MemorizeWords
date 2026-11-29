@@ -58,12 +58,10 @@ export struct RecordsView {
   @State gradTotal: number = 0;
   // 列表在 refresh() 里现算并缓存，避免渲染期反复扫词库
   @State poolCache: PoolEntry[] = [];
-  @State favoriteCache: CardTarget[] = [];
   // 搜索框输入：只过滤当前列表，不重扫词库
   @State query: string = '';
-  // 过滤后的可见列表；poolCache / favoriteCache 保持已排序的全量，查词只做一遍子串匹配
+  // 过滤后的可见列表；poolCache 保持已排序的全量，查词只做一遍子串匹配
   @State visiblePool: PoolEntry[] = [];
-  @State visibleFavorites: CardTarget[] = [];
   // 当前展开了滑动操作的行（kind|key）；同一时间只允许一行
   @State openRowKey: string = '';
   // 行重建代数：ListItem 的滑动展开状态是组件内部状态，该 @State 改不动它；
@@ -138,9 +136,7 @@ export struct RecordsView {
     const dayEnd = dayEndOf(Date.now());
     if (id.length === 0) {
       this.poolCache = [];
-      this.favoriteCache = [];
       this.visiblePool = [];
-      this.visibleFavorites = [];
       this.poolTargetList = [];
       this.practiceTargetList = [];
       this.otherTotal = 0;
@@ -155,15 +151,28 @@ export struct RecordsView {
     this.weakTotal = filterEntries(entries, MODE_ERROR).length;
     this.gradTotal = filterEntries(entries, MODE_GRAD).length;
     this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode, this.libraryOrder());
-    this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
     this.refilter();
+  }
+
+  // 收藏列表直接读 store，不做缓存：
+  // 收藏量级是几十条，而缓存一旦不及时就会出现“点了收藏却看不到”“取消了还在列表里”。
+  // 收藏写入不会推 stateRev（pinnedWords 没有细粒度标脏），所以靠 pinTick 自触发重渲染。
+  private favoritesNow(): CardTarget[] {
+    const id = this.userId();
+    if (id.length === 0) {
+      return [];
+    }
+    return filterTargetsByQuery(favoriteItems(this.store.pinnedItems(id)), this.query);
+  }
+
+  private favoritesPage(): CardTarget[] {
+    return this.targetPage(this.favoritesNow());
   }
 
   // 只对已排好序的缓存做一遍查询过滤。点卡片与练习用的目标数组必须与可见列表同源，
   // 否则过滤后下标会错位到别的词上
   private refilter(): void {
     this.visiblePool = filterByQuery(this.poolCache, this.query);
-    this.visibleFavorites = filterTargetsByQuery(this.favoriteCache, this.query);
     const targets: CardTarget[] = [];
     const practice: CardTarget[] = [];
     for (const entry of this.visiblePool) {
@@ -202,8 +211,9 @@ export struct RecordsView {
     return id.length > 0 && this.store.isPinnedItem(id, item.kind, item.key);
   }
 
-  // 收藏开关只翻转星标，不重算 favoriteCache也不重排列表：
-  // 行留到下次 refresh 才出现/消失，用户在同一位置再点一次就能反悔
+  // 收藏开关：推进 pinTick 让整页重算。
+  // 收藏 tab 的列表是渲染期直接读 store 的，所以取消收藏会当场消失；
+  // 学习列表里收藏后切过去也能立即看到——不再需要“等下一次 refresh”。
   private togglePin(item: CardTarget): void {
     const id = this.userId();
     if (id.length === 0) {
@@ -276,7 +286,7 @@ export struct RecordsView {
   // 当前 tab 的条目总数
   private total(): number {
     if (this.tab === TAB_FAVORITE) {
-      return this.visibleFavorites.length;
+      return this.favoritesNow().length;
     }
     return this.visiblePool.length;
   }
@@ -434,7 +444,10 @@ export struct RecordsView {
         onPick: (word: string) => this.openPickedWord(word),
         onManualAdd: (word: string) => this.openManualAdd(word),
         onEditWord: (word: string) => this.openEditWord(word),
-        onToast: (message: string) => this.onToast(message)
+        onToast: (message: string) => this.onToast(message),
+        onClosed: (): void => {
+          this.closeSearch();
+        }
       }),
       autoCancel: true,
       alignment: DialogAlignment.Center,
@@ -444,8 +457,9 @@ export struct RecordsView {
     dialog.open();
   }
 
-  // 编辑词条：先关搜索弹层再开表单（两个 customStyle 弹层叠在一起的关闭顺序不可控）
-  private openEditWord(word: string): void {
+  // 弹窗由本页持有并关闭：@CustomDialog 注入的 controller 不可用，
+  // 让弹层自己调 controller.close() 会静默失败（✕ 与「关闭」按钮都点不动）
+  private closeSearch(): void {
     try {
       if (this.searchDialog !== null) {
         this.searchDialog.close();
@@ -453,6 +467,11 @@ export struct RecordsView {
       }
     } catch (error) {
     }
+  }
+
+  // 编辑词条：先关搜索弹层再开表单（两个 customStyle 弹层叠在一起的关闭顺序不可控）
+  private openEditWord(word: string): void {
+    this.closeSearch();
     const dialog = new CustomDialogController({
       builder: WordLookupDialog({
         initialWord: word,
@@ -479,24 +498,12 @@ export struct RecordsView {
 
   // 先关弹层再开卡片：打开卡片会切 route，本页当场销毁
   private openPickedWord(word: string): void {
-    try {
-      if (this.searchDialog !== null) {
-        this.searchDialog.close();
-        this.searchDialog = null;
-      }
-    } catch (error) {
-    }
+    this.closeSearch();
     this.onOpenCards([{ kind: ItemKind.WORD, key: normWord(word) }], 0);
   }
 
   private openManualAdd(word: string): void {
-    try {
-      if (this.searchDialog !== null) {
-        this.searchDialog.close();
-        this.searchDialog = null;
-      }
-    } catch (error) {
-    }
+    this.closeSearch();
     const dialog = new CustomDialogController({
       builder: WordLookupDialog({
         initialWord: word,
@@ -841,9 +848,9 @@ export struct RecordsView {
 
   @Builder
   favoriteList() {
-    ForEach(this.targetPage(this.visibleFavorites), (item: CardTarget, index: number) => {
+    ForEach(this.favoritesPage(), (item: CardTarget, index: number) => {
       ListItem() {
-        this.simpleRow(this.visibleFavorites, item, index)
+        this.simpleRow(item, index)
       }
       .id(this.rowNodeId(item.kind, item.key))
       .swipeAction({
@@ -881,7 +888,7 @@ export struct RecordsView {
   }
 
   @Builder
-  simpleRow(items: CardTarget[], item: CardTarget, index: number) {
+  simpleRow(item: CardTarget, index: number) {
     Row({ space: 10 }) {
       Column({ space: 3 }) {
         Row({ space: 8 }) {
@@ -922,7 +929,7 @@ export struct RecordsView {
           this.resetSwipe();
           return;
         }
-        this.onOpenCards(items, this.pageIndex() * PAGE_SIZE + index);
+        this.onOpenCards(this.favoritesNow(), this.pageIndex() * PAGE_SIZE + index);
       })
 
       SpeakerButton({

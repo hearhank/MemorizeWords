@@ -356,6 +356,8 @@ struct Index {
   }
 
   private goMain(tabIndex: number): void {
+    // 回主界面必定退出卡片示例：示例态残留时收藏与在线加词只写内存，重启即丢
+    this.store.endDemo();
     this.tab = tabIndex;
     try {
       this.tabsController.changeIndex(tabIndex);
@@ -811,7 +813,6 @@ struct Index {
             this.route = ROUTE_USER_LIBRARIES;
             this.bump();
           },
-          onOpenSettings: () => this.openSettings('general'),
           onChange: () => this.bump()
         })
       } else if (this.route === ROUTE_ROUND_WORDS) {

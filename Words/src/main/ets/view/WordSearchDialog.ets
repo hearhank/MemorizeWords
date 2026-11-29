@@ -30,6 +30,9 @@ export struct WordSearchDialog {
   // 编辑词条：密码验证通过后交给外层打开录入表单
   onEditWord: (word: string) => void = () => {};
   onToast: (message: string) => void = () => {};
+  // 由父组件持有的 controller 关闭弹窗：@CustomDialog 注入的 controller 在这里不可用，
+  // 原先的 ✕ 与「关闭」按钮点了没反应就是这个原因
+  onClosed: () => void = () => {};
   // 外部带入的查询词（记录页把搜索框内容带进来），非空时直接出结果
   initialQuery: string = '';
 
@@ -258,9 +261,7 @@ export struct WordSearchDialog {
           .padding({ left: 8, right: 8 })
           .onClick(() => {
             this.token += 1;
-            if (this.controller) {
-              this.controller.close();
-            }
+            this.onClosed();
           })
       }
       .width('100%')
@@ -373,9 +374,7 @@ export struct WordSearchDialog {
         fg: Palette.primary,
         onTap: () => {
           this.token += 1;
-          if (this.controller) {
-            this.controller.close();
-          }
+          this.onClosed();
         }
       })
     }

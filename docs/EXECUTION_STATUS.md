@@ -1098,6 +1098,66 @@
 - 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；18 个视图 + `PersistenceStore` + `Index` 诊断零错误。
 - 真机待验：【重点】① 答题后回记录页数字是否变；② 切用户/切语言后整页文案与数据；③ 收藏星标点完立刻变；④ 设置改完返回不丢；⑤ 词典增删改后列表刷新；⑥ 导入完成后的列表；⑦ 连续快速答题时录屏看是否有掉帧（合并通知应比原来更少重算）。
 
+#### 收藏不同步 / 星标不亮：示例模式泄漏（已修，待真机）
+
+- 现象（真机）：① 在「正常项」列表收藏 3 个词，它们没出现在「收藏」 tab；② 收藏 tab 里已有两项不显示黄色星标。用户未做过取消收藏。
+- 根因：**卡片示例的 `demo` 标志泄漏**。`isPinnedItem` / `togglePinnedItem` 在 demo 为 true 时读写内存 `demoPins`，而 `pinnedItems`（收藏列表的数据源）没有 demo 分支，读的是真实 `pinnedWords`。两个来源一旦不一致，就同时出现“星标亮但列表没有”和“列表里有但星标不亮”。而 `endDemo()` 原先只在系统返回的 POP 分支调用。
+- 三条修复（层次不同，互相兵底）：
+  1. `AppStore.pinnedItems` 补 demo 分支：读写必须同源，否则演示期间两套数据会各说一套。
+  2. `RecordsView.togglePin` 在学习列表收藏后立即重建 `favoriteCache/visibleFavorites`（不再等下一次 refresh）；在收藏 tab 里仍保持“先不消失”的反悔窗口。
+  3. `Index` 的 `goMain` / `popOr`（目标不是 card-demo）/ `selectTab` 都调 `endDemo()`：任何一次“离开示例子树”的导航都会自愈，不再靠某一条分支。
+- 影响面：示例态残留时，收藏与在线加词只会写内存，重启即丢——这不只是刷新问题，是数据丢失。
+- 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；改动文件无诊断。
+- 真机待验：① 进卡片示例逛一圈再退出来，在正常项收藏 3 个 → 收藏 tab 立即有 3 个且都亮星；② 重启后仍在；③ 收藏 tab 取消收藏后星标立刻灭、行不消失（反悔窗口）；④ 示例里点星标 → 收藏 tab（若仍可见）与星标同步，但退出示例后这些临时收藏消失。
+- 遗留观察：用户页的「收藏夹」（`FavoritesView`）仍只读 `pinnedWords`（单词，不含音标），与记录页的收藏 tab 是两套展示口径，本次未动。
+
+#### 收藏列表仍然不同步：缓存而非 demo（已修，待真机）
+
+- 反馈：上一轮修后仍然不正确——① 学习列表收藏的项进不了收藏 tab；② 在收藏 tab 取消收藏只灭星，行不消失。
+- 真正的根因：收藏 tab 的内容来自 `favoriteCache`/`visibleFavorites` 两个 `@State` 缓存，而它们只在 `refresh()` 里重算。“取消后不消失”最初还是有意为之的“反悔窗口”，但它把“列表内容不跟着 store 走”写成了常态，学习列表里的收藏也就滞后。上一轮的 `endDemo` 修复是真缺陷但不是这个现象的原因。
+- 改法：**收藏列表不再缓存**。`favoritesNow()` 每次渲染直接 `store.pinnedItems()` + 查询过滤；删除 `favoriteCache` / `visibleFavorites` 两个状态。`togglePin` 只推进 `pinTick`，重渲染自然读到新数据。
+- 行为变更（Han 确认）：在收藏 tab 取消收藏，行**立即消失**，不再保留“先不消失可反悔”的窗口；学习列表里收藏后切过去立即能看到。
+- 代价：每次渲染重新拼一次收藏数组；收藏量级是几十条，远小于记录页每次 refresh 扫的全量词库池，可忽略。
+- 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；`RecordsView` 无诊断。
+- 真机待验：① 学习列表收藏 3 个 → 切收藏 tab 立即有 3 个且都亮星；② 收藏 tab 取消一个 → 行立即消失；③ 重启后仍在；④ 收藏 tab 分页/搜索过滤仍正常。
+
+#### 误读复盘后的收尾（代码完成，待真机）
+
+Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。代码本身没有功能性 bug，但遗留三处要收拾：
+
+- **`Index` 的 `endDemo()` 从三处收回到一处**：只保留 `goMain`（语义最明确：回主界面 = 离开示例），删掉 `popOr` / `selectTab` 里那两条——它们防的是没被证实的泄漏路径，把副作用塞进通用导航路径不划算。系统返回的 POP 分支仍保留原有的 `endDemo()`。
+- **`FavoritesView` 统一到 `pinnedItems`**：原来只读 `pinnedWords`（单词、不含音标），与记录页的收藏 tab 是两套口径。现在两边同源，音标行按“主体 + 两个例词”渲染，星标改用 `Palette.star` 与记录页一致。
+  - 学习入口仍是单词限定：`startFrom` 只收 `ItemKind.WORD`（`startPinnedStudy` 会构建单词学习会话），点音标行会从它后面的单词开始。
+- 注释纠偏：`pinnedItems`、`favoritesNow`、`goMain` 三处把“真机上出现过”“demo 是根源”这类错误归因改成事实描述（示例态残留的后果是写入只落内存，与列表刷新无关）。
+
+- 保持现状（Han 确认）：搜索框继续同时过滤学习列表与收藏 tab；收藏 tab 取消后立即移除行。
+- 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；改动文件无诊断。
+- 待定：「已毕业」标签未做（Han 未确认）。建议给当天毕业行加一个与「抽查」「补考」并列的灰底标签，因为成排列表里“毕业”目前只有一个灰色时间，确实容易和收藏混淆。
+
+#### 搜索弹框关不掉（已修，待真机）
+
+- 现象：记录页点搜索开出的弹层，点 ✕ 与「关闭」都没反应。
+- 根因：`WordSearchDialog` 是唯一依赖 **@CustomDialog 注入的 `this.controller`** 关闭的弹层。这套工程的其他弹窗（`PasteImportDialog` / `WordLookupDialog`）都刻意改成“父组件持有 controller + `onClosed` 回调”，注释写的就是“避免注入的 controller 不可用”——搜索弹层漏了这一改，`controller.close()` 静默失败。
+- 改法：`WordSearchDialog` 新增 `onClosed` 回调，✕ 与「关闭」按钮都走它；`RecordsView` 新增 `closeSearch()`，把原来三处重复的 try/catch 关层代码收敛成一处。
+- 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；诊断零错误。
+- 真机待验：① ✕ 关闭；② 「关闭」按钮；③ 点遮罩关闭（`autoCancel`）；④ 关闭后再次打开能重新输入并再搜。
+
+#### 朗读设置搬到用户页（代码完成，待真机）
+
+- 需求：把「显示与发音」里的朗读设置（速度 + 音色）搬到用户信息页；用户可切换音色，但**不提供安装/下载入口**。
+- `view/UserView.ets`：
+  - 新增「朗读速度」滑杆（`MIN_TTS_RATE`–`MAX_TTS_RATE`，步长 0.1，拖动只改本地显示，松手/点轨道才写库）与「朗读声音」chips + 试听按钮，样式沿用本页闭眼回想的 chips 与记录页的语速块。
+  - 音色只列 `installed === true` 的项（`installedVoices()`）；`aboutToAppear` 拉一次 `AudioFacade.englishVoices()`，`stateRev` 变更时重新同步当前用户的速度/音色值。
+  - 列表为空/系统只有默认音色时，下方一行小字说明「只列系统已安装音色，如需更多请在系统设置 › 无障碍 › 文字转语音中添加」——这是设备侧的事实，不是 App 能补的。
+  - 写入路径与设置页一致：`store.updateTtsSettings(userId, rate, person)` → `AudioFacade.configure(rate, person)` → `onChange()`。
+- `view/SettingsView.ets`：删除「发音」整块（速度滑杆、音色 chips、试听、测试英文发音、安装英文语音）及 `ttsRateValue`/`ttsPersonValue`/`ttsVoices`/`voiceBusy`/`audioBusy` 状态、`installVoice`/`setTtsRate`/`onSpeedChange`/`setTtsVoice`/`previewVoice`/`fetchVoice`/`voiceLabel`/`voiceNote` 方法与 `englishVoices()` 那次 IPC；`general` 分区顶部说明改为「以下显示与语言选项对这台设备上的所有学习者生效」。
+- `pages/Index.ets`：去掉 `UserView` 的 `onOpenSettings` 回链（用户页不再有指向设置 › 显示与发音的入口）。
+- 权限边界变化（需知晓）：`UserView` 是主页顶部与「设置」并列的 chip，不受家长 PIN 保护，所以**孩子现在可以自行改朗读速度和音色**。这是按 Han 的明确要求做的搬迁，与 D16.10 笔记里“不搬家”的旧结论相反，旧结论作废。
+- 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；改动文件无诊断。
+- 真机待验：① 用户页改速度后返回卡片立即生效；② 切到另一用户后速度/音色跟着变；③ 系统只装 1 个英文音色时 chips 只有「自动」+ 1 个；④ 系统设置里下载第二个英文音色后重进用户页能看到并切换；⑤ 试听按钮在朗读进行中置灰。
+
+## 遗留待办
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

@@ -1,9 +1,10 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, SessionCard, UserProfile } from '../model/Models';
+import { CardTarget, ItemKind, SessionCard, UserProfile } from '../model/Models';
+import { PHONEMES, PhonemeInfo, displayPhoneme } from '../data/PhonemeData';
 import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
-// 收藏夹：展示用户固定过的单词，点任意词从它开始学习
+// 收藏夹：展示用户收藏的单词与音标，点任意项从它开始学习单词
 @Component
 export struct FavoritesView {
   store: AppStore = AppStore.get();
@@ -11,23 +12,24 @@ export struct FavoritesView {
   onBack: () => void = () => {};
   onStartPinnedStudy: (keys: string[]) => void = () => {};
   onChange: () => void = () => {};
-  @State pinnedKeys: string[] = [];
+  // 与记录页的收藏 tab 同源：都用 pinnedItems（含音标），不再只读 pinnedWords
+  @State pins: CardTarget[] = [];
 
   aboutToAppear(): void {
-    this.pinnedKeys = this.snapshot();
+    this.pins = this.snapshot();
   }
 
   private onRevisionChanged(): void {
-    this.pinnedKeys = this.snapshot();
+    this.pins = this.snapshot();
   }
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
   }
 
-  private snapshot(): string[] {
+  private snapshot(): CardTarget[] {
     const user = this.store.activeUser();
-    return user ? this.store.pinnedWords(user.id) : [];
+    return user ? this.store.pinnedItems(user.id) : [];
   }
 
   private card(key: string): SessionCard | undefined {
@@ -49,25 +51,43 @@ export struct FavoritesView {
     return card ? card.meaning : '';
   }
 
-  private togglePin(key: string): void {
+  private togglePin(item: CardTarget): void {
     const user: UserProfile | undefined = this.store.activeUser();
     if (!user) {
       return;
     }
-    this.store.togglePinnedItem(user.id, ItemKind.WORD, key);
-    this.pinnedKeys = this.store.pinnedWords(user.id);
+    this.store.togglePinnedItem(user.id, item.kind, item.key);
+    this.pins = this.snapshot();
     this.onChange();
   }
 
-  // 从第 index 个收藏词开始，取“每轮学习个数”那么多词进入学习
+  // 音标行没有释义，第二行给两个例词
+  private itemTitle(item: CardTarget): string {
+    return item.kind === ItemKind.PHONEME ? displayPhoneme(item.key) : this.wordText(item.key);
+  }
+
+  private itemNote(item: CardTarget): string {
+    if (item.kind === ItemKind.PHONEME) {
+      const info: PhonemeInfo | undefined = PHONEMES.find((p: PhonemeInfo) => p.symbol === item.key);
+      return info ? info.fallback.slice(0, 2).join(' \u00b7 ') : '';
+    }
+    return this.ipaText(item.key);
+  }
+
+  // 从第 index 项往后取“每轮学习个数”个单词；音标项跳过（学习会话只吃单词）
   private startFrom(index: number): void {
     const user = this.store.activeUser();
     if (!user) {
       return;
     }
     const perRound = this.store.settingsFor(user.id).wordsPerSession;
-    const limit = perRound > 0 ? perRound : this.pinnedKeys.length;
-    const keys = this.pinnedKeys.slice(index, index + limit);
+    const limit = perRound > 0 ? perRound : this.pins.length;
+    const keys: string[] = [];
+    for (let i = index; i < this.pins.length && keys.length < limit; i++) {
+      if (this.pins[i].kind === ItemKind.WORD) {
+        keys.push(this.pins[i].key);
+      }
+    }
     if (keys.length > 0) {
       this.onStartPinnedStudy(keys);
     }
@@ -94,7 +114,7 @@ export struct FavoritesView {
 
       Scroll() {
         Column({ space: 12 }) {
-          if (this.pinnedKeys.length === 0) {
+          if (this.pins.length === 0) {
             EmptyState({
               title: this.t('No favorites yet', '暂无收藏'),
               body: this.t('Tap the star beside a weak word to add it here.',
@@ -108,42 +128,46 @@ export struct FavoritesView {
               .lineHeight(16)
               .width('100%')
 
-            ForEach(this.pinnedKeys, (key: string, index: number) => {
+            ForEach(this.pins, (item: CardTarget, index: number) => {
               Row({ space: 10 }) {
                 Column({ space: 2 }) {
-                  Text(this.wordText(key))
+                  Text(this.itemTitle(item))
                     .fontSize(16)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor(Palette.ink)
+                    .fontColor(item.kind === ItemKind.PHONEME ? Palette.primary : Palette.ink)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  if (this.ipaText(key).length > 0) {
-                    Text(this.ipaText(key))
+                  if (this.itemNote(item).length > 0) {
+                    Text(this.itemNote(item))
                       .fontSize(12)
                       .fontColor(Palette.sub)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
                   }
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
                 .onClick(() => this.startFrom(index))
-                Text(this.meaningText(key))
-                  .fontSize(12)
-                  .fontColor(Palette.sub)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .constraintSize({ maxWidth: '40%' })
-                  .onClick(() => this.startFrom(index))
-                Text('★')
+                if (item.kind === ItemKind.WORD) {
+                  Text(this.meaningText(item.key))
+                    .fontSize(12)
+                    .fontColor(Palette.sub)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .constraintSize({ maxWidth: '40%' })
+                    .onClick(() => this.startFrom(index))
+                }
+                Text('\u2605')
                   .fontSize(18)
-                  .fontColor(Palette.primary)
+                  .fontColor(Palette.star)
                   .padding({ left: 6, right: 6 })
-                  .onClick(() => this.togglePin(key))
+                  .onClick(() => this.togglePin(item))
               }
               .width('100%')
               .padding(12)
               .backgroundColor(Palette.surface)
               .borderRadius(12)
-            }, (key: string) => key)
+            }, (item: CardTarget) => `${item.kind}|${item.key}`)
           }
         }
         .alignItems(HorizontalAlign.Start)
