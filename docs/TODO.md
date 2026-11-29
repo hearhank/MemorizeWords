@@ -211,6 +211,20 @@
 - [ ] 词库导入模板与 CSV / Excel 支持
 - [ ] 无障碍与大字体验证：补充无障碍描述，系统字体放大后逐页回归
 
+## 架构评审遗留（2026-11-29）
+
+已关闭：P0-1、P1-2（短期）、P1-3、P1-4、P1-5（TTS/音标）、P2-1~P2-8。详见 `EXECUTION_STATUS.md` 的「设置页分区重构」与「架构评审收尾」两节。
+
+- [ ] **P1-1 剩余：`Index` 的 `IndexActions` 抽取**（`Index.ets` 仍 1472 行）
+  - 前置：先定义 `RouteHost` 回调接口（`navigate(route, backTo)` / `bump()` / `toast(msg)`），由 `Index` 实现后传给普通类。
+  - 分三批，每批独立回归：① 导入导出与备份（`importWords` / `importPastedWords` / `importBackup` / `exportBackup` / 导入结果弹窗）→ ② 学习入口（`startStudy` / `startReview` / `startWeakStudy` / `startPinnedStudy` / `startMixedPractice`）→ ③ 设置与词典入口（`openSettings` / `openDictionary` / `openDictionaryAdd` / `openMissingDictionary`）。
+  - 风险：UI 层无自动化，只能逐路由点验；不要一次搬完，也不要在搬的过程中顺手改行为。
+  - `@State cardStack/cardIndex` **不要**挪进类里：渲染依赖 @State 观测，挪走会静默不刷新。
+- [ ] **P1-2 中期：`revision` 迁到 `AppStorage` 计数**。现在靠“谁改状态谁记得 bump”，`TodayView` 已用 `onChange` 止血，但口径仍分散。目标是写操作在 store 内部统一自增（照抄 `cardRouteSeq` 的成熟模式），把 20 个 `@Prop revision` 换掉。
+- [ ] **一级页「在线查词」并入「数据与工具」**：做完是 6 → 5 项。需把查词块（物理位置在数据块之前）搬到卡片示例之后，否则分区内顺序是“查词打头”。收益小、改动在 2017 行的 `SettingsView` 里，留到下次动设置页时顺手做。
+- [x] ~~S1 家长 PIN 加固（PBKDF2 取代 `parentPin` 明文）~~ —— **Han 明确不做**（2026-11-29）。`Models.ets` 的 `parentPin: '1234'` 明文默认值保留；以后不要再当遗留项反复提。
+- [ ] 设置页重构的真机走查（7 项）见 `docs/settings-reorg-plan.md` 第七节。
+
 ## 已知限制
 
 - 内置词库为 PEP 全量 5665 条 + ECDICT 高频词，共 10000 条；尚未按课本学期 / 年级拆成单元。PEP 词条中的 495 条没有音标（人名、缩写、词形变化、无法拼接的短语），ECDICT 已补全其中一部分。
