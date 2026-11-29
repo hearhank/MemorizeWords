@@ -210,6 +210,56 @@ export struct PracticeView {
     this.qMasked = question.maskedWord !== undefined ? question.maskedWord : '';
     this.qPhoneme = question.phoneme !== undefined ? question.phoneme : '';
     this.syncFill();
+    this.restoreAnsweredState(quiz.answered, quiz.picked, quiz.typed);
+  }
+
+  // 从卡片返回时本组件会重建：把作答快照、输入文字、已填字母按 store 恢复，
+  // 否则选项颜色虽然还在，揭示行与拼写结果却会变空
+  private restoreAnsweredState(answered: boolean, picked: number, typed: string): void {
+    if (!answered) {
+      return;
+    }
+    if (this.ansKey.length === 0) {
+      this.snapshotAnswer(picked, typed);
+    }
+    if (this.typed.length === 0) {
+      this.typed = typed;
+    }
+    if (this.fillSlots.length > 0 && this.assembledWord().length === 0) {
+      this.restoreFillAnswer(typed);
+    }
+  }
+
+  // 按已提交的答案把字母重新摆回空位；池子里凑不齐就保持空白，不造假
+  private restoreFillAnswer(answer: string): void {
+    if (answer.length !== this.fillSlots.length) {
+      return;
+    }
+    const used: boolean[] = [];
+    for (let i = 0; i < this.qOptions.length; i++) {
+      used.push(false);
+    }
+    const slots: string[] = [];
+    const slotTiles: number[] = [];
+    for (let i = 0; i < answer.length; i++) {
+      const ch = answer.charAt(i);
+      let tile = -1;
+      for (let t = 0; t < this.qOptions.length; t++) {
+        if (!used[t] && this.qOptions[t] === ch) {
+          used[t] = true;
+          tile = t;
+          break;
+        }
+      }
+      if (tile < 0) {
+        return;
+      }
+      slots.push(ch);
+      slotTiles.push(tile);
+    }
+    this.fillSlots = slots;
+    this.fillSlotTile = slotTiles;
+    this.fillUsed = used;
   }
 
   // 题目变化（含错题重试时选项重洗）才重建填空状态，作答过程不重置

@@ -341,6 +341,17 @@
 - 实现细节：`openPhonemeCard()` / `openWordCard()` / `openWordCardByOption()` 三个入口分开，不再用“有音标就优先音标”的统一分支——否则在同时展示音标与单词的弹层里，点单词也会跑到音标卡。
 - 验证：`run-tests.ps1` 387 全绿；`check-i18n.ps1` 通过；两个视图无 IDE 诊断。
 
+#### 从卡片返回保持作答状态（代码完成，待真机）
+
+- 现象：从链接卡片返回后，选项颜色还在（来自 `store.quiz`），但揭示行变空、拼写框空白、已填字母消失。
+- 根因：`PracticeView` 在路由切换时被销毁重建，`ansKey/ansOptions/ansPhoneme/typed/fillSlots` 这些只在组件内的 `@State` 全部回到初值。
+- 改法：`sync()` 末尾新增 `restoreAnsweredState()`，在 `quiz.answered` 为真时按 store 恢复：
+  - 作答快照为空时用 `snapshotAnswer(quiz.picked, quiz.typed)` 重建（只补空值，不覆盖正常流程刚拍下的快照）；
+  - 拼写框为空时回填 `quiz.typed`；
+  - 字母填空通过 `restoreFillAnswer()` 把已提交的答案重新摆回空位；池子里凑不齐字母就保持空白，不造假。
+- 已核实：`useTile` / `unsetSlot` / `answer` / `checkFill` / `checkSpelling` 都有 `qAnswered` 守卫，恢复出来的已答状态是只读的，不会被改掉。
+- 验证：`run-tests.ps1` 387 全绿；`PracticeView` 无 IDE 诊断。
+
 #### B1 落盘成本显式标脏（代码完成，待真机）
 
 - 目标：`flushState()` 原先无条件把 13 个域置脏，每次落盘都要对全表重建签名；改为按修改点标脏。
