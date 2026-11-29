@@ -28,7 +28,7 @@ import { ConfirmDialog } from './../view/ConfirmDialog';
 import { ImportResultDialog } from './../view/ImportResultDialog';
 import { tr } from './../common/I18n';
 import { bumpStateRevision, ensureStateRevision } from './../common/StateRevision';
-import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
+import { BackCommand, BackKind, NavState, resolveBack, resolveMainBack } from './../logic/NavState';
 import { ActionOutcome, BackupPrompt, IndexActions } from './IndexActions';
 import {
   CARD_LINK_CHART, CARD_LINK_CONFIG, CARD_LINK_SETTINGS, CARD_LINK_STUDY, CARD_LINK_WORD,
@@ -61,6 +61,9 @@ import {
   pushCardStack,
   singleCardStack
 } from './../logic/CardStack';
+
+// 主界面标签下标：0 音标、1 今天、2 记录
+const TODAY_TAB: number = 1;
 
 @Entry
 @Component
@@ -102,6 +105,8 @@ struct Index {
   private tabsController: TabsController = new TabsController();
   // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
   @State themeKey: number = 0;
+  // 最近一次在 Today 上按返回的时刻：2 秒内再按才真正回桌面
+  private lastBackAt: number = 0;
   // 整页重建计数器：语言切换、切换用户、首次建档后强制重绘，否则外层 ForEach 会复用旧节点
   @State pageGen: number = 0;
   // 顶部用户名的展示副本：store 里的 activeUserId 不是可观测状态，必须落到 @State 才会重绘
@@ -123,12 +128,31 @@ struct Index {
 
   // 返回规则集中在 logic/NavState.resolveBack，这里只负责执行副作用
   onBackPress(): boolean {
-    const command = resolveBack(this.nav.route(), this.nav.backTo(),
+    let command = resolveBack(this.nav.route(), this.nav.backTo(),
       { cardDepth: this.cardStack.length, sectionOpen: this.settingsSection.length > 0 });
+    // 主界面内部（三个标签）的返回另行处理：先回 Today，再双击退出
+    if (command.kind === BackKind.NONE && this.route === ROUTE_MAIN) {
+      command = resolveMainBack(this.tab, TODAY_TAB, this.lastBackAt, Date.now());
+    }
     return this.applyBack(command);
   }
 
   private applyBack(command: BackCommand): boolean {
+    if (command.kind === BackKind.SWITCH_TAB) {
+      this.lastBackAt = 0;
+      this.selectTab(command.tab);
+      return true;
+    }
+    if (command.kind === BackKind.CONFIRM_LEAVE) {
+      this.lastBackAt = Date.now();
+      this.toast(this.t('Press back again to return to the desktop', '再返回一次就回到桌面'));
+      return true;
+    }
+    if (command.kind === BackKind.LEAVE_APP) {
+      this.lastBackAt = 0;
+      // 交给系统处理：单页应用里这就会回到桌面
+      return false;
+    }
     if (command.kind === BackKind.POP) {
       if (this.route === ROUTE_CARD_DEMO) {
         this.store.endDemo();
@@ -1015,7 +1039,8 @@ struct Index {
             this.route = ROUTE_REPORT;
             this.bump();
           },
-          onConsolidation: () => this.startConsolidation(true)
+          onConsolidation: () => this.startConsolidation(true),
+          onStartConsolidation: () => this.startConsolidation()
         })
       }
     }
@@ -1202,7 +1227,6 @@ struct Index {
               },
               onReviewPinned: () => this.startPinnedReview(),
               onReviewDue: () => this.startReview(),
-              onConsolidation: () => this.startConsolidation(),
               onOpenMessages: () => {
                 this.nav.enter(ROUTE_MESSAGES, ROUTE_MAIN);
                 this.route = ROUTE_MESSAGES;

@@ -15,8 +15,14 @@ export enum BackKind {
   LEAVE_STUDY = 'leave-study',
   LEAVE_WEAK = 'leave-weak',
   LEAVE_PRACTICE = 'leave-practice',
-  SECTION_BACK = 'section-back'
+  SECTION_BACK = 'section-back',
+  SWITCH_TAB = 'switch-tab',
+  CONFIRM_LEAVE = 'confirm-leave',
+  LEAVE_APP = 'leave-app'
 }
+
+// 主界面双击返回：第一次只提示，窗口内再按一次才真正回桌面
+export const EXIT_DOUBLE_PRESS_MS: number = 2000;
 
 export interface BackContext {
   cardDepth: number;
@@ -91,6 +97,18 @@ export function resolveBack(route: string, backTo: string, ctx: BackContext): Ba
     return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 1);
   }
   return command(BackKind.NONE);
+}
+
+// 主界面（三个标签内）的返回：先回 Today，Today 上再连按两次才退出
+export function resolveMainBack(tab: number, todayTab: number, lastPressedAt: number,
+  now: number): BackCommand {
+  if (tab !== todayTab) {
+    return command(BackKind.SWITCH_TAB, ROUTE_MAIN, todayTab);
+  }
+  if (lastPressedAt > 0 && now - lastPressedAt <= EXIT_DOUBLE_PRESS_MS) {
+    return command(BackKind.LEAVE_APP);
+  }
+  return command(BackKind.CONFIRM_LEAVE);
 }
 
 export interface NavEntry {

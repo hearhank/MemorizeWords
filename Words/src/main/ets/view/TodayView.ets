@@ -1,7 +1,13 @@
 import { AppStore } from '../data/AppStore';
 import { AppMessage, Library, Unit } from '../model/Models';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
+import { ProgressSpread, emptyProgressSpread } from '../logic/TodayPool';
 import { tr } from '../common/I18n';
+
+// 进度分布的横轴刻度：左闭右开，最后一档右端闭合
+const SPREAD_LABELS: string[] = ['0-25', '25-50', '50-75', '75-100'];
+// 短时巩固到点后只写一条消息，靠这个轮询把消息推出来（不写盘就不会有 revision）
+const NOTICE_POLL_MS: number = 30000;
 
 @Component
 export struct TodayView {
@@ -13,7 +19,6 @@ export struct TodayView {
   onExportBackup: () => void = () => {};
   onReviewPinned: () => void = () => {};
   onReviewDue: () => void = () => {};
-  onConsolidation: () => void = () => {};
   onOpenMessages: () => void = () => {};
   // 首页初始化会改当天日状态与音标集合，其它视图（尤其记录页）靠 revision 重算
   onChange: () => void = () => {};
@@ -21,9 +26,9 @@ export struct TodayView {
   @State tickerIndex: number = 0;
   // 收藏词本地镜像：其他页面 pin/取消后立即刷新错词本
   @State pinnedList: string[] = [];
-  // 短时巩固提示：第 1 轮后 5 分钟出现，8 分钟内未开始则作废
-  @State consolidationDue: boolean = false;
-  private consolidationTimer: number = -1;
+  // 状态栏待毕业进度分布与「将毕业」数：一次扫描算出，随 revision 刷新
+  @State spread: ProgressSpread = emptyProgressSpread();
+  private noticeTimer: number = -1;
   private tickerTimer: number = -1;
   private tickerStartedAt: number = 0;
   private lastMessageCount: number = 0;
@@ -38,20 +43,16 @@ export struct TodayView {
     }
     this.store.syncNotices();
     this.pinnedList = this.pinned();
+    this.refreshSpread();
     this.lastMessageCount = this.tickerList().length;
     if (this.lastMessageCount > 0) {
       this.startTicker();
     }
-    this.consolidationDue = this.consolidationPrompt();
-    // 5 秒一次：巩固窗口最短只有几分钟，而刷新粒度必须小于窗口宽度，
-    // 否则到期后要等下一次 tick 才检查，链可能已经超时作废。
-    // refreshConsolidation 只在阶段真正变化时写盘，高频调用不会频繁落盘。
-    this.consolidationTimer = setInterval(() => {
-      const due = this.consolidationPrompt();
-      if (due !== this.consolidationDue) {
-        this.consolidationDue = due;
-      }
-    }, 5000);
+    // 短时巩固起只有消息没有页面提示，没人触发 syncNotices 时它会一直不出来；
+    // 30 秒轮一次，内容无变化不写盘
+    this.noticeTimer = setInterval(() => {
+      this.store.syncNotices();
+    }, NOTICE_POLL_MS);
     // beginDay 与 syncNotices 已改日状态、音标集合与消息，通知其它视图重算。
     // 延迟到下一个 tick：避免在 aboutToAppear 期间改父组件状态。
     setTimeout(() => this.onChange(), 0);
@@ -59,9 +60,9 @@ export struct TodayView {
 
   aboutToDisappear(): void {
     this.stopTicker();
-    if (this.consolidationTimer >= 0) {
-      clearInterval(this.consolidationTimer);
-      this.consolidationTimer = -1;
+    if (this.noticeTimer >= 0) {
+      clearInterval(this.noticeTimer);
+      this.noticeTimer = -1;
     }
   }
 
@@ -73,7 +74,7 @@ export struct TodayView {
     }
     this.lastMessageCount = count;
     this.pinnedList = this.pinned();
-    this.consolidationDue = this.consolidationPrompt();
+    this.refreshSpread();
   }
 
   private startTicker(): void {
@@ -234,26 +235,40 @@ export struct TodayView {
     return this.rounds() < this.maxRounds();
   }
 
-  // 短时巩固提示：先用当前时间刷新链，再判断是否到点。
-  // 只改 meta 域的巩固链，不通知其它视图：定时器每分钟一次，bump 会让记录页全量重算。
-  private consolidationPrompt(): boolean {
+  // 状态区展示：今天已完成的短时巩固次数
+  private consolidationsToday(): number {
     const user = this.store.activeUser();
-    if (!user) {
-      return false;
-    }
-    this.store.refreshConsolidation(user.id);
-    return this.store.consolidationPromptDue(user.id);
+    return user ? this.store.consolidationDoneToday(user.id) : 0;
   }
 
-  // 指标：未毕业 / 待满日 / 待抽查
+  // 指标：未毕业 / 将毕业 / 待抽查
   private ungraduated(): number {
     const user = this.store.activeUser();
     return user ? this.store.ungraduatedTotal(user.id) : 0;
   }
 
-  private waitingFullDay(): number {
+  private refreshSpread(): void {
     const user = this.store.activeUser();
-    return user ? this.store.waitingFullDayTotal(user.id) : 0;
+    this.spread = user ? this.store.progressSpread(user.id) : emptyProgressSpread();
+  }
+
+  private nearing(): number {
+    return this.spread.nearing;
+  }
+
+  private spreadShare(index: number): number {
+    if (this.spread.total <= 0) {
+      return 0;
+    }
+    return this.spread.buckets[index] / this.spread.total;
+  }
+
+  private spreadPercent(index: number): string {
+    return `${this.spreadSharePercent(index)}%`;
+  }
+
+  private spreadSharePercent(index: number): number {
+    return Math.round(this.spreadShare(index) * 100);
   }
 
   private spotDue(): number {
@@ -322,6 +337,44 @@ export struct TodayView {
     .layoutWeight(1)
     .alignItems(HorizontalAlign.Center)
     .onClick(onTap)
+  }
+
+  // 进度分布：四档各占一个等宽底槽（槽间留缝），槽内填充统一用 spreadFill 绿色
+  @Builder
+  spreadChart() {
+    Column({ space: 5 }) {
+      Row({ space: 6 }) {
+        ForEach(SPREAD_LABELS, (label: string, index: number) => {
+          Stack({ alignContent: Alignment.Start }) {
+            Row()
+              .width(`${this.spreadSharePercent(index)}%`)
+              .height('100%')
+              .backgroundColor(Palette.spreadFill)
+          }
+          .layoutWeight(1)
+          .height(12)
+          .backgroundColor(Palette.spreadTrack[index])
+          .borderRadius(6)
+          .clip(true)
+        }, (label: string, index: number) =>
+          `spread_${this.spread.total}_${index}_${this.spread.buckets[index]}`)
+      }
+      .width('100%')
+
+      Row({ space: 6 }) {
+        ForEach(SPREAD_LABELS, (label: string, index: number) => {
+          Text(`${label} ${this.spreadPercent(index)}`)
+            .fontSize(9)
+            .fontColor(Palette.sub)
+            .maxLines(1)
+            .textAlign(TextAlign.Center)
+            .layoutWeight(1)
+        }, (label: string) => `spread_label_${label}`)
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 12 })
   }
 
   build() {
@@ -420,14 +473,16 @@ export struct TodayView {
         .backgroundColor(Palette.surface)
         .borderRadius(20)
 
-        // 基础统计 + 今日状态框：状态框占剩余空间的 2/3，统计占 1/3
+        // 基础统计 + 今日状态框：统计卡按内容高度，剩余高度全给今日状态框
         Column({ space: 12 }) {
-          Column({ space: 2 }) {
+          Column({ space: 8 }) {
+            this.spreadChart()
+
             Row() {
               this.metric(`${this.ungraduated()}`, this.t('Learning', '未毕业'), Palette.ink,
                 () => this.onOpenReport())
               Divider().vertical(true).height(30).color(Palette.line)
-              this.metric(`${this.waitingFullDay()}`, this.t('Waiting days', '待满日'),
+              this.metric(`${this.nearing()}`, this.t('Nearly done', '将毕业'),
                 Palette.ink, () => this.onOpenReport())
               Divider().vertical(true).height(30).color(Palette.line)
               this.metric(`${this.spotDue()}`, this.t('Spot check', '待抽查'),
@@ -440,12 +495,10 @@ export struct TodayView {
                 })
             }
             .width('100%')
-            .layoutWeight(1)
             .justifyContent(FlexAlign.Center)
-            .padding({ left: 10, right: 10 })
+            .padding({ left: 10, right: 10, bottom: 12 })
           }
           .width('100%')
-          .layoutWeight(1)
           .backgroundColor(Palette.surface)
           .borderRadius(20)
 
@@ -463,7 +516,7 @@ export struct TodayView {
             .width('100%')
             .justifyContent(FlexAlign.Center)
 
-            // 左下角错词本入口，右下角显示轮次
+            // 左下角错词本入口与短时复习次数，右下角显示轮次
             Row() {
               if (this.pinnedList.length > 0) {
                 Text(this.t(`Pinned words · ${this.pinnedList.length}`, `错词本 · ${this.pinnedList.length}`))
@@ -471,6 +524,11 @@ export struct TodayView {
                   .fontColor(Palette.primary)
                   .onClick(() => this.onReviewPinned())
               }
+              Text(this.t(`Quick review · ${this.consolidationsToday()}`,
+                `短时复习 · ${this.consolidationsToday()}`))
+                .fontSize(11)
+                .fontColor(this.consolidationsToday() > 0 ? Palette.success : Palette.sub)
+                .margin({ left: this.pinnedList.length > 0 ? 10 : 0 })
               Blank()
               Text(this.roundText())
                 .fontSize(13)
@@ -478,7 +536,7 @@ export struct TodayView {
             }
             .width('100%')
           }
-          .layoutWeight(2)
+          .layoutWeight(1)
           .width('100%')
           .padding({ left: 20, right: 20, top: 24, bottom: 14 })
           .border({ width: 2, color: this.rounds() > 0 ? Palette.success : Palette.line })
@@ -488,28 +546,7 @@ export struct TodayView {
         .width('100%')
         .layoutWeight(1)
 
-        // 短时巩固：第 1 轮后 5 分钟提示，8 分钟内未开始则作废
-        if (this.consolidationDue) {
-          Row({ space: 10 }) {
-            Text(this.t('Quick review: go over the whole last round again.',
-              '短时巩固：把上一轮的卡片全部再练一遍。'))
-              .fontSize(12)
-              .fontColor(Palette.sub)
-              .layoutWeight(1)
-            Text(this.t('Start', '开始巩固'))
-              .fontSize(13)
-              .fontColor(Palette.onPrimary)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(Palette.primary)
-              .borderRadius(10)
-              .onClick(() => this.onConsolidation())
-          }
-          .width('100%')
-          .padding(14)
-          .backgroundColor(Palette.primarySoft)
-          .borderRadius(14)
-        }
-
+        // 短时巩固到点后只走消息中心，首页不再占一块提示条
         AppButton({
           label: this.buttonLabel(),
           isEnabled: this.canStart(),

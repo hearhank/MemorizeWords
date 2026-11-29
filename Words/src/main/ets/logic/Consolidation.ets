@@ -12,14 +12,12 @@ export const CONSOLIDATION_SAMPLE: string = 'sample';
 // 传给 consolidationPack 的 0 表示不截断
 const SIZE_FULL: number = 0;
 
-// 第 1 轮结束后 5 分钟发第一条提示，8 分钟内未开始则作废
-// （实际窗口比5分钟宽 3 分钟，给用户留出打开 App、点到按钮的时间）
+// 第 1 轮结束后 5 分钟发第一条提示。提示不过期：没开始就一直留着，
+// 只在开始后完成、换成新一轮的链、或跨天时才消失。
 export const FIRST_PROMPT_DELAY_MS: number = 5 * 60 * 1000;
-export const FIRST_PROMPT_EXPIRE_MS: number = 8 * 60 * 1000;
 
-// 第二次提示：首次巩固完成后 25 分钟出现，30 分钟内未开始则作废
+// 第二次提示：首次巩固完成后 25 分钟出现，同样不过期
 export const SECOND_PROMPT_DELAY_MS: number = 25 * 60 * 1000;
-export const SECOND_PROMPT_EXPIRE_MS: number = 30 * 60 * 1000;
 
 function defaultRandom(): number {
   return Math.random();
@@ -134,19 +132,6 @@ function startedAtOf(value: number | undefined): number {
   return value === undefined || value < 0 ? 0 : value;
 }
 
-// 超过窗口且未开始才作废：已开始的巩固不再被计时器判超时
-export function refreshStage(chain: ConsolidationChain, now: number): string {
-  if (chain.stage === STAGE_WAITING5 && startedAtOf(chain.firstStartedAt) === 0 &&
-    now >= chain.roundEndAt + FIRST_PROMPT_EXPIRE_MS) {
-    chain.stage = STAGE_EXPIRED;
-  }
-  if (chain.stage === STAGE_WAITING30 && startedAtOf(chain.secondStartedAt) === 0 &&
-    chain.firstDoneAt > 0 && now >= chain.firstDoneAt + SECOND_PROMPT_EXPIRE_MS) {
-    chain.stage = STAGE_EXPIRED;
-  }
-  return chain.stage;
-}
-
 // 窗口内点开始即锁定本次巩固：之后多晚完成都算完成
 export function markFirstStarted(chain: ConsolidationChain, now: number): void {
   if (chain.stage !== STAGE_WAITING5 || startedAtOf(chain.firstStartedAt) > 0) {
@@ -162,9 +147,9 @@ export function markSecondStarted(chain: ConsolidationChain, now: number): void 
   chain.secondStartedAt = now;
 }
 
+// 到点即提示，不看开始时间也不设过期：只有完成、换链、跨天才会让它消失
 export function firstPromptDue(chain: ConsolidationChain, now: number): boolean {
-  const stage = refreshStage(chain, now);
-  return stage === STAGE_WAITING5 && now >= chain.roundEndAt + FIRST_PROMPT_DELAY_MS;
+  return chain.stage === STAGE_WAITING5 && now >= chain.roundEndAt + FIRST_PROMPT_DELAY_MS;
 }
 
 // 第二次提示时间：首次完成后 25 分钟
@@ -172,11 +157,9 @@ export function secondPromptAt(chain: ConsolidationChain): number {
   return chain.firstDoneAt + SECOND_PROMPT_DELAY_MS;
 }
 
+// 第二段依赖第一段：只有首次巩固已经完成（firstDoneAt 已写、阶段转到 waiting30）才会提示
 export function secondPromptDue(chain: ConsolidationChain, now: number): boolean {
-  if (refreshStage(chain, now) !== STAGE_WAITING30) {
-    return false;
-  }
-  return now >= secondPromptAt(chain);
+  return chain.stage === STAGE_WAITING30 && chain.firstDoneAt > 0 && now >= secondPromptAt(chain);
 }
 
 // 第一次巩固完成。即使晚于 +30 分钟也进入 waiting30，第二次提示照常发出
@@ -221,4 +204,17 @@ export function countConsolidationRound(day: DayState, key: string, countedKeys:
   day.rounds += 1;
   countedKeys.push(key);
   return true;
+}
+
+// 今天已完成的短时巩固次数：计数据键形如 用户|日期#序号#consolidation#done
+// 链每轮会被替换，直接数计数键才是当天累计值
+export function consolidationDoneCount(state: AppState, userId: string, day: string): number {
+  const prefix = `${userId}|${day}#`;
+  let count = 0;
+  for (const key of state.countedRounds) {
+    if (key.startsWith(prefix) && key.endsWith('#consolidation#done')) {
+      count += 1;
+    }
+  }
+  return count;
 }

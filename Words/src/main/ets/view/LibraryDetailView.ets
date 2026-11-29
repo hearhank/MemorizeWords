@@ -44,7 +44,9 @@ export struct LibraryDetailView {
     if (!user) {
       return '';
     }
-    const cursor = this.store.state.cursors.find((c: Cursor) => c.userId === user.id);
+    // 光标每个用户只有一份：只在本词库上标「当前」，不要在别的库里误标
+    const cursor = this.store.state.cursors.find((c: Cursor) =>
+      c.userId === user.id && c.libraryId === this.libraryId);
     return cursor ? cursor.unitId : '';
   }
 

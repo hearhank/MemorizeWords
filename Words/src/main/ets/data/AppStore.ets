@@ -23,6 +23,7 @@ import { seedDictionary } from '../data/SeedData';
 import { pinId, pinTargets } from '../logic/Pins';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { SPOT_INTERVAL_MS } from '../logic/Graduation';
+import { consolidationDoneCount } from '../logic/Consolidation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
 import { notificationManager } from '@kit.NotificationKit';
@@ -61,9 +62,9 @@ import {
   setCursor,
   spotDueCount,
   streakDays,
-  ungraduatedCount,
-  waitingFullDayCount
+  ungraduatedCount
 } from '../logic/Scheduler';
+import { ProgressSpread, pendingProgressSpread } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemeStateOf } from '../logic/PhonemePlan';
 
 export type ImportReport = LibraryImportReport;
@@ -271,10 +272,6 @@ export class AppStore implements StoreHost, ReminderContext {
 
   refreshConsolidation(userId: string): void {
     this.learningStore.refreshConsolidation(userId);
-  }
-
-  consolidationPromptDue(userId: string): boolean {
-    return this.learningStore.consolidationPromptDue(userId);
   }
 
   // 点击巩固提示后开始巩固练习
@@ -534,13 +531,19 @@ export class AppStore implements StoreHost, ReminderContext {
     return day.studyRounds;
   }
 
-  // 今日指标：未毕业 / 待满日 / 待抽查
+  // 今天已完成的短时巩固次数（首页状态区）
+  consolidationDoneToday(userId: string): number {
+    return consolidationDoneCount(this.state, userId, todayKey());
+  }
+
+  // 今日指标：未毕业 / 将毕业 / 待抽查
   ungraduatedTotal(userId: string): number {
     return ungraduatedCount(this.state, userId);
   }
 
-  waitingFullDayTotal(userId: string): number {
-    return waitingFullDayCount(this.state, userId);
+  // 状态栏的进度分布与「将毕业」数共一次扫描，口径与记录页进度条一致
+  progressSpread(userId: string): ProgressSpread {
+    return pendingProgressSpread(this.state, userId, this.state.disabledQuizTypes);
   }
 
   spotDueTotal(userId: string): number {
@@ -816,12 +819,25 @@ export class AppStore implements StoreHost, ReminderContext {
     this.publishCard();
   }
 
-  currentUnitFor(userId: string): Unit | undefined {
-    return currentUnit(this.state, userId);
+  currentLibraryFor(userId: string): Library | undefined {
+    // 光标缺失或指向已删的库/单元时先自愈：恢复备份、删库、导库后光标可能失效，
+    // 不自愈的话首页卡片会只剩一个空白框
+    ensureCursor(this.state, userId, Date.now());
+    const current = currentLibrary(this.state, userId);
+    if (current) {
+      return current;
+    }
+    return this.state.libraries.find((l: Library) => l.userId === userId);
   }
 
-  currentLibraryFor(userId: string): Library | undefined {
-    return currentLibrary(this.state, userId);
+  currentUnitFor(userId: string): Unit | undefined {
+    ensureCursor(this.state, userId, Date.now());
+    const unit = currentUnit(this.state, userId);
+    if (unit) {
+      return unit;
+    }
+    const library = this.currentLibraryFor(userId);
+    return library !== undefined && library.units.length > 0 ? library.units[0] : undefined;
   }
 
   allDoneFor(userId: string): boolean {

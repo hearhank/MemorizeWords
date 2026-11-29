@@ -1,6 +1,6 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { requiredTypes } from './Score';
+import { allRequiredPassed, requiredTypes } from './Score';
 import { GRADUATE_PASS_DAYS } from './Graduation';
 import { PHONEME_MAX_SCORE } from './PhonemePlan';
 import { userLibraries } from './Scheduler';
@@ -65,6 +65,28 @@ function entryId(kind: ItemKind, key: string): string {
   return `${kind}|${key}`;
 }
 
+// 一次分组：池内上百条时避免逐条扫 typeScores 全表
+function groupScoresByWord(state: AppState, userId: string): Map<string, TypeScore[]> {
+  const map: Map<string, TypeScore[]> = new Map<string, TypeScore[]>();
+  for (const score of state.typeScores) {
+    if (score.userId !== userId) {
+      continue;
+    }
+    const bucket = map.get(score.wordKey);
+    if (bucket === undefined) {
+      map.set(score.wordKey, [score]);
+    } else {
+      bucket.push(score);
+    }
+  }
+  return map;
+}
+
+function scoresOfWord(map: Map<string, TypeScore[]>, wordKey: string): TypeScore[] {
+  const bucket = map.get(wordKey);
+  return bucket === undefined ? [] : bucket;
+}
+
 function errorOf(value: number | undefined): number {
   return value === undefined || value < 0 ? 0 : value;
 }
@@ -76,22 +98,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
   const seen: Set<string> = new Set<string>();
 
   // 一次分组：池内上百条时避免逐条扫 typeScores 全表
-  const scoresByKey: Map<string, TypeScore[]> = new Map<string, TypeScore[]>();
-  for (const score of state.typeScores) {
-    if (score.userId !== userId) {
-      continue;
-    }
-    const bucket = scoresByKey.get(score.wordKey);
-    if (bucket === undefined) {
-      scoresByKey.set(score.wordKey, [score]);
-    } else {
-      bucket.push(score);
-    }
-  }
-  const scoresOf = (wordKey: string): TypeScore[] => {
-    const bucket = scoresByKey.get(wordKey);
-    return bucket === undefined ? [] : bucket;
-  };
+  const scoresByKey: Map<string, TypeScore[]> = groupScoresByWord(state, userId);
 
   const push = (entry: PoolEntry): void => {
     const id = entryId(entry.kind, entry.key);
@@ -156,11 +163,67 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     push({
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
-      lastAt: item.lastAt, graduatedAt: 0, progress: wordProgress(item, scoresOf(item.wordKey), disabled)
+      lastAt: item.lastAt, graduatedAt: 0,
+      progress: wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled)
     });
   }
 
   return entries;
+}
+
+// 待毕业进度分布的四档：0–25 / 25–50 / 50–75 / 75–100，左闭右开。
+// 最后一档右端闭合：进度恰好 100% 但当天尚未结算的词不能从分布里消失，
+// 否则四档之和会小于「未毕业」，两个数字就在同一张卡上互相打脸。
+export const PROGRESS_BUCKET_COUNT: number = 4;
+
+export interface ProgressSpread {
+  // 四档的待毕业词数，索引 0..3 依次为 0–25 / 25–50 / 50–75 / 75–100
+  buckets: number[];
+  total: number;
+  // 将毕业：必修题型已全部通过、距毕业只差最后一个自然日
+  nearing: number;
+}
+
+export function emptyProgressSpread(): ProgressSpread {
+  const buckets: number[] = [];
+  for (let i = 0; i < PROGRESS_BUCKET_COUNT; i++) {
+    buckets.push(0);
+  }
+  return { buckets: buckets, total: 0, nearing: 0 };
+}
+
+// 左闭右开；NaN 与负值归入第一档，超过 1 的脏数据归入最后一档
+export function progressBucketIndex(progress: number): number {
+  if (!(progress >= 0.75)) {
+    if (!(progress >= 0.5)) {
+      if (!(progress >= 0.25)) {
+        return 0;
+      }
+      return 1;
+    }
+    return 2;
+  }
+  return 3;
+}
+
+// 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致
+export function pendingProgressSpread(state: AppState, userId: string, disabled: string[]): ProgressSpread {
+  const spread = emptyProgressSpread();
+  const scoresByKey = groupScoresByWord(state, userId);
+  for (const item of state.itemStates) {
+    if (item.userId !== userId) {
+      continue;
+    }
+    const scores = scoresOfWord(scoresByKey, item.wordKey);
+    spread.buckets[progressBucketIndex(wordProgress(item, scores, disabled))] += 1;
+    spread.total += 1;
+    // 进度公式里「已过天数」最多只到 2（第 3 天到账即毕业），所以不毕业能到的最高进度
+    // 是 (题型数 + 2) / (题型数 + 3)；这里直接用「只差最后一天」判定，不依赖题型的数量
+    if (item.passDays >= GRADUATE_PASS_DAYS - 1 && allRequiredPassed(scores, disabled)) {
+      spread.nearing += 1;
+    }
+  }
+  return spread;
 }
 
 // 薄弱项判定：错误净计数达到累计答对次数的多少倍才算薄弱

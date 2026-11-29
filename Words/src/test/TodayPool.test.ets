@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, createEmptyState } from '../main/ets/model/Models';
+import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import {
   POOL_ALL,
   POOL_ERROR,
@@ -15,7 +15,9 @@ import {
   filterEntries,
   filterTargetsByQuery,
   matchesQuery,
+  pendingProgressSpread,
   poolEntries,
+  progressBucketIndex,
   sortEntries
 } from '../main/ets/logic/TodayPool';
 
@@ -98,6 +100,22 @@ function keys(entries: PoolEntry[]): string[] {
 
 function ids(entries: PoolEntry[]): string[] {
   return entries.map((entry: PoolEntry) => `${entry.kind}|${entry.key}`).sort();
+}
+
+// 前 count 个启用题型记为已通过，其余未通过
+function addPassedTypes(state: AppState, wordKey: string, count: number): void {
+  const types: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell', 'listen-word'];
+  for (let i = 0; i < types.length; i++) {
+    state.typeScores.push({
+      userId: USER,
+      wordKey: wordKey,
+      type: types[i],
+      score: i < count ? 5 : 0,
+      passDay: i < count ? '2026-01-02' : '',
+      passCount: i < count ? 1 : 0,
+      fallbackCount: 0
+    });
+  }
 }
 
 export default function todayPoolTest() {
@@ -368,6 +386,82 @@ export default function todayPoolTest() {
       expect(filterTargetsByQuery(items, 'app').length).assertEqual(1);
       expect(filterTargetsByQuery(items, 'app')[0].key).assertEqual('apple');
       expect(filterTargetsByQuery(items, '').length).assertEqual(2);
+    });
+
+    // 四档左闭右开；1.0 归入最后一档，脏数据不得落成越界下标
+    it('progress_bucket_boundaries_are_left_closed', 0, () => {
+      expect(progressBucketIndex(0)).assertEqual(0);
+      expect(progressBucketIndex(0.2499)).assertEqual(0);
+      expect(progressBucketIndex(0.25)).assertEqual(1);
+      expect(progressBucketIndex(0.4999)).assertEqual(1);
+      expect(progressBucketIndex(0.5)).assertEqual(2);
+      expect(progressBucketIndex(0.75)).assertEqual(3);
+      expect(progressBucketIndex(1)).assertEqual(3);
+      expect(progressBucketIndex(-0.5)).assertEqual(0);
+    });
+
+    // 进度分母 = 6 个题型 + 3 天：3/9→第二档，6/9→第三档，7/9 与 8/9→第四档
+    it('spread_counts_pending_words_by_progress', 0, () => {
+      const state = createEmptyState();
+      state.itemStates.push(item('w0', DAY_START, 0));
+      state.itemStates.push(item('w3', DAY_START, 0));
+      state.itemStates.push(item('w6', DAY_START, 0));
+      const w7 = item('w7', DAY_START, 0);
+      w7.passDays = 1;
+      const w8 = item('w8', DAY_START, 0);
+      w8.passDays = 2;
+      state.itemStates.push(w7);
+      state.itemStates.push(w8);
+      addPassedTypes(state, 'w3', 3);
+      addPassedTypes(state, 'w6', 6);
+      addPassedTypes(state, 'w7', 6);
+      addPassedTypes(state, 'w8', 6);
+      const spread = pendingProgressSpread(state, USER, []);
+      expect(spread.total).assertEqual(5);
+      expect(spread.buckets[0]).assertEqual(1);
+      expect(spread.buckets[1]).assertEqual(1);
+      expect(spread.buckets[2]).assertEqual(1);
+      expect(spread.buckets[3]).assertEqual(2);
+      // 四档之和必须等于未毕业数
+      let sum = 0;
+      for (const count of spread.buckets) {
+        sum += count;
+      }
+      expect(sum).assertEqual(spread.total);
+    });
+
+    // 「将毕业」只算只差最后一天的词：题型全过但只満 0/1 天的旧「待満日」不再计入
+    it('nearing_needs_all_types_and_one_day_left', 0, () => {
+      const state = createEmptyState();
+      const w6 = item('w6', DAY_START, 0);
+      const w7 = item('w7', DAY_START, 0);
+      w7.passDays = 1;
+      const w8 = item('w8', DAY_START, 0);
+      w8.passDays = 2;
+      const partial = item('partial', DAY_START, 0);
+      partial.passDays = 2;
+      state.itemStates.push(w6);
+      state.itemStates.push(w7);
+      state.itemStates.push(w8);
+      state.itemStates.push(partial);
+      addPassedTypes(state, 'w6', 6);
+      addPassedTypes(state, 'w7', 6);
+      addPassedTypes(state, 'w8', 6);
+      // partial 只过了 5 个题型，天数再多也不算将毕业
+      addPassedTypes(state, 'partial', 5);
+      const spread = pendingProgressSpread(state, USER, []);
+      expect(spread.nearing).assertEqual(1);
+    });
+
+    it('spread_ignores_other_users', 0, () => {
+      const state = createEmptyState();
+      state.itemStates.push(item('mine', DAY_START, 0));
+      const other = item('theirs', DAY_START, 0);
+      other.userId = 'u2';
+      state.itemStates.push(other);
+      const spread = pendingProgressSpread(state, USER, []);
+      expect(spread.total).assertEqual(1);
+      expect(spread.nearing).assertEqual(0);
     });
   });
 }

@@ -10,13 +10,13 @@ import {
   completeFirst,
   completeSecond,
   consolidationRoundKey,
+  consolidationDoneCount,
   consolidationPack,
   countConsolidationRound,
   firstPromptDue,
   expireIfStaleDay,
   markFirstStarted,
   markSecondStarted,
-  refreshStage,
   secondPromptAt,
   secondPromptDue,
   startConsolidation
@@ -78,45 +78,42 @@ export default function consolidationTest() {
       expect(again === first).assertTrue();
     });
 
-    it('first_prompt_expires_after_eight_minutes', 0, () => {
+    // 提示不过期：到点就一直留着，直到开始/完成/换轮/跨天
+    it('first_prompt_never_expires', 0, () => {
       const chain = mustChain(start(createEmptyState()));
       expect(firstPromptDue(chain, 6 * MIN)).assertTrue();
-      expect(firstPromptDue(chain, 9 * MIN)).assertFalse();
-      expect(chain.stage).assertEqual(STAGE_EXPIRED);
+      expect(firstPromptDue(chain, 9 * MIN)).assertTrue();
+      expect(firstPromptDue(chain, 10 * 60 * MIN)).assertTrue();
+      expect(chain.stage).assertEqual(STAGE_WAITING5);
     });
 
     it('started_first_consolidation_does_not_expire', 0, () => {
-      // 8 分钟内点了开始：之后多晚完成都算完成
+      // 点过开始：阶段保持 waiting5，之后多晚完成都算完成
       const chain = mustChain(start(createEmptyState()));
       markFirstStarted(chain, 6 * MIN);
-      refreshStage(chain, 20 * MIN);
       expect(chain.stage).assertEqual(STAGE_WAITING5);
       completeFirst(chain, 20 * MIN);
       expect(chain.stage).assertEqual(STAGE_WAITING30);
     });
 
-    it('second_prompt_waits_twenty_five_minutes_after_first_done', 0, () => {
+    // 第二段依然依赖第一段：首段没完成就不会有第二次提示
+    it('second_prompt_never_expires_and_waits_for_first', 0, () => {
       const chain = mustChain(start(createEmptyState()));
+      // 首段未完成：再久也不提示第二段
+      expect(secondPromptDue(chain, 200 * MIN)).assertFalse();
       completeFirst(chain, 10 * MIN);
-      expect(chain.stage).assertEqual(STAGE_WAITING30);
       expect(secondPromptAt(chain)).assertEqual(35 * MIN);
       expect(secondPromptDue(chain, 34 * MIN)).assertFalse();
       expect(secondPromptDue(chain, 35 * MIN)).assertTrue();
-    });
-
-    it('second_prompt_expires_thirty_minutes_after_first_done', 0, () => {
-      const chain = mustChain(start(createEmptyState()));
-      completeFirst(chain, 10 * MIN);
-      // 首次完成 + 30 分钟未开始 → 作废（此时还没到 25 分钟的提示点也会先作废）
-      expect(secondPromptDue(chain, 41 * MIN)).assertFalse();
-      expect(chain.stage).assertEqual(STAGE_EXPIRED);
+      // 超过原来的 30 分钟窗口依然提示
+      expect(secondPromptDue(chain, 100 * MIN)).assertTrue();
+      expect(chain.stage).assertEqual(STAGE_WAITING30);
     });
 
     it('started_second_consolidation_does_not_expire', 0, () => {
       const chain = mustChain(start(createEmptyState()));
       completeFirst(chain, 10 * MIN);
       markSecondStarted(chain, 36 * MIN);
-      refreshStage(chain, 90 * MIN);
       expect(chain.stage).assertEqual(STAGE_WAITING30);
     });
 
@@ -240,6 +237,22 @@ export default function consolidationTest() {
       expect(expireIfStaleDay(chain, '2026-01-02')).assertTrue();
       expect(chain.stage).assertEqual(STAGE_EXPIRED);
       expect(expireIfStaleDay(chain, DAY)).assertFalse();
+    });
+
+    // 首页状态区显示的当天短时复习次数只看计数键，不受链被替换影响
+    it('done_count_reads_todays_counted_keys', 0, () => {
+      const state = createEmptyState();
+      state.countedRounds = [
+        `${USER}|${DAY}#1#consolidation#done`,
+        `${USER}|${DAY}#2#consolidation#done`,
+        `${USER}|${DAY}#1#normal#done`,
+        `${USER}|2026-01-02#1#consolidation#done`,
+        `u2|${DAY}#1#consolidation#done`
+      ];
+      expect(consolidationDoneCount(state, USER, DAY)).assertEqual(2);
+      expect(consolidationDoneCount(state, USER, '2026-01-02')).assertEqual(1);
+      expect(consolidationDoneCount(state, 'u2', DAY)).assertEqual(1);
+      expect(consolidationDoneCount(state, 'u3', DAY)).assertEqual(0);
     });
   });
 }

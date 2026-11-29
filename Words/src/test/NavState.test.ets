@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { BackContext, BackKind, NavState, resolveBack } from '../main/ets/logic/NavState';
+import { BackContext, BackKind, EXIT_DOUBLE_PRESS_MS, NavState, resolveBack, resolveMainBack } from '../main/ets/logic/NavState';
 
 const NO_CARD: BackContext = { cardDepth: 0, sectionOpen: false };
 const WITH_CARD: BackContext = { cardDepth: 1, sectionOpen: false };
@@ -119,6 +119,33 @@ export default function navStateTest() {
       expect(resolveBack('card-config', '', NO_CARD).kind).assertEqual(BackKind.EXIT_MAIN);
       expect(resolveBack('onboarding', '', NO_CARD).kind).assertEqual(BackKind.NONE);
       expect(resolveBack('boot', '', NO_CARD).kind).assertEqual(BackKind.NONE);
+    });
+  });
+
+  describe('resolveMainBack', () => {
+    const TODAY = 1;
+
+    it('returns_other_tabs_to_today', 0, () => {
+      const sounds = resolveMainBack(0, TODAY, 0, 0);
+      expect(sounds.kind).assertEqual(BackKind.SWITCH_TAB);
+      expect(sounds.tab).assertEqual(TODAY);
+      expect(resolveMainBack(2, TODAY, 0, 0).kind).assertEqual(BackKind.SWITCH_TAB);
+    });
+
+    it('asks_once_before_leaving_the_app', 0, () => {
+      const first = resolveMainBack(TODAY, TODAY, 0, 1000);
+      expect(first.kind).assertEqual(BackKind.CONFIRM_LEAVE);
+    });
+
+    it('leaves_when_pressed_again_in_time', 0, () => {
+      expect(resolveMainBack(TODAY, TODAY, 1000, 1000 + EXIT_DOUBLE_PRESS_MS).kind)
+        .assertEqual(BackKind.LEAVE_APP);
+      expect(resolveMainBack(TODAY, TODAY, 1000, 1500).kind).assertEqual(BackKind.LEAVE_APP);
+    });
+
+    it('asks_again_after_the_window', 0, () => {
+      expect(resolveMainBack(TODAY, TODAY, 1000, 1000 + EXIT_DOUBLE_PRESS_MS + 1).kind)
+        .assertEqual(BackKind.CONFIRM_LEAVE);
     });
   });
 }

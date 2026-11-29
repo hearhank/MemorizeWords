@@ -20,6 +20,10 @@ export class Palette {  static bg: string = '#F6F7FB';
   static chipBg: string = '#EEF1F8';
   static chartTrack: string = '#DCE3F1';
   static chartBar: string = '#9DB8FF';
+  // 首页进度分布：四档底槽（下标 0 = 0-25 档，所以色序与“进度大→小”相反）
+  // 75-100 蓝 / 50-75 蓝紫 / 25-50 紫 / 0-25 紫红；进度填充统一用 spreadFill 绿
+  static spreadTrack: string[] = ['#A21A7A', '#8A1A9A', '#6A2AC2', '#1A4AC2'];
+  static spreadFill: string = '#00E676';
   static onPrimary: string = '#FFFFFF';
   static dark: boolean = false;
 }
@@ -45,6 +49,8 @@ export function applyTheme(dark: boolean): void {
     Palette.chipBg = '#27324A';
     Palette.chartTrack = '#38455F';
     Palette.chartBar = '#5B7DD0';
+    Palette.spreadTrack = ['#A21A7A', '#8A1A9A', '#6A2AC2', '#1A4AC2'];
+    Palette.spreadFill = '#00E676';
     Palette.onPrimary = '#0F1420';
   } else {
     Palette.bg = '#F6F7FB';
@@ -64,6 +70,8 @@ export function applyTheme(dark: boolean): void {
     Palette.chipBg = '#EEF1F8';
     Palette.chartTrack = '#DCE3F1';
     Palette.chartBar = '#9DB8FF';
+    Palette.spreadTrack = ['#A21A7A', '#8A1A9A', '#6A2AC2', '#1A4AC2'];
+    Palette.spreadFill = '#00E676';
     Palette.onPrimary = '#FFFFFF';
   }
 }

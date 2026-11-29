@@ -1,4 +1,4 @@
-import { AppMessage, UserProfile } from '../../model/Models';
+import { AppMessage, UserProfile, todayKey } from '../../model/Models';
 import {
   appendMessage,
   pruneMessages as pruneMessageList,
@@ -7,6 +7,7 @@ import {
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
 import { spotDueCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
+import { chainOf, firstPromptDue, secondPromptDue } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
 
 // 应用内消息与持续提醒；统一异常上报也落在这里
@@ -83,6 +84,18 @@ export class MessageStore {
         : 'No recent backup. Export one to keep your data safe.',
       zh ? '备份已完成' : 'Backup done',
       zh ? '最近已经导出过备份。' : 'A recent backup exists.')) {
+      changed = true;
+    }
+    // 短时巩固取代了首页的提示条：到点就在这里留一条消息，点开直接开始巩固
+    const chain = chainOf(this.host.state, user.id);
+    const due = chain !== undefined && chain.day === todayKey() &&
+      (firstPromptDue(chain, now) || secondPromptDue(chain, now));
+    if (this.upsertNotice('consolidation', due,
+      zh ? '该做短时巩固了' : 'Quick review ready',
+      zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
+        : 'Go over the last round once more; it makes the words stick.',
+      zh ? '短时巩固已完成' : 'Quick review done',
+      zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.')) {
       changed = true;
     }
     if (changed) {

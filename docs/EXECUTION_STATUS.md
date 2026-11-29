@@ -1156,6 +1156,107 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 - 验证：409 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；改动文件无诊断。
 - 真机待验：① 用户页改速度后返回卡片立即生效；② 切到另一用户后速度/音色跟着变；③ 系统只装 1 个英文音色时 chips 只有「自动」+ 1 个；④ 系统设置里下载第二个英文音色后重进用户页能看到并切换；⑤ 试听按钮在朗读进行中置灰。
 
+#### 首页状态栏：待毕业进度分布 + 「将毕业」指标（代码完成，待真机）
+
+- 需求：① 首页状态栏内部上面部分显示待毕业词的进度分布，四档 0～25 / 25～50 / 50～75 / 75～100，左闭右开，横轴 + 数字百分比；② 「待满日」指标改成「毕业进度大于 90%」，名称改「将毕业」。
+- `logic/TodayPool.ets`：
+  - 抽出 `groupScoresByWord` / `scoresOfWord`，`poolEntries` 与新函数共用一次分组（避免逐条扫 `typeScores` 全表）。
+  - 新增 `progressBucketIndex`（左闭右开，NaN/负值归第一档，>1 归最后一档）与 `pendingProgressSpread`（一次扫描同时给出四档计数与 `nearing`），口径复用 `wordProgress`，与记录页进度条完全一致。
+  - 分布最后一档**右端闭合**：进度恰好 100% 但当天尚未结算的词不能从图里消失，否则四档之和会小于「未毕业」，同一张卡上两个数字互相矛盾。
+  - `nearing` 的判定不是拿百分比比：`item.passDays >= GRADUATE_PASS_DAYS - 1 && allRequiredPassed(...)`，即「只差最后一个自然日」。理由见下面「数据合理性」。
+- `data/AppStore.ets`：`waitingFullDayTotal` → `progressSpread(userId)`（传入 `disabledQuizTypes`）；`waitingFullDayCount` 仍保留给桌面图表卡，本页不再用。
+- `view/TodayView.ets`：`@State spread` 在 `aboutToAppear` / `onRevisionChanged` 刷新；新增 `spreadChart()` 柱状分布（柱顶百分比 + 横轴 + 刻度标签），柱高按占比缩放、空档留 2vp 细边；指标行第二项改「将毕业 / Nearly done」。布局权重从统计卡 1 : 状态框 2 改为 2 : 3，给分布图腾出高度（`height('100%')` 非滚动容器，超了会被裁）。
+- 单测：`TodayPool.test.ets` +4（分档边界、四档计数与总和等于未毕业数、将毕业只认「题型全过 + 只差一天」、跨用户隔离），409 → 413 全绿。
+- 数据合理性（**结论：字面的「>90%」在当前公式下恒为 0**）：
+  - 进度公式 `(已过题型数 + 已过自然日) / (题型数 + 3)`，题型最多 6 个。第 3 天到账即毕业并删 `item_state`，所以未毕业词能到的最高进度是 `(R+2)/(R+3)`，R≤6 → 上限 **8/9 = 88.9%**，永远碰不到 90%。
+  - 若按字面实现，这个指标会长期显示 0，比原来的「待满日」更没用。所以按语义落地：「将毕业」= 必修题型全过且 `passDays >= 2`（只差最后一天），即进度条上不毕业能到的最高档。它与「>90%」在「把正在进行的这一天算进去」的口径下等价。
+  - 与旧「待满日」的差异：旧的算 `graduated_word.graduated === 0`（题型全过、等待 0/1/2 天）；新的只留 `passDays = 2` 那一段。数值会明显变小，这是预期的。
+  - 遗留不一致：桌面图表卡仍是「未毕业 / 待满日 / 已毕业」三段（`CardData` 直接用 `waitingFullDayCount`），本次未动，两处口径暂时不同。
+- 验证：413 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；改动文件无诊断。
+- 真机待验：① 卡片不被裁（窄屏/大字号）；② 四档百分比之和 ≈ 100%（四舍五入各差 1）；③ 学一个新词后分布立即更新；④ 「将毕业」与记录页进度条 75–100 档的语义对得上。
+
+#### 首页分布图放大、词库页补「当前单元」（代码完成，待真机）
+
+- 取词：分布图标题从「待毕业进度分布」改为「进度分布」（EN `Progress`）；柱高上限 22 → 34vp、柱区 40 → 58vp，分区 padding 上边距 10 → 14，柱间距 8 → 10；统计卡与今日状态框的权重从 1:2 → 2:3 → **3:2**，即图表区变高、底部「未开始/已完成」状态框相应变矮。
+  - 仍是非滚动容器，权重比保证：卡内容约 150vp，3/5 份额在常见屏上均大于该值；状态框最小内容约 114vp（60vp 字 + 上下 padding + 底部轮次行），2/5 份额也有余。
+- `view/UserLibrariesView.ets`：当前词库的卡片在「N 个单元 · M 个词」下面补一行「当前单元 · <标题>」。光标每个用户只有一份（`cursors` 按 userId 唯一），所以只有当前词库有当前单元，其它词库不显示这行。
+- `view/LibraryDetailView.ets`：`currentUnitId()` 原来只按 `userId` 找光标，现在同时比对 `libraryId`。单元 id 全局唯一，两者行为一致，但这层过滤让语义自洽（光标属于哪个词库，才在哪个词库里标「当前」）。
+- 验证：413 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；三个改动文件无诊断。
+- 真机待验：① 窄屏下统计卡不裁、状态框不挤；② 词库列表里当前词库能看到「当前单元」，切单元后跟着变；③ 打开非当前词库时不该出现「当前」标签。
+
+#### 短时巩固改为消息提醒、不再过期（代码完成，待真机）
+
+- 反馈：真机上「短时提醒」没显示。
+- 根因：首页那块提示条靠 `TodayView` 的 5 秒定时器 `consolidationPrompt()` 轮询；它只在页面存活时生效，而 `revision` 变化时只重算 `consolidationDue`，不重算提示的可见时机。一旦延时窗口过了而页面没重进，提示永远不出现；超时后又直接作废。
+- 改法（按 Han 要求）：
+  - **删掉首页那块提示条**（`@State consolidationDue` + 5 秒定时器 + `consolidationPrompt()` + `onConsolidation` 回调），改为消息：`MessageStore.syncNotices()` 新增 `consolidation` 通知（到点就有一条，完成后自动置已完成并标读）。首页因此不再多占一屏。
+  - 为了不靠用户操作才能看到消息，`TodayView` 新增 30 秒 `noticeTimer` 只调 `syncNotices()`：内容无变化时不写盘，也不 bump。
+  - **提示不再过期**：删除 `FIRST_PROMPT_EXPIRE_MS` / `SECOND_PROMPT_EXPIRE_MS` 与 `refreshStage()`（它只干超时作废这一件事）；`firstPromptDue` / `secondPromptDue` 改成纯判定，不靠修改 state。
+  - **第二段依赖第一段保留**：`secondPromptDue` 仍要求 `stage === WAITING30 && firstDoneAt > 0`，而 `WAITING30` 只能由 `completeFirst` 写入。
+  - 跨日仍作废（`expireIfStaleDay`）：昨天的巩固包今天点开也是 `REASON_NO_CARDS`，留着提示只会变成死按钮。这是唯一保留的「失效」。
+  - 状态区新增 `短时复习 · N`（N = 今日已完成的短时巩固次数，读 `countedRounds` 里 `#consolidation#done` 计数键；链每轮会被替换，直接数链会归零）。`AppStore.consolidationDoneToday()` 对外。
+  - 消息中心：`consolidation` 与 `consolidation-missed` 都可点击——前者走新增的 `onStartConsolidation`（`replay = false`，算正式完成），后者仍是「补练不记轮次」（`replay = true`）。
+  - 顺手删掉已经没人用的 `AppStore.consolidationPromptDue` / `LearningStore.consolidationPromptDue`。
+- 单测：`Consolidation.test.ets` 新增 `first_prompt_never_expires`、`second_prompt_never_expires_and_waits_for_first`（含首段未完成时再久也不提示第二段）、`done_count_reads_todays_counted_keys`；删除两个断言超时作废的旧用例。413 全绿。
+- 真机待验：① 学完一轮等 5 分钟（不离开首页）消息条自己出现；② 点消息能直接开始巩固且计入轮次；③ 放着不管十几分钟，提示仍在；④ 状态区数字随完成次数增长；⑤ 跨天后旧的巩固消息不可点。
+
+#### 首页空白词库卡、分布图精简（代码完成，待真机）
+
+- 反馈（真机截图）：① 首页词库/单元卡片是一个空白框；② 进度分布的标题不要；③ 分布图要更省空间。
+- 空白卡的根因：`currentLibraryFor` / `currentUnitFor` 直接读光标，`ensureCursor` 只在学习流程里调。光标缺失或指向已删的库/单元时（恢复备份、删库、导库后），两个取数都返回 `undefined`，卡片就只剩 `padding(20)` 的空框。
+  - 改法：两个 getter 读之前先 `ensureCursor` 自愈；自愈不出结果时退回用户的第一个词库 / 第一个单元。
+  - 影响面：`Index.requestOpenUnit` 的「跨词库跳转要确认」与词库列表的「当前」标签也跟着变准（光标缺失时不再全部不标）。
+- 分布图：去掉标题；柱状图换成 **一条堆叠横条 + 一行刻度标签**（`0-25 · 7%` …），高度从约 100vp 降到约 41vp。布局改回「统计卡按内容高度，剩余高度全给今日状态框」；指标行不能再挂 `layoutWeight`（父卡改成自动高度后权重会把它压成 0 高，数字会消失）。
+- 验证：413 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；改动文件无诊断。
+- 真机待验：① 空白卡片是否恢复成「词库名 + 单元名」；② 堆叠横条各段比例与百分比一致；③ 窄屏下四个刻度标签不折行。
+
+#### 分布条分段配色加重（代码完成，待真机）
+
+- 反馈：堆叠横条四段颜色差异太小，看不出各档占比。
+- 根因：四段共用 `Palette.primary` 只靠 `opacity` 0.35/0.55/0.75/0.95 区分；在浅底上高透明度端被背景洗淡，相邻档几乎同色。
+- 改法：`common/Ui.ets` 新增 `Palette.spread: string[]`（浅色 `#C3CDE0 / #94AEF0 / #4F7CFF / #1F3A8A`，深色 `#33415C / #4D6FC4 / #7C9BFF / #C3D3FF`），随 `applyTheme` 整体替换；标签行每项前加一个同色圆点，把“哪段对应哪个区间”接起来。深浅两套都是逐级加重/提亮，避免暗色端沉进背景。
+- 验证：413 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；无诊断。
+
+#### 分布图改为分槽填充（代码完成，待真机）
+
+- 反馈：分段颜色仍看不清占比，改成「每档背景色不同 + 档间留隔 + 进度色统一」。
+- 改法：`Palette.spread` 换成 `Palette.spreadTrack`（四档底槽色：灰蓝 / 蓝 / 紫 / 青绿，深色主题各一档暗版）；`TodayView.spreadChart()` 从「一条按占比堆叠的横条」改为「四个等宽底槽（`Row({ space: 6 })` 留缝）+ 槽内 `Stack` 左对齐填充，填充全部 `Palette.primary`，宽度 = 该档占比」。
+- 附带效果：标签行与底槽都是等宽分栏，标签现在正好落在自己那一档下面；空档仍能看到底槽颜色，不再是零宽不可见。
+- 验证：413 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；无诊断。
+- 真机待验：① 四个底槽色在浅色主题下能否一眼区分；② 填充与底槽的圆角接缝是否干净（靠 `clip(true)`）；③ 占比为 0 的档位是否只剩底槽。
+
+#### 分布图配色改为蓝底槽 + 绿填充（代码完成，待真机）
+
+- 反馈：底槽要成四种不同的蓝，进度色统一成绿色（或类似、在所有蓝上都清楚的色）。
+- 改法：`Palette.spreadTrack` 浅色改 `#E6EDFB / #D3E1FA / #BFD3F7 / #A9C3F2`（同色相四阶蓝），深色改 `#232E45 / #26364F / #293F5E / #2C486E`；填充从 `Palette.primary` 改为 `Palette.success`（浅色 `#2FB380`、深色 `#4CD4A0`）。
+- 验证：413 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；无诊断。
+
+#### 分布图底槽改为不同色相（代码完成，待真机）
+
+- 反馈：四阶蓝还是分不开；分不开就换成各不相同的底色。
+- 结论：四档同色相只靠明度阶差（相邻档约 5%）在 12vp 高的条上不可靠，尤其阳光/低亮度屏。
+- 改法：`Palette.spreadTrack` 浅色改 `#EDEFF5` 灰 / `#D7E4FF` 蓝 / `#E4DBFF` 紫 / `#FFDCE5` 粉，深色改 `#2A2F3D` / `#24344F` / `#302A4A` / `#43283A`。四个色相拉开，且全部避开绿色，不跟统一绿色的进度填充捣。
+- 验证：413 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；无诊断。
+- 真机待验：① 四档底槽能否一眼分开；② 绿填充在粉色槽（对比最强）与灰色槽上是否都清楚；③ 深色主题下四档是否仍可分。
+
+#### 主界面返回改为回 Today + 双击退出（代码完成，待真机）
+
+- 需求：在记录/音标标签内按返回回到 Today；Today 上第一次返回只提示「再返回一次就回到桌面」，2 秒内再按才真正退出。
+- 现状：`resolveBack('main')` 返回 `NONE` → `applyBack` 返回 `false` → 系统直接退到桌面；三个标签内都是这个行为。
+- 改法（策略仍留在纯函数层，Index 只执行副作用）：
+  - `logic/NavState.ets`：新增 `BackKind.SWITCH_TAB / CONFIRM_LEAVE / LEAVE_APP` 与 `EXIT_DOUBLE_PRESS_MS = 2000`；新增 `resolveMainBack(tab, todayTab, lastPressedAt, now)`：非 Today 标签 → `SWITCH_TAB(todayTab)`；Today 且上一次按键在窗口内 → `LEAVE_APP`；否则 → `CONFIRM_LEAVE`。
+  - `pages/Index.ets`：`onBackPress()` 在 `resolveBack` 返回 `NONE` 且当前是主界面时改用 `resolveMainBack`（`TODAY_TAB = 1`）；`applyBack` 三个分支：切 tab、写 `lastBackAt` + toast、`return false` 交系统。
+  - 切 tab 与退出都会清空 `lastBackAt`，避免旧时间戳让下一次误退出。
+- 单测：`NavState.test.ets` +4（其它标签回 Today、首次只提示、窗口内退出含边界、超窗口重新提示），413 → 417 全绿。
+- 真机待验：① 记录/音标页按返回落到 Today；② Today 首次出现 toast；③ 2 秒内再按回桌面；④ 超过 2 秒再按仍是提示。
+
+#### 分布条换为固定四色底槽 + 亮绿填充（代码完成，待真机）
+
+- 指定色值：底槽 蓝 `#1A4AC2` / 蓝紫 `#6A2AC2` / 紫 `#8A1A9A` / 紫红 `#A21A7A`（按「毕业进度大 → 小」），进度填充 绿 `#00E676`。
+- 实现：`Palette.spreadTrack` 数组下标 0 = 0-25 档，所以数组写作 `['#A21A7A', '#8A1A9A', '#6A2AC2', '#1A4AC2']`（色序反过来）；新增 `Palette.spreadFill = '#00E676'`，深浅主题同值（这四色本身够暗，不依赖主题切换）。
+- 验证：417 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；无诊断。
+- 真机待验：① 绿填充在四个饱和底槽上是否都清楚（指定对比度约 4.3–4.7:1）；② 占比为 0 的档位只剩饱和底色，会不会误读成“已满”；③ 深色主题下四条底槽与卡片背景是否仍能分开。
+
 ## 遗留待办
 
 ## 遗留待办

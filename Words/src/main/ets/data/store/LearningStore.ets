@@ -70,11 +70,8 @@ import {
   completeFirst,
   completeSecond,
   expireIfStaleDay,
-  firstPromptDue,
   markFirstStarted,
-  markSecondStarted,
-  refreshStage,
-  secondPromptDue
+  markSecondStarted
 } from '../../logic/Consolidation';
 import { applyToGraduatedWord, applyToItemState, applyToPhonemeState } from '../../logic/ErrorStats';
 import {
@@ -1187,13 +1184,11 @@ export class LearningStore {
       return;
     }
     const before = chain.stage;
-    const staleDay = expireIfStaleDay(chain, dayKeyOf(now));
-    if (!staleDay) {
-      refreshStage(chain, now);
-    }
+    // 提示不过期：只有跨天才作废（昨天的巩固包今天无法点开）
+    expireIfStaleDay(chain, dayKeyOf(now));
     const changed = before !== chain.stage;
     const chainRound = chain.roundIndex === undefined ? 0 : chain.roundIndex;
-    // 超时或跨日作废：记为未完成，每次状态转变只记一条
+    // 跨日作废：记为未完成，每次状态转变只记一条
     if (changed && chain.stage === STAGE_EXPIRED) {
       this.logConsolidation(chainRound, before === STAGE_WAITING30 ? 2 : 1, false);
     }
@@ -1240,19 +1235,6 @@ export class LearningStore {
     }
   }
 
-  // 是否有需要展示的巩固提示（第一条或第二条）
-  consolidationPromptDue(userId: string, now: number = Date.now()): boolean {
-    const chain = chainOf(this.host.state, userId);
-    if (!chain) {
-      return false;
-    }
-    expireIfStaleDay(chain, dayKeyOf(now));
-    if (firstPromptDue(chain, now)) {
-      return true;
-    }
-    return secondPromptDue(chain, now);
-  }
-
   // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值
   startConsolidationQuiz(userId: string, now: number = Date.now(), replay: boolean = false): string {
     const state = this.host.state;
@@ -1265,7 +1247,6 @@ export class LearningStore {
       return REASON_NO_CARDS;
     }
     expireIfStaleDay(chain, dayKeyOf(now));
-    refreshStage(chain, now);
     const active = chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
     // 已作废的链仍允许从消息中心补练：只练不记轮次，也不改写完成状态
     if (!active && chain.stage !== STAGE_EXPIRED) {

@@ -57,6 +57,16 @@ export struct UserLibrariesView {
     return current !== undefined && current.id === library.id;
   }
 
+  // 光标每个用户只有一份，所以「当前单元」只属于当前词库
+  private currentUnitTitle(): string {
+    const user = this.user();
+    if (!user) {
+      return '';
+    }
+    const unit = this.store.currentUnitFor(user.id);
+    return unit ? unit.title : '';
+  }
+
   build() {
     Column() {
       Row() {
@@ -97,6 +107,12 @@ export struct UserLibrariesView {
                       `${library.units.length} 个单元 · ${this.wordCount(library)} 个词`))
                       .fontSize(12)
                       .fontColor(Palette.sub)
+                    if (this.isCurrent(library) && this.currentUnitTitle().length > 0) {
+                      Text(this.t(`Current unit · ${this.currentUnitTitle()}`,
+                        `当前单元 · ${this.currentUnitTitle()}`))
+                        .fontSize(12)
+                        .fontColor(Palette.primary)
+                    }
                   }
                   .alignItems(HorizontalAlign.Start)
                   if (this.isCurrent(library)) {
