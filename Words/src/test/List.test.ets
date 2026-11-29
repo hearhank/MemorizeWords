@@ -40,6 +40,7 @@ import settingsCopyTest from './SettingsCopy.test';
 import phonemeSplitTest from './PhonemeSplit.test';
 import routesTest from './Routes.test';
 import cardStackTest from './CardStack.test';
+import importNameTest from './ImportName.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -84,4 +85,5 @@ export default function testsuite() {
   phonemeSplitTest();
   routesTest();
   cardStackTest();
+  importNameTest();
 }

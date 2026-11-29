@@ -50,8 +50,10 @@ export struct PasteImportDialog {
         .fontColor(Palette.sub)
         .width('100%')
 
+      // 文本区封顶：不封的话粘贴几十行会把弹窗顶出屏幕，导入/取消按钮跟着跑丢
       TextArea({ placeholder: this.t('Paste your word list here', '在此粘贴单词列表'), text: this.text })
-        .constraintSize({ minHeight: 220 })
+        .width('100%')
+        .constraintSize({ minHeight: 200, maxHeight: 300 })
         .borderRadius(10)
         .backgroundColor(Palette.surface)
         .padding({ left: 12, right: 12, top: 8, bottom: 8 })

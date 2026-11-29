@@ -1033,6 +1033,28 @@
 - 验证：`run-tests` 404 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；`RecordsView` / `Ui.ets` 无诊断。
 - 真机待验：① 四个角标相加是否等于全部；② 星标位置与行首留白；③ 未收藏行的占位会不会让标题显得左缩进过多（如果拥挤，改成星标叠放在卡片左上角而不占行内空间）；④ 左滑文字按钮宽度是否够点；⑤ 深色模式下星标对比度。
 
+#### P1-1 批次①：导入导出编排移出 Index（代码完成，待真机）
+
+- 目标：`Index` 只留弹层与导航；文件 IO、解析、落盘、文案组织移入普通类。
+- 新增 `pages/IndexActions.ets`：
+  - `ActionOutcome`：动作层的结果（`message` / `record` / `report` / `changed`），怎么显示由视图决定——弹层依赖组件上下文，搬不走。
+  - `BackupPrompt`：“跳过已有 / 覆盖”三选一的文案，由动作层按当前语言生成。
+  - `IndexActions.importFromFile / importFromPasted / exportBackup / importBackup`；`importBackup` 用回调 `ask(prompt)` 把“问用户”交回视图。
+- `pages/Index.ets`：6 个方法收敛为 4 个薄包装 + `applyOutcome()` + `askBackupMode()`；`FileService`/`SaveResult`/`serializeBackup` 的 import 移除；**1472 → 1385 行**。
+- 顺带：备份三选一弹窗的按钮颜色从硬编码 `#6B7590`/`#4F7CFF`/`#E5484D` 改为 `Palette.sub`/`primary`/`danger`，深色模式下终于对得上。
+- 新增 `logic/ImportName.ets` + `test/ImportName.test.ets`（4 条）：把“粘贴内容用首个 ### 标题当词库名”这条纯规则从视图里挖出来，补上原本零覆盖的分支。
+- 验证：404 → 408 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目诊断零错误。
+- 真机待验：① 导入 txt（含缺词→结果层）；② 粘贴导入（词库名取 ### 标题）；③ 导出备份；④ 导入备份三选一（取消/跳过/覆盖）。
+- 未做：批次②（学习入口）、批次③（设置与词典入口），以及 `revision` 迁 `AppStorage`。
+
+#### 粘贴导入弹窗被长文本顶出屏幕（已修，待真机）
+
+- 现象：粘贴一整个单元的单词（真实截图里 40+ 行）后，「导入 / 取消」被顶到屏幕外，无法完成导入。
+- 根因：`view/PasteImportDialog.ets` 的 `TextArea` 只写了 `constraintSize({ minHeight: 220 })`，**没有上限**；TextArea 默认高度随内容长，而 `@CustomDialog` 的 `customStyle` 弹窗按内容撑开，于是整个弹窗超过一屏。
+- 改法：`TextArea` 改为 `.constraintSize({ minHeight: 200, maxHeight: 300 })` + `.width('100%')`；超出部分由 TextArea 内部滚动。弹窗总高回到约 540vp，按钮常驻可见。
+- 验证：`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；文件无诊断。
+- 同类风险：其他 `@CustomDialog` 里如果有“随内容长的文本控件”也会出同样问题。已逐个核过：`WordLookupDialog`（表单字段数固定）、`WordSearchDialog`（结果列表高 320）、`ImportResultDialog`（缺词列表截断到 10 条）都不会无限长高，不用改。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

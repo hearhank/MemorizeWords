@@ -1,7 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, UserProfile, ItemKind, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_USER, REASON_NO_LEARNED, REASON_NO_LIBRARY, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
-import { FileService, SaveResult } from './../service/FileService';
 import { AudioFacade } from './../service/AudioFacade';
 
 import { AppButton, Palette, applyTheme } from './../common/Ui';
@@ -28,8 +27,8 @@ import { MessagesView } from './../view/MessagesView';
 import { ConfirmDialog } from './../view/ConfirmDialog';
 import { ImportResultDialog } from './../view/ImportResultDialog';
 import { tr } from './../common/I18n';
-import { serializeBackup } from './../logic/Scheduler';
 import { BackCommand, BackKind, NavState, resolveBack } from './../logic/NavState';
+import { ActionOutcome, BackupPrompt, IndexActions } from './IndexActions';
 import {
   CARD_LINK_CHART, CARD_LINK_CONFIG, CARD_LINK_SETTINGS, CARD_LINK_STUDY, CARD_LINK_WORD,
   ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
@@ -98,6 +97,8 @@ struct Index {
   @State todayKey: number = 0;
   // 页面栈与回退目标；route 仍以 @State 镜像供 build 使用
   private nav: NavState = new NavState();
+  // 文件与业务编排：视图只留弹层与导航
+  private actions: IndexActions = new IndexActions(AppStore.get());
   // 主界面常驻后，返回主界面时用控制器切回指定 tab
   private tabsController: TabsController = new TabsController();
   // 主题重建计数器：明暗色切换时 +1，按新配色重建整页容器
@@ -820,140 +821,52 @@ struct Index {
   }
 
   private async importWords(targetLibraryId: string): Promise<void> {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
-      return;
-    }
-    try {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const picked = await FileService.pickText(context);
-      if (!picked) {
-        return;
-      }
-      if (picked.tooLarge) {
-        this.toast(this.t('This file is too large. Split it into smaller files and try again.',
-          '文件太大，请拆分成多个小文件后再导入。'), 'error');
-        return;
-      }
-      await this.importFromText(picked.text, picked.name, targetLibraryId, user.id);
-    } catch (error) {
-      this.toast(this.t('Could not read the text file', '无法读取这个文本文件'), 'error');
-    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.applyOutcome(await this.actions.importFromFile(context, targetLibraryId));
   }
 
-  // 粘贴导入与文件导入共用同一套解析与落盘逻辑
+  // 粘贴导入与文件导入共用同一套解析与落盘逻辑（编排在 IndexActions 里）
   private async importPastedWords(text: string, targetLibraryId: string): Promise<void> {
-    const user = this.store.activeUser();
-    if (!user) {
-      this.toast(this.t('Add a user first', '请先添加用户'));
+    this.applyOutcome(await this.actions.importFromPasted(text, targetLibraryId));
+  }
+
+  // 动作层只给结果，显示留在视图：缺词要弹结果层，其余走 toast
+  private applyOutcome(outcome: ActionOutcome): void {
+    if (outcome.report !== undefined) {
+      this.showImportResult(outcome.report);
       return;
     }
-    try {
-      await this.importFromText(text, this.pastedLibraryName(text), targetLibraryId, user.id);
-    } catch (error) {
-      this.toast(this.t('Could not import the pasted text', '无法导入粘贴的内容'), 'error');
+    if (outcome.message.length > 0) {
+      this.toast(outcome.message, outcome.record);
+    }
+    if (outcome.changed) {
+      this.bump();
     }
   }
 
-  // 粘贴内容没有文件名，优先用首个 ### 单元标题作为新词库名
-  private pastedLibraryName(text: string): string {
-    for (const rawLine of text.replace(/\r/g, '').split('\n')) {
-      const line = rawLine.trim();
-      if (line.length === 0) {
-        continue;
-      }
-      if (line.startsWith('###') && line.substring(3).trim().length > 0) {
-        return line.substring(3).trim();
-      }
-      break;
-    }
-    return 'Pasted';
-  }
-
-  private async importFromText(text: string, fileName: string, targetLibraryId: string,
-    userId: string): Promise<void> {
-    const report: ImportReport = this.store.parseImport(text, fileName, userId, targetLibraryId);
-    if (report.empty) {
-      this.toast(this.t('No new words found in this content', '没有可导入的新词'), 'result');
-      return;
-    }
-    await this.store.applyImport(report);
-    this.bump();
-    if (report.missing.length > 0) {
-      this.showImportResult(report);
-      return;
-    }
-    let message = this.t(`${report.wordCount} words imported · ${report.duplicates} duplicates skipped`,
-      `已导入 ${report.wordCount} 个词 · 跳过 ${report.duplicates} 个重复词`);
-    if (report.skipped > 0) {
-      message += this.t(` · ${report.skipped} invalid lines skipped`, ` · 跳过 ${report.skipped} 行无效内容`);
-    }
-    message += this.t(' · Export a backup to keep it safe', ' · 建议导出一次备份');
-    this.toast(message, 'result');
+  // 备份导入的三选一：返回 0=取消 1=跳过已有 2=覆盖
+  private async askBackupMode(prompt: BackupPrompt): Promise<number> {
+    const result = await this.getUIContext().getPromptAction().showDialog({
+      title: prompt.title,
+      message: prompt.message,
+      buttons: [
+        { text: prompt.cancel, color: Palette.sub },
+        { text: prompt.skip, color: Palette.primary },
+        { text: prompt.overwrite, color: Palette.danger }
+      ]
+    });
+    return result.index;
   }
 
   private async exportBackup(): Promise<void> {
-    try {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      // 备份文件里写入本次导出时间，但不提前改动运行中的提醒状态
-      const content = serializeBackup(this.store.state, Date.now());
-      const result = await FileService.saveText(context, 'memorize-backup.json', content);
-      if (result === SaveResult.SAVED) {
-        await this.store.markBackupExported();
-        this.toast(this.t('Backup saved', '备份已保存'), 'result');
-        this.bump();
-        return;
-      }
-      this.toast(result === SaveResult.CANCELLED
-        ? this.t('Export cancelled', '已取消导出')
-        : this.t('Could not export the backup', '无法导出备份'),
-        result === SaveResult.CANCELLED ? 'result' : 'error');
-    } catch (error) {
-      this.toast(this.t('Could not export the backup', '无法导出备份'), 'error');
-    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.applyOutcome(await this.actions.exportBackup(context));
   }
 
   private async importBackup(): Promise<void> {
-    try {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const picked = await FileService.pickBackup(context);
-      if (!picked) {
-        return;
-      }
-      if (picked.tooLarge) {
-        this.toast(this.t('This backup file is too large', '备份文件太大'), 'error');
-        return;
-      }
-      const preview = this.store.previewBackup(picked.text);
-      if (!preview) {
-        this.toast(this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件'), 'error');
-        return;
-      }
-      const message = this.t(
-        `${preview.users} users, ${preview.libraries} libraries, ${preview.dictionary} words.\n\n` +
-        'Skip existing keeps local data and adds only new items. Overwrite replaces all local data.',
-        `${preview.users} 个用户、${preview.libraries} 个词库、${preview.dictionary} 个词条。\n\n` +
-        '跳过已有：保留本地数据，只补充新内容。覆盖：用备份替换全部本地数据。');
-      const result = await this.getUIContext().getPromptAction().showDialog({
-        title: this.t('Import backup', '导入备份'),
-        message: message,
-        buttons: [
-          { text: this.t('Cancel', '取消'), color: '#6B7590' },
-          { text: this.t('Skip existing', '跳过已有'), color: '#4F7CFF' },
-          { text: this.t('Overwrite', '覆盖'), color: '#E5484D' }
-        ]
-      });
-      if (result.index === 1 || result.index === 2) {
-        const ok = await this.store.applyBackup(picked.text, result.index === 2);
-        this.toast(ok
-          ? this.t('Backup imported', '备份已导入')
-          : this.t('Could not import this backup', '无法导入这个备份'), ok ? 'result' : 'error');
-        this.bump();
-      }
-    } catch (error) {
-      this.toast(this.t('Could not import the backup', '导入备份失败'), 'error');
-    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.applyOutcome(await this.actions.importBackup(context,
+      (prompt: BackupPrompt) => this.askBackupMode(prompt)));
   }
 
   build() {
