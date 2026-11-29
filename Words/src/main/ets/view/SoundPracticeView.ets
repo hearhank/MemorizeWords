@@ -476,12 +476,9 @@ export struct SoundPracticeView {
             .fontSize(15)
             .fontColor(Palette.sub)
           if (this.answered) {
-            Text(this.t('Open sound examples', '查看音标例词'))
+            Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
               .fontSize(11)
-              .fontColor(Palette.primary)
-              .onClick(() => {
-                this.showDetail = true;
-              })
+              .fontColor(Palette.sub)
           }
         }
         .width('100%')

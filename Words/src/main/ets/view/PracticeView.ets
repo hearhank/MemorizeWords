@@ -625,6 +625,12 @@ export struct PracticeView {
                   .padding({ left: 20, right: 20, top: 6, bottom: 6 })
                   .backgroundColor(phonemeTypeBgFor(this.qKey))
                   .borderRadius(16)
+                  .onClick(() => {
+                    // 标题就是音标：答完后直接点它进例词卡
+                    if (this.qAnswered) {
+                      this.openPhonemeCard();
+                    }
+                  })
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qKey) && !this.audioBusy,
                   onTap: () => this.speakPrompt()
@@ -632,6 +638,13 @@ export struct PracticeView {
               }
               .width('100%')
               .justifyContent(FlexAlign.Center)
+              if (this.qAnswered) {
+                Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+              }
             } else if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
               // 作答前后同骨架：两个文案常驻，只切可见性。
               // Hidden 仍参与测量，Stack 取两者较高者 ⇒ 块高与显示哪个文案无关。
@@ -661,6 +674,12 @@ export struct PracticeView {
                       .width('100%')
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
+                      .onClick(() => {
+                        // 答完后标题就是单词：直接点它进卡片
+                        if (this.qAnswered) {
+                          this.openWordCard();
+                        }
+                      })
                   }
                   .layoutWeight(1)
                   .constraintSize({ minHeight: 46 })
@@ -683,6 +702,13 @@ export struct PracticeView {
                   .width('100%')
                   .maxLines(1)
                   .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
+                Text(this.t('Tap the word for its card', '点击单词查看卡片'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .maxLines(1)
+                  .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
               }
               .width('100%')
             } else if (this.qType === 'sound') {
@@ -695,6 +721,12 @@ export struct PracticeView {
                   .padding({ left: 20, right: 20, top: 6, bottom: 6 })
                   .backgroundColor(this.promptPhonemeBg())
                   .borderRadius(16)
+                  .onClick(() => {
+                    // 标题就是音标：答完后直接点它进例词卡
+                    if (this.qAnswered) {
+                      this.openPhonemeCard();
+                    }
+                  })
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qPhoneme) && !this.audioBusy,
                   onTap: () => this.playPromptPhoneme()
@@ -702,6 +734,13 @@ export struct PracticeView {
               }
               .width('100%')
               .justifyContent(FlexAlign.Center)
+              if (this.qAnswered) {
+                Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+              }
             } else {
               Text(this.qPrompt)
                 .fontSize(24)
@@ -741,26 +780,13 @@ export struct PracticeView {
     .height('100%')
   }
 
-  // 答完后给出跳卡入口：有音标进例词卡，否则进单词学习卡
-  @Builder
-  answerCardLink() {
-    if (this.resultPhoneme().length > 0) {
-      Text(this.t('Open sound examples', '查看音标例词'))
-        .fontSize(12)
-        .fontColor(Palette.primary)
-        .textAlign(TextAlign.Center)
-        .width('100%')
-        .padding({ top: 2, bottom: 2 })
-        .onClick(() => this.openAnswerCard())
-    } else if (this.pairOpenable(this.ansKey)) {
-      Text(this.t('Open word card', '查看学习卡片'))
-        .fontSize(12)
-        .fontColor(Palette.primary)
-        .textAlign(TextAlign.Center)
-        .width('100%')
-        .padding({ top: 2, bottom: 2 })
-        .onClick(() => this.openAnswerCard())
+  // 选项里的单词：能查到词条才给打开
+  private openWordCardByOption(option: string): void {
+    const key = normWord(option);
+    if (key.length === 0 || findEntry(this.store.state, key) === undefined) {
+      return;
     }
+    this.onOpenWord(key);
   }
 
   @Builder
@@ -773,6 +799,11 @@ export struct PracticeView {
             .fontColor(this.optionColor(index))
             .textAlign(TextAlign.Center)
             .width('100%')
+            .decoration({
+              type: this.qAnswered && this.pairOpenable(option)
+                ? TextDecorationType.Underline : TextDecorationType.None,
+              color: this.optionColor(index)
+            })
           // 选项是单词时预留音标行高度，作答后再填入内容，避免卡片变高
           if (this.optionShowsIpa()) {
             Text(this.qAnswered ? this.optionIpa(option) : ' ')
@@ -791,11 +822,17 @@ export struct PracticeView {
         .padding({ top: 12, bottom: 12, left: 12, right: 12 })
         .backgroundColor(this.optionBg(index))
         .borderRadius(14)
-        .onClick(() => this.answer(index))
+        .onClick(() => {
+          if (this.qAnswered) {
+            // 标题是释义时，入口挂在单词选项上
+            this.openWordCardByOption(option);
+            return;
+          }
+          this.answer(index);
+        })
       }, (option: string, index: number) => `${this.qIndex}_${index}_${option}`)
       // 按钮常驻占位：不可见时叠 isEnabled 兜底，避免看不见却点到直接跳题
       Column() {
-        this.answerCardLink()
         AppButton({
           label: this.t('Next', '下一个'),
           isEnabled: this.qAnswered,
@@ -820,30 +857,49 @@ export struct PracticeView {
   }
 
   // 填写题答错时展示正确单词与音标
-  private revealCorrectText(): string {
+  // 拼写/填空的结果行：答对显示单词本身，答错显示「正确答案：X」
+  // 两者都挂在同一个元素上，给跳词卡用
+  private revealText(): string {
+    if (!this.qAnswered) {
+      return '';
+    }
+    if (this.answerWasCorrect()) {
+      return this.ansKey;
+    }
     return this.t(`Correct answer: ${this.ansKey}`, `正确答案：${this.ansKey}`);
+  }
+
+  private revealColor(): string {
+    return this.answerWasCorrect() ? Palette.success : Palette.danger;
   }
 
   private revealCorrectIpa(): string {
     return this.optionIpa(this.ansKey);
   }
 
-  private revealShown(): boolean {
-    return this.qAnswered && !this.answerWasCorrect();
-  }
-
-  // 两行常驻占位：内容是真的正确答案与音标，只在需要时可见，避免揭晓时下方被顶下去
+  // 两行常驻占位：内容只在作答后可见，避免揭晓时下方被顶下去
   @Builder
   revealSlot() {
     Column({ space: 2 }) {
-      Text(this.revealCorrectText())
+      Text(this.revealText())
         .fontSize(14)
-        .fontColor(Palette.danger)
+        .fontColor(this.revealColor())
         .textAlign(TextAlign.Center)
         .width('100%')
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .visibility(this.revealShown() ? Visibility.Visible : Visibility.Hidden)
+        .decoration({
+          type: this.qAnswered && this.pairOpenable(this.ansKey)
+            ? TextDecorationType.Underline : TextDecorationType.None,
+          color: this.revealColor()
+        })
+        .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
+        .onClick(() => {
+          // 标题是释义时，入口挂在拼写出来的单词上
+          if (this.qAnswered) {
+            this.openWordCard();
+          }
+        })
       Text(this.revealCorrectIpa())
         .fontSize(13)
         .fontColor(Palette.sub)
@@ -852,7 +908,7 @@ export struct PracticeView {
         .height(16)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .visibility(this.revealShown() && this.revealCorrectIpa().length > 0
+        .visibility(this.qAnswered && !this.answerWasCorrect() && this.revealCorrectIpa().length > 0
           ? Visibility.Visible : Visibility.Hidden)
     }
     .width('100%')
@@ -917,7 +973,6 @@ export struct PracticeView {
       // 填错时在下方直接给出正确单词与音标
       this.revealSlot()
       if (this.qAnswered) {
-        this.answerCardLink()
         AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
       } else {
         AppButton({
@@ -950,7 +1005,6 @@ export struct PracticeView {
         })
       this.revealSlot()
       if (this.qAnswered) {
-        this.answerCardLink()
         AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
       } else {
         AppButton({
@@ -1019,17 +1073,21 @@ export struct PracticeView {
               .fontColor(this.reviewOpenable() ? Palette.primary : Palette.ink)
               .textAlign(TextAlign.Center)
               .width('100%')
+              .decoration({
+                type: this.reviewOpenable()
+                  ? TextDecorationType.Underline : TextDecorationType.None,
+                color: Palette.primary
+              })
               .onClick(() => this.openReviewCard())
 
             if (this.reviewOpenable()) {
               Text(this.reviewIsSound
-                ? this.t('Open sound examples', '查看音标例词')
-                : this.t('Open word card', '查看学习卡片'))
+                ? this.t('Tap the sound for its examples', '点击音标查看例词')
+                : this.t('Tap the word for its card', '点击单词查看卡片'))
                 .fontSize(11)
-                .fontColor(Palette.primary)
+                .fontColor(Palette.sub)
                 .textAlign(TextAlign.Center)
                 .width('100%')
-                .onClick(() => this.openReviewCard())
             }
 
             if (this.reviewIpa.length > 0) {
@@ -1135,11 +1193,10 @@ export struct PracticeView {
               .padding({ left: 18, right: 18, top: 6, bottom: 6 })
               .backgroundColor(this.resultPhonemeBg())
               .borderRadius(16)
-              .onClick(() => this.openAnswerCard())
-            Text(this.t('Open sound examples', '查看音标例词'))
+              .onClick(() => this.openPhonemeCard())
+            Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
               .fontSize(11)
-              .fontColor(Palette.primary)
-              .onClick(() => this.openAnswerCard())
+              .fontColor(Palette.sub)
           }
           .alignItems(HorizontalAlign.Center)
         }
@@ -1149,17 +1206,21 @@ export struct PracticeView {
             .fontWeight(FontWeight.Bold)
             .fontColor(this.pairOpenable(this.resultInfo()) ? Palette.primary : Palette.ink)
             .textAlign(TextAlign.Center)
-            .onClick(() => this.openAnswerCard())
+            .decoration({
+              type: this.pairOpenable(this.resultInfo())
+                ? TextDecorationType.Underline : TextDecorationType.None,
+              color: Palette.primary
+            })
+            .onClick(() => this.openWordCard())
         }
         .width('100%')
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
         // 单词题：结果词本身就是入口，这里补一行明示
         if (this.qKind !== 'phoneme' && this.pairOpenable(this.resultInfo())) {
-          Text(this.t('Open word card', '查看学习卡片'))
+          Text(this.t('Tap the word for its card', '点击单词查看卡片'))
             .fontSize(11)
-            .fontColor(Palette.primary)
-            .onClick(() => this.openAnswerCard())
+            .fontColor(Palette.sub)
         }
         if (this.resultIpa().length > 0) {
           Row() {
@@ -1374,15 +1435,16 @@ export struct PracticeView {
     return this.resultPhoneme().length > 0 ? phonemeTypeBgFor(this.resultPhoneme()) : Palette.chipBg;
   }
 
-  // 练习卡答完后跳对应学习卡：有音标就进音标例词卡，否则进单词卡。
-  // 不推进题目：作答后会自动朗读并上 400ms 输入锁，resultNext 会被挡住，
-  // 点了没反应比多留一步更糟；返回后仍停在已答的这一步，直接点「下一个」即可
-  private openAnswerCard(): void {
+  // 跳卡片入口：不推进题目——作答后会自动朗读并上 400ms 输入锁，
+  // resultNext 会被挡住，点了没反应比多留一步更糟
+  private openPhonemeCard(): void {
     const symbol = this.resultPhoneme();
     if (symbol.length > 0) {
       this.onOpenPhoneme(symbol);
-      return;
     }
+  }
+
+  private openWordCard(): void {
     const key = normWord(this.ansKey);
     if (key.length === 0 || findEntry(this.store.state, key) === undefined) {
       return;
