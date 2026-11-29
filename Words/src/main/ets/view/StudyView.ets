@@ -1,8 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ItemKind, normWord, recallSecondsOf } from '../model/Models';
 import { canPlayPhoneme } from '../data/PhonemeData';
-import { TtsService } from '../service/TtsService';
-import { PhonemeAudio } from '../service/PhonemeAudio';
+import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
@@ -77,7 +76,7 @@ export struct StudyView {
   }
 
   aboutToAppear(): void {
-    TtsService.get().ensure();
+    AudioFacade.ensure();
     this.syncFromStore();
     this.speakCard();
   }
@@ -92,13 +91,13 @@ export struct StudyView {
       return;
     }
     if (this.isWordCard) {
-      TtsService.get().speak(this.cardWord);
+      AudioFacade.speak(this.cardWord);
       return;
     }
     if (!canPlayPhoneme(this.cardKey)) {
       return;
     }
-    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.cardKey);
+    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.cardKey);
   }
 
   // 没有录音的音标或播放中，Listen 置灰

@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { findEntry } from '../logic/Scheduler';
 import { LookupService } from '../service/LookupService';
-import { TtsService } from '../service/TtsService';
+import { AudioFacade } from '../service/AudioFacade';
 import {
   SEARCH_ONLINE,
   SEARCH_SYSTEM,
@@ -192,7 +192,7 @@ export struct WordSearchDialog {
     if (this.audioBusy) {
       return;
     }
-    TtsService.get().speak(word);
+    AudioFacade.speak(word);
   }
 
   build() {

@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
-import { TtsService } from '../service/TtsService';
+import { AudioFacade } from '../service/AudioFacade';
 import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
@@ -839,7 +839,7 @@ export struct DictionaryView {
                 SpeakerButton({
                   canPlay: !this.audioBusy,
                   diameter: 28,
-                  onTap: () => TtsService.get().speak(entry.word)
+                  onTap: () => AudioFacade.speak(entry.word)
                 })
               }
               .width('100%')

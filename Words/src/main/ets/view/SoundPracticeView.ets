@@ -3,8 +3,7 @@ import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme,
   phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
 import { SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
-import { TtsService } from '../service/TtsService';
-import { PhonemeAudio } from '../service/PhonemeAudio';
+import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr } from '../common/I18n';
@@ -84,7 +83,7 @@ export struct SoundPracticeView {
   aboutToAppear(): void {
     this.total = this.symbols.length > 0 ? Math.max(5, this.symbols.length) : 5;
     this.usedWords = [];
-    TtsService.get().ensure();
+    AudioFacade.ensure();
     this.buildQuestion();
     this.speakQuestion();
   }
@@ -130,7 +129,7 @@ export struct SoundPracticeView {
     if (!canPlayPhoneme(this.currentSymbol())) {
       return;
     }
-    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.currentSymbol());
+    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.currentSymbol());
   }
 
   private examples(): SessionCard[] {

@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { UserProfile, Library, Settings, MAX_TTS_RATE, MIN_TTS_RATE, ttsPersonOf, ttsRateOf } from '../model/Models';
-import { TtsService } from '../service/TtsService';
+import { AudioFacade } from '../service/AudioFacade';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings } from '../logic/Scheduler';
@@ -135,7 +135,7 @@ export struct SettingsView {
     this.lookupHosts = settings.lookupHosts;
     this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
     this.refreshLists();
-    TtsService.englishVoices().then((voices: TtsVoice[]) => {
+    AudioFacade.englishVoices().then((voices: TtsVoice[]) => {
       this.ttsVoices = sortVoices(voices);
     });
   }
@@ -250,38 +250,21 @@ export struct SettingsView {
       return this.t('Users & libraries', '用户与词库');
     }
     if (this.section === 'study') {
-      return this.t('Study preferences', '学习偏好');
+      return this.t('Study plan', '学习安排');
     }
-    if (this.section === 'quizzes') {
-      return this.t('Practice types', '练习题型');
+    if (this.section === 'general') {
+      return this.t('Display & voice', '显示与发音');
     }
-    if (this.section === 'voice') {
-      return this.t('Lookup & voice', '查词与发音');
+    if (this.section === 'lookup') {
+      return this.t('Online lookup', '在线查词');
     }
     if (this.section === 'data') {
-      return this.t('Data & backup', '数据与备份');
-    }
-    if (this.section === 'terms') {
-      return this.t('Entry management', '词条管理');
-    }
-    if (this.section === 'cards') {
-      return this.t('Card gallery', '卡片示例');
+      return this.t('Data & tools', '数据与工具');
     }
     if (this.section === 'pin') {
       return this.t('Parent PIN', '家长密码');
     }
     return this.t('Settings', '设置');
-  }
-
-  // 只统计下面的六种词题型，别再给音标开关加一——否则会出现「已开启 7 / 6 种题型」
-  private enabledTypeCount(): number {
-    let count = 0;
-    for (const type of WORD_QUIZ_TYPES) {
-      if (!this.disabledTypes.includes(type)) {
-        count += 1;
-      }
-    }
-    return count;
   }
 
   private typeLabel(type: string): string {
@@ -550,7 +533,7 @@ export struct SettingsView {
   }
 
   private async installVoice(): Promise<void> {
-    const ok = await TtsService.get().installEnglishVoice();
+    const ok = await AudioFacade.installEnglishVoice();
     this.onToast(ok
       ? this.t('English voice is ready', '英文语音已就绪')
       : this.t('Could not install the English voice', '无法安装英文语音'));
@@ -564,7 +547,7 @@ export struct SettingsView {
     this.ttsRateValue = rate;
     const person = this.ttsPersonValue;
     this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      TtsService.get().configure(rate, person);
+      AudioFacade.configure(rate, person);
       this.onChange();
     });
   }
@@ -588,14 +571,14 @@ export struct SettingsView {
     this.ttsPersonValue = person;
     const rate = this.ttsRateValue;
     this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      TtsService.get().configure(rate, person);
+      AudioFacade.configure(rate, person);
       this.onChange();
     });
   }
 
   private previewVoice(): void {
-    TtsService.get().configure(this.ttsRateValue, this.ttsPersonValue);
-    TtsService.get().speak('Hello, this is your reading voice.');
+    AudioFacade.configure(this.ttsRateValue, this.ttsPersonValue);
+    AudioFacade.speak('Hello, this is your reading voice.');
   }
 
   // 「需下载」的 chip：按 person 下载该音色，完成后刷新列表
@@ -605,11 +588,11 @@ export struct SettingsView {
     }
     this.voiceBusy = true;
     try {
-      const ok = await TtsService.get().installVoice(person);
+      const ok = await AudioFacade.installVoice(person);
       this.onToast(ok
         ? this.t('Voice is ready', '语音已就绪')
         : this.t('Could not download this voice', '无法下载该语音'));
-      const voices = await TtsService.englishVoices();
+      const voices = await AudioFacade.englishVoices();
       this.ttsVoices = sortVoices(voices);
     } finally {
       this.voiceBusy = false;
@@ -802,33 +785,42 @@ export struct SettingsView {
                 this.t(`${this.learnerList.length} learners · ${this.libraryList.length} libraries`,
                   `${this.learnerList.length} 位学习者 · ${this.libraryList.length} 个词库`),
                 'users')
-              this.menuRow(this.t('Study preferences', '学习偏好'),
+              this.menuRow(this.t('Study plan', '学习安排'),
                 this.t(`${this.wordsPerSession} words/round · ${this.roundsPerDay} rounds/day`,
                   `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`),
                 'study')
-              this.menuRow(this.t('Practice types', '练习题型'),
-                this.t(`${this.enabledTypeCount()} of 6 question types on`,
-                  `已开启 ${this.enabledTypeCount()} / 6 种题型`),
-                'quizzes')
-              this.menuRow(this.t('Lookup & voice', '查词与发音'),
-                this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Online lookup`,
-                  `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 在线查词`),
-                'voice')
-              this.menuRow(this.t('Data & backup', '数据与备份'),
-                this.t('Backup and reset', '备份与重置'),
+              this.menuRow(this.t('Display & voice', '显示与发音'),
+                this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Card display`,
+                  `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 卡片显示`),
+                'general')
+              this.menuRow(this.t('Online lookup', '在线查词'),
+                this.t('Lookup URL and allowed domains', '查词地址与允许的域名'),
+                'lookup')
+              this.menuRow(this.t('Data & tools', '数据与工具'),
+                this.t('Backup, reset, card gallery and entries',
+                  '备份、重置、卡片示例与词条管理'),
                 'data')
-              this.menuRow(this.t('Card gallery', '卡片示例'),
-                this.t('Try every card without recording anything', '查看各类卡片，不记录任何数据'),
-                'cards')
-              this.menuRow(this.t('Entry management', '词条管理'),
-                this.t('Search, edit and normalize entries', '查询、编辑与规范词条'),
-                'terms')
               this.menuRow(this.t('Parent PIN', '家长密码'),
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
             }
             .width('100%')
           }
+
+          Text(this.t(`Speech speed and voice apply to ${this.activeLearnerName()} only; everything else on this page applies to every learner.`,
+            `朗读速度与朗读声音仅对 ${this.activeLearnerName()} 生效，本页其余设置对所有学习者生效。`))
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .lineHeight(16)
+            .width('100%')
+            .visibility(this.shown('general'))
+
+          Text(this.t('Moved here from Study preferences and Lookup & voice.',
+            '内容原在「学习偏好」与「查词与发音」。'))
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .width('100%')
+            .visibility(this.shown('general'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Language', '语言') })
@@ -847,7 +839,33 @@ export struct SettingsView {
             .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('study'))
+          .visibility(this.shown('general'))
+
+          Column({ space: 10 }) {
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Card meanings in Chinese', '卡片释义显示中文'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off: card meanings stay in English. On: Chinese shows only when the app language is Chinese.',
+                  '关闭时卡片释义全部显示英文；开启后仅在界面语言为中文时才显示中文。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.showMeaningCn })
+                .onChange((isOn: boolean) => {
+                  this.setShowMeaningCn(isOn);
+                })
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+          }
+          .width('100%')
+          .visibility(this.shown('general'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Users', '用户档案') })
@@ -1143,8 +1161,8 @@ export struct SettingsView {
             this.stepper(this.t('Rounds per day', '每天轮数'), 'rounds')
             this.stepper(this.t('New words per day', '每天新词'), 'newWords')
             this.stepper(this.t('Phonemes per day', '每天音标'), 'phonemes')
-            Text(this.t('Changing this re-picks today\u2019s sounds right away; sounds you already studied stay.',
-              '修改后今天要学的音标会立即重新选择，已经学过的保留。'))
+            Text(this.t('Changing \u201cphonemes per day\u201d re-picks today\u2019s sounds right away; sounds you already studied stay.',
+              '调整「每天音标」后，今天要学的音标会立即重新选择，已经学过的保留。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
@@ -1168,24 +1186,6 @@ export struct SettingsView {
             .padding(14)
             .backgroundColor(Palette.surface)
             .borderRadius(14)
-            Row({ space: 12 }) {
-              Column({ space: 3 }) {
-                Text(this.t('Chinese meanings on cards', '卡片显示中文意思'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('Off: all card meanings stay in English.', '关闭时卡片释义全部显示英文。'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.showMeaningCn })
-                .onChange((isOn: boolean) => {
-                  this.setShowMeaningCn(isOn);
-                })
-            }
-            .width('100%')
-            .padding({ top: 4, bottom: 4 })
           }
           .width('100%')
           .visibility(this.shown('study'))
@@ -1231,16 +1231,17 @@ export struct SettingsView {
             ForEach(WORD_QUIZ_TYPES, (type: string) => {
               this.typeRow(type)
             }, (type: string) => type)
+            Text(this.t('This choice applies to every learner.', '这个选择对所有学习者生效。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('quizzes'))
+          .visibility(this.shown('study'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Daily reminder', '每日提醒') })
             Row() {
-              Text(this.t('Daily reminder', '每日提醒'))
-                .fontSize(14)
-                .fontColor(Palette.ink)
               Blank()
               if (this.reminderEnabled) {
                 Text(this.reminderTimeText())
@@ -1295,7 +1296,7 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('study'))
+          .visibility(this.shown('general'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Card autoplay', '卡片自动发声') })
@@ -1318,7 +1319,7 @@ export struct SettingsView {
             .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('study'))
+          .visibility(this.shown('general'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Online word lookup', '在线查词') })
@@ -1354,8 +1355,8 @@ export struct SettingsView {
                   '地址包含不支持的字符（反斜杠或空格）。')
                 : (this.lookupError === 'scheme'
                   ? this.t('Only https URLs are allowed.', '只允许 https 地址。')
-                  : this.t('Only https URLs on the allowlist are allowed. Register your own domain below first.',
-                    '只允许白名单内的 https 地址，自建域名请先在下方的输入框登记。')))
+                  : this.t('Only https URLs on the allowlist are allowed. Register your own domain in the field above first.',
+                    '只允许白名单内的 https 地址，自建域名请先在上方的输入框登记。')))
                 .fontSize(11)
                 .fontColor(Palette.danger)
                 .width('100%')
@@ -1382,7 +1383,7 @@ export struct SettingsView {
             })
           }
           .width('100%')
-          .visibility(this.shown('voice'))
+          .visibility(this.shown('lookup'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Data', '数据') })
@@ -1502,11 +1503,6 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Voice', '发音') })
-            Text(this.t(`These values apply to ${this.activeLearnerName()} only.`,
-              `以下设置仅对 ${this.activeLearnerName()} 生效。`))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
 
             Row({ space: 12 }) {
               Text(this.t('Reading speed', '朗读速度'))
@@ -1531,15 +1527,16 @@ export struct SettingsView {
                 this.onSpeedChange(value, mode);
               })
 
-            Text(this.t('Reading voice', '朗读声音'))
-              .fontSize(14)
-              .fontColor(Palette.ink)
-              .width('100%')
             Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
               '作用于单词和例句朗读，音标录音保持原始速度。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .lineHeight(16)
+              .width('100%')
+
+            Text(this.t('Reading voice', '朗读声音'))
+              .fontSize(14)
+              .fontColor(Palette.ink)
               .width('100%')
 
             Flex({ wrap: FlexWrap.Wrap }) {
@@ -1589,8 +1586,8 @@ export struct SettingsView {
               bg: Palette.primarySoft,
               fg: Palette.primary,
               onTap: () => {
-                TtsService.get().ensure();
-                TtsService.get().speak('Hello, let us learn some English words.');
+                AudioFacade.ensure();
+                AudioFacade.speak('Hello, let us learn some English words.');
                 this.onToast(this.t('Playing a test sentence', '正在播放测试语音'));
               }
             })
@@ -1609,7 +1606,7 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('voice'))
+          .visibility(this.shown('general'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Parent PIN', '家长密码') })
@@ -1662,7 +1659,7 @@ export struct SettingsView {
                 '英文释义缺失、音标不规范或缺词'), 'spec')
           }
           .width('100%')
-          .visibility(this.shown('terms'))
+          .visibility(this.shown('data'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Learning cards', '学习卡') })
@@ -1673,7 +1670,7 @@ export struct SettingsView {
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
-          .visibility(this.shown('cards'))
+          .visibility(this.shown('data'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice cards', '练习卡') })
@@ -1684,7 +1681,7 @@ export struct SettingsView {
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
-          .visibility(this.shown('cards'))
+          .visibility(this.shown('data'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Cards', '卡片') })
@@ -1700,9 +1697,9 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('cards'))
+          .visibility(this.shown('data'))
 
-          Text(this.t('Memorize 1.0 · Local only · No account', 'Memorize 1.0 · 仅本地 · 无账号'))
+          Text(this.t('Local only · No account', '仅本地 · 无账号'))
             .fontSize(11)
             .fontColor(Palette.sub)
             .width('100%')
@@ -1900,13 +1897,9 @@ export struct SettingsView {
       return this.t(`${this.wordsPerSession} words/round · ${this.roundsPerDay} rounds/day`,
         `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`);
     }
-    if (key === 'quizzes') {
-      return this.t(`${this.enabledTypeCount()} of 6 question types on`,
-        `已开启 ${this.enabledTypeCount()} / 6 种题型`);
-    }
-    if (key === 'voice') {
-      return this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Online lookup`,
-        `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 在线查词`);
+    if (key === 'general') {
+      return this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Speech & display`,
+        `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 朗读与显示`);
     }
     return fallback;
   }

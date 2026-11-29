@@ -13,6 +13,7 @@ export struct UserView {
   onSwitch: (userId: string) => void = () => {};
   onOpenFavorites: () => void = () => {};
   onOpenLibraries: () => void = () => {};
+  onOpenSettings: () => void = () => {};
   onChange: () => void = () => {};
   @State recallValue: number = 30;
   // 切换用户后强制重建本页内容（收藏夹、词库、设置值都依赖当前用户）
@@ -216,11 +217,18 @@ export struct UserView {
           .width('100%')
 
           Column({ space: 10 }) {
-            Text(this.t('Reading speed and voice moved to Settings › Voice.',
-              '朗读速度与朗读声音已移到设置 › 发音。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
+            Row() {
+              Text(this.t('Reading speed and voice live in Settings › Display & voice.',
+                '朗读速度与朗读声音在设置 › 显示与发音。'))
+                .fontSize(11)
+                .fontColor(Palette.primary)
+                .layoutWeight(1)
+              Text('›')
+                .fontSize(16)
+                .fontColor(Palette.primary)
+            }
+            .width('100%')
+            .onClick(() => this.onOpenSettings())
           }
           .width('100%')
         }

@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { UserProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
 import { findEntry, masteredCount } from '../logic/Scheduler';
-import { TtsService } from '../service/TtsService';
+import { AudioFacade } from '../service/AudioFacade';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -160,7 +160,7 @@ export struct UnitDetailView {
                   SpeakerButton({
                     canPlay: !this.audioBusy,
                     diameter: 28,
-                    onTap: () => TtsService.get().speak(spelling)
+                    onTap: () => AudioFacade.speak(spelling)
                   })
                 } else {
                   Text(this.t('Add entry', '添加词条'))

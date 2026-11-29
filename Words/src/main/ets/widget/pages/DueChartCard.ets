@@ -1,3 +1,5 @@
+import { CARD_LINK_CHART } from '../../logic/Routes';
+
 let dueChartStorage = new LocalStorage();
 
 @Entry(dueChartStorage)
@@ -54,7 +56,7 @@ struct DueChartCard {
     postCardAction(this, {
       action: 'router',
       abilityName: 'WordsAbility',
-      params: { memorize_route: 'chart' }
+      params: { memorize_route: CARD_LINK_CHART }
     });
   }
 

@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { AppStore } from '../data/AppStore';
 import { resetAudioBusy } from '../common/AudioState';
+import { CARD_LINK_CONFIG } from '../logic/Routes';
 
 const DOMAIN = 0x0000;
 
@@ -25,7 +26,7 @@ export default class WordsAbility extends UIAbility {
     // 长按卡片点“设置”时系统会带 formId 拉起本应用，进入这张卡的设置页
     const formId = params['ohos.extra.param.key.form_identity'];
     if (typeof formId === 'string' && (formId as string).length > 0) {
-      AppStorage.setOrCreate('cardRoute', 'card-config');
+      AppStorage.setOrCreate('cardRoute', CARD_LINK_CONFIG);
       AppStorage.setOrCreate('cardFormId', formId as string);
       AppStorage.setOrCreate('cardWord', '');
       this.bumpCardRoute();

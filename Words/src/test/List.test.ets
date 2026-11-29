@@ -38,6 +38,8 @@ import voiceOrderTest from './VoiceOrder.test';
 import dirtyMarkingTest from './DirtyMarking.test';
 import settingsCopyTest from './SettingsCopy.test';
 import phonemeSplitTest from './PhonemeSplit.test';
+import routesTest from './Routes.test';
+import cardStackTest from './CardStack.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -80,4 +82,6 @@ export default function testsuite() {
   dirtyMarkingTest();
   settingsCopyTest();
   phonemeSplitTest();
+  routesTest();
+  cardStackTest();
 }

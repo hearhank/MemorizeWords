@@ -23,8 +23,7 @@ import { Palette, PinButton, SpeakerButton } from '../common/Ui';
 import { WordSearchDialog } from './WordSearchDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 import { tr } from '../common/I18n';
-import { TtsService } from '../service/TtsService';
-import { PhonemeAudio } from '../service/PhonemeAudio';
+import { AudioFacade } from '../service/AudioFacade';
 
 const TAB_POOL = 'pool';
 const TAB_FAVORITE = 'favorite';
@@ -283,10 +282,10 @@ export struct RecordsView {
       return;
     }
     if (item.kind === ItemKind.PHONEME) {
-      PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, item.key);
+      AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, item.key);
       return;
     }
-    TtsService.get().speak(item.key);
+    AudioFacade.speak(item.key);
   }
 
   private clockText(ms: number): string {

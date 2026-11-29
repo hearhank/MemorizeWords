@@ -1,6 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { TtsService } from '../service/TtsService';
-import { PhonemeAudio } from '../service/PhonemeAudio';
+import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeTypeBgFor,
   phonemeTypeColorFor } from '../data/PhonemeData';
@@ -136,7 +135,7 @@ export struct PracticeView {
   }
 
   aboutToAppear(): void {
-    TtsService.get().ensure();
+    AudioFacade.ensure();
     this.sync();
     this.speakPrompt();
   }
@@ -407,7 +406,7 @@ export struct PracticeView {
     }
     if (this.qKind === 'phoneme') {
       if (canPlayPhoneme(this.qKey)) {
-        PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.qKey);
+        AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.qKey);
       }
       return;
     }
@@ -416,7 +415,7 @@ export struct PracticeView {
       return;
     }
     if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
-      TtsService.get().speak(this.qPrompt);
+      AudioFacade.speak(this.qPrompt);
     }
   }
 
@@ -424,7 +423,7 @@ export struct PracticeView {
     if (this.qPhoneme.length === 0 || !canPlayPhoneme(this.qPhoneme)) {
       return;
     }
-    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.qPhoneme);
+    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.qPhoneme);
   }
 
   private promptPhonemeText(): string {
@@ -449,11 +448,11 @@ export struct PracticeView {
   private speakReview(): void {
     if (this.reviewIsSound) {
       if (canPlayPhoneme(this.reviewKey)) {
-        PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.reviewKey);
+        AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.reviewKey);
       }
       return;
     }
-    TtsService.get().speak(this.reviewWord);
+    AudioFacade.speak(this.reviewWord);
   }
 
   // 防止一次点击在卡片切换瞬间穿透到下一题
@@ -501,7 +500,7 @@ export struct PracticeView {
   private speakCorrectWord(): void {
     const word = this.resultInfo();
     if (word.trim().length > 0) {
-      TtsService.get().speak(word);
+      AudioFacade.speak(word);
     }
   }
 
@@ -1527,7 +1526,7 @@ export struct PracticeView {
 
   // 答对弹层里朗读当前单词
   private speakResultWord(): void {
-    TtsService.get().speak(this.qKey);
+    AudioFacade.speak(this.qKey);
   }
 
   private resultIpa(): string {

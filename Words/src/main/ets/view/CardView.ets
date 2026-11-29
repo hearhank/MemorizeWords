@@ -7,8 +7,7 @@ import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, 
 import { userLibraries, findEntry } from '../logic/Scheduler';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
-import { TtsService } from '../service/TtsService';
-import { PhonemeAudio } from '../service/PhonemeAudio';
+import { AudioFacade } from '../service/AudioFacade';
 import { LookupService } from '../service/LookupService';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
@@ -76,7 +75,7 @@ export struct CardView {
   }
 
   aboutToAppear(): void {
-    TtsService.get().ensure();
+    AudioFacade.ensure();
     if (this.isSoundCard()) {
       this.autoSpeak();
     } else {
@@ -110,7 +109,7 @@ export struct CardView {
     if (word.length === 0) {
       return;
     }
-    TtsService.get().speak(word);
+    AudioFacade.speak(word);
   }
 
   private resetLookup(): void {
@@ -205,7 +204,7 @@ export struct CardView {
     if (!this.soundPlayable()) {
       return;
     }
-    PhonemeAudio.get().play(this.getUIContext().getHostContext() as common.Context, this.cardKey);
+    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.cardKey);
   }
 
   // 用户点击 Listen：播放中不接受重复点击
@@ -388,7 +387,7 @@ export struct CardView {
 
   private listenWord(): void {
     const entry = this.entry();
-    TtsService.get().speak(entry ? entry.word : this.cardKey);
+    AudioFacade.speak(entry ? entry.word : this.cardKey);
   }
 
   // 示例单词：按选中的常见拼写过滤，最多 4 个
@@ -821,7 +820,7 @@ export struct CardView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
-        onTap: () => TtsService.get().speak(example.word)
+        onTap: () => AudioFacade.speak(example.word)
       })
     }
     .width('100%')

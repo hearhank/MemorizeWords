@@ -1,4 +1,11 @@
 // 返回键策略：纯函数，不碰 ArkUI；Index 只负责按命令执行副作用
+import {
+  ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
+  ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_PIN, ROUTE_PRACTICE,
+  ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE, ROUTE_STUDY,
+  ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY
+} from './Routes';
+
 export enum BackKind {
   NONE = 'none',
   POP = 'pop',
@@ -27,61 +34,61 @@ function command(kind: BackKind, route: string = '', tab: number = -1): BackComm
 }
 
 export function resolveBack(route: string, backTo: string, ctx: BackContext): BackCommand {
-  if (route === 'messages') {
-    return command(BackKind.EXIT_MAIN, 'main', 1);
+  if (route === ROUTE_MESSAGES) {
+    return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 1);
   }
-  if (route === 'sound-practice') {
+  if (route === ROUTE_SOUND_PRACTICE) {
     // 音标练习只从卡片进入；卡片栈为空时退回主界面
-    return ctx.cardDepth > 0 ? command(BackKind.POP, 'card') : command(BackKind.ROUTE, 'main');
+    return ctx.cardDepth > 0 ? command(BackKind.POP, ROUTE_CARD) : command(BackKind.ROUTE, ROUTE_MAIN);
   }
-  if (route === 'card-demo') {
-    return command(BackKind.POP, 'settings');
+  if (route === ROUTE_CARD_DEMO) {
+    return command(BackKind.POP, ROUTE_SETTINGS);
   }
-  if (route === 'card') {
+  if (route === ROUTE_CARD) {
     return command(BackKind.CLOSE_CARD);
   }
-  if (route === 'study') {
+  if (route === ROUTE_STUDY) {
     return command(BackKind.LEAVE_STUDY);
   }
-  if (route === 'weak-study') {
+  if (route === ROUTE_WEAK_STUDY) {
     return command(BackKind.LEAVE_WEAK);
   }
-  if (route === 'practice') {
+  if (route === ROUTE_PRACTICE) {
     return command(BackKind.LEAVE_PRACTICE);
   }
-  if (route === 'user') {
-    return command(BackKind.EXIT_MAIN, 'main', 1);
+  if (route === ROUTE_USER) {
+    return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 1);
   }
-  if (route === 'round-words') {
-    return command(BackKind.EXIT_MAIN, 'main', 1);
+  if (route === ROUTE_ROUND_WORDS) {
+    return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 1);
   }
-  if (route === 'favorites' || route === 'user-libraries') {
-    return command(BackKind.POP, 'user');
+  if (route === ROUTE_FAVORITES || route === ROUTE_USER_LIBRARIES) {
+    return command(BackKind.POP, ROUTE_USER);
   }
-  if (route === 'library') {
-    if (backTo === 'user' || backTo === 'user-libraries') {
+  if (route === ROUTE_LIBRARY) {
+    if (backTo === ROUTE_USER || backTo === ROUTE_USER_LIBRARIES) {
       return command(BackKind.POP, backTo);
     }
-    return command(BackKind.EXIT_MAIN, 'main', 1);
+    return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 1);
   }
-  if (route === 'library-manage') {
-    return command(BackKind.POP, 'settings');
+  if (route === ROUTE_LIBRARY_MANAGE) {
+    return command(BackKind.POP, ROUTE_SETTINGS);
   }
-  if (route === 'unit') {
-    return command(BackKind.POP, 'library');
+  if (route === ROUTE_UNIT) {
+    return command(BackKind.POP, ROUTE_LIBRARY);
   }
-  if (route === 'dictionary') {
-    return command(BackKind.POP, backTo.length > 0 ? backTo : 'main');
+  if (route === ROUTE_DICTIONARY) {
+    return command(BackKind.POP, backTo.length > 0 ? backTo : ROUTE_MAIN);
   }
-  if (route === 'report') {
-    return command(BackKind.POP, backTo.length > 0 ? backTo : 'settings');
+  if (route === ROUTE_REPORT) {
+    return command(BackKind.POP, backTo.length > 0 ? backTo : ROUTE_SETTINGS);
   }
-  if (route === 'settings') {
+  if (route === ROUTE_SETTINGS) {
     // 二级页先收回列表，再退出设置
-    return ctx.sectionOpen ? command(BackKind.SECTION_BACK) : command(BackKind.EXIT_MAIN, 'main', 1);
+    return ctx.sectionOpen ? command(BackKind.SECTION_BACK) : command(BackKind.EXIT_MAIN, ROUTE_MAIN, 1);
   }
-  if (route === 'pin' || route === 'card-config') {
-    return command(BackKind.EXIT_MAIN, 'main', 1);
+  if (route === ROUTE_PIN || route === ROUTE_CARD_CONFIG) {
+    return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 1);
   }
   return command(BackKind.NONE);
 }

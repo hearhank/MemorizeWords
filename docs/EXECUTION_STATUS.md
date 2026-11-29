@@ -948,6 +948,47 @@
 - 死代码：`PracticeView` 的 `showWrongPair` / `wrongPairOverlay()` / `pairRow` / `openPairCard` / `pairCorrectWord` / `pairCorrectIpa` / `pairWrongText` / `pairWrongIpa` / `pairIpa` 全部删除（`pairOpenable` 仍被 `resultOverlay` 使用，保留）；`resources/base/media/ic_answer_wrong.svg` 零引用，删除。
 - 验证：`run-tests.ps1` 322/322；`assembleHap`（debug）BUILD SUCCESSFUL；改动文件诊断无错误告警。
 
+#### 设置页分区重构与文案修订（代码完成，待真机）
+
+- 需求：成人向定位下重排设置分区，核对区分标准与小字描述；判断哪些设置适合放到用户信息页。
+- 诊断：一级页同时混用三套维度（作用域 / 功能域 / 使用频率）。`study` 的 6 个区块只有「每日学习节奏」按用户，其余 5 个是全局；「以下设置仅对 X 生效」与同区块内的全局开关自相矛盾；菜单摘要「英式音标 · 在线查词」里的音标口音其实不在该分区。
+- 分区（按对象，不再按作用域）：`users` 账号与词库 / `study` 学习安排（节奏[按用户] + 题型 + 短时巩固）/ `general` 显示与发音（新）/ `lookup` 在线查词（新）/ `data` 数据与工具 / `pin` 家长密码；每日提醒仍内联在 `section === ''`。「卡片示例」「词条管理」两个一级项下沉进 `data`，一级页 8 → 6 项。
+- `view/SettingsView.ets`：
+  - 新增 `general` 分区：语言、卡片释义显示中文（从「每日学习节奏」Column 内摘出，原先是全局项嵌在按用户区块里）、音标口音、卡片自动发声、发音（速度/音色）；分区顶部一行小字枚举作用域（朗读类仅对当前学习者，其余对所有学习者）。
+  - 新增 `lookup` 分区：查词地址与白名单、在线添加词条（原 `voice` 分区拆解，`voice` key 废弃）。
+  - 题型并入 `study` 并补「这个选择对所有学习者生效」；`terms`/`cards` key 并入 `data`；`sectionTitle`/`menuSubtitle` 同步增删分支。
+  - 文案：页脚删除硬编码 `Memorize 1.0`（`app.json5` 实为 `0.1.3`，且下版已排 0.1.4，写死必然漂移）；查词提示「下方」→「上方」（输入框在提示之上）；卡片中文释义补前提「仅在界面语言为中文时显示中文」；音标重选提示改为「调整『每天音标』后…」；朗读语速说明从「朗读声音」标题下移到语速滑杆下；删掉与 SectionTitle 重复的「每日提醒」行内标题；`enabledTypeCount` 随菜单摘要改版删除。
+- `view/UserView.ets` + `pages/Index.ets`：用户页那行「朗读速度与朗读声音已移到设置」改为可点击（`onOpenSettings`），跳「设置 › 显示与发音」。**不搬家**：`UserView` 是主页顶部与设置并列的 chip，不是「我的」tab；且不受家长 PIN 保护，把语速/中文释义搬过去等于给孩子开后门。闭眼回想保持原位。
+- 明确不做：「卡片显示中文意思」「卡片自动发声」改按用户。`cardShowsChinese` 有 8 处调用横跨 4 层，`Scheduler.wordQuestionOfType` 只收 `state`，改签名要穿透约 13 处；学习卡释义在生成时已冻结进 `SessionCard.meaning`，改开关会出现「旧卡旧语言、新题新语言」，`CardStore` 的配置指纹也未含该字段；加 `UserProfile` 列还要 `DB_VERSION` 4→5。产品侧同一开关在不同用户下值不同也会让家长困惑。
+- 验证：`run-tests.ps1` 387 全绿；`check-i18n.ps1` 通过；三个改动文件无 IDE 诊断。真机待验：一级页 6 项顺序、四个分区中英双语走查、用户页回链落点（PIN 开启时先解锁、解锁后落到设置首页）。
+- 计划与评审：`docs/settings-reorg-plan.md`（技术评审指出 `showMeaningCn` 的调用面、快照冻结与 `DB_VERSION` 约束；产品评审主张砍掉搬家与按用户化，均已落入）。
+
+#### 架构评审收尾：路由常量 / 卡片栈 / 发声门面（代码完成，待真机）
+
+承接上一轮盘点：S1（PIN 加固）由 Han 决定不做，其余按优先级执行。
+
+**P2-5 路由常量（已完成）**
+- 新增 `logic/Routes.ets`：22 个 `ROUTE_*` + 5 个 `CARD_LINK_*`。两套命名空间故意分开：`CARD_LINK_*` 是桌面卡片深链参数（`AppStorage cardRoute` / want `memorize_route`）的取值，与本模块路由值部分同字（`settings`/`card-config`/`study`）但语义不同，合并常量会让以后改一处误伤另一处。
+- 全量替换：`pages/Index.ets`（脚本 115 + 35 处，另有卡片深链块与两处 PIN 分支手工改）、`logic/NavState.ets` 35 处、`widget/pages/DueChartCard.ets` 1 处、`wordsability/WordsAbility.ets` 1 处；`consumeCardRoute`（Index 的卡片深链块）手工改，因为那一段是深链命名空间。
+- 新增 `src/test/Routes.test.ets`（4 条）：`main`/`study`/`settings`/`pin` 与 5 个卡片深链值的“线路契约”钉死（旧版本卡片可能带着旧字符串进来），加 id 唯一性（撞值会让 `resolveBack` 的分支顺序决定行为）与小写非空。
+- 环境意外：`widget/pages/*` 原本零 import，验证过可以 import `logic/Routes`，表单目标构建正常。
+
+**P1-1 Index 拆分（部分完成）**
+- 新增 `logic/CardStack.ets`：`CARD_STACK_LIMIT` / `CardStackState` / `singleCardStack` / `pushCardStack` / `cardListStack` / `cardAt` / `cardKindName`。把“50 张上限 + 回退后丢弃前进历史 + 下标越界夹紧”这三条不变量从 `Index` 里挖出来。
+- `Index` 的 `startCard/pushCard/closeCard/openCardList/currentCardKind/currentCardKey` 改为调纯函数，`@State cardStack/cardIndex` 仍由 `Index` 持有（渲染依赖它们，不能藏进类）。
+- 新增 `src/test/CardStack.test.ets`（9 条）。**首次跑就抓到自己的算术错**：1 张 + 50 次推入 = 51，封顶后只挤掉 1 张（断言写了 `w2`，实际 `w1`），证明用例真的在算。
+- **未完成**：`Index` 1471 → 1472 行，体量没降。评审要求的 `CardStackHost`（含卡片栈状态）与 `IndexActions`（媒体/业务动作）需要 `RouteHost` 回调接口穿过 40+ 个调用点，当前无 UI 自动化能接住回归，不宜在收尾批次里动。下一步建议：先抽 `IndexActions`（普通类 + `navigate/bump/toast` 三个回调），一次只搬一类动作（导入导出 → 学习入口 → 设置入口）。
+
+**P1-5 发声门面（已完成 TTS/音标部分）**
+- 新增 `service/AudioFacade.ets`（49 行）：`ensure/configure/speak/playPhoneme/installVoice/installEnglishVoice/englishVoices/previewVoice`。
+- 迁移 34 个调用点、10 个文件：`Index`、`CardView`、`PracticeView`、`SettingsView`、`SoundPracticeView`、`StudyView`、`UnitDetailView`、`WordSearchDialog`、`RecordsView`、`DictionaryView`。`pages` 与 `view` 现在零 `TtsService`/`PhonemeAudio` 引用。
+- 边界：门面**只做转发 + 空串守卫**，不碰时序。音频锁、watchdog、`audioBusy` 的判定仍在原处——D1.x 已验过那套时序，搬进来到门面只会造第二套时序。`canPlayPhoneme`/`audioBusy` 留在视图，那是 UI 状态。
+- `ReminderFacade` 早在 B4/B5 已做（`ReminderContext` 窄接口 + `AppStore.refreshReminder` 唯一入口），本批未动。
+
+**验证**：`run-tests.ps1` 387 → 400 全绿（+4 Routes，+9 CardStack）；`check-i18n.ps1` 通过；`assembleHap`（debug）BUILD SUCCESSFUL 11.1 s；全项目 IDE 诊断零错误。
+
+**未做**（已确认）：S1 PIN 明文（Han 决定不做）；一级页「在线查词」并入「数据与工具」——收益只有 6→5 项，代价是在 2017 行的 `SettingsView` 里搬 60 行代码并重排分区顺序，风险不匹配，留到下次动设置页时顺手做。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）
