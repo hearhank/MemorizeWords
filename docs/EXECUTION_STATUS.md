@@ -989,6 +989,50 @@
 
 **未做**（已确认）：S1 PIN 明文（Han 决定不做）；一级页「在线查词」并入「数据与工具」——收益只有 6→5 项，代价是在 2017 行的 `SettingsView` 里搬 60 行代码并重排分区顺序，风险不匹配，留到下次动设置页时顺手做。
 
+#### 记录页左滑操作与本地过滤（代码完成，待真机）
+
+- 需求：① 学习列表每行只留播放，收藏/取消收藏与练习收进左滑，同一时间只允许一行展开；② 搜索框右侧加搜索按钮，输入框默认只过滤当前列表，点按钮才进跨来源搜索。
+- `view/RecordsView.ets`：
+  - 列表容器 `Scroll + Column + ForEach` 改为 `List + ListItem`（`swipeAction` 只能挂在 ListItem 上）。
+  - 行内只剩 `SpeakerButton`；`PinButton` 与「练习」移入 `swipeAction.end`；当天毕业的行不给练习（原本也不在练习集里）。
+  - 互斥：`onStateChange(SwipeActionState.EXPANDED)` 记录 `openRowKey`，上一行用 `getFrameNodeById` + `ListItemSwipeActionManager.collapse` 按节点收起。⚠️ 踩坑：`onStateChange` 属于 `SwipeActionItem` 而不是 `SwipeActionOptions`，必须写成 `end: { builder, onStateChange }`；写在外层报「Object literal may only specify known properties」。
+  - 展开态是 ListItem 的内部状态，`@State` 改不动：切 tab / 换过滤 / 翻页 / 搜索时推进 `rowGen`（拼进 ForEach key），让旧行按收起态重建。
+  - 点击规则：已有行展开时，点内容区先收起不跳卡。
+  - 搜索：`TextInput` 本地过滤 + 右侧「搜索」按钮开原 `WordSearchDialog`；过滤作用于当前列表（学习列表与收藏都过滤，否则会出现「在某些 tab 上输入框没任何反应」）。
+  - `poolCache`/`favoriteCache` 保持已排序全量（重扫库仍由 `refresh()` 负责），新增 `visiblePool`/`visibleFavorites` 只做子串过滤；点卡片与练习用的目标数组改为从可见列表构建，否则过滤后下标会错位到别的词。
+- `logic/TodayPool.ets` 新增 `matchesQuery` / `filterByQuery` / `filterTargetsByQuery`（空查询直接返回原数组引用，避免每次 refresh 复制万级列表）。
+- 单测：`TodayPool.test.ets` +4（大小写不敏感、空查询恒真、只保留匹配项、空查询同引用）。
+- 验证：`run-tests` 400 → 404 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；`RecordsView` 无诊断。
+- 真机待验：① 单行展开与互斥（尤其快速连刷两行）；② 展开后点内容区先收起；③ 切 tab / 翻页后旧行必须收起；④ 折叠态左滑手感与按钮宽度；⑤ 收藏入口变隐蔽后的可发现性（如果真机上确实难找，可在首屏加一次性提示）。
+
+#### 记录页搜索带入与词条编辑入口（代码完成，待真机）
+
+- 需求：① 点搜索时把输入框内容带进查询，非空直接出结果；查不到时在列表位置给提示；② 查询结果行加「编辑」，但要过家长密码才能进词条编辑界面。
+- `view/WordSearchDialog.ets`：
+  - 新增 `initialQuery`：`aboutToAppear` 里非空则直接 `search()`；同时**不再抢焦点**（否则键盘弹起盖住结果，与“直接进结果页”矛盾）。
+  - 无结果不再弹 toast，改为列表位置的一行提示，并补上“如果应该能查到，请检查设置里的查词地址”——在线失败与确实查不到在 `LookupService` 返回值上区分不开，两者共用一个位置的提示比弹两次更诚实。
+  - 结果行新增「编辑」：仅在 `alreadyLocal(word)` 时显示（在线未入库的结果走右侧「+」，没有东西可编）。
+  - 家长密码内联在弹层内（列表下方），样式对齐 `SettingsView.pinGate()`；验过一次后同一次打开里再编辑不再重复问。
+- `view/RecordsView.ets`：`openSearch()` 传入 `initialQuery: this.query`；新增 `openEditWord()`——**先关搜索弹层再开表单**，两个 `customStyle` 弹层叠在一起时关闭顺序无法控制；编辑保存后 `refresh()`。
+- `view/WordLookupDialog.ets`：`showForm + initialWord` 时新增 `fillFromExisting()`，把词条现值填进表单。**顺手修的既有缺口**：以前从“补全”进来遇到已存在的词，给的是空白表单，必须再点一次「查询」才能拿到内容。
+- 验证：`run-tests` 404 全绿（本次无逻辑层新增，未加用例）；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；三个改动文件无诊断。
+- 真机待验：① 输入内容→点搜索→结果直出且不弹键盘；② 查不到时列表位置的提示不遮挡按钮；③ 编辑按钮的密码栏在窄屏不与结果行挤在一起；④ 密码错误提示；⑤ 编辑保存后词条真的改掉（内置词会生成修改副本）；⑥ 关闭编辑表单后回到记录页而不悬空。
+
+#### 记录页过滤顺序/角标与行首收藏星标（代码完成，待真机）
+
+- 需求：① 过滤项改为「全部 / 正常项 / 薄弱项 / 毕业」，四项都显示数量；② 行首左上角显示黄色收藏星，未收藏不显示但保留占位；左滑里的收藏按钮改成文字。
+- `view/RecordsView.ets`：
+  - `modeRow` 顺序调整；`MODE_OTHER` 标签「其它」→「正常项」（EN: `Other` → `Normal`）。
+  - 「全部」芯片删除：三个过滤变成开关，一个也不选就是全部（再点当前选中的项即取消）。`MODE_ALL` 保留为内部“无筛选”值，`allTotal` 随之删除。
+  - 新增 `allTotal` / `otherTotal`，`refresh()` 里与 weak/grad 一起用全量 `entries` 算——不能用 `poolCache`，它已经是当前过滤后的子集。
+  - 四个角标顺带变成互斥完备性的自检：正常项 + 薄弱项 + 毕业 应等于全部（`filterEntries` 三子集互斥且完备）。
+  - 行首加 `Image(ic_star)`：`fillColor(Palette.star)` + `opacity(pinned ? 1 : 0)` + `alignSelf(ItemAlign.Start)`。**用 opacity 而不是 visibility/if**，否则未收藏的行不占位，点收藏时整行会横跳。
+  - 星标位置再调：从行首移到左侧内容末尾（`×n` / `✓n` 计数后面、发声按钮之前），不再占行内左侧槽位。
+  - 左滑动作区的 `PinButton` 换成文字按钮（收藏 / 取消收藏），星标状态改由行首承担；`PinButton` 导入随之移除。
+- `common/Ui.ets`：新增 `Palette.star`（浅色 `#F5A623` / 深色 `#FFC24D`）。**不复用 `warning`**：那个橙色在同一个列表里已经是「出错次数」的语义，混在一起会被误读。
+- 验证：`run-tests` 404 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；`RecordsView` / `Ui.ets` 无诊断。
+- 真机待验：① 四个角标相加是否等于全部；② 星标位置与行首留白；③ 未收藏行的占位会不会让标题显得左缩进过多（如果拥挤，改成星标叠放在卡片左上角而不占行内空间）；④ 左滑文字按钮宽度是否够点；⑤ 深色模式下星标对比度。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, GraduatedWord, ItemState, PhonemeState, createEmptyState } from '../main/ets/model/Models';
+import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, createEmptyState } from '../main/ets/model/Models';
 import {
   POOL_ALL,
   POOL_ERROR,
@@ -11,7 +11,10 @@ import {
   POOL_SOURCE_SPOT,
   POOL_SOURCE_UNFINISHED,
   PoolEntry,
+  filterByQuery,
   filterEntries,
+  filterTargetsByQuery,
+  matchesQuery,
   poolEntries,
   sortEntries
 } from '../main/ets/logic/TodayPool';
@@ -331,6 +334,40 @@ export default function todayPoolTest() {
       }
       const union = grad.concat(error).concat(other).sort();
       expect(union.join(',')).assertEqual(ids(all).join(','));
+    });
+
+    // 搜索框只做本地子串过滤：大小写不敏感，空查询恒真
+    it('query_matches_ignoring_case_and_blank_query', 0, () => {
+      expect(matchesQuery('Bedroom', 'droo')).assertTrue();
+      expect(matchesQuery('Bedroom', 'BED')).assertTrue();
+      expect(matchesQuery('bedroom', 'xyz')).assertFalse();
+      expect(matchesQuery('bedroom', '')).assertTrue();
+      expect(matchesQuery('bedroom', '   ')).assertTrue();
+    });
+
+    it('filter_by_query_keeps_only_matching_entries', 0, () => {
+      const entries = poolEntries(baseState(), USER, [], DAY_START, DAY_END, []);
+      const filtered = filterByQuery(entries, 'cat');
+      for (const entry of filtered) {
+        expect(matchesQuery(entry.key, 'cat')).assertTrue();
+      }
+      expect(filtered.length <= entries.length).assertTrue();
+    });
+
+    // 空查询必须原样返回，否则每次 refresh 都会复制一份万级列表
+    it('empty_query_returns_same_array_reference', 0, () => {
+      const entries = poolEntries(baseState(), USER, [], DAY_START, DAY_END, []);
+      expect(filterByQuery(entries, '  ') === entries).assertTrue();
+    });
+
+    it('filter_targets_by_query_matches_keys', 0, () => {
+      const items: CardTarget[] = [
+        { kind: ItemKind.WORD, key: 'apple' },
+        { kind: ItemKind.WORD, key: 'banana' }
+      ];
+      expect(filterTargetsByQuery(items, 'app').length).assertEqual(1);
+      expect(filterTargetsByQuery(items, 'app')[0].key).assertEqual('apple');
+      expect(filterTargetsByQuery(items, '').length).assertEqual(2);
     });
   });
 }

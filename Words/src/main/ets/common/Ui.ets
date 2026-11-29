@@ -14,6 +14,8 @@ export class Palette {  static bg: string = '#F6F7FB';
   static dangerSoft: string = '#FDECEC';
   static warning: string = '#C98A00';
   static warningSoft: string = '#FFF4D6';
+  // 列表里的收藏星标：比 warning 更黄，避免和「出错次数」的橙色混为一谈
+  static star: string = '#F5A623';
   static line: string = '#E6E9F2';
   static chipBg: string = '#EEF1F8';
   static chartTrack: string = '#DCE3F1';
@@ -38,6 +40,7 @@ export function applyTheme(dark: boolean): void {
     Palette.dangerSoft = '#3A1E22';
     Palette.warning = '#E5B45A';
     Palette.warningSoft = '#3A2F14';
+    Palette.star = '#FFC24D';
     Palette.line = '#2A3446';
     Palette.chipBg = '#27324A';
     Palette.chartTrack = '#38455F';
@@ -56,6 +59,7 @@ export function applyTheme(dark: boolean): void {
     Palette.dangerSoft = '#FDECEC';
     Palette.warning = '#C98A00';
     Palette.warningSoft = '#FFF4D6';
+    Palette.star = '#F5A623';
     Palette.line = '#E6E9F2';
     Palette.chipBg = '#EEF1F8';
     Palette.chartTrack = '#DCE3F1';

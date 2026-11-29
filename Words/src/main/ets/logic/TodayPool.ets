@@ -1,4 +1,4 @@
-import { AppState, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
+import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
 import { requiredTypes } from './Score';
 import { GRADUATE_PASS_DAYS } from './Graduation';
@@ -277,4 +277,28 @@ export function libraryOrderOf(state: AppState, userId: string): string[] {
     }
   }
   return order;
+}
+
+// 记录页搜索框的本地过滤：大小写不敏感的子串匹配；空查询（或纯空白）不过滤
+export function matchesQuery(text: string, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) {
+    return true;
+  }
+  return text.toLowerCase().indexOf(needle) >= 0;
+}
+
+// 无查询时直接返回原数组，避免每次 refresh 都复制一份万级列表
+export function filterByQuery(entries: PoolEntry[], query: string): PoolEntry[] {
+  if (query.trim().length === 0) {
+    return entries;
+  }
+  return entries.filter((entry: PoolEntry) => matchesQuery(entry.key, query));
+}
+
+export function filterTargetsByQuery(items: CardTarget[], query: string): CardTarget[] {
+  if (query.trim().length === 0) {
+    return items;
+  }
+  return items.filter((item: CardTarget) => matchesQuery(item.key, query));
 }

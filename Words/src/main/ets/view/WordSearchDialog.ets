@@ -27,7 +27,11 @@ export struct WordSearchDialog {
   onPick: (word: string) => void = () => {};
   // 在线结果信息不全时，交给外层打开录入弹窗
   onManualAdd: (word: string) => void = () => {};
+  // 编辑词条：密码验证通过后交给外层打开录入表单
+  onEditWord: (word: string) => void = () => {};
   onToast: (message: string) => void = () => {};
+  // 外部带入的查询词（记录页把搜索框内容带进来），非空时直接出结果
+  initialQuery: string = '';
 
   @StorageProp('audioBusy') audioBusy: boolean = false;
   @State query: string = '';
@@ -35,12 +39,23 @@ export struct WordSearchDialog {
   @State searching: boolean = false;
   // 已经问过在线（用于区分「还没查」与「查了没有」）
   @State asked: boolean = false;
+  // 待验证的编辑目标：非空时显示密码栏
+  @State pinForWord: string = '';
+  @State pinText: string = '';
+  @State pinError: string = '';
+  // 本次打开弹窗内已验证过一次密码，后续编辑不再重复问
+  @State unlocked: boolean = false;
   private timer: number = -1;
   // 每次查询与每次关闭都自增，回包不匹配就丢弃
   private token: number = 0;
 
   aboutToAppear(): void {
     this.reset();
+    // 带着查询词进来时直接出结果，不必再敲一次
+    if (this.initialQuery.trim().length > 0) {
+      this.query = this.initialQuery;
+      this.search();
+    }
   }
 
   aboutToDisappear(): void {
@@ -59,6 +74,42 @@ export struct WordSearchDialog {
     this.hits = [];
     this.searching = false;
     this.asked = false;
+    this.pinForWord = '';
+    this.pinText = '';
+    this.pinError = '';
+    this.unlocked = false;
+  }
+
+  // 编辑词条前先验家长密码；同一次打开弹窗里验过一次就不再问
+  private requestEdit(word: string): void {
+    if (this.unlocked) {
+      this.onEditWord(word);
+      return;
+    }
+    this.pinForWord = word;
+    this.pinText = '';
+    this.pinError = '';
+  }
+
+  private confirmEditPin(): void {
+    if (!this.store.verifyPin(this.pinText)) {
+      this.pinError = this.t('Wrong PIN. Try again.', '密码错误，请重试。');
+      return;
+    }
+    this.unlocked = true;
+    const word = this.pinForWord;
+    this.pinForWord = '';
+    this.pinText = '';
+    this.pinError = '';
+    if (word.length > 0) {
+      this.onEditWord(word);
+    }
+  }
+
+  private cancelEditPin(): void {
+    this.pinForWord = '';
+    this.pinText = '';
+    this.pinError = '';
   }
 
   private cancelTimer(): void {
@@ -110,10 +161,8 @@ export struct WordSearchDialog {
     this.asked = true;
     if (result !== null) {
       this.hits = [hitFromOnline(result)];
-      return;
     }
-    this.onToast(this.t('Nothing found in your words, the dictionary, or online',
-      '你的词条、系统词典与在线都没有找到'));
+    // 无结果不弹 toast：列表位置的提示已经说明一切，两者同时出现只是噪声
   }
 
   // 本地命中但缺音标或缺释义：补问一次在线并就地替换
@@ -227,6 +276,10 @@ export struct WordSearchDialog {
           this.schedule(value);
         })
         .onAppear(() => {
+          // 带着查询词进来时结果已经在跑，不再抢焦点弹键盘挡结果
+          if (this.initialQuery.trim().length > 0) {
+            return;
+          }
           setTimeout(() => {
             try {
               this.getUIContext().getFocusController().requestFocus(INPUT_ID);
@@ -257,12 +310,61 @@ export struct WordSearchDialog {
           .width('100%')
           .padding({ top: 20, bottom: 20 })
       } else if (this.asked) {
-        Text(this.t('Nothing found in your words, the dictionary, or online',
-          '你的词条、系统词典与在线都没有找到'))
+        Text(this.t('Nothing found in your words, the dictionary, or online. If it should exist, check the lookup URL in Settings.',
+          '你的词条、系统词典与在线都没有找到；如果应该能查到，请检查设置里的查词地址。'))
           .fontSize(13)
           .fontColor(Palette.sub)
+          .lineHeight(19)
           .width('100%')
           .padding({ top: 20, bottom: 20 })
+      }
+
+      // 密码栏放在列表下方：验证的是「编辑这个动作」，不遮挡结果
+      if (this.pinForWord.length > 0) {
+        Column({ space: 8 }) {
+          Text(this.t(`Parent PIN is required to edit \u201c${this.pinForWord}\u201d.`,
+            `编辑“${this.pinForWord}”需要家长密码。`))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .width('100%')
+          Row({ space: 8 }) {
+            TextInput({ placeholder: this.t('4-digit PIN', '4 位数字密码'), text: this.pinText })
+              .type(InputType.NUMBER_PASSWORD)
+              .maxLength(4)
+              .layoutWeight(1)
+              .constraintSize({ minHeight: 40 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12 })
+              .onChange((value: string) => {
+                this.pinText = value;
+                this.pinError = '';
+              })
+            Text(this.t('Unlock', '解锁'))
+              .fontSize(12)
+              .fontColor(Palette.onPrimary)
+              .padding({ left: 14, right: 14, top: 11, bottom: 11 })
+              .backgroundColor(Palette.primary)
+              .borderRadius(10)
+              .onClick(() => this.confirmEditPin())
+            Text(this.t('Cancel', '取消'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .padding({ left: 8, right: 8, top: 11, bottom: 11 })
+              .onClick(() => this.cancelEditPin())
+          }
+          .width('100%')
+          if (this.pinError.length > 0) {
+            Text(this.pinError)
+              .fontSize(11)
+              .fontColor(Palette.danger)
+              .width('100%')
+          }
+        }
+        .width('100%')
+        .padding(12)
+        .backgroundColor(Palette.surface)
+        .borderRadius(12)
       }
 
       AppButton({
@@ -337,6 +439,16 @@ export struct WordSearchDialog {
         diameter: 32,
         onTap: () => this.speak(hit.word)
       })
+      // 只有已在词库里的词才能编辑；在线未入库的结果走右侧的「+」
+      if (this.alreadyLocal(hit.word)) {
+        Text(this.t('Edit', '编辑'))
+          .fontSize(11)
+          .fontColor(Palette.primary)
+          .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(8)
+          .onClick(() => this.requestEdit(hit.word))
+      }
       if (hit.source === SEARCH_ONLINE && !this.alreadyLocal(hit.word)) {
         Text('+')
           .fontSize(18)

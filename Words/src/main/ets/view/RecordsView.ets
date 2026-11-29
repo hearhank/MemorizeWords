@@ -14,12 +14,14 @@ import {
   POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
   PoolEntry,
+  filterByQuery,
   filterEntries,
+  filterTargetsByQuery,
   libraryOrderOf,
   poolEntries,
   sortEntries
 } from '../logic/TodayPool';
-import { Palette, PinButton, SpeakerButton } from '../common/Ui';
+import { Palette, SpeakerButton } from '../common/Ui';
 import { WordSearchDialog } from './WordSearchDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 import { tr } from '../common/I18n';
@@ -50,12 +52,23 @@ export struct RecordsView {
   @State page: number = 0;
   // 收藏开关后的重绘计数器：拼进行 key，避免整页刷新把页码打回第一页
   @State pinTick: number = 0;
-  // 薄弱项 / 毕业两个过滤的总数，只在 refresh() 里算一次
+  // 薄弱项 / 毕业 / 正常项的总数，只在 refresh() 里算一次
+  @State otherTotal: number = 0;
   @State weakTotal: number = 0;
   @State gradTotal: number = 0;
   // 列表在 refresh() 里现算并缓存，避免渲染期反复扫词库
   @State poolCache: PoolEntry[] = [];
   @State favoriteCache: CardTarget[] = [];
+  // 搜索框输入：只过滤当前列表，不重扫词库
+  @State query: string = '';
+  // 过滤后的可见列表；poolCache / favoriteCache 保持已排序的全量，查词只做一遍子串匹配
+  @State visiblePool: PoolEntry[] = [];
+  @State visibleFavorites: CardTarget[] = [];
+  // 当前展开了滑动操作的行（kind|key）；同一时间只允许一行
+  @State openRowKey: string = '';
+  // 行重建代数：ListItem 的滑动展开状态是组件内部状态，该 @State 改不动它；
+  // 切 tab / 换过滤 / 搜索时推进代数，靠 key 变化让旧行按收起态重建
+  @State rowGen: number = 0;
   // 卡片组与练习各自的目标数组，refresh() 里一次算好；练习集不含当天毕业的词
   // 只在校点击回调里读，不进渲染路径，因此不用 @State（避免深观察整个数组）
   private poolTargetList: CardTarget[] = [];
@@ -126,8 +139,11 @@ export struct RecordsView {
     if (id.length === 0) {
       this.poolCache = [];
       this.favoriteCache = [];
+      this.visiblePool = [];
+      this.visibleFavorites = [];
       this.poolTargetList = [];
       this.practiceTargetList = [];
+      this.otherTotal = 0;
       this.weakTotal = 0;
       this.gradTotal = 0;
       return;
@@ -135,12 +151,22 @@ export struct RecordsView {
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd,
       this.store.state.disabledQuizTypes);
     // 角标用全量算，不能用 poolCache（它已经是当前过滤后的子集）
+    this.otherTotal = filterEntries(entries, MODE_OTHER).length;
     this.weakTotal = filterEntries(entries, MODE_ERROR).length;
     this.gradTotal = filterEntries(entries, MODE_GRAD).length;
     this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode, this.libraryOrder());
+    this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
+    this.refilter();
+  }
+
+  // 只对已排好序的缓存做一遍查询过滤。点卡片与练习用的目标数组必须与可见列表同源，
+  // 否则过滤后下标会错位到别的词上
+  private refilter(): void {
+    this.visiblePool = filterByQuery(this.poolCache, this.query);
+    this.visibleFavorites = filterTargetsByQuery(this.favoriteCache, this.query);
     const targets: CardTarget[] = [];
     const practice: CardTarget[] = [];
-    for (const entry of this.poolCache) {
+    for (const entry of this.visiblePool) {
       const target: CardTarget = { kind: entry.kind, key: entry.key };
       targets.push(target);
       if (entry.source !== POOL_SOURCE_GRAD_TODAY) {
@@ -149,7 +175,6 @@ export struct RecordsView {
     }
     this.poolTargetList = targets;
     this.practiceTargetList = practice;
-    this.favoriteCache = favoriteItems(this.store.pinnedItems(id));
   }
 
   private userId(): string {
@@ -188,6 +213,61 @@ export struct RecordsView {
     this.pinTick += 1;
   }
 
+  // 搜索框输入：只重算可见列表，不重扫词库
+  private onQueryChange(value: string): void {
+    this.query = value;
+    this.page = 0;
+    this.resetRows();
+    this.refilter();
+  }
+
+  // 切 tab / 换过滤 / 翻页 / 搜索：收起滑动并让行按收起态重建
+  private resetRows(): void {
+    this.openRowKey = '';
+    this.rowGen += 1;
+  }
+
+  private rowNodeId(kind: ItemKind, key: string): string {
+    return `rec-row-${kind}|${key}`;
+  }
+
+  // 只收起当前行，不推进重建代数：点击已展开行的内容区时先收起再说
+  private resetSwipe(): void {
+    if (this.openRowKey.length === 0) {
+      return;
+    }
+    const key = this.openRowKey;
+    this.openRowKey = '';
+    this.collapseRow(key);
+  }
+
+  // 同一时间只允许一行展开：新行展开时把上一行按节点收起
+  private onRowSwipeState(key: string, state: SwipeActionState): void {
+    if (state !== SwipeActionState.EXPANDED) {
+      if (this.openRowKey === key) {
+        this.openRowKey = '';
+      }
+      return;
+    }
+    const previous = this.openRowKey;
+    this.openRowKey = key;
+    if (previous.length > 0 && previous !== key) {
+      this.collapseRow(previous);
+    }
+  }
+
+  // ListItem 的展开态是组件内部状态，@State 改不动它，只能按节点收起。
+  // 节点已随切页卸载时收起无意义，失败忽略（不吞任何真实错误：API 只在节点不存在时招错）。
+  private collapseRow(key: string): void {
+    try {
+      const node = this.getUIContext().getFrameNodeById(`rec-row-${key}`);
+      if (node !== null) {
+        ListItemSwipeActionManager.collapse(node);
+      }
+    } catch (error) {
+    }
+  }
+
   private accent(): string {
     const user = this.store.activeUser();
     return user ? this.store.settingsFor(user.id).ipaAccent : this.store.settings().ipaAccent;
@@ -196,9 +276,9 @@ export struct RecordsView {
   // 当前 tab 的条目总数
   private total(): number {
     if (this.tab === TAB_FAVORITE) {
-      return this.favoriteCache.length;
+      return this.visibleFavorites.length;
     }
-    return this.poolCache.length;
+    return this.visiblePool.length;
   }
 
   private pages(): number {
@@ -215,8 +295,8 @@ export struct RecordsView {
   private poolPage(): PoolEntry[] {
     const start = this.pageIndex() * PAGE_SIZE;
     const slice: PoolEntry[] = [];
-    for (let i = start; i < this.poolCache.length && i < start + PAGE_SIZE; i++) {
-      slice.push(this.poolCache[i]);
+    for (let i = start; i < this.visiblePool.length && i < start + PAGE_SIZE; i++) {
+      slice.push(this.visiblePool[i]);
     }
     return slice;
   }
@@ -233,7 +313,7 @@ export struct RecordsView {
   // 该行在练习集里的下标：毕业行不进练习集，不能直接用列表下标
   private practiceIndexOf(entry: PoolEntry): number {
     let index = 0;
-    for (const item of this.poolCache) {
+    for (const item of this.visiblePool) {
       if (item.kind === entry.kind && item.key === entry.key) {
         return index;
       }
@@ -309,6 +389,9 @@ export struct RecordsView {
   }
 
   private emptyText(): string {
+    if (this.query.trim().length > 0) {
+      return this.t('No items match the filter', '没有匹配的条目');
+    }
     if (this.tab === TAB_FAVORITE) {
       return this.t('No favorites yet', '还没有收藏');
     }
@@ -346,8 +429,11 @@ export struct RecordsView {
   private openSearch(): void {
     const dialog = new CustomDialogController({
       builder: WordSearchDialog({
+        // 把搜索框里已输入的内容带进去，非空时直接出结果
+        initialQuery: this.query,
         onPick: (word: string) => this.openPickedWord(word),
         onManualAdd: (word: string) => this.openManualAdd(word),
+        onEditWord: (word: string) => this.openEditWord(word),
         onToast: (message: string) => this.onToast(message)
       }),
       autoCancel: true,
@@ -355,6 +441,39 @@ export struct RecordsView {
       customStyle: true
     });
     this.searchDialog = dialog;
+    dialog.open();
+  }
+
+  // 编辑词条：先关搜索弹层再开表单（两个 customStyle 弹层叠在一起的关闭顺序不可控）
+  private openEditWord(word: string): void {
+    try {
+      if (this.searchDialog !== null) {
+        this.searchDialog.close();
+        this.searchDialog = null;
+      }
+    } catch (error) {
+    }
+    const dialog = new CustomDialogController({
+      builder: WordLookupDialog({
+        initialWord: word,
+        showForm: true,
+        editOriginal: word,
+        onSaved: () => {
+          this.refresh();
+        },
+        onClosed: (): void => {
+          if (this.lookupDialog !== null) {
+            this.lookupDialog.close();
+            this.lookupDialog = null;
+          }
+        },
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.lookupDialog = dialog;
     dialog.open();
   }
 
@@ -408,8 +527,8 @@ export struct RecordsView {
           .fontSize(26)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.ink)
-        Text(this.t('Tap an item to browse its cards and swipe left or right.',
-          '点击任意条目进入学习卡，可左右滑动切换。'))
+        Text(this.t('Tap an item to open its cards; swipe left for favorite and practice.',
+          '点击条目进入学习卡；向左滑动可收藏或练习。'))
           .fontSize(13)
           .fontColor(Palette.sub)
           .lineHeight(19)
@@ -418,19 +537,28 @@ export struct RecordsView {
       .width('100%')
       .padding({ left: 20, right: 20, top: 16, bottom: 8 })
 
-      Column() {
-        Row({ space: 8 }) {
-          Text(this.t('Search words or phrases', '搜索单词或短语'))
-            .fontSize(14)
-            .fontColor(Palette.sub)
-            .layoutWeight(1)
-          Text('›')
-            .fontSize(18)
-            .fontColor(Palette.sub)
+      Row({ space: 8 }) {
+        TextInput({ placeholder: this.t('Filter this list', '过滤当前列表'), text: this.query })
+          .layoutWeight(1)
+          .height(42)
+          .fontSize(14)
+          .fontColor(Palette.ink)
+          .placeholderColor(Palette.sub)
+          .backgroundColor(Palette.surface)
+          .borderRadius(12)
+          .padding({ left: 14, right: 14 })
+          .onChange((value: string) => {
+            this.onQueryChange(value);
+          })
+        // 输入框只过滤当前列表；跨来源搜索（本地库 → 系统库 → 在线）走这个按钮
+        Row() {
+          Text(this.t('Search', '搜索'))
+            .fontSize(13)
+            .fontColor(Palette.onPrimary)
         }
-        .width('100%')
-        .padding({ left: 14, right: 14, top: 11, bottom: 11 })
-        .backgroundColor(Palette.surface)
+        .height(42)
+        .padding({ left: 16, right: 16 })
+        .backgroundColor(Palette.primary)
         .borderRadius(12)
         .onClick(() => this.openSearch())
       }
@@ -442,23 +570,23 @@ export struct RecordsView {
         this.modeRow()
       }
 
-      Scroll() {
-        Column({ space: 10 }) {
-          if (this.total() === 0) {
+      List({ space: 10 }) {
+        if (this.total() === 0) {
+          ListItem() {
             this.emptyState()
-          } else if (this.tab === TAB_POOL) {
-            this.poolList()
-          } else {
-            this.favoriteList()
           }
+        } else if (this.tab === TAB_POOL) {
+          this.poolList()
+        } else {
+          this.favoriteList()
+        }
+        ListItem() {
           this.pager()
         }
-        .width('100%')
-        .padding({ left: 20, right: 20, bottom: 28 })
       }
       .layoutWeight(1)
       .width('100%')
-      .align(Alignment.TopStart)
+      .padding({ left: 20, right: 20, bottom: 28 })
       .scrollBar(BarState.Off)
     }
     .width('100%')
@@ -487,24 +615,27 @@ export struct RecordsView {
       .onClick(() => {
         this.tab = key;
         this.page = 0;
+        this.resetRows();
         this.refresh();
       })
   }
 
+  // 三个过滤都是开关：一个也不选就是全部
   @Builder
   modeRow() {
     Row({ space: 8 }) {
-      this.modeChip(MODE_ALL, this.t('All', '全部'))
+      this.modeChip(MODE_OTHER, this.t('Normal', '正常项'))
       this.modeChip(MODE_ERROR, this.t('Weak items', '薄弱项'))
       this.modeChip(MODE_GRAD, this.t('Graduated', '毕业'))
-      this.modeChip(MODE_OTHER, this.t('Other', '其它'))
     }
     .width('100%')
     .padding({ left: 20, right: 20, bottom: 10 })
   }
 
-  // 只给薄弱项与毕业两个过滤加角标，其余返回 0
   private modeCount(kind: string): number {
+    if (kind === MODE_OTHER) {
+      return this.otherTotal;
+    }
     if (kind === MODE_ERROR) {
       return this.weakTotal;
     }
@@ -533,11 +664,10 @@ export struct RecordsView {
     .backgroundColor(this.mode === key ? Palette.primarySoft : Palette.surface)
     .borderRadius(8)
     .onClick(() => {
-      if (this.mode === key) {
-        return;
-      }
-      this.mode = key;
+      // 再点一次当前过滤就取消它，回到全部
+      this.mode = this.mode === key ? MODE_ALL : key;
       this.page = 0;
+      this.resetRows();
       this.refresh();
     })
   }
@@ -545,10 +675,62 @@ export struct RecordsView {
   @Builder
   poolList() {
     ForEach(this.poolPage(), (entry: PoolEntry, index: number) => {
-      this.poolRow(entry, index)
+      ListItem() {
+        this.poolRow(entry, index)
+      }
+      .id(this.rowNodeId(entry.kind, entry.key))
+      .swipeAction({
+        end: {
+          builder: this.rowActions(entry),
+          onStateChange: (state: SwipeActionState) => {
+            this.onRowSwipeState(`${entry.kind}|${entry.key}`, state);
+          }
+        },
+        edgeEffect: SwipeEdgeEffect.None
+      })
     }, (entry: PoolEntry) =>
-      `${this.pinTick}|${entry.kind}|${entry.key}|${entry.errorCount}|${entry.correctCount}|` +
+      `${this.pinTick}|${this.rowGen}|${entry.kind}|${entry.key}|${entry.errorCount}|${entry.correctCount}|` +
         `${entry.source}|${entry.graduatedAt}|${entry.progress}`)
+  }
+
+  // 左滑露出的操作：收藏与练习。行内容自带底色，未滑动时完全盖住这一层
+  @Builder
+  rowActions(entry: PoolEntry) {
+    Row({ space: 8 }) {
+      if (this.canPinItem({ kind: entry.kind, key: entry.key })) {
+        // 星标已经接在计数后面，按钮只负责动作，不再用会变色的星形图标
+        Row() {
+          Text(this.isPinned({ kind: entry.kind, key: entry.key })
+            ? this.t('Unpin', '取消收藏')
+            : this.t('Pin', '收藏'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+        }
+        .height(40)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(10)
+        .onClick(() => this.togglePin({ kind: entry.kind, key: entry.key }))
+      }
+      if (entry.source !== POOL_SOURCE_GRAD_TODAY) {
+        Row() {
+          Text(this.t('Practice', '练习'))
+            .fontSize(13)
+            .fontColor(Palette.onPrimary)
+        }
+        .height(40)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(Palette.primary)
+        .borderRadius(10)
+        .onClick(() => {
+          this.resetSwipe();
+          this.onPracticeFrom(this.practiceTargetList, this.practiceIndexOf(entry));
+        })
+      }
+    }
+    .height('100%')
+    .padding({ left: 8 })
+    .alignItems(VerticalAlign.Center)
   }
 
   // 进度条的固定宽度，不随内容变化
@@ -600,6 +782,12 @@ export struct RecordsView {
               .backgroundColor(Palette.successSoft)
               .borderRadius(6)
           }
+          // 收藏星标：接在正确/错误计数后面；未收藏时透明以保留占位
+          Image($r('app.media.ic_star'))
+            .width(13)
+            .height(13)
+            .fillColor(Palette.star)
+            .opacity(this.isPinned({ kind: entry.kind, key: entry.key }) ? 1 : 0)
         }
         .width('100%')
 
@@ -632,32 +820,18 @@ export struct RecordsView {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .onClick(() => {
+        if (this.openRowKey.length > 0) {
+          this.resetSwipe();
+          return;
+        }
         this.onOpenCards(this.poolTargetList, this.pageIndex() * PAGE_SIZE + index);
       })
 
-      if (this.canPinItem({ kind: entry.kind, key: entry.key })) {
-        PinButton({
-          pinned: this.isPinned({ kind: entry.kind, key: entry.key }),
-          diameter: 30,
-          onTap: () => this.togglePin({ kind: entry.kind, key: entry.key })
-        })
-      }
       SpeakerButton({
         canPlay: this.canSpeak({ kind: entry.kind, key: entry.key }),
         diameter: 30,
         onTap: () => this.speak({ kind: entry.kind, key: entry.key })
       })
-      if (entry.source !== POOL_SOURCE_GRAD_TODAY) {
-        Text(this.t('Practice', '练习'))
-          .fontSize(12)
-          .fontColor(Palette.primary)
-          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-          .backgroundColor(Palette.primarySoft)
-          .borderRadius(9)
-          .onClick(() => {
-            this.onPracticeFrom(this.practiceTargetList, this.practiceIndexOf(entry));
-          })
-      }
     }
     .width('100%')
     .padding({ left: 14, right: 14, top: 10, bottom: 10 })
@@ -667,9 +841,43 @@ export struct RecordsView {
 
   @Builder
   favoriteList() {
-    ForEach(this.targetPage(this.favoriteCache), (item: CardTarget, index: number) => {
-      this.simpleRow(this.favoriteCache, item, index)
-    }, (item: CardTarget) => `${this.pinTick}|${item.kind}|${item.key}`)
+    ForEach(this.targetPage(this.visibleFavorites), (item: CardTarget, index: number) => {
+      ListItem() {
+        this.simpleRow(this.visibleFavorites, item, index)
+      }
+      .id(this.rowNodeId(item.kind, item.key))
+      .swipeAction({
+        end: {
+          builder: this.favoriteActions(item),
+          onStateChange: (state: SwipeActionState) => {
+            this.onRowSwipeState(`${item.kind}|${item.key}`, state);
+          }
+        },
+        edgeEffect: SwipeEdgeEffect.None
+      })
+    }, (item: CardTarget) => `${this.pinTick}|${this.rowGen}|${item.kind}|${item.key}`)
+  }
+
+  // 收藏 tab 只有取消收藏一个操作
+  @Builder
+  favoriteActions(item: CardTarget) {
+    Row() {
+      if (this.canPinItem(item)) {
+        Row() {
+          Text(this.isPinned(item) ? this.t('Unpin', '取消收藏') : this.t('Pin', '收藏'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+        }
+        .height(40)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(10)
+        .onClick(() => this.togglePin(item))
+      }
+    }
+    .height('100%')
+    .padding({ left: 8 })
+    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -688,6 +896,12 @@ export struct RecordsView {
               .fontSize(12)
               .fontColor(Palette.sub)
           }
+          // 与学习列表同位置：左侧内容的末尾、发声按钮之前
+          Image($r('app.media.ic_star'))
+            .width(13)
+            .height(13)
+            .fillColor(Palette.star)
+            .opacity(this.isPinned(item) ? 1 : 0)
         }
         if (item.kind === ItemKind.PHONEME) {
           Text(this.phonemeExamples(item.key))
@@ -704,16 +918,13 @@ export struct RecordsView {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .onClick(() => {
+        if (this.openRowKey.length > 0) {
+          this.resetSwipe();
+          return;
+        }
         this.onOpenCards(items, this.pageIndex() * PAGE_SIZE + index);
       })
 
-      if (this.canPinItem(item)) {
-        PinButton({
-          pinned: this.isPinned(item),
-          diameter: 30,
-          onTap: () => this.togglePin(item)
-        })
-      }
       SpeakerButton({
         canPlay: this.canSpeak(item),
         diameter: 30,
@@ -737,6 +948,7 @@ export struct RecordsView {
           .onClick(() => {
             if (this.pageIndex() > 0) {
               this.page = this.pageIndex() - 1;
+              this.resetRows();
             }
           })
         Text(`${this.pageIndex() + 1} / ${this.pages()}`)
@@ -749,6 +961,7 @@ export struct RecordsView {
           .onClick(() => {
             if (this.pageIndex() < this.pages() - 1) {
               this.page = this.pageIndex() + 1;
+              this.resetRows();
             }
           })
       }

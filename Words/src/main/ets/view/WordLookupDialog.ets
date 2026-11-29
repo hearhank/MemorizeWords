@@ -43,8 +43,24 @@ export struct WordLookupDialog {
     if (this.showForm && this.initialWord.length > 0) {
       this.formWord = this.initialWord;
       this.found = true;
+      // 编辑既有词条时先把现值填进表单，否则用户面对的是一张空白表单
+      this.fillFromExisting(this.initialWord);
     }
     this.refreshExisting(this.formWord.length > 0 ? this.formWord : this.query);
+  }
+
+  private fillFromExisting(word: string): void {
+    const entry = findEntry(this.store.state, word);
+    if (entry === undefined) {
+      return;
+    }
+    this.formWord = entry.word;
+    this.formIpa = entry.ipa;
+    this.formIpaUs = entry.ipaUs;
+    this.formPos = entry.pos;
+    this.formMeaning = entry.meaning;
+    this.formMeaningCn = entry.meaningCn;
+    this.formExample = entry.example;
   }
 
   private t(en: string, zh: string): string {
