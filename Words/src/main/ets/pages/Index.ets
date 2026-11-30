@@ -567,9 +567,9 @@ struct Index {
     this.applyOutcome(this.actions.practice(backRoute, this.nav.route() === ROUTE_STUDY));
   }
 
-  // 短时巩固：沿用第 1 轮冻结的整轮卡片与题型，按普通练习流程进入
-  private startConsolidation(): void {
-    this.applyOutcome(this.actions.consolidation());
+  // 短时巩固：沿用该轮冻结的整轮卡片与题型，按普通练习流程进入；round < 0 时取最近一条可练的链
+  private startConsolidation(round: number = -1): void {
+    this.applyOutcome(this.actions.consolidation(round));
   }
 
   // 错误消息点击：先试通知设置，再退到应用信息页；都打不开就告知手动路径
@@ -1060,7 +1060,7 @@ struct Index {
             this.route = ROUTE_REPORT;
             this.bump();
           },
-          onStartConsolidation: () => this.startConsolidation(),
+          onStartConsolidation: (round: number) => this.startConsolidation(round),
           onOpenSystemSettings: () => this.openSystemSettings()
         })
       }

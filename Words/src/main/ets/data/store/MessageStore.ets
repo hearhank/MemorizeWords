@@ -7,7 +7,8 @@ import {
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
 import { spotDueCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
-import { chainOf, PROMPT_FIRST, PROMPT_SECOND, promptStateOf } from '../../logic/Consolidation';
+import { PROMPT_FIRST, PROMPT_SECOND, chainRoundOf, chainsOf, consolidationKindOf, isConsolidationKind,
+  promptStateOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
 
 // 应用内消息与持续提醒；统一异常上报也落在这里
@@ -89,26 +90,41 @@ export class MessageStore {
       changed = true;
     }
     // 短时巩固取代了首页的提示条：到点就在这里留一条消息，点开直接开始巩固。
+    // 每轮一条链、一条提醒：kind 带轮次，upsertNotice 按 kind 去重，多轮提醒可以并存。
     // 提醒不再按天/按时间失效：链还在一直提醒，用户什么时候看到都能练。
-    const chain = chainOf(this.host.state, user.id);
-    const promptState = promptStateOf(chain, now);
-    const first = promptState === PROMPT_FIRST;
-    const second = promptState === PROMPT_SECOND;
-    const round = chain !== undefined && chain.roundIndex !== undefined ? chain.roundIndex : 0;
-    // 标题带轮次与第几次：每次新提示文案都会变，upsertNotice 才能把它重新标为未读，
-    // 否则提醒第一次被解决后就永久 read=true，首页消息条再也不會出现。
-    let pendingTitle: string = zh ? '该做短时巩固了' : 'Quick review ready';
-    if (second) {
-      pendingTitle = zh ? `第${round}轮 · 第 2 次短时巩固` : `Round ${round} · second quick review`;
-    } else if (first) {
-      pendingTitle = zh ? `第${round}轮 · 该做短时巩固了` : `Round ${round} · quick review ready`;
+    const liveKinds: string[] = [];
+    for (const chain of chainsOf(this.host.state, user.id)) {
+      const promptState = promptStateOf(chain, now);
+      if (promptState !== PROMPT_FIRST && promptState !== PROMPT_SECOND) {
+        continue;
+      }
+      const round = chainRoundOf(chain);
+      const kind = consolidationKindOf(round);
+      liveKinds.push(kind);
+      // 标题带轮次与第几次：提醒重新到期时文案会变，upsertNotice 才能把它重新标为未读
+      const title = promptState === PROMPT_SECOND
+        ? (zh ? `第${round}轮 · 第 2 次短时巩固` : `Round ${round} · second quick review`)
+        : (zh ? `第${round}轮 · 该做短时巩固了` : `Round ${round} · quick review ready`);
+      if (this.upsertNotice(kind, true, title,
+        zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
+          : 'Go over the last round once more; it makes the words stick.',
+        zh ? '短时巩固已完成' : 'Quick review done',
+        zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.', true, true)) {
+        changed = true;
+      }
     }
-    if (this.upsertNotice('consolidation', first || second, pendingTitle,
-      zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
-        : 'Go over the last round once more; it makes the words stick.',
-      zh ? '短时巩固已完成' : 'Quick review done',
-      zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.', true, true)) {
-      changed = true;
+    // 链已完成或被裁掉的轮次，提醒行必须删掉，否则会留下点不动的僵尸行
+    const staleKinds: string[] = [];
+    for (const message of this.host.state.messages) {
+      if (isConsolidationKind(message.kind) && !liveKinds.includes(message.kind) &&
+        !staleKinds.includes(message.kind)) {
+        staleKinds.push(message.kind);
+      }
+    }
+    for (const kind of staleKinds) {
+      if (this.upsertNotice(kind, false, '', '', '', '', true, true)) {
+        changed = true;
+      }
     }
     if (changed) {
       this.host.save();

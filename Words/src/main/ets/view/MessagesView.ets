@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { AppMessage } from '../model/Models';
+import { isConsolidationKind, roundOfConsolidationKind } from '../logic/Consolidation';
 import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -12,8 +13,8 @@ export struct MessagesView {
   onReview: () => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenReport: () => void = () => {};
-  // 到点的短时巩固提醒：点开直接开始还没完成的那一次，会计入轮次
-  onStartConsolidation: () => void = () => {};
+  // 到点的短时巩固提醒：点开直接开始那个轮次还没完成的那一次，会计入轮次
+  onStartConsolidation: (round: number) => void = () => {};
   // 错误消息可点：跳到系统设置（权限/通知）
   onOpenSystemSettings: () => void = () => {};
 
@@ -83,10 +84,10 @@ export struct MessagesView {
   }
 
   // 只有这些消息带可执行动作，其余仅作记录。
-  // 巩固提醒不再过期：链还在就一直可点，点了直接开始还没完成的那一次。
+  // 巩固提醒不再过期：链还在就一直可点；每轮一条链，所以按提醒行携带的轮次判
   private hasAction(kind: string): boolean {
-    if (kind === 'consolidation') {
-      return this.store.canResumeConsolidation();
+    if (isConsolidationKind(kind)) {
+      return this.store.canResumeConsolidation(roundOfConsolidationKind(kind));
     }
     return kind === 'review' || kind === 'backup' || kind === 'progress' || kind === 'error';
   }
@@ -104,8 +105,8 @@ export struct MessagesView {
       this.onOpenReport();
       return;
     }
-    if (kind === 'consolidation') {
-      this.onStartConsolidation();
+    if (isConsolidationKind(kind)) {
+      this.onStartConsolidation(roundOfConsolidationKind(kind));
       return;
     }
     if (kind === 'error') {

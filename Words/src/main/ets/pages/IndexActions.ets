@@ -297,13 +297,13 @@ export class IndexActions {
     return outcome;
   }
 
-  // 短时巩固：沿用该轮冻结的卡片与题型，按普通练习流程进
-  consolidation(): ActionOutcome {
+  // 短时巩固：沿用该轮冻结的卡片与题型，按普通练习流程进；round < 0 时取最近一条可练的链
+  consolidation(round: number = -1): ActionOutcome {
     const user = this.store.activeUser();
     if (!user) {
       return this.noUserOutcome();
     }
-    const reason = this.store.startConsolidationQuiz(user.id);
+    const reason = this.store.startConsolidationQuiz(user.id, round);
     if (reason.length > 0) {
       const outcome = new ActionOutcome();
       outcome.message = this.reasonText(reason);

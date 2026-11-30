@@ -269,9 +269,9 @@ export class AppStore implements StoreHost, ReminderContext {
     this.learningStore.settleToday(userId);
   }
 
-  // 点击巩固提示后开始巩固练习
-  startConsolidationQuiz(userId: string): string {
-    return this.learningStore.startConsolidationQuiz(userId);
+  // 点击巩固提示后开始巩固练习；round 为提醒行所属轮次，< 0 时取最近一条可练的链
+  startConsolidationQuiz(userId: string, round: number = -1): string {
+    return this.learningStore.startConsolidationQuiz(userId, round);
   }
 
   // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功
@@ -884,10 +884,10 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.learningStore.startPractice(userId);
   }
 
-  // 只读：短时巩固链还在就还能练（消息中心用它决定提醒是否可点）
-  canResumeConsolidation(): boolean {
+  // 只读：该轮次的短时巩固链还在就还能练（消息中心用它决定提醒是否可点）
+  canResumeConsolidation(round: number = -1): boolean {
     const user = this.activeUser();
-    return user ? this.learningStore.canResumeConsolidation(user.id) : false;
+    return user ? this.learningStore.canResumeConsolidation(user.id, round) : false;
   }
 
   startQuiz(userId: string): string {

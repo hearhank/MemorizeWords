@@ -205,11 +205,12 @@ export default function todayPoolTest() {
         userId: USER, wordKey: 'apple', type: 'meaning', score: 5,
         passDay: '2026-01-02', passCount: 1, fallbackCount: 0
       });
-      // 6 个启用题型中通过 2 个 + 通过天数 1，分母 6 题型 + 3 天
+      // 题型段 75%（6 个启用题型过 2 个）+ 天数段 25%（3 天过 1 天）
+      const expected = 0.75 * (2 / 6) + 0.25 * (1 / 3);
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       const apple = entries.find((entry: PoolEntry) => entry.key === 'apple');
       if (apple) {
-        expect(Math.abs(apple.progress - 3 / 9) < 1e-6).assertTrue();
+        expect(Math.abs(apple.progress - expected) < 1e-6).assertTrue();
       }
     });
 
@@ -400,7 +401,7 @@ export default function todayPoolTest() {
       expect(progressBucketIndex(-0.5)).assertEqual(0);
     });
 
-    // 进度分母 = 6 个题型 + 3 天：3/9→第二档，6/9→第三档，7/9 与 8/9→第四档
+    // 题型 75% + 天数 25% 加权：0%→一档，37.5%→二档，75%/83.3%/91.7%→第四档（三档需要落在 50%~75%，本用例没有样本）
     it('spread_counts_pending_words_by_progress', 0, () => {
       const state = createEmptyState();
       state.itemStates.push(item('w0', DAY_START, 0));
@@ -420,8 +421,8 @@ export default function todayPoolTest() {
       expect(spread.total).assertEqual(5);
       expect(spread.buckets[0]).assertEqual(1);
       expect(spread.buckets[1]).assertEqual(1);
-      expect(spread.buckets[2]).assertEqual(1);
-      expect(spread.buckets[3]).assertEqual(2);
+      expect(spread.buckets[2]).assertEqual(0);
+      expect(spread.buckets[3]).assertEqual(3);
       // 四档之和必须等于未毕业数
       let sum = 0;
       for (const count of spread.buckets) {
@@ -430,7 +431,7 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 「将毕业」只算只差最后一天的词：题型全过但只満 0/1 天的旧「待満日」不再计入
+    // 「将毕业」= 进度 > 90%，在本公式下等价于「题型全过且只差最后一个自然日」
     it('nearing_needs_all_types_and_one_day_left', 0, () => {
       const state = createEmptyState();
       const w6 = item('w6', DAY_START, 0);
@@ -450,6 +451,7 @@ export default function todayPoolTest() {
       // partial 只过了 5 个题型，天数再多也不算将毕业
       addPassedTypes(state, 'partial', 5);
       const spread = pendingProgressSpread(state, USER, []);
+      // 只有 w8（91.7%）命中：w6 = 75%、w7 = 83.3%、partial = 79.2% 都不够
       expect(spread.nearing).assertEqual(1);
     });
 

@@ -109,7 +109,7 @@ struct DueChartCard {
             .fontSize(10)
             .fontColor($r('app.color.card_sub'))
           Blank()
-          Text(this.tr('Waiting', '待满日'))
+          Text(this.tr('Nearly done', '将毕业'))
             .fontSize(10)
             .fontColor($r('app.color.card_sub'))
           Blank()

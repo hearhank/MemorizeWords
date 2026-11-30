@@ -18,10 +18,10 @@ import {
   getCursor,
   spotDueCount,
   streakDays,
-  ungraduatedCount,
-  waitingFullDayCount
+  ungraduatedCount
 } from './Scheduler';
 import { graduatedOf, itemStateOf } from './Score';
+import { pendingProgressSpread } from './TodayPool';
 
 export const CARD_STATUS_MISSING: string = 'missing';
 export const CARD_STATUS_EMPTY: string = 'empty';
@@ -55,7 +55,7 @@ export interface CardSnapshot {
   // 单词卡轮播：本轮单词列表与轮播标识（单元或每轮词数变化时从头开始）
   wordsJson: string;
   rotationKey: string;
-  // 图表卡：三段进度，依次为未毕业、待满日、已毕业
+  // 图表卡：三段进度，依次为未毕业、将毕业、已毕业
   buckets: string;
   // 图表卡统计范围，与图表页默认的当前词库保持一致
   libraryName: string;
@@ -141,7 +141,8 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
   }
   const counts: number[] = [
     ungraduatedCount(state, user.id),
-    waitingFullDayCount(state, user.id),
+    // 与首页同一口径：题题型全过且只差最后一个自然日，不再用旧的「待满日」
+    pendingProgressSpread(state, user.id, state.disabledQuizTypes).nearing,
     graduated
   ];
 

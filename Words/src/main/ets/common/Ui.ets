@@ -78,7 +78,8 @@ export function applyTheme(dark: boolean): void {
 
 @Component
 export struct AppButton {
-  label: string = '';
+  // 必须是 @Prop：普通字段只在首次构建取值，父组件的 qAnswered 变化后「检查」不会变成「下一个」
+  @Prop label: string = '';
   bg: string = Palette.primary;
   fg: string = Palette.onPrimary;
   @Prop isEnabled: boolean = true;

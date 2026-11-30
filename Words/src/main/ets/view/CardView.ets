@@ -58,6 +58,34 @@ export struct CardView {
   // 左右滑动切到上一张 / 下一张，-1 为上一张
   onStep: (delta: number) => void = () => {};
 
+  private canPrev(): boolean {
+    return this.cardIndex > 0;
+  }
+
+  private canNext(): boolean {
+    return this.cardIndex + 1 < this.cardTotal;
+  }
+
+  // 播放中的滑动一律不放行：新卡会立即自动朗读，两张卡的读音会叠在一起
+  private step(delta: number): void {
+    if (delta > 0 ? !this.canNext() : !this.canPrev()) {
+      return;
+    }
+    if (this.audioBusy) {
+      this.onToast(this.t('Wait for the audio to finish', '等朗读结束再换卡'));
+      return;
+    }
+    this.onStep(delta);
+  }
+
+  // 箭头只作提示：不可滑或正在播音时置淡，占位不变（不写 if，避免布局跳动）
+  private arrowOpacity(forward: boolean): number {
+    if (forward ? !this.canNext() : !this.canPrev()) {
+      return 0;
+    }
+    return this.audioBusy ? 0.2 : 0.5;
+  }
+
   private isWord(): boolean {
     return this.cardKind === 'word';
   }
@@ -408,6 +436,40 @@ export struct CardView {
   }
 
   build() {
+    Stack({ alignContent: Alignment.Center }) {
+      this.cardBody()
+      // 左右两边的提示箭头：Transparent 让 Scroll 与滑动手势照常拿到触摸
+      Row() {
+        this.arrowMark(false)
+        Blank()
+        this.arrowMark(true)
+      }
+      .width('100%')
+      .height('100%')
+      .padding({ left: 2, right: 2 })
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+      .hitTestBehavior(HitTestMode.Transparent)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  arrowMark(forward: boolean) {
+    Image(forward ? $r('app.media.ic_chevron_right') : $r('app.media.ic_chevron_left'))
+      .width(26)
+      .height(26)
+      .padding(7)
+      .borderRadius(16)
+      .fillColor(Palette.primary)
+      .backgroundColor(Palette.surface)
+      .opacity(this.arrowOpacity(forward))
+      .onClick(() => this.step(forward ? 1 : -1))
+  }
+
+  @Builder
+  cardBody() {
     Column() {
       Row({ space: 12 }) {
         Text(this.t('Root', '首张'))
@@ -448,11 +510,11 @@ export struct CardView {
       PanGesture({ direction: PanDirection.Horizontal, distance: 20 })
         .onActionEnd((event: GestureEvent) => {
           if (event.offsetX <= -20) {
-            this.onStep(1);
+            this.step(1);
             return;
           }
           if (event.offsetX >= 20) {
-            this.onStep(-1);
+            this.step(-1);
           }
         })
     )

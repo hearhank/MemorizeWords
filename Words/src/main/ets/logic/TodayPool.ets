@@ -1,6 +1,6 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { allRequiredPassed, requiredTypes } from './Score';
+import { requiredTypes } from './Score';
 import { GRADUATE_PASS_DAYS } from './Graduation';
 import { PHONEME_MAX_SCORE } from './PhonemePlan';
 import { userLibraries } from './Scheduler';
@@ -42,12 +42,14 @@ function clamp01(value: number): number {
   return value > 1 ? 1 : value;
 }
 
-// 毕业进度：需通过的题型数与通过天数等权计入，分母 = 题型数 + 3 天
+// 毕业进度：题型部分占 75%，天数部分占 25%，两段各自归一后再加权。
+// 不用「题型数 + 3 天」等权：那样未毕业时最高只能到 8/9 ≈ 88.9%，
+// 「进度 > 90%」永远为空集。75/25 下真正全题型通过且只差最后一天 = 91.7%，
+// 而差一天（只有 1 个通过日）只有 83.3%，于是「>90%」恰好等价于「只差最后一天」。
 // scores 由调用方按词分组传入：逐条 filter 全表会让池子大时退化成 O(n²)
 function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled: string[]): number {
   const required = requiredTypes(scores, disabled);
-  const total = required.length + GRADUATE_PASS_DAYS;
-  if (total <= 0) {
+  if (required.length === 0) {
     return 0;
   }
   let passed = 0;
@@ -58,12 +60,20 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
     }
   }
   const days = item && item.passDays > 0 ? item.passDays : 0;
-  return clamp01((passed + days) / total);
+  const typePart = passed / required.length;
+  const dayPart = Math.min(1, days / GRADUATE_PASS_DAYS);
+  return clamp01(TYPE_WEIGHT * typePart + DAY_WEIGHT * dayPart);
 }
 
 function entryId(kind: ItemKind, key: string): string {
   return `${kind}|${key}`;
 }
+
+// 进度的两段权重：题型 75%、天数 25%
+const TYPE_WEIGHT: number = 0.75;
+const DAY_WEIGHT: number = 0.25;
+// 「将毕业」阈值：按进度取，不再用「只差最后一天」这种与公式绑死的写法
+const NEARING_PROGRESS: number = 0.9;
 
 // 一次分组：池内上百条时避免逐条扫 typeScores 全表
 function groupScoresByWord(state: AppState, userId: string): Map<string, TypeScore[]> {
@@ -215,11 +225,10 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
       continue;
     }
     const scores = scoresOfWord(scoresByKey, item.wordKey);
-    spread.buckets[progressBucketIndex(wordProgress(item, scores, disabled))] += 1;
+    const progress = wordProgress(item, scores, disabled);
+    spread.buckets[progressBucketIndex(progress)] += 1;
     spread.total += 1;
-    // 进度公式里「已过天数」最多只到 2（第 3 天到账即毕业），所以不毕业能到的最高进度
-    // 是 (题型数 + 2) / (题型数 + 3)；这里直接用「只差最后一天」判定，不依赖题型的数量
-    if (item.passDays >= GRADUATE_PASS_DAYS - 1 && allRequiredPassed(scores, disabled)) {
+    if (progress > NEARING_PROGRESS) {
       spread.nearing += 1;
     }
   }

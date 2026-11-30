@@ -5,20 +5,27 @@ import {
   STAGE_DONE,
   STAGE_WAITING30,
   STAGE_WAITING5,
+  chainActionable,
+  chainForRound,
   chainOf,
+  chainRoundOf,
+  chainsOf,
   completeFirst,
   completeSecond,
+  consolidationKindOf,
   consolidationRoundKey,
   consolidationDoneCount,
   consolidationPack,
   countConsolidationRound,
   firstPromptDue,
+  isConsolidationKind,
   markFirstStarted,
   markSecondStarted,
   promptStateOf,
   PROMPT_FIRST,
   PROMPT_NONE,
   PROMPT_SECOND,
+  roundOfConsolidationKind,
   secondPromptAt,
   secondPromptDue,
   startConsolidation
@@ -63,14 +70,18 @@ export default function consolidationTest() {
       expect(chainOf(state, USER) === undefined).assertFalse();
     });
 
-    it('every_round_creates_its_own_chain', 0, () => {
+    // 每轮一条链：新一轮不会把上一轮还没发完的提醒挤掉
+    it('every_round_keeps_its_own_chain', 0, () => {
       const state = createEmptyState();
       const first = mustChain(start(state, 1));
       expect(first.roundIndex).assertEqual(1);
       const second = mustChain(start(state, 2));
       expect(second.roundIndex).assertEqual(2);
-      // 同一用户只保留一条链：新轮次替换旧轮次
-      expect(chainOf(state, USER) === second).assertTrue();
+      expect(chainsOf(state, USER).length).assertEqual(2);
+      // 降序：最近的轮次排最前
+      expect(chainRoundOf(chainsOf(state, USER)[0])).assertEqual(2);
+      expect(chainForRound(state, USER, 1) === first).assertTrue();
+      expect(chainForRound(state, USER, 2) === second).assertTrue();
     });
 
     it('same_round_reuses_existing_chain', 0, () => {
@@ -78,6 +89,55 @@ export default function consolidationTest() {
       const first = mustChain(start(state, 1));
       const again = mustChain(start(state, 1));
       expect(again === first).assertTrue();
+      expect(chainsOf(state, USER).length).assertEqual(1);
+    });
+
+    // 已完成的链不再需要：计数看 countedRounds，下一轮开始时顺手清掉
+    it('finished_chains_are_pruned_on_next_round', 0, () => {
+      const state = createEmptyState();
+      const first = mustChain(start(state, 1));
+      completeFirst(first, 10 * MIN);
+      completeSecond(first);
+      expect(first.stage).assertEqual(STAGE_DONE);
+      start(state, 2);
+      expect(chainForRound(state, USER, 1) === undefined).assertTrue();
+      expect(chainForRound(state, USER, 2) === undefined).assertFalse();
+    });
+
+    // 提醒行 kind 带轮次：一轮一行，多轮提醒可以并存且互不覆盖
+    it('consolidation_kind_roundtrips', 0, () => {
+      expect(consolidationKindOf(3)).assertEqual('consolidation-3');
+      expect(roundOfConsolidationKind('consolidation-3')).assertEqual(3);
+      expect(roundOfConsolidationKind('consolidation-12')).assertEqual(12);
+      // 旧版本的单数 kind 仍能识别，但没有轮次信息
+      expect(isConsolidationKind('consolidation')).assertTrue();
+      expect(roundOfConsolidationKind('consolidation')).assertEqual(-1);
+      // 非巩固提醒不能被误判
+      expect(isConsolidationKind('consolidation-done')).assertFalse();
+      expect(isConsolidationKind('review')).assertFalse();
+      expect(roundOfConsolidationKind('consolidation-x')).assertEqual(-1);
+      expect(roundOfConsolidationKind('consolidation-')).assertEqual(-1);
+    });
+
+    it('actionable_covers_both_waiting_stages_only', 0, () => {
+      const chain = mustChain(start(createEmptyState(), 1));
+      expect(chainActionable(chain)).assertTrue();
+      completeFirst(chain, 10 * MIN);
+      expect(chainActionable(chain)).assertTrue();
+      completeSecond(chain);
+      expect(chainActionable(chain)).assertFalse();
+    });
+
+    // 两轮各自的两次提醒互不影响：上一轮的第二条到点时，下一轮已经在等着
+    it('two_rounds_keep_two_independent_prompts', 0, () => {
+      const state = createEmptyState();
+      const first = mustChain(start(state, 1, 0));
+      const second = mustChain(start(state, 2, 20 * MIN));
+      completeFirst(first, 10 * MIN);
+      // 第 1 轮第二次到点（10 + 30），第 2 轮第一次也到点（20 + 5）
+      expect(promptStateOf(chainForRound(state, USER, 1), 41 * MIN)).assertEqual(PROMPT_SECOND);
+      expect(promptStateOf(chainForRound(state, USER, 2), 41 * MIN)).assertEqual(PROMPT_FIRST);
+      expect(second.stage).assertEqual(STAGE_WAITING5);
     });
 
     // 提示不过期：到点就一直留着，直到开始/完成/换轮/跨天

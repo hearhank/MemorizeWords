@@ -92,7 +92,80 @@ function roundIndexOf(chain: ConsolidationChain): number {
   return value === undefined || value < 0 ? 0 : value;
 }
 
-// 每一轮结束后都会拥有（或替换）自己的巩固链；同一轮重复调用直接复用
+// 轮次是对外的身份：提醒 kind、计数键、练习会话都靠它对齐
+export function chainRoundOf(chain: ConsolidationChain): number {
+  return roundIndexOf(chain);
+}
+
+// 每轮一条链：按轮次降序，最近学的轮次排在最前
+export function chainsOf(state: AppState, userId: string): ConsolidationChain[] {
+  const list: ConsolidationChain[] = [];
+  for (const chain of state.consolidation) {
+    if (chain.userId === userId) {
+      list.push(chain);
+    }
+  }
+  list.sort((a: ConsolidationChain, b: ConsolidationChain) => roundIndexOf(b) - roundIndexOf(a));
+  return list;
+}
+
+// 按轮次精确取链：完成结算与提醒点击都必须走这里，不能取「最近一条」
+export function chainForRound(state: AppState, userId: string,
+  roundIndex: number): ConsolidationChain | undefined {
+  return state.consolidation.find((chain: ConsolidationChain) =>
+    chain.userId === userId && roundIndexOf(chain) === roundIndex);
+}
+
+// 还能练：waiting5 / waiting30；done / expired 都不算
+export function chainActionable(chain: ConsolidationChain): boolean {
+  return chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
+}
+
+// 提醒行按轮次分 kind：一轮一行，多轮提醒可以同时存在。
+// 旧的单数 kind 仍被 isConsolidationKind 识别，老数据不会变成点不动的孤儿行。
+export const CONSOLIDATION_KIND: string = 'consolidation';
+
+export function consolidationKindOf(round: number): string {
+  return `${CONSOLIDATION_KIND}-${round}`;
+}
+
+export function isConsolidationKind(kind: string): boolean {
+  // 不能只看前缀：完成记录用的是 'consolidation-done'，误判成提醒会被清理逻辑删掉
+  return kind === CONSOLIDATION_KIND || roundOfConsolidationKind(kind) >= 0;
+}
+
+// 从 kind 反解轮次；不是巩固提醒或解析失败返回 -1（调用方回退到「最近一条可练的链」）
+export function roundOfConsolidationKind(kind: string): number {
+  const prefix = `${CONSOLIDATION_KIND}-`;
+  if (!kind.startsWith(prefix)) {
+    return -1;
+  }
+  const rest = kind.substring(prefix.length);
+  let parsed = 0;
+  for (let i = 0; i < rest.length; i++) {
+    const code = rest.charCodeAt(i);
+    if (code < 48 || code > 57) {
+      return -1;
+    }
+    parsed = parsed * 10 + (code - 48);
+  }
+  return rest.length === 0 ? -1 : parsed;
+}
+
+// 已完成的链不再需要：计数走 countedRounds，完成消息已单独入消息中心
+function pruneFinishedChains(state: AppState, userId: string): void {
+  const kept: ConsolidationChain[] = [];
+  for (const chain of state.consolidation) {
+    if (chain.userId === userId && (chain.stage === STAGE_DONE || chain.stage === STAGE_EXPIRED)) {
+      continue;
+    }
+    kept.push(chain);
+  }
+  state.consolidation = kept;
+}
+
+// 每一轮结束后都会拥有自己的巩固链；同一轮重复调用直接复用。
+// 不再替换别的轮次：上一轮的第二次提醒还没到点也会照常发生。
 export function startConsolidation(
   state: AppState,
   userId: string,
@@ -105,9 +178,8 @@ export function startConsolidation(
   singleRoundDay: boolean,
   random?: () => number
 ): ConsolidationChain | null {
-  const existing = chainOf(state, userId);
-  if (existing && existing.day === day && existing.stage !== STAGE_EXPIRED &&
-    roundIndexOf(existing) === roundIndex) {
+  const existing = chainForRound(state, userId, roundIndex);
+  if (existing && existing.day === day && existing.stage !== STAGE_EXPIRED) {
     return existing;
   }
   const chain: ConsolidationChain = {
@@ -119,7 +191,9 @@ export function startConsolidation(
     pack: consolidationPack(candidates, newWordKeys, singleRoundDay, size, random),
     firstDoneAt: 0
   };
+  pruneFinishedChains(state, userId);
   if (existing) {
+    // 同轮次但跨天重学：原地换掉，不另起一条
     const index = state.consolidation.indexOf(existing);
     state.consolidation[index] = chain;
   } else {

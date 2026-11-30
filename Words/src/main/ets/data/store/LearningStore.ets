@@ -1,6 +1,7 @@
 import {
   AppState,
   CardTarget,
+  ConsolidationChain,
   DictEntry,
   ItemKind,
   PlanResult,
@@ -65,7 +66,10 @@ import { applyRecheckResult, applySpotResult } from '../../logic/Graduation';
 import {
   STAGE_WAITING30,
   STAGE_WAITING5,
-  chainOf,
+  chainActionable,
+  chainForRound,
+  chainRoundOf,
+  chainsOf,
   completeFirst,
   completeSecond,
   markFirstStarted,
@@ -1117,10 +1121,11 @@ export class LearningStore {
     const dayState = getDayState(state, quiz.userId, day);
     const kind = quiz.roundKind !== undefined && quiz.roundKind.length > 0 ? quiz.roundKind : 'normal';
     if (kind === 'consolidation') {
-      const chain = chainOf(state, quiz.userId);
+      // 必须按轮次取链：每轮一条链后，「最近一条」不再等于「本次练习所属的那条」
+      const chain = this.chainForQuiz(quiz);
       if (chain) {
         const step = chain.stage === STAGE_WAITING30 ? 2 : 1;
-        const chainRound = chain.roundIndex === undefined ? 0 : chain.roundIndex;
+        const chainRound = chainRoundOf(chain);
         // 计数键必须带学习轮次：step 只有 1/2，单靠它会让同一天第二轮起全被判重复，
         // 表现就是「巩固做完了、提醒没了、次数不涨、也没有完成消息」。
         // 轮次 × 10 + step 既保持数字类型，又在 step ≤ 9 时不会撞车。
@@ -1145,7 +1150,7 @@ export class LearningStore {
         dayState.rounds += 1;
         dayState.sessions += 1;
       }
-      // 每一轮都生成自己的巩固链；旧链直接被替换，不再记「未完成」消息
+      // 每一轮都生成自己的巩固链；不同轮次共存，不再互相替换
       const cfg = dailySettings(state, quiz.userId);
       startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
         cfg.maxSessionsPerDay === 1, this.disabledTypes());
@@ -1176,13 +1181,29 @@ export class LearningStore {
   }
 
   // 只读判断：链还在就没完成，供消息中心决定提醒是否可点击。
+  // 每轮一条链，所以必须按轮次判；不传轮次时任意一条可练即可。
   // 链不再按天/按时间失效：用户什么时候看到就什么时候练。
-  canResumeConsolidation(userId: string): boolean {
-    const chain = chainOf(this.host.state, userId);
-    if (!chain) {
-      return false;
+  canResumeConsolidation(userId: string, roundIndex: number = -1): boolean {
+    if (roundIndex >= 0) {
+      const chain = chainForRound(this.host.state, userId, roundIndex);
+      return chain !== undefined && chainActionable(chain);
     }
-    return chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
+    return chainsOf(this.host.state, userId).some((chain) => chainActionable(chain));
+  }
+
+  // 本次练习属于哪条链：优先按 quiz.roundIndex 精确匹配，
+  // 老快照没有轮次时退化到最近一条，保证已开始的练习还能正常结算
+  private chainForQuiz(quiz: QuizSession): ConsolidationChain | undefined {
+    const state = this.host.state;
+    const round = quiz.roundIndex;
+    if (round !== undefined && round >= 0) {
+      const exact = chainForRound(state, quiz.userId, round);
+      if (exact) {
+        return exact;
+      }
+    }
+    const list = chainsOf(state, quiz.userId);
+    return list.length === 0 ? undefined : list[0];
   }
 
   // 巩固完成写入消息中心（只记完成，不记未完成）：step = 第几次，round = 学习轮次
@@ -1195,15 +1216,14 @@ export class LearningStore {
     this.host.logMessage('consolidation-done', title, body);
   }
 
-  // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值
-  startConsolidationQuiz(userId: string, now: number = Date.now()): string {
+  // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值。
+  // roundIndex 为提醒行带来的轮次；< 0 表示从其它入口进来，取最近一条可练的链。
+  startConsolidationQuiz(userId: string, roundIndex: number = -1, now: number = Date.now()): string {
     const state = this.host.state;
-    const chain = chainOf(state, userId);
-    if (!chain) {
-      return REASON_NO_CARDS;
-    }
-    const active = chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
-    if (!active) {
+    const chain = roundIndex >= 0
+      ? chainForRound(state, userId, roundIndex)
+      : chainsOf(state, userId).find((item: ConsolidationChain) => chainActionable(item));
+    if (!chain || !chainActionable(chain)) {
       return REASON_NO_CARDS;
     }
     const questions: QuizQuestion[] = [];
@@ -1230,7 +1250,8 @@ export class LearningStore {
     } else {
       markSecondStarted(chain, now);
     }
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, 1, 'consolidation');
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, chainRoundOf(chain),
+      'consolidation');
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();

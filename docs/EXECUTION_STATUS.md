@@ -1400,6 +1400,69 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 - 单测：`done_count_reads_todays_counted_keys` 改为断言新键格式（同日 3 次、跨日/跨用户隔离）→ 422 全绿。
 - **仍存在的设计限制（需 Han 定）**：巩固链每个用户只有一份，新一轮学习会**替换**旧链。若上一轮的第二次提醒还没到点（首次完成后 30 分钟内就开始下一轮），那条待发提醒会被静默丢弃。要保留每轮的两次提醒，得把链改成每轮一条（`chainOf` → 多条、提醒行也要按轮分 kind），属于模型改造。
 
+#### 批次 4（全部完成，待真机）
+
+**1. 毕业进度改 B 方案（题型 75% + 天数 25%）**
+
+- `logic/TodayPool.ets`：`wordProgress` 从 `(已过题型 + 已过天数) / (题型数 + 3)` 改成 `0.75 × passed/R + 0.25 × min(1, passDays/3)`。
+- 动机：旧公式未毕业上限 `(R+2)/(R+3)`，R≤6 时最高 88.9%，「进度 > 90%」是空集。新公式下**题型全过 + passDays=2 = 91.7%** 命中，差一天（passDays=1）= 83.3% 不命中，于是「>90%」恰好等价于「只差最后一个自然日」。
+- `pendingProgressSpread` 的 `nearing` 改为按 `progress > 0.9` 判定（常量 `NEARING_PROGRESS`），不再依赖 `allRequiredPassed` 与 `passDays >= 2` 的联合条件；`allRequiredPassed` 的 import 一并去掉。
+- 副作用（预期）：记录页进度条数值、首页四档分布的分档归属整体上移；题型全过但没天数 = 75%，题型差一个但天数满 = 75%。
+- 单测：`word_progress_counts_passed_types_and_days` 改 3/9 → 0.3333；`spread_counts_pending_words_by_progress` 四档改 `[1,1,0,3]`；`nearing_needs_all_types_and_one_day_left` 断言值不变（仍只有 w8 命中），注释与用例名同步。
+
+**2. 桌面图表卡与首页统一口径**
+
+- `logic/CardData.ets`：三段计数第二项 `waitingFullDayCount` → `pendingProgressSpread(...).nearing`，import 相应替换；`buckets` 字段注释「待满日」→「将毕业」。
+- `widget/pages/DueChartCard.ets`：图例文案「待满日」→「将毕业」，英文 key `Waiting` → `Nearly done`。
+- 遗留：`logic/Scheduler.ets` 的 `waitingFullDayCount` 已无调用方（死代码），**未删**，等确认。
+
+**3. 学习卡左右箭头 + 播放中禁止滑动切卡**
+
+- 新增 `ic_chevron_left.svg` / `ic_chevron_right.svg`（24×24 实心 chevron，靠 `fillColor` 上色）。
+- `view/CardView.ets`：`build()` 根节点改成 `Stack`，内容抽到 `@Builder cardBody()`，上层叠一条全屏 `Row`（`justifyContent: SpaceBetween`、`hitTestBehavior: HitTestMode.Transparent`）放左右箭头。
+  - 用 `opacity` 控制而不是 `if`：不可滑 → 0；可滑但正在播音 → 0.2；可滑 → 0.5。占位恒定，不触发重排。
+  - `Transparent` 是必须的：它让 `Scroll` 和父级的 `PanGesture` 照常拿到触摸，只有箭头自身的 `onClick` 被截获。
+- 切卡统一走新方法 `step(delta)`：先查 `canPrev/canNext`，再查 `audioBusy`；**播放中直接拒绝并 toast「等朗读结束再换卡」**，不再走 `onStep`。
+- 取舍说明：另一条路是「切卡即停声」（需要给 `TtsService` 新增公开 stop）。没选它，因为 Han 的原始要求是「没播完不许换」，且切卡后新卡会立刻自动朗读，停声方案会让两张卡的读音在时间上依然贴在一起。
+- 死锁风险：`audioBusy` 若终态回调丢失会锁住滑动。兜底是 `TtsService` 的 watchdog（`WATCHDOG_MARGIN_MS`）会强制释放，不会永久锁死。
+- `cardDemoView` 复用同一个组件：音标示例卡 `cardTotal = 1`，两侧箭头自动隐去。
+
+**5. 练习卡 Check → Next 不刷新**
+
+- 根因：`common/Ui.ets` 的 `AppButton.label` 是普通字段。`@Component` 的普通字段只在首次构建取值，父组件 `qAnswered` 变化后按钮文字不会重算。
+- 改法：`label` 加 `@Prop`。`Chip.label`（同文件）保持普通字段——它不是会被父状态改写的文案。
+- 影响面：`AppButton` 全部调用点都受益；`@Prop` 会带来一次子树重建，按钮只有一层 `Button`，代价可忽略。
+
+- 验证：422 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；`CardView` 无诊断。
+- 真机待验：① 学习卡左右箭头是否只在有邻卡时显示；② 播音中滑动是否被拒且出 toast；③ 读完再滑是否顺畅；④ 填空/拼写/选择题点 Check 后按钮是否当场变 Next；⑤ 首页与桌面卡「将毕业」数值是否一致。
+- 第 4 项（巩固链每轮一条）见下一节。
+
+#### 批次 4 第 4 项：巩固链改每轮一条（完成，待真机）
+
+根因：`state.consolidation` 是数组，但 `chainOf(userId)` 只取第一条；`startConsolidation` 命中不同轮次就**原地替换**。上一轮的第二条提醒（首次完成后 30 分钟）如果还没到点就开始下一轮，会被静默丢弃。
+
+- `logic/Consolidation.ets`
+  - 新增 `chainsOf`（按轮次降序）、`chainForRound`（按轮次精确取）、`chainRoundOf`、`chainActionable`（只看 waiting5/waiting30）。
+  - `startConsolidation` 改为 **push**，仅在「同轮次 + 同一天」时复用；同轮次跨天重学才原地替换。
+  - `pruneFinishedChains`：新轮开始时清掉该用户 `done` / `expired` 的链。计数走 `countedRounds`、完成消息已单独入消息中心，这两类链没有任何读者，不删就是纯泄漏。
+  - 新增 kind 编解码：`consolidationKindOf(round)` / `isConsolidationKind` / `roundOfConsolidationKind`。
+  - 解析器是手写逐字符数字校验，没用 `Number()`：ArkTS 的 `Number('')`、`Number(' 3')` 都会返 0 或跳过空格，会让脏 kind 被当成合法轮次。
+- `data/store/LearningStore.ets`
+  - `finalizeQuiz` 巩固分支改 `chainForQuiz(quiz)`：优先 `chainForRound(quiz.roundIndex)`，老快照没有轮次时退化到最近一条。
+  - `startConsolidationQuiz(userId, round = -1)`；`newQuizSession` 的轮次参数从硬编码 `1` 改为 `chainRoundOf(chain)`——**这才是串轮的真正隐患**：之前不论哪一轮的巩固都记成第 1 轮，完成结算与提醒行永远对不上。
+  - `canResumeConsolidation(userId, round = -1)`：传轮次时精判那一条，不传时任意一条可练即可。
+- `data/store/MessageStore.ets`：`syncNotices` 改为遍历 `chainsOf`，每条到点的链写一行 `consolidation-<round>`；随后扫 `state.messages`，把已无对应链的 `consolidation-*` 行删掉，避免留下点不动的僵尸行。
+- `view/MessagesView.ets`：`hasAction` / `openMessage` 改用 `isConsolidationKind`，并从 kind 反解轮次传给回调（`onStartConsolidation(round)`）。
+- `pages/Index.ets` / `pages/IndexActions.ets` / `data/AppStore.ets`：链上新增可选 `round` 参数，`< 0` 表示「最近一条可练的链」。
+
+两个已避开的坑：
+
+- `isConsolidationKind` **不能只看前缀 `consolidation-`**：完成记录用的是 `consolidation-done`，误判成提醒会被僵尸行清理逻辑直接删掉，用户就看不到完成消息了。现改为「单数 kind 或剩余部分全是数字」。
+- 多轮并存后的数组增长：按 Han 判定，每轮一条 → 上限就是当日轮次数（乘以每轮两次提醒也只是常数倍），**不设人工上限**；只裁 `done` / `expired`，它们没有任何读者。
+
+- 验证：426 全绿（从 422 新增 4 条：`finished_chains_are_pruned_on_next_round`、`consolidation_kind_roundtrips`、`actionable_covers_both_waiting_stages_only`、`two_rounds_keep_two_independent_prompts`；`every_round_creates_its_own_chain` 改写为 `every_round_keeps_its_own_chain`）；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 一天连做 3 轮，消息里是否同时存在多条「第 N 轮」巩固提醒；② 点第 1 轮的提醒是否考的是第 1 轮的词；③ 完成后是否只删除那一轮的行、其它轮照留；④ 完成消息里的轮次是否与提醒一致。
+
 ## 遗留待办
 
 ## 遗留待办
