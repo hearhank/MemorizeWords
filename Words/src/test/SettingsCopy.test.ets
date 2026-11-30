@@ -31,6 +31,7 @@ export default function settingsCopyTest() {
       source.pinSettings = false;
       source.pinDelete = false;
       source.pinReset = false;
+      source.pinDisabled = true;
       source.lookupUrl = 'https://example.com/{word}';
       source.lookupHosts = 'example.com';
       const copy: Settings = copySettings(source);
@@ -50,6 +51,7 @@ export default function settingsCopyTest() {
       expect(copy.pinSettings).assertFalse();
       expect(copy.pinDelete).assertFalse();
       expect(copy.pinReset).assertFalse();
+      expect(copy.pinDisabled).assertTrue();
       expect(copy.lookupUrl).assertEqual('https://example.com/{word}');
       expect(copy.lookupHosts).assertEqual('example.com');
     });

@@ -1512,6 +1512,122 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 - 验证：427 全绿（新增 `keeps_one_notice_per_kind_and_user`，验证同 kind 跨用户各存一行、`dropNotice` 只删指定用户）；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
 - 真机待验：① 做到一半放着不管，切到其它页再回首页，消息条是否还在转且内容是巩固提醒；② 进消息中心看一眼（标为已读）再回首页，是否仍然在转；③ 把这一步做完，是否立刻停下并让位。
 
+#### 消息按人分：个人消息不跨用户（代码完成，待真机）
+
+需求（Han）：「不同用户，消息信息完全相同；除系统信息外，其它信息应该和个人关联，不能通用。」
+
+- 根因一：v4 之前的消息行没有归属人，迁移后 `user_id` 为空串；而可见性规则把空串当「与账号无关」放行，于是升级后每个学习者看到的都是同一份混合清单。
+  - 改法：`DB_VERSION` 4 → 5 的迁移里，**只在确实刚补上 `user_id` 列时**清空 `message` 表。消息本身只保留 24 小时，猜归属比清空更危险。用「补列前是否已有 `user_id`」做闸门，避免以后每次启动误删新消息。
+- 根因二：`reportError`（数据库/音频/提醒服务异常）原来记到「当时在用的那个学习者」名下，于是同一个全局故障只让一个人看到。
+  - 改法：`logMessage(kind, title, body, shared = false)`；`reportError` 全部传 `shared = true` → `user_id` 写空串。
+  - 定型后的规则很平：**`user_id` 为空 = 系统信息（所有人可见），非空 = 个人消息（只有本人可见）**。不靠 kind 判断，所以「用户操作失败」这类 error 仍然是个人消息。
+- 已有行为（上一批已完成，此处一并说明）：`messagesIn24h` / `unreadMessageCount` / `markMessagesRead` 都按当前学习者过滤，避免进一次消息中心把别人的未读一并标读。
+
+- 验证：427 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① A 学一轮、B 学一轮，各切回去看消息列表是否只剩自己的（加固提醒/复习提醒/进度）；② 升级安装后旧消息是否干净清空，而不是两人看到同一份；③ 人为触发一次系统异常（如断网播放音频），两个学习者是否都能看到且标记为系统信息。
+
+#### 用户页加备份快捷入口（代码完成，待真机）
+
+需求（Han）：「在个人用户页面添加一个跳转到备份的快捷方式。」
+
+- 备份没有独立页面，它就是设置 › 数据与工具 里的两个按钮。所以这个「快捷方式」做成**直达分区**：用户页新增「数据与备份 ›」一行，点了进设置并直接展开 `data` 分区。
+- `view/UserView.ets`：新行跟在「收藏夹 / 词库」下面，风格一致。右侧不写「已备份/未备份」而写**日期**（未备份时写「未备份」）——多久没备份才是要看的信息。
+- `pages/Index.ets`：`onOpenBackup: () => this.openSettings('data')`，复用已有落点机制。
+- 顺带修了一个会让这个快捷方式白指的问题：开了家长密码时，`openSettings` 把 `settingsSection` 清空、`PinView.onSuccess` 又清一次，于是解锁后落在设置首页而不是目标分区。现在分区意图保留到解锁之后。
+  - 安全性未变：`ROUTE_PIN` 的返回规则不读 `sectionOpen`，在解锁页上没有任何分区能被绕过。
+- 没加 `backRoute` 参数：`SettingsView.onBack` 是硬编码回主界面，从用户页进去也回不到用户页。加一个只有一处用的参数会让人误以为会原路返回，不如保持与其它入口一致。
+
+- 验证：427 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 用户页是否有「数据与备份」行且右侧显示上次备份日期；② 点了是否直接落在「数据与工具」而不是设置首页；③ 开了家长密码时解锁后是否仍落在该分区。
+
+#### 密码门禁：总开关 + 三态判定（代码完成，待真机）
+
+需求（Han）：① 家长密码区加一个设置，打开后不用输密码；② 所有要密码的地方，不需要密码时弹操作确认框（确认/取消）；③ 有密码时，除了本来就带确认按钮的地方，其余弹一个带消息的密码框（确认/取消）。
+
+-**三态判定收在一处**：新增 `logic/PinGate.ets` 的 `gateMode(scopeEnabled, masterDisabled)`：
+  - 总开关开 → `GATE_NONE`，直接放行（连确认都不弹）；
+  - 单项开 → `GATE_PIN`，要密码；
+  - 单项关 → `GATE_CONFIRM`，弹一次操作确认。
+- **新增设置项** `Settings.pinDisabled`（默认 false），“家长密码”区顶部一个开关「关闭密码保护 / Turn off PIN protection」，副标题写明「打开后程序里所有操作都不再询问密码」。它优先于下面三个单项。
+  - 总开关打开时，下面三项显示的是**生效值**：全部置为「不需要」（`active = !this.pinDisabled && this.pinScopeValue(kind)`），存档值不动，关掉总开关后各自原来的设置原样回来。三项同时置淡且**不响应点击**：逐项设置这时已无意义，允许改只会让界面自相矛盾。提示文案也随之切换成「密码保护已关闭，上面三项不再生效」。
+  - **踩的第二个坑（Han 报「总开关改时三项没刷新、重新进来还是不能调」）**：原来把 `pinDisabled` 与各 scope 的值作为**参数**传给 `@Builder pinScopeRow(label, kind, value, disabled)`。@Builder 的按值参数不参与状态订阅，参数变了子树不重渲染，所以三项永远停在首次构建时的样子（截图里总开关开着、「删除词库」却还显示「需要」），也永远是禁用态。现改为 builder 内直接读 `this.pinDisabled` / `this.pinScopeValue(kind)`。
+    - 同文件 `stepper()` 早就有同样的注释与写法，本次只是对齐它。
+    - 其余 `@Builder`（`menuRow` / `actionRow` / `demoRow` / `packRow` / `reminderTimeButton`）传的都是常量或 i18n 字符串，而语言切换会整页重建（`pageGen`），所以没有同类问题。
+  - 没用「需要/不需要」两个 chip 做总开关——对总开关来说 Toggle 才是对的控件。
+- **统一弹窗** `view/GateDialog.ets`：`needPin` 决定是不是带密码输入框；确认/取消两个按钮。每次打开都新建 `CustomDialogController`（用普通字段的话上一次的 message 会留下，与 `AppButton.label` 同一类坑）。
+  - 已踩的坑（Han 报「关闭密码验证后，进入设置失效」）：一开始把构造封在模块级函数 `createGateDialog()` 里，`new CustomDialogController` 拿不到 `this`、也就拿不到 UI context，弹窗**静默不出来**，表现就是点「设置」没任何反应。全项目原有的六处 `new CustomDialogController` 全在组件方法里，只有这是例外。现已改回两个组件各自在方法内 new，`GateDialog` 结构本身仍共用。
+- **三处入口接入**：
+  - 打开设置（`Index.openSettings`）：总开关 → 直进；要密码 → 仍走 `PinView` 整页（它本来就有确认按钮，符合需求③的例外）；不要密码 → 确认框。
+  - 删除词库 / 重置进度（`SettingsView.gateDeleteLibrary` / `gateReset`）：把原先内联展开的 `pinGate` 块换成同一个弹窗。
+- **删掉的**：`PinView` 之外的旧内联门禁（`pinGateAction/Text/Error` 三个 state + `pinGate()` builder + 三处渲染点），以及被三态取代的 `Routes.settingsEntryRoute` 与其单测。
+
+带来的行为变化（已告知 Han）：
+
+- 「打开设置」在单项选「不需要」时，每次进设置会多一次确认框。这是需求②的字面结果，不是意外——防止小孩直接进后台。觉得太繁就只把总开关打开。
+- `reset-all` 本来就有「输入 DELETE」的双重确认，现在密码关掉时再叠一层确认框。
+
+- 单测：429 全绿（新增 `PinGate.test.ets` 3 条：总开关优先、单项开要密码、单项关退成确认；`SettingsCopy` 补 `pinDisabled`；删掉 `settingsEntryRoute` 的那条）。
+- 验证：`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 总开关打开后，进设置/删词库/重置进度是否都不再弹任何窗；② 单项关掉、总开关关着时，是否弹确认框且取消真的不执行；③ 单项开着时，三个入口是否都是带消息的密码框，输错是否提示、取消是否不执行。
+
+#### 短时巩固升级为系统通知（代码完成，待真机）
+
+需求（Han）：「把短时复习的消息升级成操作系统的 APP 消息，在手机锁屏时，也可以给出提醒。」
+
+之前的问题：短时巩固只有两种存在形式——消息中心里的一行、首页消息条里的轮播。两种都要先打开应用才看得到，学完就退出的人永远收不到。
+
+- `service/ReminderService.ets`：新增 `scheduleOnce(ctx, title, content, at)`，用 `ReminderRequestCalendar`（绝对时间）发**一次性**提醒，`tapDismissed: true`，不指定 `notificationId`（让系统分配，避免多轮互相覆盖）。
+  - 比当前时间近于 60 秒就不发：发布那一刻可能已过点，这种情况下应用内消息已经足够。
+  - 通知权限没开时静默返回 0，**不再上报**——每日提醒已经承担那次 permission 上报，这里只是机会性补一条，重复报错只会刷屏。
+  - 原来的 `cancel()` 从 private 改为 public。
+- `model/Models.ets`：`ConsolidationChain` 新增 `firstReminderId` / `secondReminderId`（可选）。链本来就以 JSON 存在 meta 里，不需要改表结构。
+- `logic/Consolidation.ets`：把提醒标题与正文抽成 `consolidationTitle(round, step, zh)` / `consolidationBody(zh)` / `promptTitleOf(chain, now, zh)`，消息中心与系统通知共用一份文案。
+- `data/store/LearningStore.ets`：四个时序点
+  - 新链创建（一轮练习结算）→ 排第一条（`roundEndAt + 5 分钟`）
+  - 第一次完 → 取消第一条，排第二条（`now + 30 分钟`）
+  - 第二次完 → 取消第二条
+  - 点「开始巩固」→ 取消当前这一步的通知（人已经在做了，锁屏上再弹是噪音）
+  - 链被裁掉（`startConsolidation` 会 prune `done`/`expired`）→ 结算前后比对 id，把孤立通知取消
+- `data/store/StoreHost.ets` + `data/AppStore.ets`：窄接口加 `scheduleReminder` / `cancelReminder`，卡片示例模式下直接返回/忽略，不碰系统状态。
+
+风险与边界（如实记）：
+
+- 锁屏能不能看到，最终由系统对 `SERVICE_INFORMATION` 这个提醒槽位的用户设置决定，应用无法强制。这里与每日提醒保持一致，没有另造一个槽位。
+- 系统对单应用的并发提醒数量有上限（具体值未在本机文档核实，置信度中）。当前每条链最多两条，完成即取消，正常不会累积；若长期不完成，最多等于未完成轮次 × 2。
+- 设备重启或用户在系统里清掉提醒后，未触发的通知会丢。应用下次启动不会补排（补排需要把每条链的触发时间也持久化并做重算），这是本次未做的。
+
+- 验证：429 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 完成一轮后立即锁屏退出应用，5 分钟时是否收到系统通知，点开是否回到应用；② 做完第一次后再等到 30 分钟，第二条是否到来；③ 在通知到达前点「开始巩固」，该条通知是否被取消；④ 做完两步后通知栏是否干净；⑤ 通知权限关闭时不发但也不重复报错。
+
+#### @Builder 按值参数导致按钮/数值不刷新（已修，待真机）
+
+现象（Han）：练习题的拼写题 Check 按钮始终不能点。
+
+- 根因：上一轮把填词与拼写的按钮去重成 `@Builder answerButton(canCheck, onCheck)`，`canCheck` 由 `this.typed` / `this.assembledWord()` 算出来当参数传。@Builder 的**按值参数不参与状态订阅**，参数变了子树不重渲染，`isEnabled` 永远停在首次构建时的 `false`。
+- 同源问题（本次一并修）：
+  - `TodayView.metric(value, label, color, onTap)`：首页三个指标（未毕业/将毕业/待抽查）的数字一直是旧值。改为 `metric(kind)`，值、颜色、点击去向都在 builder 内读状态。
+  - `CardConfigView.option(title, body, selected)`：“已选择”标签与描边不会跟着切换走。改为 `option(userId, title, body)`，选中态在 builder 内判定。
+- 已排查确认无同类问题的：`RecordsView.tabChip/modeChip`、`SettingsView.typeRow/stepper/pinScopeRow`（均在 builder 内读 `this.`），以及所有 `ForEach` 条目型 builder（`poolRow` / `simpleRow` / `exampleRow` / `hitRow`）和只接收常量的 `menuRow` / `actionRow` / `demoRow` / `packRow` / `reminderTimeButton`。
+- 判据（写下来给以后看）：**builder 的参数只能是常量或标识符**；任何从 `@State` 算出来的值（能不能点、选中没选中、数字多少）必须在 builder 内部读 `this.`，否则不会更新。同文件 `stepper()` 早就有这条注释。
+
+- 验证：429 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 拼写题输一个字母，Check 是否立刻可点；② 填词题同理；③ 作答后按钮是否变 Next、放音中是否置灰；④ 首页三个指标做完一轮后是否跟着变；⑤ 卡片配置切换用户后“已选择”是否跟着走。
+
+#### 卡片示例从「数据与工具」独立成「卡片」分区（代码完成，待真机）
+
+需求（Han）：① 「数据与工具」里的卡片单独成为一个项，放到设置下面，叫「卡片」；② 里面原来叫「卡片」的分类改名为「其它卡片」。
+
+- `view/SettingsView.ets`：
+  - 设置一级页新增 `menuRow('Cards', '卡片')`，摘要写「学习卡、练习卡与其它卡片」，分区 key 为 `cards`。
+  - 三个卡片示例分组（学习卡 / 练习卡 / 其它卡片）的可见性从 `shown('data')` 改为 `shown('cards')`。
+  - 第三组标题 `Cards / 卡片` → `Other cards / 其它卡片`，与新分区名区分开，否则一级页会出现两个「卡片」。
+  - 「数据与工具」的摘要去掉「卡片示例」：「备份、重置与词条管理」。
+  - `sectionTitle()` 补 `cards` 分支，二级页标题显示「卡片」。
+- 分区 key 与其它五个（`users` / `study` / `general` / `lookup` / `data` / `pin`）不冲突；返回逻辑是按 `section` 长度通用处理的，不用另改。
+
+- 验证：429 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 设置一级页是否有「卡片」项，且「数据与工具」摘要不再提卡片；② 点进去是否三组都在、标题为学习卡/练习卡/其它卡片；③ 数据与工具里是否不再有卡片示例。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）

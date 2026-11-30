@@ -30,11 +30,8 @@ export const ROUTE_SETTINGS: string = 'settings';
 export const ROUTE_PIN: string = 'pin';
 export const ROUTE_MESSAGES: string = 'messages';
 
-// 进设置页的落点：家长密码开着时先进解锁页。
-// 这个判断原先在 Index 里被拄了三份（卡片深链、设置按钮、用户页回链）。
-export function settingsEntryRoute(pinEnabled: boolean): string {
-  return pinEnabled ? ROUTE_PIN : ROUTE_SETTINGS;
-}
+// 进设置页的落点由 logic/PinGate 决定：要密码走解锁页，不要密码弹一次确认，
+// 总开关打开则直接进。原先这里的二选一判断已被它取代。
 
 // 桌面卡片深链参数（AppStorage cardRoute / want memorize_route）的取值。
 // 与本文件的路由 id 是两个命名空间：值恰好相同（settings/card-config）但语义不同，

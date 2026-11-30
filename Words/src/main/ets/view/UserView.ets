@@ -15,6 +15,8 @@ export struct UserView {
   onSwitch: (userId: string) => void = () => {};
   onOpenFavorites: () => void = () => {};
   onOpenLibraries: () => void = () => {};
+  // 备份在设置 › 数据与工具 里，这里只做跳转
+  onOpenBackup: () => void = () => {};
   onChange: () => void = () => {};
   @State recallValue: number = 30;
   // 朗读：速度 + 音色（只在本机已装的音色里选，不提供安装/下载）
@@ -158,6 +160,20 @@ export struct UserView {
     return user ? this.store.pinnedWords(user.id).length : 0;
   }
 
+  private two(value: number): string {
+    return value < 10 ? `0${value}` : `${value}`;
+  }
+
+  // 右侧提示用日期而不是「已备份/未备份」：多久没备份才是真正要看的信息
+  private backupHint(): string {
+    const at = this.store.state.lastBackupAt;
+    if (at <= 0) {
+      return this.t('Never backed up', '未备份');
+    }
+    const date = new Date(at);
+    return `${date.getFullYear()}-${this.two(date.getMonth() + 1)}-${this.two(date.getDate())}`;
+  }
+
   private recallSeconds(): number {
     return this.recallValue;
   }
@@ -255,6 +271,25 @@ export struct UserView {
             .backgroundColor(Palette.surface)
             .borderRadius(14)
             .onClick(() => this.onOpenLibraries())
+
+            Row() {
+              Text(this.t('Data & backup', '数据与备份'))
+                .fontSize(15)
+                .fontColor(Palette.ink)
+              Blank()
+              Text(this.backupHint())
+                .fontSize(12)
+                .fontColor(Palette.sub)
+              Text('›')
+                .fontSize(18)
+                .fontColor(Palette.sub)
+                .padding({ left: 6 })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+            .onClick(() => this.onOpenBackup())
           }
           .width('100%')
 

@@ -39,6 +39,7 @@ import dirtyMarkingTest from './DirtyMarking.test';
 import settingsCopyTest from './SettingsCopy.test';
 import phonemeSplitTest from './PhonemeSplit.test';
 import routesTest from './Routes.test';
+import pinGateTest from './PinGate.test';
 import cardStackTest from './CardStack.test';
 import importNameTest from './ImportName.test';
 
@@ -84,6 +85,7 @@ export default function testsuite() {
   settingsCopyTest();
   phonemeSplitTest();
   routesTest();
+  pinGateTest();
   cardStackTest();
   importNameTest();
 }

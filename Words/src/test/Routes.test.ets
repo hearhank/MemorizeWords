@@ -4,8 +4,7 @@ import {
   ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
   ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
-  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
-  settingsEntryRoute
+  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY
 } from '../main/ets/logic/Routes';
 
 function routeIds(): string[] {
@@ -52,10 +51,7 @@ export default function routesTest() {
       }
     });
 
-    // 三处入口（卡片深链、设置按钮、用户页回链）共用这一条规则
-    it('settings_entry_goes_through_pin_when_enabled', 0, () => {
-      expect(settingsEntryRoute(true)).assertEqual(ROUTE_PIN);
-      expect(settingsEntryRoute(false)).assertEqual(ROUTE_SETTINGS);
-    });
+    // 三处入口（卡片深链、设置按钮、用户页回链）共用一条规则；
+    // 「要密码走解锁页」已由 logic/PinGate 接管，这里只剩路由 id 本身的约束。
   });
 }

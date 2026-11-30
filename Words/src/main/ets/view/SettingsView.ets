@@ -11,6 +11,8 @@ import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Scor
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
+import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
+import { GateDialog } from './GateDialog';
 import { PasteImportDialog } from './PasteImportDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 
@@ -76,9 +78,8 @@ export struct SettingsView {
   @State pinSettings: boolean = true;
   @State pinDelete: boolean = true;
   @State pinReset: boolean = true;
-  @State pinGateAction: string = '';
-  @State pinGateText: string = '';
-  @State pinGateError: string = '';
+  // 总开关：打开后所有 PIN 门禁一律放行
+  @State pinDisabled: boolean = false;
   @State lookupUrl: string = '';
   @State lookupHosts: string = '';
   // '' / 'scheme' / 'chars' / 'host'，用于设置页即时校验
@@ -86,6 +87,8 @@ export struct SettingsView {
   @State lookupSaved: boolean = false;
   // 空串显示分类列表，其余值进入对应二级设置页
   @State section: string = '';
+  // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
+  private gateDialog: CustomDialogController | null = null;
   private pasteDialog: CustomDialogController = new CustomDialogController({
     builder: PasteImportDialog({
       onImport: (text: string) => {
@@ -127,6 +130,7 @@ export struct SettingsView {
     this.pinSettings = settings.pinSettings;
     this.pinDelete = settings.pinDelete;
     this.pinReset = settings.pinReset;
+    this.pinDisabled = settings.pinDisabled;
     this.lookupUrl = settings.lookupUrl;
     this.lookupHosts = settings.lookupHosts;
     this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
@@ -252,6 +256,9 @@ export struct SettingsView {
     if (this.section === 'data') {
       return this.t('Data & tools', '数据与工具');
     }
+    if (this.section === 'cards') {
+      return this.t('Cards', '卡片');
+    }
     if (this.section === 'pin') {
       return this.t('Parent PIN', '家长密码');
     }
@@ -326,52 +333,67 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  private gateDeleteLibrary(libraryId: string): void {
-    if (this.store.settings().pinDelete) {
-      this.pinGateAction = `library:${libraryId}`;
-      this.pinGateText = '';
-      this.pinGateError = '';
+  // 总开关：打开后程序里所有密码门禁一律放行，下面三项逐项设置也随之失效
+  private setPinDisabled(disabled: boolean): void {
+    this.pinDisabled = disabled;
+    const next = this.store.settings();
+    next.pinDisabled = disabled;
+    this.saveSettings(next);
+  }
+
+  // 三处门禁共用的入口：总开关 → 单项开关 → 直接放行 / 操作确认框 / 密码框
+  private runGate(scopeEnabled: boolean, title: string, message: string, action: () => void): void {
+    const mode = gateMode(scopeEnabled, this.store.settings().pinDisabled);
+    if (mode === GATE_NONE) {
+      action();
       return;
     }
-    this.deleteLibrary(libraryId);
+    // 必须在组件方法里 new：模块级工厂拿不到 this，弹窗会静默不出来
+    const dialog = new CustomDialogController({
+      builder: GateDialog({
+        title: title,
+        message: message,
+        needPin: mode === GATE_PIN,
+        onDone: () => action(),
+        onClosed: () => {
+          if (this.gateDialog !== null) {
+            this.gateDialog.close();
+            this.gateDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.gateDialog = dialog;
+    dialog.open();
+  }
+
+  private gateDeleteLibrary(libraryId: string): void {
+    this.runGate(this.store.settings().pinDelete,
+      this.t('Delete library', '删除词库'),
+      this.t('This removes the library and its units from this account.',
+        '这会从当前账号移除该词库及其单元。'),
+      () => this.deleteLibrary(libraryId));
   }
 
   private gateReset(kind: string): void {
-    if (this.store.settings().pinReset) {
-      this.pinGateAction = kind;
-      this.pinGateText = '';
-      this.pinGateError = '';
-      return;
-    }
-    if (kind === 'reset-user') {
-      this.resetCurrentProgress();
-    } else {
-      this.resetEverything();
-    }
-  }
-
-  private confirmPinGate(): void {
-    if (!this.store.verifyPin(this.pinGateText)) {
-      this.pinGateError = this.t('Wrong PIN. Try again.', '密码错误，请重试。');
-      return;
-    }
-    const action = this.pinGateAction;
-    this.pinGateAction = '';
-    this.pinGateText = '';
-    this.pinGateError = '';
-    if (action === 'reset-user') {
-      this.resetCurrentProgress();
-    } else if (action === 'reset-all') {
-      this.resetEverything();
-    } else if (action.indexOf('library:') === 0) {
-      this.deleteLibrary(action.substring('library:'.length));
-    }
-  }
-
-  private cancelPinGate(): void {
-    this.pinGateAction = '';
-    this.pinGateText = '';
-    this.pinGateError = '';
+    const resetUser = kind === 'reset-user';
+    this.runGate(this.store.settings().pinReset,
+      resetUser ? this.t('Reset progress', '重置进度') : this.t('Reset everything', '重置全部数据'),
+      resetUser
+        ? this.t('This clears the current learner\'s progress and keeps other accounts.',
+          '这会清空当前学习者的学习进度，其它账号不受影响。')
+        : this.t('This clears every account and all progress. It cannot be undone.',
+          '这会清空所有账号与全部进度，不可恢复。'),
+      () => {
+        if (resetUser) {
+          this.resetCurrentProgress();
+        } else {
+          this.resetEverything();
+        }
+      });
   }
 
   private stepText(kind: string): string {
@@ -733,9 +755,11 @@ export struct SettingsView {
                 this.t('Lookup URL and allowed domains', '查词地址与允许的域名'),
                 'lookup')
               this.menuRow(this.t('Data & tools', '数据与工具'),
-                this.t('Backup, reset, card gallery and entries',
-                  '备份、重置、卡片示例与词条管理'),
+                this.t('Backup, reset and entries', '备份、重置与词条管理'),
                 'data')
+              this.menuRow(this.t('Cards', '卡片'),
+                this.t('Learning, practice and other cards', '学习卡、练习卡与其它卡片'),
+                'cards')
               this.menuRow(this.t('Parent PIN', '家长密码'),
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
@@ -1026,9 +1050,6 @@ export struct SettingsView {
                       .onClick(() => this.gateDeleteLibrary(library.id))
                   }
                   .width('100%')
-                  if (this.pinGateAction === `library:${library.id}`) {
-                    this.pinGate()
-                  }
                 }
               }
               .width('100%')
@@ -1384,9 +1405,6 @@ export struct SettingsView {
                     })
                 }
                 .width('100%')
-                if (this.pinGateAction === 'reset-user') {
-                  this.pinGate()
-                }
               }
 
               if (!this.resetAllConfirm) {
@@ -1429,9 +1447,6 @@ export struct SettingsView {
                       })
                   }
                   .width('100%')
-                  if (this.pinGateAction === 'reset-all') {
-                    this.pinGate()
-                  }
                 }
                 .width('100%')
                 .padding(12)
@@ -1457,9 +1472,41 @@ export struct SettingsView {
               .fontSize(12)
               .fontColor(Palette.sub)
               .width('100%')
-            this.pinScopeRow(this.t('Opening settings', '打开设置'), 'settings', this.pinSettings)
-            this.pinScopeRow(this.t('Deleting a word library', '删除词库'), 'delete', this.pinDelete)
-            this.pinScopeRow(this.t('Resetting progress', '重置进度'), 'reset', this.pinReset)
+            // 总开关：置顶，打开后下面三项直接失效
+            Row({ space: 8 }) {
+              Column({ space: 2 }) {
+                Text(this.t('Turn off PIN protection', '关闭密码保护'))
+                  .fontSize(13)
+                  .fontColor(Palette.ink)
+                Text(this.t('When on, nothing in the app asks for a PIN.',
+                  '打开后程序里所有操作都不再询问密码。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .lineHeight(15)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Toggle({ type: ToggleType.Switch, isOn: this.pinDisabled })
+                .onChange((isOn: boolean) => {
+                  this.setPinDisabled(isOn);
+                })
+            }
+            .width('100%')
+            .padding({ top: 2, bottom: 2 })
+
+            this.pinScopeRow(this.t('Opening settings', '打开设置'), 'settings')
+            this.pinScopeRow(this.t('Deleting a word library', '删除词库'), 'delete')
+            this.pinScopeRow(this.t('Resetting progress', '重置进度'), 'reset')
+            Text(this.pinDisabled
+              ? this.t('PIN protection is off, so the three options above are inactive.',
+                '密码保护已关闭，上面三项不再生效。')
+              : this.t('Without a PIN, the same action still asks for a confirmation.',
+                '不需要密码时，操作前仍会弹一次确认框。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
+              .width('100%')
             TextInput({ placeholder: this.t('New 4-digit PIN', '新的 4 位数字密码'), text: this.newPin })
               .type(InputType.NUMBER_PASSWORD)
               .maxLength(4)
@@ -1509,7 +1556,7 @@ export struct SettingsView {
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
-          .visibility(this.shown('data'))
+          .visibility(this.shown('cards'))
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice cards', '练习卡') })
@@ -1520,10 +1567,10 @@ export struct SettingsView {
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
-          .visibility(this.shown('data'))
+          .visibility(this.shown('cards'))
 
           Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Cards', '卡片') })
+            SectionTitle({ title: this.t('Other cards', '其它卡片') })
             ForEach(DEMO_CARDS.slice(8), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
                 this.zh() ? item.noteZh : item.noteEn, item.id,
@@ -1536,7 +1583,7 @@ export struct SettingsView {
               .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('data'))
+          .visibility(this.shown('cards'))
 
           Text(this.t('Local only · No account', '仅本地 · 无账号'))
             .fontSize(11)
@@ -1799,69 +1846,49 @@ export struct SettingsView {
       .onClick(() => this.shiftReminder(delta))
   }
 
+  private pinScopeValue(kind: string): boolean {
+    if (kind === 'settings') {
+      return this.pinSettings;
+    }
+    if (kind === 'delete') {
+      return this.pinDelete;
+    }
+    return this.pinReset;
+  }
+
+  // 注意：pinDisabled 与各 scope 的值**不能当参数传进来**。
+  // @Builder 的按值参数不参与状态订阅，改了不会重渲染（表现就是「点了没反应」、
+  // 以及「重新进来还是不能调」）。直接读 this.xxx 才会被框架跟踪。
   @Builder
-  pinScopeRow(label: string, kind: string, value: boolean) {
+  pinScopeRow(label: string, kind: string) {
     Row({ space: 8 }) {
       Text(label)
         .fontSize(13)
-        .fontColor(Palette.ink)
+        .fontColor(this.pinDisabled ? Palette.sub : Palette.ink)
         .layoutWeight(1)
       Chip({
         label: this.t('Ask', '需要'),
-        active: value,
-        onTap: () => this.changePinScope(kind, true)
+        // 总开关打开时展示的是「生效值」：全部不需要。
+        // 存的值不动，关掉总开关后各自原来的设置原样回来。
+        active: !this.pinDisabled && this.pinScopeValue(kind),
+        onTap: () => {
+          if (!this.pinDisabled) {
+            this.changePinScope(kind, true);
+          }
+        }
       })
       Chip({
         label: this.t('Skip', '不需要'),
-        active: !value,
-        onTap: () => this.changePinScope(kind, false)
+        active: this.pinDisabled || !this.pinScopeValue(kind),
+        onTap: () => {
+          if (!this.pinDisabled) {
+            this.changePinScope(kind, false);
+          }
+        }
       })
     }
     .width('100%')
-  }
-
-  @Builder
-  pinGate() {
-    Column({ space: 8 }) {
-      Text(this.t('Enter the parent PIN to continue.', '请输入家长密码后继续。'))
-        .fontSize(12)
-        .fontColor(Palette.sub)
-        .width('100%')
-      TextInput({ placeholder: this.t('4-digit PIN', '4 位数字密码'), text: this.pinGateText })
-        .type(InputType.NUMBER_PASSWORD)
-        .maxLength(4)
-        .constraintSize({ minHeight: 44 })
-        .borderRadius(10)
-        .backgroundColor(Palette.bg)
-        .onChange((value: string) => {
-          this.pinGateText = value;
-          this.pinGateError = '';
-        })
-        .onSubmit(() => {
-          this.confirmPinGate();
-        })
-      if (this.pinGateError.length > 0) {
-        Text(this.pinGateError)
-          .fontSize(12)
-          .fontColor(Palette.danger)
-          .width('100%')
-      }
-      Row({ space: 10 }) {
-        Text(this.t('Cancel', '取消'))
-          .fontSize(12)
-          .fontColor(Palette.sub)
-          .onClick(() => this.cancelPinGate())
-        Blank()
-        Text(this.t('Unlock', '解锁'))
-          .fontSize(12)
-          .fontColor(Palette.primary)
-          .onClick(() => this.confirmPinGate())
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding(12)
-    .backgroundColor(Palette.bg)
-    .borderRadius(10)
+    // 总开关打开时这三项没有意义：置淡且不响应点击
+    .opacity(this.pinDisabled ? 0.55 : 1)
   }
 }

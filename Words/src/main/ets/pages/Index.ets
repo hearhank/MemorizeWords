@@ -36,9 +36,10 @@ import {
   ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
   ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
-  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
-  settingsEntryRoute
+  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY
 } from './../logic/Routes';
+import { GATE_NONE, GATE_PIN, gateMode } from './../logic/PinGate';
+import { GateDialog } from './../view/GateDialog';
 import {
   DEMO_SOUND_CARD,
   DEMO_SOUND_VIEW_CARD,
@@ -92,6 +93,8 @@ struct Index {
   @State settingsBackTick: number = 0;
   private switchDialog: CustomDialogController | null = null;
   private importDialog: CustomDialogController | null = null;
+  // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
+  private gateDialog: CustomDialogController | null = null;
   // 卡片示例：当前示例类型，以及词卡示例的随机词表
   @State demoType: string = '';
   @State demoWordKeys: string[] = [];
@@ -496,12 +499,47 @@ struct Index {
     this.applyOutcome(this.actions.openDictionary(backRoute));
   }
 
-  // 进设置页：落点由 Routes 的规则决定（家长密码开着先进解锁），分区入口留给调用方
+  // 进设置页：三态门禁（总开关放行 / 要密码 / 只要一次确认），分区入口留给调用方
   private openSettings(section: string = ''): void {
-    const target = settingsEntryRoute(this.store.settings().pinSettings);
-    this.settingsSection = target === ROUTE_SETTINGS ? section : '';
-    this.nav.enter(target, ROUTE_MAIN);
-    this.route = target;
+    const settings = this.store.settings();
+    const mode = gateMode(settings.pinSettings, settings.pinDisabled);
+    if (mode === GATE_NONE) {
+      this.enterSettings(section, ROUTE_SETTINGS);
+      return;
+    }
+    if (mode === GATE_PIN) {
+      // 解锁页本来就有确认按钮，按原来的整页走
+      this.enterSettings(section, ROUTE_PIN);
+      return;
+    }
+    // 必须在组件方法里 new：模块级工厂拿不到 this，弹窗会静默不出来
+    const dialog = new CustomDialogController({
+      builder: GateDialog({
+        title: this.t('Open settings', '打开设置'),
+        message: this.t('Settings are not PIN-protected. Continue into settings?',
+          '设置没有密码保护，确认进入设置？'),
+        needPin: false,
+        onDone: () => this.enterSettings(section, ROUTE_SETTINGS),
+        onClosed: () => {
+          if (this.gateDialog !== null) {
+            this.gateDialog.close();
+            this.gateDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.gateDialog = dialog;
+    dialog.open();
+  }
+
+  private enterSettings(section: string, route: string): void {
+    // 开了家长密码时先进解锁页，分区意图要留着：解锁后才看得到 SettingsView
+    this.settingsSection = section;
+    this.nav.enter(route, ROUTE_MAIN);
+    this.route = route;
     this.bump();
   }
 
@@ -858,6 +896,8 @@ struct Index {
             this.route = ROUTE_USER_LIBRARIES;
             this.bump();
           },
+          // 备份没有独立页面：进设置的数据与工具分区（返回按设置页自己的规则回主界面）
+          onOpenBackup: () => this.openSettings('data'),
           onChange: () => this.bump()
         })
       } else if (this.route === ROUTE_ROUND_WORDS) {
@@ -944,7 +984,7 @@ struct Index {
       } else if (this.route === ROUTE_PIN) {
         PinView({
           onSuccess: () => {
-            this.settingsSection = '';
+            // 不清 settingsSection：解锁后要直接落到调用方指定的分区
             this.nav.replace(ROUTE_SETTINGS, this.nav.backTo());
             this.route = ROUTE_SETTINGS;
             this.bump();

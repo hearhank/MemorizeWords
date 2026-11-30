@@ -285,6 +285,8 @@ export interface Settings {
   pinSettings: boolean;
   pinDelete: boolean;
   pinReset: boolean;
+  // 总开关：开启后所有 PIN 门禁一律放行（家长自己用时免输密码）
+  pinDisabled: boolean;
   // 在线查词地址模板，用 {word} 作为单词占位符
   lookupUrl: string;
   // 用户显式登记的自建查词域名，逗号分隔；内置有道域名始终允许
@@ -464,6 +466,7 @@ export function defaultSettings(): Settings {
     pinSettings: true,
     pinDelete: true,
     pinReset: true,
+    pinDisabled: false,
     lookupUrl: 'https://dict.youdao.com/jsonapi?q={word}',
     lookupHosts: ''
   };
@@ -489,6 +492,7 @@ export function copySettings(source: Settings): Settings {
     pinSettings: source.pinSettings,
     pinDelete: source.pinDelete,
     pinReset: source.pinReset,
+    pinDisabled: source.pinDisabled,
     lookupUrl: source.lookupUrl,
     lookupHosts: source.lookupHosts
   };

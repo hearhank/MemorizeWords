@@ -113,6 +113,9 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.pinReset === undefined) {
       state.settings.pinReset = true;
     }
+    if (state.settings.pinDisabled === undefined) {
+      state.settings.pinDisabled = false;
+    }
     if (!state.settings.lookupUrl) {
       state.settings.lookupUrl = 'https://dict.youdao.com/jsonapi?q={word}';
     }

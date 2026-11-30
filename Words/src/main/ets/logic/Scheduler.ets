@@ -395,6 +395,7 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     pinSettings: base.pinSettings,
     pinDelete: base.pinDelete,
     pinReset: base.pinReset,
+    pinDisabled: base.pinDisabled,
     lookupUrl: base.lookupUrl,
     lookupHosts: base.lookupHosts
   };
