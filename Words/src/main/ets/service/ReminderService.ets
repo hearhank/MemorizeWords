@@ -7,6 +7,8 @@ import { reportError } from '../common/ErrorReporter';
 
 const NOTIFICATION_ID = 4201;
 const ABILITY_NAME = 'WordsAbility';
+// 一次性提醒的提前量：比这更近就不发了，发布那一刻可能已经过点
+const MIN_LEAD_MS: number = 60 * 1000;
 
 export class ReminderService {
   // 取消旧提醒后按当前设置重新发布；当天任务已完成时跳过今天
@@ -69,7 +71,48 @@ export class ReminderService {
     }
   }
 
-  private static async cancel(reminderId: number): Promise<void> {
+  // 一次性提醒（短时巩固）：绝对时间触发，应用不在前台、锁屏上也能收到。
+  // 返回提醒 id；0 表示没发（时间太近 / 通知未开启 / 发布失败）
+  static async scheduleOnce(store: ReminderContext, title: string, content: string,
+    at: number): Promise<number> {
+    if (at <= Date.now() + MIN_LEAD_MS) {
+      return 0;
+    }
+    // 权限未开时不在这里报错：每日提醒已经承担那次上报，这里只是机会性补一条
+    const allowed = await store.notificationEnabled();
+    if (!allowed) {
+      return 0;
+    }
+    const when = new Date(at);
+    const request: reminderAgentManager.ReminderRequestCalendar = {
+      reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_CALENDAR,
+      dateTime: {
+        year: when.getFullYear(),
+        month: when.getMonth() + 1,
+        day: when.getDate(),
+        hour: when.getHours(),
+        minute: when.getMinutes(),
+        second: when.getSeconds()
+      },
+      title: title,
+      content: content,
+      // 点过就收回去，避免同一条提醒在通知栏里越积越多
+      tapDismissed: true,
+      slotType: notificationManager.SlotType.SERVICE_INFORMATION,
+      wantAgent: {
+        pkgName: store.bundleName(),
+        abilityName: ABILITY_NAME
+      }
+    };
+    try {
+      return await reminderAgentManager.publishReminder(request);
+    } catch (error) {
+      reportError('reminder', 'publish-consolidation', `${error}`);
+      return 0;
+    }
+  }
+
+  static async cancel(reminderId: number): Promise<void> {
     if (reminderId <= 0) {
       return;
     }

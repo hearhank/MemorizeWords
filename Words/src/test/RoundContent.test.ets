@@ -111,6 +111,14 @@ class MockHost implements StoreHost {
 
   refreshReminder(): void {
   }
+
+  scheduleReminder(title: string, content: string, at: number): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  cancelReminder(id: number): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 function makeHost(state: AppState): HostStore {

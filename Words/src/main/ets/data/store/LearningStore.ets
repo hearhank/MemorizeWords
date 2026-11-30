@@ -64,12 +64,16 @@ import {
 import { markWordShown } from '../../logic/Queue';
 import { applyRecheckResult, applySpotResult } from '../../logic/Graduation';
 import {
+  FIRST_PROMPT_DELAY_MS,
+  SECOND_PROMPT_DELAY_MS,
   chainActionable,
   chainForRound,
   chainRoundOf,
   chainsOf,
   completeFirst,
   completeSecond,
+  consolidationBody,
+  consolidationTitle,
   markFirstStarted,
   markSecondStarted,
   stepOf
@@ -1136,8 +1140,12 @@ export class LearningStore {
         }
         if (step === 1) {
           completeFirst(chain, now);
+          // 第一次已经做完：+5 分钟那条不再需要，改排 +30 分钟的第二次
+          this.dropChainReminder(chain, 1);
+          this.scheduleChainReminder(chain, 2, now + SECOND_PROMPT_DELAY_MS);
         } else {
           completeSecond(chain);
+          this.dropChainReminder(chain, 2);
         }
       }
     } else {
@@ -1149,10 +1157,16 @@ export class LearningStore {
         dayState.rounds += 1;
         dayState.sessions += 1;
       }
-      // 每一轮都生成自己的巩固链；不同轮次共存，不再互相替换
+      // 每一轮都生成自己的巩固链；不同轮次共存，不再互相替换。
+      // 链被裁掉时它的系统通知也要跟着取消，否则会在锁屏上弹一条已经没用的提醒
+      const before = this.chainReminderIds(quiz.userId);
       const cfg = dailySettings(state, quiz.userId);
-      startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
+      const chain = startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
         cfg.maxSessionsPerDay === 1, this.disabledTypes());
+      await this.dropOrphanReminders(quiz.userId, before);
+      if (chain !== null) {
+        this.scheduleChainReminder(chain, 1, chain.roundEndAt + FIRST_PROMPT_DELAY_MS);
+      }
       // 只有普通轮写「完成第 N 轮」；巩固轮有自己的消息
       this.logProgress(quiz.userId);
     }
@@ -1207,6 +1221,62 @@ export class LearningStore {
     return sameDay.length === 1 ? sameDay[0] : undefined;
   }
 
+  // 巩固链名下还挂着的系统通知 id：链被裁掉后要按它把通知取消
+  private chainReminderIds(userId: string): number[] {
+    const ids: number[] = [];
+    for (const chain of chainsOf(this.host.state, userId)) {
+      if (chain.firstReminderId !== undefined && chain.firstReminderId > 0) {
+        ids.push(chain.firstReminderId);
+      }
+      if (chain.secondReminderId !== undefined && chain.secondReminderId > 0) {
+        ids.push(chain.secondReminderId);
+      }
+    }
+    return ids;
+  }
+
+  private async dropOrphanReminders(userId: string, before: number[]): Promise<void> {
+    if (before.length === 0) {
+      return;
+    }
+    const still: number[] = this.chainReminderIds(userId);
+    for (const id of before) {
+      if (!still.includes(id)) {
+        await this.host.cancelReminder(id);
+      }
+    }
+  }
+
+  // 排一条系统通知（锁屏可见）。应用内消息照发，这条只是让关掉应用的人也能被叫回来
+  private scheduleChainReminder(chain: ConsolidationChain, step: number, at: number): void {
+    const zh = this.host.state.settings.uiLanguage === 'zh';
+    const title = consolidationTitle(chainRoundOf(chain), step, zh);
+    this.host.scheduleReminder(title, consolidationBody(zh), at).then((id: number) => {
+      if (id <= 0) {
+        return;
+      }
+      if (step === 1) {
+        chain.firstReminderId = id;
+      } else {
+        chain.secondReminderId = id;
+      }
+      this.host.save();
+    }).catch((): void => {});
+  }
+
+  // 取消一条待发的系统通知，并立刻把 id 清零，避免被当成孤儿再取消一次
+  private dropChainReminder(chain: ConsolidationChain, step: number): void {
+    const id = step === 1 ? chain.firstReminderId : chain.secondReminderId;
+    if (step === 1) {
+      chain.firstReminderId = 0;
+    } else {
+      chain.secondReminderId = 0;
+    }
+    if (id !== undefined && id > 0) {
+      this.host.cancelReminder(id).catch((): void => {});
+    }
+  }
+
   // 巩固完成写入消息中心（只记完成，不记未完成）：step = 第几次，round = 学习轮次
   private logConsolidation(round: number, step: number): void {
     const zh = this.host.state.settings.uiLanguage === 'zh';
@@ -1246,12 +1316,15 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_CARDS;
     }
-    // 点开始就锁定本次巩固：之后晚完成也都算完成
-    if (stepOf(chain) === 1) {
+    // 点开始就锁定本次巩固：之后晚完成也都算完成。
+    // 同时也把这一条待发的系统通知取消：人已经在做了，锁屏上再弹一次只是噪音
+    const step = stepOf(chain);
+    if (step === 1) {
       markFirstStarted(chain, now);
     } else {
       markSecondStarted(chain, now);
     }
+    this.dropChainReminder(chain, step);
     this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, chainRoundOf(chain),
       'consolidation');
     this.host.quiz.resumable = true;

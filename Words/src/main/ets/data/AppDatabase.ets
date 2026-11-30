@@ -413,7 +413,15 @@ export class AppDatabase {
     await this.addMissingColumns(store, 'phoneme_state', PHONEME_STATE_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'graduated_word', GRADUATED_WORD_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'day', DAY_EXTRA_COLUMNS);
+    // v4 及之前的消息没有归属人，无法判定该给谁看：继续留着就会对每个学习者
+    // 显示同一份混合清单。消息本身只保留 24 小时，清空比猜归属更安全。
+    // 只在「确实刚补上 user_id 列」时清，避免以后每次启动都误删新消息。
+    const messageColumns = await this.columnsOf(store, 'message');
+    const messageWasLegacy = messageColumns.size > 0 && !messageColumns.has('user_id');
     await this.addMissingColumns(store, 'message', MESSAGE_EXTRA_COLUMNS);
+    if (messageWasLegacy) {
+      await store.executeSql('DELETE FROM message');
+    }
   }
 
   // 缺列才补，幂等；新装库的表已由 DDL 建好，这里是空操作

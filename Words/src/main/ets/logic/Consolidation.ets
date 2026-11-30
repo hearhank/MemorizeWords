@@ -282,6 +282,28 @@ export function promptStateOf(chain: ConsolidationChain | undefined, now: number
   return PROMPT_NONE;
 }
 
+// 提醒标题：消息中心与系统通知共用一份，避免两处文案跑偏
+export function consolidationTitle(round: number, step: number, zh: boolean): string {
+  if (step === 2) {
+    return zh ? `第${round}轮 · 第 2 次短时巩固` : `Round ${round} · second quick review`;
+  }
+  return zh ? `第${round}轮 · 该做短时巩固了` : `Round ${round} · quick review ready`;
+}
+
+export function consolidationBody(zh: boolean): string {
+  return zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
+    : 'Go over the last round once more; it makes the words stick.';
+}
+
+// 到点时该显示哪一条；未到点返回空串
+export function promptTitleOf(chain: ConsolidationChain, now: number, zh: boolean): string {
+  const promptState = promptStateOf(chain, now);
+  if (promptState === PROMPT_NONE) {
+    return '';
+  }
+  return consolidationTitle(chainRoundOf(chain), promptState === PROMPT_SECOND ? 2 : 1, zh);
+}
+
 // 第一次巩固完成。即使晚于 +30 分钟也进入 waiting30，第二次提示照常发出
 export function completeFirst(chain: ConsolidationChain, now: number): void {
   if (chain.stage !== STAGE_WAITING5) {

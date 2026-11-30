@@ -402,6 +402,21 @@ export class AppStore implements StoreHost, ReminderContext {
     ReminderService.reschedule(this).catch(() => {});
   }
 
+  // 一次性系统提醒（短时巩固）；卡片示例模式不碰系统状态
+  scheduleReminder(title: string, content: string, at: number): Promise<number> {
+    if (this.demo) {
+      return Promise.resolve(0);
+    }
+    return ReminderService.scheduleOnce(this, title, content, at);
+  }
+
+  cancelReminder(id: number): Promise<void> {
+    if (this.demo || id <= 0) {
+      return Promise.resolve();
+    }
+    return ReminderService.cancel(id);
+  }
+
   // 系统通知开关：提醒发布前先查，未开时不尝试发布
   async notificationEnabled(): Promise<boolean> {
     try {
@@ -697,8 +712,8 @@ export class AppStore implements StoreHost, ReminderContext {
     return context === null ? '' : context.applicationInfo.name;
   }
 
-  logMessage(kind: string, title: string, body: string): void {
-    this.messageStore.logMessage(kind, title, body);
+  logMessage(kind: string, title: string, body: string, shared: boolean = false): void {
+    this.messageStore.logMessage(kind, title, body, shared);
   }
 
   syncNotices(): void {

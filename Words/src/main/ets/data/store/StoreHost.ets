@@ -34,4 +34,7 @@ export interface StoreHost {
   markLibrariesDirty(): void;
   // 提醒重排：任务完成或设置/用户变更后由 store 自行发起，视图不再各自调用
   refreshReminder(): void;
+  // 一次性系统提醒（短时巩固）：绝对时间触发，锁屏也能收到；返回 id，0 为未发
+  scheduleReminder(title: string, content: string, at: number): Promise<number>;
+  cancelReminder(id: number): Promise<void>;
 }

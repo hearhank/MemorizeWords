@@ -8,27 +8,9 @@ import {
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
 import { spotDueCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
-import { CONSOLIDATION_KIND, PROMPT_NONE, PROMPT_SECOND, chainRoundOf, chainsOf, consolidationKindOf,
-  parseConsolidationKind, promptStateOf } from '../../logic/Consolidation';
+import { CONSOLIDATION_KIND, chainRoundOf, chainsOf, consolidationBody, consolidationKindOf,
+  parseConsolidationKind, promptTitleOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
-
-// 巩固提醒的标题：只有到点时才非空，消息中心与首页消息条共用一份，避免两处文案跑偏
-function consolidationPromptTitle(chain: ConsolidationChain, now: number, zh: boolean): string {
-  const promptState = promptStateOf(chain, now);
-  if (promptState === PROMPT_NONE) {
-    return '';
-  }
-  const round = chainRoundOf(chain);
-  if (promptState === PROMPT_SECOND) {
-    return zh ? `第${round}轮 · 第 2 次短时巩固` : `Round ${round} · second quick review`;
-  }
-  return zh ? `第${round}轮 · 该做短时巩固了` : `Round ${round} · quick review ready`;
-}
-
-function consolidationPromptBody(zh: boolean): string {
-  return zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
-    : 'Go over the last round once more; it makes the words stick.';
-}
 
 // 应用内消息与持续提醒；统一异常上报也落在这里
 export class MessageStore {
@@ -78,9 +60,10 @@ export class MessageStore {
   }
 
   // 记录一条消息；只有 error 会按内容去重（见 MessageCenter.appendMessage）。
-  // 归属当前学习者：提醒去重与清理都按人分
-  logMessage(kind: string, title: string, body: string): void {
-    const userId = this.host.state.activeUserId;
+  // shared=true 表示与账号无关的系统信息（数据/音频/提醒服务异常），对所有学习者可见；
+  // 其余是个人消息：归属当前学习者，提醒去重与清理都按人分
+  logMessage(kind: string, title: string, body: string, shared: boolean = false): void {
+    const userId = shared ? '' : this.host.state.activeUserId;
     if (appendMessage(this.host.state, kind, userId, title, body, Date.now())) {
       this.host.save();
     }
@@ -101,11 +84,11 @@ export class MessageStore {
       return list;
     }
     for (const chain of chainsOf(this.host.state, user.id)) {
-      const title = consolidationPromptTitle(chain, now, zh);
+      const title = promptTitleOf(chain, now, zh);
       if (title.length === 0) {
         continue;
       }
-      list.push(`${title} · ${consolidationPromptBody(zh)}`);
+      list.push(`${title} · ${consolidationBody(zh)}`);
     }
     return list;
   }
@@ -154,7 +137,7 @@ export class MessageStore {
     // 提醒不再按天/按时间失效：链还在一直提醒，用户什么时候看到都能练。
     const liveKinds: string[] = [];
     for (const chain of chainsOf(this.host.state, user.id)) {
-      const title = consolidationPromptTitle(chain, now, zh);
+      const title = promptTitleOf(chain, now, zh);
       if (title.length === 0) {
         continue;
       }
@@ -165,7 +148,7 @@ export class MessageStore {
         userId: user.id,
         active: true,
         title: title,
-        body: consolidationPromptBody(zh),
+        body: consolidationBody(zh),
         doneTitle: zh ? '短时巩固已完成' : 'Quick review done',
         doneBody: zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.',
         unreadWhenActivated: true,
@@ -200,34 +183,36 @@ export class MessageStore {
     }
   }
 
-  // 统一异常入口：按模块给出可读文案，写入 24 小时去重的消息中心
+  // 统一异常入口：按模块给出可读文案，写入 24 小时去重的消息中心。
+  // 全部标为系统信息：数据库/音频/提醒服务出问题与「当时是谁在用」无关，
+  // 不能只让当时在的那个学习者看到，也不能算到个人头上
   reportError(scope: string, code: string, detail: string): void {
     const zh = this.host.state.settings.uiLanguage === 'zh';
     if (scope === 'db') {
       if (code === 'open' || code === 'load') {
         this.logMessage('error', zh ? '数据读取失败' : 'Load failed',
           zh ? '本地数据库读取失败，已尝试从本地文件恢复。'
-            : 'Could not read the local database; trying the local file backup.');
+            : 'Could not read the local database; trying the local file backup.', true);
         return;
       }
       this.logMessage('error', zh ? '数据保存失败' : 'Save failed',
         zh ? '数据库操作失败，已自动重试；持续失败时会临时保存到本地文件。'
-          : 'Database operation failed. Retried automatically; falls back to a local file if it keeps failing.');
+          : 'Database operation failed. Retried automatically; falls back to a local file if it keeps failing.', true);
       return;
     }
     if (scope === 'media') {
       this.logMessage('error', zh ? '音频播放失败' : 'Audio failed',
         zh ? '音频服务异常，播放可能没有声音，请稍后重试。'
-          : 'Media service error; audio may be silent. Please try again.');
+          : 'Media service error; audio may be silent. Please try again.', true);
       return;
     }
     if (scope === 'reminder') {
       this.logMessage('error', zh ? '提醒发布失败' : 'Reminder failed',
         zh ? '无法创建系统提醒，请在系统设置中检查通知权限。'
-          : 'Could not schedule the reminder. Check notification permission in system settings.');
+          : 'Could not schedule the reminder. Check notification permission in system settings.', true);
       return;
     }
     this.logMessage('error', `${scope} · ${code}`,
-      zh ? `发生未知错误（${code}）：${detail}` : `Unexpected error (${code}): ${detail}`);
+      zh ? `发生未知错误（${code}）：${detail}` : `Unexpected error (${code}): ${detail}`, true);
   }
 }

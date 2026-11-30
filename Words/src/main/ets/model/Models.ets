@@ -247,6 +247,9 @@ export interface ConsolidationChain {
   // 窗口内点「开始巩固」的时间；已开始后即使晚完成也不再判超时
   firstStartedAt?: number;
   secondStartedAt?: number;
+  // 已发布的系统通知 id（锁屏可见）；0 或未定义表示没有待发的通知
+  firstReminderId?: number;
+  secondReminderId?: number;
 }
 
 export interface Cursor {
