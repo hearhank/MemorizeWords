@@ -1628,6 +1628,90 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 - 验证：429 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
 - 真机待验：① 设置一级页是否有「卡片」项，且「数据与工具」摘要不再提卡片；② 点进去是否三组都在、标题为学习卡/练习卡/其它卡片；③ 数据与工具里是否不再有卡片示例。
 
+#### P1 收尾：错误消息点击去向与常量顺序（代码完成，待真机）
+
+- **错误消息点击去向错了**（双轴审查 Standards 项）：原来 `MessagesView` 对所有 `kind === 'error'` 的行都把点击路由到系统通知设置。数据库保存失败、音频异常点一下也打开通知设置，毫无意义。
+  - 改法：通知相关失败单独用 `error-notify`（`MessageStore.reportError` 的 `scope === 'reminder'` 分支），只有它可点并跳通知设置；普通 `error` 保留为纯告知，不可点。
+  - 连带：`MessageCenter.appendMessage` 的去重从 `kind === 'error'` 改为 `kind.indexOf('error') === 0`，两种错误都按内容去重。
+  - `kindLabel` / `kindColor` / `kindBg` 同样改成前缀判定，徐标仍显示「错误」。
+- **`TodayPool.ets` 常量顺序**：`TYPE_WEIGHT` / `DAY_WEIGHT` / `NEARING_PROGRESS` 原来声明在 `wordProgress` 之后，已提到使用前。
+
+- **备份提醒改为全局一条**（Han 决定：备份是整 APP 的，不分账户）：`syncNotices` 里 `backup` 这条的 `userId` 从当前学习者改为空串，两个学习者共用一行，读一次就算都看过。`review` / 巩固仍按人分。
+- **短时巩固主动申请通知权限**：之前权限未开时 `scheduleOnce` 直接返回 0，而短时巩固没有单独的「开启提醒」开关，用户不会自己去系统设置里找——等于功能默默失效。现在权限未开时主动调一次 `requestNotificationPermission()`（`ReminderContext` 新增该能力），且每次启动只试一次（系统本来也只弹有限次）。
+- **`CardView` 箭头缩窄**：26vp → 22vp、内边距 7 → 6，与卡片左右 20vp 内边距的重叠从 ~8vp 降到 ~4vp。
+
+- 单测：430 全绿（新增 `dedupes_both_error_kinds_by_content`）。
+- 验证：`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 关掉通知权限触发一次提醒发布失败，该条消息可点且跳通知设置；② 人为制造一个数据库/音频错误，该条不可点。
+- 通知链真机待验（Han 明确要求「每日提醒和短时复习提醒都需要接通系统通知并验证」）：
+  - 每日提醒：开启时弹授权框 → 授权后到点是否收到；拒权后是否只留一条可点的 `error-notify`；改时间是否替换旧提醒。
+  - 短时复习：完成一轮后锁屏退出，5 分钟 / 首次完成后再 30 分钟是否各收到一条；通知权限未开时是否主动弹授权框；点通知是否回到应用；做完成后通知栏是否干净。
+
+#### 设置新增「关于」与消息测试（代码完成，待真机）
+
+需求（Han）：设置里加一个菜单叫「关于」，写点软件功能介绍；下面再加一个消息测试，点一下等 3 秒发一条测试通知，看系统会不会显示。
+
+- `view/SettingsView.ets`：设置一级页新增 `menuRow('About', '关于')`（排在家长密码之后），`sectionTitle()` 补 `about` 分支。分区内容两块：
+  - 功能简介：一句定位（「反复取回」而不是「看过」）+ 六条要点（卡片、毕业机制、练习与抽查、短时巩固、多学习者、本地数据与备份）。每条用 `aboutLine()`，参数只是常量字符串，不涉及状态。
+  - 消息测试：说明文案 + 「发送测试通知」按钮。点了走 `store.scheduleTestNotification()`，根据结果给 toast：已排入 / 没有发出（提示去系统设置开通知）。
+- `data/AppStore.ets`：新增 `scheduleTestNotification()`。它是**用户主动点击**，所以每次都先查权限、没开就调 `requestNotificationPermission()`，不靠「每次启动只试一次」那个限制；成功则用 `ReminderService.scheduleOnce(..., now + 3000, 0)` 排一条 3 秒后的一次性通知。
+- `service/ReminderService.ets`：`scheduleOnce` 增加可选参数 `minLeadMs`（默认 `MIN_LEAD_MS` = 60 秒）。生产路径维持「太近的不发」，测试路径传 0 —— 否则 3 秒会被提前量挡住，永远测不出来。
+
+- 验证：430 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 设置里是否有「关于」，内容是否完整；② 点「发送测试通知」是否弹授权框（首次），3 秒后是否收到；③ 锁屏状态下是否也能看到；④ 权限被拒时 toast 是否提示去系统设置。
+
+#### 界面上所有 Memorize 改为 Words（代码完成，待真机）
+
+需求（Han）：系统中所有叫 Memorize 的地方改成 Words。
+
+- 已改（用户可见）：
+  - 三处硬编码的启动/引导/主界面标题 `Text('Memorize')` → `Text('Words')`。
+  - 通知权限相关的两条 toast（Index 与设置页消息测试）。
+  - 导入备份时「这不是 Memorize 的备份文件」。
+  - 关于页的第一句。
+  - 导出默认文件名：`memorize-backup.json` → `words-backup.json`，`memorize-dictionary.csv` → `words-dictionary.csv`。
+- 一并改的内部标识（不可见，但保持命名一致）：hilog TAG（`MemorizeTts` / `MemorizePhonemeAudio` / `MemorizeSystemSettings`）、TTS 的 `requestId`。
+- `scripts/check-i18n.ps1` 的 `$allowed` 列表把 `Memorize` 换成 `Words`（品牌名两种语言相同，否则被当成硬编码英文报警）。
+- **故意没改**（改了会丢数据或无法覆盖安装）：
+  - `bundleName: com.chenhan.Memorize`（`AppScope/app.json5`）与 `SystemSettings.APP_BUNDLE`：包名是应用身份，一改就是另一个应用，旧数据全丢、无法覆盖升级。
+  - `memorize.db` / `memorize-state.json`：数据库与降级存档文件名，重命名等于把现有数据判死刑。
+  - 桌面卡片深链参数 `memorize_route` / `memorize_word`：卡片与 Ability 共同约定的内部协议，要改得四处同步，与用户感知无关。
+  - `memorizeDark` 这类 AppStorage 键。
+- 应用名本身已经是 Words：`app_name` 与 `WordsAbility_label` 都是 `Words`，桌面图标不需要动。
+
+- 验证：430 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 启动页/引导页/主界面顶栏是否显示 Words；② 导出备份弹窗的默认文件名是否为 words-backup.json；③ 通知权限提示文案。
+
+#### 品牌名定案：统一用 Memorize（已回滚上一轮改名）
+
+Han 先要求全改 Words，随即改为「不改，统一用 Memorize」。结果：
+
+- 上一轮改成 Words 的地方全部回滚：三处界面标题、通知权限 toast（Index 与消息测试）、导入备份提示、关于页首句。
+- 导出默认文件名回滚为 `memorize-backup.json` / `memorize-dictionary.csv`。
+- 内部标识回滚：hilog TAG、TTS `requestId`、`scripts/check-i18n.ps1` 的 `$allowed` 白名单。
+- **应用名从 Words 改为 Memorize**：`AppScope/.../string.json` 的 `app_name` 与 `Words/.../string.json` 的 `WordsAbility_label`。桌面图标名与系统里显示的应用名以前叫 Words，与代码里的品牌名不一致，这次拉齐。
+- 没动的两处非品牌用法：`DictionaryView` 的 `t('Words','单词')` 与 `LibraryManageView` 的 Hide/Words 切换，它们是「单词」的词义，不是品牌。
+- 按用户说明保持不变的：`bundleName`、`memorize.db` / `memorize-state.json`、`memorize_route` / `memorize_word` 深链参数。现在它们与品牌名一致，不再有改名冲动。
+
+- 验证：430 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 桌面图标下方名称是否为 Memorize（需重装才刷新，参见下方风险）；② 启动页/引导页/主界面顶栏；③ 导出备份默认文件名。
+- 风险如实记：`app_name` 改变后，部分 ROM 的桌面图标名需要重新安装或重启启动器才会刷新；应用身份（bundleName）没变，数据与升级安装不受影响。
+
+#### 系统通知发不出去：先暴露原因，并给巩固通知加配额上限（代码完成，待真机）
+
+现象（Han）：系统里已允许通知（允许通知、锁屏/横幅/角标、服务提醒均开），但消息测试仍提示「没有发出」。
+
+排查依据（来自 SDK 声明 `@ohos.reminderAgentManager.d.ts`）：`publishReminder` 会抛 `201 Permission denied` / `401 invalid parameter` / **`1700001 Notification is not enabled`** / **`1700002 The number of reminders exceeds the limit`**。
+
+- 原来失败被吞成一个 `false`，没法定位。现改：
+  - `ReminderService.probe()`：依次试 `ReminderRequestCalendar` 与 `ReminderRequestTimer`（两者的限制条件不同），并把当前 `getValidReminders()` 的数量一并报出来。设置页把诊断原文直接摆到 toast 里（`没有发出：…`）。
+  - `ReminderService` 拆出 `publishCalendar` / `publishTimer` / `publish`，`PublishOutcome { id, error }` 把错误码带上来。
+- **同时修了一个会必然撞上 `1700002` 的设计缺陷**：短时巩固每轮最多排 2 条系统通知，链不完成就一直挂着；每天 10 轮、连着两三天不处理，就能把单应用配额耗尽，之后**所有**提醒（包括每日提醒和消息测试）全部静默失败。现在 `LearningStore.trimChainReminders()` 只给最近的 6 条留位（`MAX_CHAIN_REMINDERS`），超出时从最老的轮次开始取消。降级是优雅的：应用内消息与首页消息条不受影响。
+- 另记一个自己踩的编译错：`MAX_CHAIN_REMINDERS` 一开始插在 import 之间，触发 `arkts-no-misplaced-imports`，已移到全部 import 之后。
+
+- 验证：430 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 待 Han 回传：重新安装后再点一次「发送测试通知」，把 toast 里的诊断原文发回来（形如 `calendar 1700002; timer 1700002; valid 30`），据此定下一步。
+
 ## 遗留待办
 
 （D13.3 已完成，无 AppStore 拆分遗留。）
