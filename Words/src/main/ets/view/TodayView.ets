@@ -8,6 +8,10 @@ import { tr } from '../common/I18n';
 const SPREAD_LABELS: string[] = ['0-25', '25-50', '50-75', '75-100'];
 // 短时巩固到点后只写一条消息，靠这个轮询把消息推出来（不写盘就不会有 revision）
 const NOTICE_POLL_MS: number = 30000;
+// 首页三个指标：作为 @Builder 的标识传入，显示值在 builder 内读状态
+const METRIC_LEARNING: string = 'learning';
+const METRIC_NEARING: string = 'nearing';
+const METRIC_SPOT: string = 'spot';
 
 @Component
 export struct TodayView {
@@ -335,20 +339,58 @@ export struct TodayView {
     return user ? this.store.pinnedWords(user.id) : [];
   }
 
+  private metricValue(kind: string): number {
+    if (kind === METRIC_NEARING) {
+      return this.nearing();
+    }
+    if (kind === METRIC_SPOT) {
+      return this.spotDue();
+    }
+    return this.ungraduated();
+  }
+
+  private metricLabel(kind: string): string {
+    if (kind === METRIC_NEARING) {
+      return this.t('Nearly done', '将毕业');
+    }
+    if (kind === METRIC_SPOT) {
+      return this.t('Spot check', '待抽查');
+    }
+    return this.t('Learning', '未毕业');
+  }
+
+  private metricColor(kind: string): string {
+    return kind === METRIC_SPOT ? this.reviewColor() : Palette.ink;
+  }
+
+  private openMetric(kind: string): void {
+    if (kind === METRIC_SPOT) {
+      if (this.spotDue() > 0) {
+        this.onReviewDue();
+      } else {
+        this.onOpenChart();
+      }
+      return;
+    }
+    this.onOpenReport();
+  }
+
+  // 数值、颜色、点击去向都在 builder 内读组件状态：
+  // @Builder 的按值参数不参与状态订阅，传进来的数字会永远停在首次构建时
   @Builder
-  metric(value: string, label: string, color: string, onTap: () => void) {
+  metric(kind: string) {
     Column({ space: 4 }) {
-      Text(value)
+      Text(`${this.metricValue(kind)}`)
         .fontSize(24)
         .fontWeight(FontWeight.Bold)
-        .fontColor(color)
-      Text(label)
+        .fontColor(this.metricColor(kind))
+      Text(this.metricLabel(kind))
         .fontSize(11)
         .fontColor(Palette.sub)
     }
     .layoutWeight(1)
     .alignItems(HorizontalAlign.Center)
-    .onClick(onTap)
+    .onClick(() => this.openMetric(kind))
   }
 
   // 进度分布：四档各占一个等宽底槽（槽间留缝），槽内填充统一用 spreadFill 绿色
@@ -491,20 +533,11 @@ export struct TodayView {
             this.spreadChart()
 
             Row() {
-              this.metric(`${this.ungraduated()}`, this.t('Learning', '未毕业'), Palette.ink,
-                () => this.onOpenReport())
+              this.metric(METRIC_LEARNING)
               Divider().vertical(true).height(30).color(Palette.line)
-              this.metric(`${this.nearing()}`, this.t('Nearly done', '将毕业'),
-                Palette.ink, () => this.onOpenReport())
+              this.metric(METRIC_NEARING)
               Divider().vertical(true).height(30).color(Palette.line)
-              this.metric(`${this.spotDue()}`, this.t('Spot check', '待抽查'),
-                this.reviewColor(), () => {
-                  if (this.spotDue() > 0) {
-                    this.onReviewDue();
-                  } else {
-                    this.onOpenChart();
-                  }
-                })
+              this.metric(METRIC_SPOT)
             }
             .width('100%')
             .justifyContent(FlexAlign.Center)

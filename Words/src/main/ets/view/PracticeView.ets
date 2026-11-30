@@ -10,6 +10,11 @@ import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr } from '../common/I18n';
 
+// 填词与拼写两种作答区共用同一个按钮；这两个值只当标识用，不含任何状态。
+// 把它们当参数传是安全的；把「能不能点」也当参数传就不安全了（见 answerButton 注释）。
+const ANSWER_FILL: string = 'fill';
+const ANSWER_SPELLING: string = 'spelling';
+
 @Component
 export struct PracticeView {
   store: AppStore = AppStore.get();
@@ -1026,24 +1031,35 @@ export struct PracticeView {
 
       // 填错时在下方直接给出正确单词与音标
       this.revealSlot()
-      this.answerButton(this.assembledWord().trim().length > 0, () => this.checkFill())
+      this.answerButton(ANSWER_FILL)
     }
     .width('100%')
   }
 
-  // 填词与拼写共用同一个按钮：作答前「检查」，作答后「下一个」，不重建节点。
-  // 作答后如果还在放音就置灰：没播完不许换题。
+  // 作答前是「检查」，作答后是「下一个」；能否点只看输入内容，作答后看放音。
+  // 不能把 canCheck 当参数传：@Builder 按值参数不更新，按钮会永远停在首次构建的禁用态
+  private canCheckInput(kind: string): boolean {
+    if (kind === ANSWER_FILL) {
+      return this.assembledWord().trim().length > 0;
+    }
+    return this.typed.trim().length > 0;
+  }
+
   @Builder
-  answerButton(canCheck: boolean, onCheck: () => void) {
+  answerButton(kind: string) {
     AppButton({
       label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
-      isEnabled: this.qAnswered ? !this.audioBusy : canCheck,
+      isEnabled: this.qAnswered ? !this.audioBusy : this.canCheckInput(kind),
       onTap: () => {
         if (this.qAnswered) {
           this.next(true);
           return;
         }
-        onCheck();
+        if (kind === ANSWER_FILL) {
+          this.checkFill();
+        } else {
+          this.checkSpelling();
+        }
       }
     })
   }
@@ -1067,7 +1083,7 @@ export struct PracticeView {
           this.typed = value;
         })
       this.revealSlot()
-      this.answerButton(this.typed.trim().length > 0, () => this.checkSpelling())
+      this.answerButton(ANSWER_SPELLING)
     }
     .width('100%')
   }

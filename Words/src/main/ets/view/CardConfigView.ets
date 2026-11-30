@@ -32,8 +32,14 @@ export struct CardConfigView {
     });
   }
 
+  // 选中态在 builder 内读组件状态：@Builder 的按值参数不更新，
+  // 传 selected 进来会让「已选择」标签和描边永远停在首次构建时
+  private optionSelected(userId: string): boolean {
+    return userId.length === 0 ? this.bound.length === 0 : this.bound === userId;
+  }
+
   @Builder
-  option(title: string, body: string, selected: boolean) {
+  option(userId: string, title: string, body: string) {
     Row({ space: 12 }) {
       Column({ space: 2 }) {
         Text(title)
@@ -47,7 +53,7 @@ export struct CardConfigView {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      if (selected) {
+      if (this.optionSelected(userId)) {
         Text(this.t('Selected', '已选择'))
           .fontSize(11)
           .fontColor(Palette.primary)
@@ -60,8 +66,8 @@ export struct CardConfigView {
     .padding(14)
     .backgroundColor(Palette.surface)
     .border({
-      width: selected ? 2 : 1,
-      color: selected ? Palette.primary : Palette.line
+      width: this.optionSelected(userId) ? 2 : 1,
+      color: this.optionSelected(userId) ? Palette.primary : Palette.line
     })
     .borderRadius(14)
   }
@@ -96,8 +102,8 @@ export struct CardConfigView {
 
       Column({ space: 10 }) {
         Column() {
-          this.option(this.t('Follow current user', '跟随当前用户'),
-            this.t('Matches whoever is active in the app.', '与 App 内当前选中的用户一致。'), this.bound.length === 0)
+          this.option('', this.t('Follow current user', '跟随当前用户'),
+            this.t('Matches whoever is active in the app.', '与 App 内当前选中的用户一致。'))
         }
         .onClick(() => this.choose(''))
       }
@@ -111,7 +117,7 @@ export struct CardConfigView {
             .fontColor(Palette.sub)
           ForEach(this.users(), (user: UserProfile) => {
             Column() {
-              this.option(user.name, this.t('Show this user on the card.', '卡片显示这个用户的数据。'), this.bound === user.id)
+              this.option(user.id, user.name, this.t('Show this user on the card.', '卡片显示这个用户的数据。'))
             }
             .onClick(() => this.choose(user.id))
           }, (user: UserProfile) => user.id)
