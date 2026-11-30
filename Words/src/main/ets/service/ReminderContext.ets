@@ -11,4 +11,6 @@ export interface ReminderContext {
   spotDueTotal(userId: string): number;
   bundleName(): string;
   notificationEnabled(): Promise<boolean>;
+  // 短时巩固没有明显的「开启提醒」入口，需要在真正要发时主动申请一次
+  requestNotificationPermission(): Promise<boolean>;
 }

@@ -105,6 +105,9 @@ import {
 import { StoreHost } from './StoreHost';
 import { awaitsRetry, requeueAfterWrong } from '../../logic/QuizQueue';
 
+// 巩固链同时挂在系统通知层的上限：给最近的几轮留位，避免撞上单应用提醒配额
+const MAX_CHAIN_REMINDERS: number = 6;
+
 function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
   const copy = items.slice();
   for (let i = copy.length - 1; i > 0; i--) {
@@ -1247,6 +1250,37 @@ export class LearningStore {
     }
   }
 
+  // 系统对单应用可持有的提醒数量有上限（超出后 publishReminder 报 1700002，
+  // 之后所有提醒都会静默失败）。短时巩固每轮最多两条，不完成就会一路累积，
+  // 所以只给最近的几轮留系统通知，更早的只在应用内提醒（消息中心 + 首页消息条）。
+  private trimChainReminders(userId: string): void {
+    const chains = chainsOf(this.host.state, userId);
+    let count = 0;
+    for (const chain of chains) {
+      if (chain.firstReminderId !== undefined && chain.firstReminderId > 0) {
+        count += 1;
+      }
+      if (chain.secondReminderId !== undefined && chain.secondReminderId > 0) {
+        count += 1;
+      }
+    }
+    // chainsOf 是新的在前，所以从尾部（最老的轮次）开始砍
+    for (let i = chains.length - 1; i >= 0 && count > MAX_CHAIN_REMINDERS; i--) {
+      const chain = chains[i];
+      if (chain.secondReminderId !== undefined && chain.secondReminderId > 0) {
+        this.dropChainReminder(chain, 2);
+        count -= 1;
+      }
+      if (count <= MAX_CHAIN_REMINDERS) {
+        break;
+      }
+      if (chain.firstReminderId !== undefined && chain.firstReminderId > 0) {
+        this.dropChainReminder(chain, 1);
+        count -= 1;
+      }
+    }
+  }
+
   // 排一条系统通知（锁屏可见）。应用内消息照发，这条只是让关掉应用的人也能被叫回来
   private scheduleChainReminder(chain: ConsolidationChain, step: number, at: number): void {
     const zh = this.host.state.settings.uiLanguage === 'zh';
@@ -1260,6 +1294,7 @@ export class LearningStore {
       } else {
         chain.secondReminderId = id;
       }
+      this.trimChainReminders(chain.userId);
       this.host.save();
     }).catch((): void => {});
   }

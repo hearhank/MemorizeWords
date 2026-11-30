@@ -417,6 +417,20 @@ export class AppStore implements StoreHost, ReminderContext {
     return ReminderService.cancel(id);
   }
 
+  // 设置页的「消息测试」：5 秒后发一条一次性系统通知，用来验证权限与锁屏显示。
+  // 返回空串 = 已排上；否则是诊断信息（两种提醒类型的错误码 + 当前有效提醒数）。
+  // 用户主动点击，所以总是重新请求一次权限。
+  async scheduleTestNotification(): Promise<string> {
+    if (this.demo) {
+      return 'demo mode';
+    }
+    const zh = this.state.settings.uiLanguage === 'zh';
+    return ReminderService.probe(this,
+      zh ? '测试通知' : 'Test notification',
+      zh ? '能看到这条，说明系统通知已接通。' : 'If you can see this, system notifications work.',
+      5);
+  }
+
   // 系统通知开关：提醒发布前先查，未开时不尝试发布
   async notificationEnabled(): Promise<boolean> {
     try {
