@@ -1119,14 +1119,18 @@ export class LearningStore {
     if (kind === 'consolidation') {
       const chain = chainOf(state, quiz.userId);
       if (chain) {
-        const index = chain.stage === STAGE_WAITING30 ? 2 : 1;
+        const step = chain.stage === STAGE_WAITING30 ? 2 : 1;
         const chainRound = chain.roundIndex === undefined ? 0 : chain.roundIndex;
+        // 计数键必须带学习轮次：step 只有 1/2，单靠它会让同一天第二轮起全被判重复，
+        // 表现就是「巩固做完了、提醒没了、次数不涨、也没有完成消息」。
+        // 轮次 × 10 + step 既保持数字类型，又在 step ≤ 9 时不会撞车。
+        const claimIndex = chainRound * 10 + step;
         // 巩固完成只加总轮次，不占当日普通轮上限
-        if (claimRoundCount(state, quiz.userId, day, index, 'consolidation', 'done')) {
+        if (claimRoundCount(state, quiz.userId, day, claimIndex, 'consolidation', 'done')) {
           dayState.rounds += 1;
-          this.logConsolidation(chainRound, index);
+          this.logConsolidation(chainRound, step);
         }
-        if (index === 1) {
+        if (step === 1) {
           completeFirst(chain, now);
         } else {
           completeSecond(chain);

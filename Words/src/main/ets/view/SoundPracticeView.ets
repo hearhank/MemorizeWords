@@ -214,6 +214,10 @@ export struct SoundPracticeView {
   }
 
   private next(): void {
+    // 放音没结束不许换题
+    if (this.audioBusy) {
+      return;
+    }
     if (this.questionIndex + 1 >= this.total) {
       this.finished = true;
       this.onChange();
@@ -520,8 +524,13 @@ export struct SoundPracticeView {
           }
           .width('100%')
 
-          // 按钮始终占位，答题前后只切换可见性，避免内容高度变化
-          AppButton({ label: this.t('Next', '下一步'), onTap: () => this.next() })
+          // 按钮始终占位，答题前后只切换可见性，避免内容高度变化；
+          // 答对后会自动读一遍，未播完时不置灰，否则会抢在朗读前跳题
+          AppButton({
+            label: this.t('Next', '下一步'),
+            isEnabled: !this.audioBusy,
+            onTap: () => this.next()
+          })
             .visibility(this.answered ? Visibility.Visible : Visibility.Hidden)
         }
       }

@@ -1378,6 +1378,28 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 - 验证：422 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；无诊断。
 - 真机待验：① 完成一轮等 5 分钟，消息条是否出现「第 N 轮 · 该做短时巩固了」；② 点开是否考的是刚学那一轮的词；③ 做完第一次后再等 30 分钟出现第二次提醒；④ 前一天未完成的清单第二天不会继续沿用。
 
+#### 放音期间禁用换题按钮 + 错误消息可点（代码完成，待真机）
+
+- 需求：① 所有卡片在放音未完成时不允许点 Next 换卡；② `error` 消息可点。
+- 按钮侧：
+  - `PracticeView`：选择题的「下一个」及填空/拼写的「下一个」都改成 `isEnabled = qAnswered && !audioBusy`（未作答时仍按输入是否有内容判定）。
+  - `SoundPracticeView`：每一步的「下一步」加 `isEnabled: !audioBusy`，`next()` 里也加 audioBusy 拦截。
+- 故意**没动**学习卡 `CardView` 的左右滑动：它是「打开即自动朗读」，拿 audioBusy 拦滑动会让每张卡都滑不动。此条已写进注释，等 Han 确认是否也要拦。
+- 错误消息：新增 `service/SystemSettings.ets` —— `openNotificationSettings(context)` 先试 `systemui_notification_settings`，失败退到 `application_info_entry`（带本包 bundleName），两者都失败返回 false。
+  - `MessagesView`：`error` 的 `hasAction` 改为 true，点击走 `onOpenSystemSettings`；`Index.openSystemSettings()` 在拿不到 context 或跳转失败时给出手动路径的 toast。
+- 风险如实记：按钮置灰依赖 `audioBusy` 能正常回落。若 TTS 终态回调丢了，按钮会一直灰——退路是右上角「关闭 / 返回」。之前的 watchdog 因误伤长句被回滚，本次未重启它。
+- 验证：422 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；改动文件无诊断。
+- 真机待验：① 朗读进行中点「下一个」是否置灰、读完是否恢复；② 填空/拼写答题后自动读词期间同理；③ 音标练习卡同理；④ 点「Reminder failed」能否跳系统通知设置，拿不到时是否有手动提示。
+
+#### 巩固计数键粒度错误（已修，待真机）
+
+- 现象：短时巩固做完后提醒消失、首页「短时复习」次数不涨、也没有完成消息。
+- 根因：`finalizeQuiz` 给巩固轮用的计数键是 `step`（1 或 2），**没带学习轮次**。同一天第二轮的第一次巩固仍然用 `#1#consolidation#done`，`claimRoundCount` 直接判重返回 false；而 `completeFirst` 在该 if 之外照常执行 → 阶段进到 waiting30 → 提醒按 due=false 被删 → 用户看到「提醒没了、次数没涨、无完成消息」三个现象同时发生。
+- 改法：计数序号改为 `学习轮次 × 10 + step`（`12` = 第 1 轮第 2 次，`21` = 第 2 轮第 1 次）。`step` 只会是 1/2，乘 10 后不会与其它轮次撞车；类型仍是数字，`roundCountKey` 不需改。
+- 副作用确认：`dayState.rounds` 仍每步 +1（不进 `study_rounds`），首页「第 N/M 轮」不受影响；`consolidationDoneCount` 只数 `${userId}|${day}#…#consolidation#done`，新键格式照样命中。
+- 单测：`done_count_reads_todays_counted_keys` 改为断言新键格式（同日 3 次、跨日/跨用户隔离）→ 422 全绿。
+- **仍存在的设计限制（需 Han 定）**：巩固链每个用户只有一份，新一轮学习会**替换**旧链。若上一轮的第二次提醒还没到点（首次完成后 30 分钟内就开始下一轮），那条待发提醒会被静默丢弃。要保留每轮的两次提醒，得把链改成每轮一条（`chainOf` → 多条、提醒行也要按轮分 kind），属于模型改造。
+
 ## 遗留待办
 
 ## 遗留待办

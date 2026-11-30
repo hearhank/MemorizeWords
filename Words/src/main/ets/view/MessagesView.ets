@@ -14,6 +14,8 @@ export struct MessagesView {
   onOpenReport: () => void = () => {};
   // 到点的短时巩固提醒：点开直接开始还没完成的那一次，会计入轮次
   onStartConsolidation: () => void = () => {};
+  // 错误消息可点：跳到系统设置（权限/通知）
+  onOpenSystemSettings: () => void = () => {};
 
   aboutToAppear(): void {
     this.store.syncNotices();
@@ -86,7 +88,7 @@ export struct MessagesView {
     if (kind === 'consolidation') {
       return this.store.canResumeConsolidation();
     }
-    return kind === 'review' || kind === 'backup' || kind === 'progress';
+    return kind === 'review' || kind === 'backup' || kind === 'progress' || kind === 'error';
   }
 
   private openMessage(kind: string): void {
@@ -104,6 +106,10 @@ export struct MessagesView {
     }
     if (kind === 'consolidation') {
       this.onStartConsolidation();
+      return;
+    }
+    if (kind === 'error') {
+      this.onOpenSystemSettings();
     }
   }
 

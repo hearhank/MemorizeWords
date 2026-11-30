@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { openNotificationSettings } from './../service/SystemSettings';
 import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, UserProfile, ItemKind, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { AudioFacade } from './../service/AudioFacade';
@@ -571,6 +572,27 @@ struct Index {
     this.applyOutcome(this.actions.consolidation());
   }
 
+  // 错误消息点击：先试通知设置，再退到应用信息页；都打不开就告知手动路径
+  private openSystemSettings(): void {
+    let context: common.UIAbilityContext | undefined = undefined;
+    try {
+      context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    } catch (error) {
+      context = undefined;
+    }
+    if (context === undefined) {
+      this.toast(this.t('Open system Settings > Notifications to allow alerts.',
+        '请在系统设置 › 通知 中允许 Memorize 发送提醒。'));
+      return;
+    }
+    openNotificationSettings(context).then((ok: boolean) => {
+      if (!ok) {
+        this.toast(this.t('Could not open system settings. Allow notifications for Memorize manually.',
+          '无法打开系统设置，请手动在 系统设置 › 通知 中允许 Memorize。'));
+      }
+    }).catch((): void => {});
+  }
+
   // 回到前台/切页时结算当天作答并刷新巩固链，再让 Today 重新计算提示
   onPageShow(): void {
     if (!this.ready) {
@@ -1038,7 +1060,8 @@ struct Index {
             this.route = ROUTE_REPORT;
             this.bump();
           },
-          onStartConsolidation: () => this.startConsolidation()
+          onStartConsolidation: () => this.startConsolidation(),
+          onOpenSystemSettings: () => this.openSystemSettings()
         })
       }
     }

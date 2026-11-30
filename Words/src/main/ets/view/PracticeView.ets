@@ -886,7 +886,7 @@ export struct PracticeView {
       Column() {
         AppButton({
           label: this.t('Next', '下一个'),
-          isEnabled: this.qAnswered,
+          isEnabled: this.qAnswered && !this.audioBusy,
           onTap: () => this.next(true)
         })
       }
@@ -1026,10 +1026,11 @@ export struct PracticeView {
 
       // 填错时在下方直接给出正确单词与音标
       this.revealSlot()
-      // 同一个按钮只切文案与动作：作答前是「检查」，作答后是「下一个」，不重建节点
+      // 同一个按钮只切文案与动作：作答前是「检查」，作答后是「下一个」，不重建节点。
+      // 作答后如果还在放音，下一个置灰：没播完不许换题
       AppButton({
         label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
-        isEnabled: this.qAnswered || this.assembledWord().trim().length > 0,
+        isEnabled: this.qAnswered ? !this.audioBusy : this.assembledWord().trim().length > 0,
         onTap: () => {
           if (this.qAnswered) {
             this.next(true);
@@ -1063,7 +1064,7 @@ export struct PracticeView {
       this.revealSlot()
       AppButton({
         label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
-        isEnabled: this.qAnswered || this.typed.trim().length > 0,
+        isEnabled: this.qAnswered ? !this.audioBusy : this.typed.trim().length > 0,
         onTap: () => {
           if (this.qAnswered) {
             this.next(true);

@@ -236,17 +236,19 @@ export default function consolidationTest() {
       expect(chain.pack.length).assertEqual(2);
     });
 
-    // 首页状态区显示的当天短时复习次数只看计数键，不受链被替换影响
+    // 首页状态区显示的当天短时复习次数只看计数键，不受链被替换影响。
+    // 键里的序号是「学习轮次 × 10 + 第几次」，所以同一天每轮的两步各自算一次。
     it('done_count_reads_todays_counted_keys', 0, () => {
       const state = createEmptyState();
       state.countedRounds = [
-        `${USER}|${DAY}#1#consolidation#done`,
-        `${USER}|${DAY}#2#consolidation#done`,
+        `${USER}|${DAY}#11#consolidation#done`,
+        `${USER}|${DAY}#12#consolidation#done`,
+        `${USER}|${DAY}#21#consolidation#done`,
         `${USER}|${DAY}#1#normal#done`,
-        `${USER}|2026-01-02#1#consolidation#done`,
-        `u2|${DAY}#1#consolidation#done`
+        `${USER}|2026-01-02#11#consolidation#done`,
+        `u2|${DAY}#11#consolidation#done`
       ];
-      expect(consolidationDoneCount(state, USER, DAY)).assertEqual(2);
+      expect(consolidationDoneCount(state, USER, DAY)).assertEqual(3);
       expect(consolidationDoneCount(state, USER, '2026-01-02')).assertEqual(1);
       expect(consolidationDoneCount(state, 'u2', DAY)).assertEqual(1);
       expect(consolidationDoneCount(state, 'u3', DAY)).assertEqual(0);
