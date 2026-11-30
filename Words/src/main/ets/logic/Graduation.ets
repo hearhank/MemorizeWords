@@ -10,12 +10,13 @@ export const GRADUATE_PASS_DAYS: number = 3;
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
 
 // 抽查占每轮卡位的比例与单轮上限
-export const SPOT_RATIO: number = 0.2;
 export const SPOT_PER_ROUND: number = 2;
 // 抽查比例的允许区间与默认值（百分比）
 export const SPOT_RATIO_MIN: number = 5;
 export const SPOT_RATIO_MAX: number = 60;
 export const SPOT_RATIO_DEFAULT: number = 20;
+// 设置页的调节步长：按 5% 一档
+export const SPOT_RATIO_STEP: number = 5;
 
 export function ensureGraduated(state: AppState, userId: string, wordKey: string): GraduatedWord {
   const existing = graduatedOf(state, userId, wordKey);

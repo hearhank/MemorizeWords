@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, ConsolidationChain, ConsolidationItem, DayState, ItemKind, createEmptyState } from '../main/ets/model/Models';
+import { AppState, ConsolidationChain, ConsolidationItem, ItemKind, createEmptyState } from '../main/ets/model/Models';
 import { itemStateOf, settleDay, tallyAttempt, typeScoreOf } from '../main/ets/logic/Score';
 import {
   STAGE_DONE,
@@ -7,28 +7,25 @@ import {
   STAGE_WAITING5,
   chainActionable,
   chainForRound,
-  chainOf,
   chainRoundOf,
   chainsOf,
   completeFirst,
   completeSecond,
   consolidationKindOf,
-  consolidationRoundKey,
   consolidationDoneCount,
   consolidationPack,
-  countConsolidationRound,
   firstPromptDue,
-  isConsolidationKind,
   markFirstStarted,
   markSecondStarted,
+  parseConsolidationKind,
   promptStateOf,
   PROMPT_FIRST,
   PROMPT_NONE,
   PROMPT_SECOND,
-  roundOfConsolidationKind,
   secondPromptAt,
   secondPromptDue,
-  startConsolidation
+  startConsolidation,
+  stepOf
 } from '../main/ets/logic/Consolidation';
 
 const USER = 'u1';
@@ -47,8 +44,9 @@ function candidates(): ConsolidationItem[] {
   return [wordItem('cat', 'meaning'), phonemeItem('æ'), wordItem('dog', 'spelling')];
 }
 
-function start(state: AppState, roundIndex: number = 1, roundEndAt: number = 0, size: number = 0): ConsolidationChain | null {
-  return startConsolidation(state, USER, DAY, roundIndex, roundEndAt, candidates(), size, [], false, () => 0.5);
+function start(state: AppState, roundIndex: number = 1, roundEndAt: number = 0, size: number = 0,
+  day: string = DAY): ConsolidationChain | null {
+  return startConsolidation(state, USER, day, roundIndex, roundEndAt, candidates(), size, [], false, () => 0.5);
 }
 
 function mustChain(chain: ConsolidationChain | null): ConsolidationChain {
@@ -67,7 +65,7 @@ export default function consolidationTest() {
       // 整轮全量：三个候选全部进包
       expect(chain.pack.length).assertEqual(3);
       expect(chain.firstDoneAt).assertEqual(0);
-      expect(chainOf(state, USER) === undefined).assertFalse();
+      expect(chainsOf(state, USER).length).assertEqual(1);
     });
 
     // 每轮一条链：新一轮不会把上一轮还没发完的提醒挤掉
@@ -80,8 +78,8 @@ export default function consolidationTest() {
       expect(chainsOf(state, USER).length).assertEqual(2);
       // 降序：最近的轮次排最前
       expect(chainRoundOf(chainsOf(state, USER)[0])).assertEqual(2);
-      expect(chainForRound(state, USER, 1) === first).assertTrue();
-      expect(chainForRound(state, USER, 2) === second).assertTrue();
+      expect(chainForRound(state, USER, DAY, 1) === first).assertTrue();
+      expect(chainForRound(state, USER, DAY, 2) === second).assertTrue();
     });
 
     it('same_round_reuses_existing_chain', 0, () => {
@@ -100,30 +98,49 @@ export default function consolidationTest() {
       completeSecond(first);
       expect(first.stage).assertEqual(STAGE_DONE);
       start(state, 2);
-      expect(chainForRound(state, USER, 1) === undefined).assertTrue();
-      expect(chainForRound(state, USER, 2) === undefined).assertFalse();
+      expect(chainForRound(state, USER, DAY, 1) === undefined).assertTrue();
+      expect(chainForRound(state, USER, DAY, 2) === undefined).assertFalse();
     });
 
-    // 提醒行 kind 带轮次：一轮一行，多轮提醒可以并存且互不覆盖
+    // 轮次号每天从 1 重来：只按轮次取链会让昨天第 N 轮被今天第 N 轮撞掉
+    it('cross_day_rounds_do_not_collide', 0, () => {
+      const state = createEmptyState();
+      const day1 = mustChain(start(state, 2, 0, 0, '2026-01-01'));
+      const day2 = mustChain(start(state, 2, 0, 0, '2026-01-02'));
+      expect(day1 === day2).assertFalse();
+      expect(chainForRound(state, USER, '2026-01-01', 2) === day1).assertTrue();
+      expect(chainForRound(state, USER, '2026-01-02', 2) === day2).assertTrue();
+      expect(chainsOf(state, USER).length).assertEqual(2);
+    });
+
+    // 提醒行 kind 带日期 + 轮次：一轮一行，多轮提醒可以同时存在（归属人走消息的 userId 列）
     it('consolidation_kind_roundtrips', 0, () => {
-      expect(consolidationKindOf(3)).assertEqual('consolidation-3');
-      expect(roundOfConsolidationKind('consolidation-3')).assertEqual(3);
-      expect(roundOfConsolidationKind('consolidation-12')).assertEqual(12);
-      // 旧版本的单数 kind 仍能识别，但没有轮次信息
-      expect(isConsolidationKind('consolidation')).assertTrue();
-      expect(roundOfConsolidationKind('consolidation')).assertEqual(-1);
-      // 非巩固提醒不能被误判
-      expect(isConsolidationKind('consolidation-done')).assertFalse();
-      expect(isConsolidationKind('review')).assertFalse();
-      expect(roundOfConsolidationKind('consolidation-x')).assertEqual(-1);
-      expect(roundOfConsolidationKind('consolidation-')).assertEqual(-1);
+      const kind = consolidationKindOf(DAY, 3);
+      const ref = parseConsolidationKind(kind);
+      expect(ref === undefined).assertFalse();
+      if (ref) {
+        expect(ref.day).assertEqual(DAY);
+        expect(ref.round).assertEqual(3);
+      }
+      // 完成记录、旧版单数 kind、旧版带用户的 kind 都解析不出完整身份
+      expect(parseConsolidationKind('consolidation-done') === undefined).assertTrue();
+      expect(parseConsolidationKind('consolidation') === undefined).assertTrue();
+      expect(parseConsolidationKind('review') === undefined).assertTrue();
+      expect(parseConsolidationKind(`consolidation|${USER}|${DAY}|3`) === undefined).assertTrue();
+      expect(parseConsolidationKind(`consolidation|${DAY}|x`) === undefined).assertTrue();
+      expect(parseConsolidationKind(`consolidation|${DAY}|`) === undefined).assertTrue();
+      // 同一天不同轮次、同轮次不同天都必须区分开
+      expect(consolidationKindOf(DAY, 3) === consolidationKindOf(DAY, 4)).assertFalse();
+      expect(consolidationKindOf('2026-01-02', 3) === kind).assertFalse();
     });
 
     it('actionable_covers_both_waiting_stages_only', 0, () => {
       const chain = mustChain(start(createEmptyState(), 1));
       expect(chainActionable(chain)).assertTrue();
+      expect(stepOf(chain)).assertEqual(1);
       completeFirst(chain, 10 * MIN);
       expect(chainActionable(chain)).assertTrue();
+      expect(stepOf(chain)).assertEqual(2);
       completeSecond(chain);
       expect(chainActionable(chain)).assertFalse();
     });
@@ -135,8 +152,8 @@ export default function consolidationTest() {
       const second = mustChain(start(state, 2, 20 * MIN));
       completeFirst(first, 10 * MIN);
       // 第 1 轮第二次到点（10 + 30），第 2 轮第一次也到点（20 + 5）
-      expect(promptStateOf(chainForRound(state, USER, 1), 41 * MIN)).assertEqual(PROMPT_SECOND);
-      expect(promptStateOf(chainForRound(state, USER, 2), 41 * MIN)).assertEqual(PROMPT_FIRST);
+      expect(promptStateOf(chainForRound(state, USER, DAY, 1), 41 * MIN)).assertEqual(PROMPT_SECOND);
+      expect(promptStateOf(chainForRound(state, USER, DAY, 2), 41 * MIN)).assertEqual(PROMPT_FIRST);
       expect(second.stage).assertEqual(STAGE_WAITING5);
     });
 
@@ -214,29 +231,6 @@ export default function consolidationTest() {
       if (item) {
         expect(item.showCount).assertEqual(3);
       }
-    });
-
-    it('consolidation_round_counts_once_and_keeps_study_rounds', 0, () => {
-      const day: DayState = {
-        key: `${USER}|${DAY}`,
-        userId: USER,
-        date: DAY,
-        sessions: 1,
-        rounds: 1,
-        studyRounds: 1,
-        newIntroduced: 0,
-        phonemes: [],
-        phonemesShown: [],
-        phonemesSettled: 0
-      };
-      const counted: string[] = [];
-      const key = consolidationRoundKey(DAY, 1);
-      expect(countConsolidationRound(day, key, counted)).assertTrue();
-      expect(day.rounds).assertEqual(2);
-      expect(day.studyRounds).assertEqual(1);
-      expect(day.sessions).assertEqual(1);
-      expect(countConsolidationRound(day, key, counted)).assertFalse();
-      expect(day.rounds).assertEqual(2);
     });
 
     it('consolidation_answers_join_daily_settlement', 0, () => {

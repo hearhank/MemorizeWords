@@ -291,8 +291,11 @@ export interface Settings {
 // 应用内消息：只在 24 小时内保留，用于 Today 页消息条和消息中心
 export interface AppMessage {
   id: string;
-  // review / backup / progress / result / error
+  // review / backup / progress / consolidation-done / result / error；
+  // 短时巩固提醒是 consolidation|<日期>|<轮次>，详见 logic/Consolidation
   kind: string;
+  // 消息归属的学习者：提醒去重与清理都按人分，空串表示与账号无关（如自动上报的异常）
+  userId: string;
   title: string;
   body: string;
   createdAt: number;

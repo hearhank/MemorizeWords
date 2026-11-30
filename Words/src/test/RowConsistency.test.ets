@@ -155,7 +155,8 @@ function cursor(): Cursor {
 }
 
 function appMessage(): AppMessage {
-  return { id: 'm1', kind: 'review', title: 'Review', body: 'Tap to review', createdAt: 12, read: false };
+  return { id: 'm1', kind: 'review', userId: 'u1', title: 'Review', body: 'Tap to review', createdAt: 12,
+    read: false };
 }
 
 function dictEntry(): DictEntry {

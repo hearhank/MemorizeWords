@@ -1,4 +1,8 @@
 import { common, Want } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+
+const DOMAIN = 0x0100;
+const TAG = 'MemorizeSystemSettings';
 
 // 本应用的 bundleName；打开「应用信息」页时要带进去
 const APP_BUNDLE: string = 'com.chenhan.Memorize';
@@ -30,6 +34,8 @@ async function tryOpen(context: common.UIAbilityContext, want: Want): Promise<bo
     await context.startAbility(want);
     return true;
   } catch (error) {
+    // 不同 ROM 的设置应用不一定同名：哪一种 intent 失败必须留痕，否则「都打不开」无从排查
+    hilog.warn(DOMAIN, TAG, 'open settings failed %{public}s', `${error}`);
     return false;
   }
 }

@@ -138,6 +138,12 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.messages) {
     state.messages = [];
   }
+  // 旧备份里的消息没有归属人：补空串，否则提醒去重/清理会漏掉它们
+  for (const message of state.messages) {
+    if (message.userId === undefined) {
+      message.userId = '';
+    }
+  }
   if (!state.sessionSnapshot) {
     state.sessionSnapshot = '';
   }

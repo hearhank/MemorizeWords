@@ -66,9 +66,14 @@ export struct CardView {
     return this.cardIndex + 1 < this.cardTotal;
   }
 
+  // 该方向能不能翻：两侧箭头与滑动共用这一处判断
+  private allows(forward: boolean): boolean {
+    return forward ? this.canNext() : this.canPrev();
+  }
+
   // 播放中的滑动一律不放行：新卡会立即自动朗读，两张卡的读音会叠在一起
   private step(delta: number): void {
-    if (delta > 0 ? !this.canNext() : !this.canPrev()) {
+    if (!this.allows(delta > 0)) {
       return;
     }
     if (this.audioBusy) {
@@ -80,7 +85,7 @@ export struct CardView {
 
   // 箭头只作提示：不可滑或正在播音时置淡，占位不变（不写 if，避免布局跳动）
   private arrowOpacity(forward: boolean): number {
-    if (forward ? !this.canNext() : !this.canPrev()) {
+    if (!this.allows(forward)) {
       return 0;
     }
     return this.audioBusy ? 0.2 : 0.5;

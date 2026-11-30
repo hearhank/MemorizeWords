@@ -12,7 +12,7 @@ import {
 } from '../main/ets/logic/Scheduler';
 import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord, tallyAttempt } from '../main/ets/logic/Score';
 import { applyRecheckResult, applySpotResult, ensureGraduated } from '../main/ets/logic/Graduation';
-import { CONSOLIDATION_SAMPLE, chainOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
+import { CONSOLIDATION_SAMPLE, chainsOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
 import { claimRoundCount } from '../main/ets/logic/Scheduler';
 
 const USER = 'u1';
@@ -397,7 +397,7 @@ export default function schedulerFlowTest() {
       if (chain) {
         completeFirst(chain, now + 6 * 60 * 1000);
         completeSecond(chain);
-        const stored = chainOf(state, USER);
+        const stored = chainsOf(state, USER)[0];
         expect(stored === undefined).assertFalse();
         if (stored) {
           expect(stored.stage).assertEqual('done');

@@ -1,15 +1,34 @@
-import { AppMessage, UserProfile } from '../../model/Models';
+import { AppMessage, ConsolidationChain, UserProfile } from '../../model/Models';
 import {
+  NoticeSpec,
   appendMessage,
+  dropNotice,
   pruneMessages as pruneMessageList,
   sortedMessages,
-  unreadCount,
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
 import { spotDueCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
-import { PROMPT_FIRST, PROMPT_SECOND, chainRoundOf, chainsOf, consolidationKindOf, isConsolidationKind,
-  promptStateOf } from '../../logic/Consolidation';
+import { CONSOLIDATION_KIND, PROMPT_NONE, PROMPT_SECOND, chainRoundOf, chainsOf, consolidationKindOf,
+  parseConsolidationKind, promptStateOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
+
+// 巩固提醒的标题：只有到点时才非空，消息中心与首页消息条共用一份，避免两处文案跑偏
+function consolidationPromptTitle(chain: ConsolidationChain, now: number, zh: boolean): string {
+  const promptState = promptStateOf(chain, now);
+  if (promptState === PROMPT_NONE) {
+    return '';
+  }
+  const round = chainRoundOf(chain);
+  if (promptState === PROMPT_SECOND) {
+    return zh ? `第${round}轮 · 第 2 次短时巩固` : `Round ${round} · second quick review`;
+  }
+  return zh ? `第${round}轮 · 该做短时巩固了` : `Round ${round} · quick review ready`;
+}
+
+function consolidationPromptBody(zh: boolean): string {
+  return zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
+    : 'Go over the last round once more; it makes the words stick.';
+}
 
 // 应用内消息与持续提醒；统一异常上报也落在这里
 export class MessageStore {
@@ -23,18 +42,32 @@ export class MessageStore {
     return pruneMessageList(this.host.state, now);
   }
 
+  // 只给当前学习者看自己的消息；userId 为空的（自动上报的异常）与账号无关，对谁都可见
+  private visibleToActive(message: AppMessage): boolean {
+    return message.userId.length === 0 || message.userId === this.host.state.activeUserId;
+  }
+
   messagesIn24h(): AppMessage[] {
-    return sortedMessages(this.host.state, Date.now());
+    return sortedMessages(this.host.state, Date.now()).filter((message: AppMessage) =>
+      this.visibleToActive(message));
   }
 
   unreadMessageCount(): number {
-    return unreadCount(this.host.state, Date.now());
+    const now = Date.now();
+    let count = 0;
+    for (const message of sortedMessages(this.host.state, now)) {
+      if (!message.read && this.visibleToActive(message)) {
+        count += 1;
+      }
+    }
+    return count;
   }
 
+  // 只看自己的：否则进一次消息中心会把另一个学习者的未读一并标读，首页提醒随之消失
   markMessagesRead(): void {
     let changed = this.pruneMessages(Date.now());
     for (const message of this.host.state.messages) {
-      if (!message.read) {
+      if (!message.read && this.visibleToActive(message)) {
         message.read = true;
         changed = true;
       }
@@ -44,18 +77,17 @@ export class MessageStore {
     }
   }
 
-  // 记录一条消息；只有 error 会按内容去重（见 MessageCenter.appendMessage）
+  // 记录一条消息；只有 error 会按内容去重（见 MessageCenter.appendMessage）。
+  // 归属当前学习者：提醒去重与清理都按人分
   logMessage(kind: string, title: string, body: string): void {
-    if (appendMessage(this.host.state, kind, title, body, Date.now())) {
+    const userId = this.host.state.activeUserId;
+    if (appendMessage(this.host.state, kind, userId, title, body, Date.now())) {
       this.host.save();
     }
   }
 
-  private upsertNotice(kind: string, active: boolean, title: string, body: string,
-    doneTitle: string, doneBody: string, unreadWhenActivated: boolean = false,
-    removeWhenResolved: boolean = false): boolean {
-    return upsertNoticeEntry(this.host.state, kind, active, title, body, doneTitle, doneBody, Date.now(),
-      unreadWhenActivated, removeWhenResolved);
+  private upsertNotice(spec: NoticeSpec): boolean {
+    return upsertNoticeEntry(this.host.state, spec, Date.now());
   }
 
   private activeUser(): UserProfile | undefined {
@@ -73,56 +105,73 @@ export class MessageStore {
     }
     const words = ungraduatedCount(this.host.state, user.id);
     const spots = spotDueCount(this.host.state, user.id, now);
-    if (this.upsertNotice('review', words + spots > 0,
-      zh ? '该复习了' : 'Time to review',
-      zh ? `${words} 个词未毕业、${spots} 个词待抽查，点击开始复习。`
+    if (this.upsertNotice({
+      kind: 'review',
+      userId: user.id,
+      active: words + spots > 0,
+      title: zh ? '该复习了' : 'Time to review',
+      body: zh ? `${words} 个词未毕业、${spots} 个词待抽查，点击开始复习。`
         : `${words} words in progress and ${spots} due for a check. Tap to review.`,
-      zh ? '复习已完成' : 'Review done',
-      zh ? '当前没有待学习的词。' : 'Nothing is waiting right now.')) {
+      doneTitle: zh ? '复习已完成' : 'Review done',
+      doneBody: zh ? '当前没有待学习的词。' : 'Nothing is waiting right now.'
+    })) {
       changed = true;
     }
-    if (this.upsertNotice('backup', needsBackupReminder(this.host.state, now),
-      zh ? '该备份了' : 'Backup reminder',
-      zh ? '很久没有导出备份了，建议现在备份一次。'
+    if (this.upsertNotice({
+      kind: 'backup',
+      userId: user.id,
+      active: needsBackupReminder(this.host.state, now),
+      title: zh ? '该备份了' : 'Backup reminder',
+      body: zh ? '很久没有导出备份了，建议现在备份一次。'
         : 'No recent backup. Export one to keep your data safe.',
-      zh ? '备份已完成' : 'Backup done',
-      zh ? '最近已经导出过备份。' : 'A recent backup exists.')) {
+      doneTitle: zh ? '备份已完成' : 'Backup done',
+      doneBody: zh ? '最近已经导出过备份。' : 'A recent backup exists.'
+    })) {
       changed = true;
     }
     // 短时巩固取代了首页的提示条：到点就在这里留一条消息，点开直接开始巩固。
-    // 每轮一条链、一条提醒：kind 带轮次，upsertNotice 按 kind 去重，多轮提醒可以并存。
+    // 每轮一条链、一条提醒：kind 带日期与轮次，同用户的提醒按 kind 去重，多轮并存。
     // 提醒不再按天/按时间失效：链还在一直提醒，用户什么时候看到都能练。
     const liveKinds: string[] = [];
     for (const chain of chainsOf(this.host.state, user.id)) {
-      const promptState = promptStateOf(chain, now);
-      if (promptState !== PROMPT_FIRST && promptState !== PROMPT_SECOND) {
+      const title = consolidationPromptTitle(chain, now, zh);
+      if (title.length === 0) {
         continue;
       }
-      const round = chainRoundOf(chain);
-      const kind = consolidationKindOf(round);
+      const kind = consolidationKindOf(chain.day, chainRoundOf(chain));
       liveKinds.push(kind);
-      // 标题带轮次与第几次：提醒重新到期时文案会变，upsertNotice 才能把它重新标为未读
-      const title = promptState === PROMPT_SECOND
-        ? (zh ? `第${round}轮 · 第 2 次短时巩固` : `Round ${round} · second quick review`)
-        : (zh ? `第${round}轮 · 该做短时巩固了` : `Round ${round} · quick review ready`);
-      if (this.upsertNotice(kind, true, title,
-        zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
-          : 'Go over the last round once more; it makes the words stick.',
-        zh ? '短时巩固已完成' : 'Quick review done',
-        zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.', true, true)) {
+      if (this.upsertNotice({
+        kind: kind,
+        userId: user.id,
+        active: true,
+        title: title,
+        body: consolidationPromptBody(zh),
+        doneTitle: zh ? '短时巩固已完成' : 'Quick review done',
+        doneBody: zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.',
+        unreadWhenActivated: true,
+        removeWhenResolved: true
+      })) {
         changed = true;
       }
     }
-    // 链已完成或被裁掉的轮次，提醒行必须删掉，否则会留下点不动的僵尸行
+    // 链已完成或被裁掉的轮次，提醒行必须删掉，否则会留下点不动的僵尸行。
+    // 只看本用户的行：别的学习者的提醒不归这里管。
     const staleKinds: string[] = [];
     for (const message of this.host.state.messages) {
-      if (isConsolidationKind(message.kind) && !liveKinds.includes(message.kind) &&
-        !staleKinds.includes(message.kind)) {
-        staleKinds.push(message.kind);
+      if (message.userId !== user.id) {
+        continue;
       }
+      const legacy = message.kind === CONSOLIDATION_KIND;
+      if (!legacy && parseConsolidationKind(message.kind) === undefined) {
+        continue;
+      }
+      if (liveKinds.includes(message.kind) || staleKinds.includes(message.kind)) {
+        continue;
+      }
+      staleKinds.push(message.kind);
     }
     for (const kind of staleKinds) {
-      if (this.upsertNotice(kind, false, '', '', '', '', true, true)) {
+      if (dropNotice(this.host.state, kind, user.id)) {
         changed = true;
       }
     }

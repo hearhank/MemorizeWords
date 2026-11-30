@@ -1,4 +1,4 @@
-import { AppState, ConsolidationChain, ConsolidationItem, DayState, ItemKind } from '../model/Models';
+import { AppState, ConsolidationChain, ConsolidationItem, ItemKind } from '../model/Models';
 
 // 巩固链状态
 export const STAGE_WAITING5: string = 'waiting5';
@@ -33,10 +33,6 @@ function shuffle(items: ConsolidationItem[], random: () => number): Consolidatio
     copy[j] = tmp;
   }
   return copy;
-}
-
-export function chainOf(state: AppState, userId: string): ConsolidationChain | undefined {
-  return state.consolidation.find((chain: ConsolidationChain) => chain.userId === userId);
 }
 
 function itemKeyOf(item: ConsolidationItem): string {
@@ -97,7 +93,7 @@ export function chainRoundOf(chain: ConsolidationChain): number {
   return roundIndexOf(chain);
 }
 
-// 每轮一条链：按轮次降序，最近学的轮次排在最前
+// 每轮一条链：按本轮结束时间降序，最近学的轮次排在最前
 export function chainsOf(state: AppState, userId: string): ConsolidationChain[] {
   const list: ConsolidationChain[] = [];
   for (const chain of state.consolidation) {
@@ -105,15 +101,20 @@ export function chainsOf(state: AppState, userId: string): ConsolidationChain[] 
       list.push(chain);
     }
   }
-  list.sort((a: ConsolidationChain, b: ConsolidationChain) => roundIndexOf(b) - roundIndexOf(a));
+  // 先按本轮结束时间，再按轮次：同一时刻创建的用例（roundEndAt 都是 0）也要有稳定顺序
+  list.sort((a: ConsolidationChain, b: ConsolidationChain) => {
+    const byEnd = b.roundEndAt - a.roundEndAt;
+    return byEnd !== 0 ? byEnd : roundIndexOf(b) - roundIndexOf(a);
+  });
   return list;
 }
 
-// 按轮次精确取链：完成结算与提醒点击都必须走这里，不能取「最近一条」
-export function chainForRound(state: AppState, userId: string,
+// 按「用户 + 日期 + 轮次」精确取链。轮次号每天从 1 重来，
+// 只按轮次取会让昨天第 N 轮的链被今天的第 N 轮撞掉。
+export function chainForRound(state: AppState, userId: string, day: string,
   roundIndex: number): ConsolidationChain | undefined {
   return state.consolidation.find((chain: ConsolidationChain) =>
-    chain.userId === userId && roundIndexOf(chain) === roundIndex);
+    chain.userId === userId && chain.day === day && roundIndexOf(chain) === roundIndex);
 }
 
 // 还能练：waiting5 / waiting30；done / expired 都不算
@@ -121,35 +122,61 @@ export function chainActionable(chain: ConsolidationChain): boolean {
   return chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
 }
 
-// 提醒行按轮次分 kind：一轮一行，多轮提醒可以同时存在。
-// 旧的单数 kind 仍被 isConsolidationKind 识别，老数据不会变成点不动的孤儿行。
+// 这一次巩固是第几次：进入 waiting30 说明第一次已经做完
+export function stepOf(chain: ConsolidationChain): number {
+  return chain.stage === STAGE_WAITING30 ? 2 : 1;
+}
+
+// 提醒行按「日期 + 轮次」分 kind：一轮一行，多轮提醒可以同时存在。
+// 学习者不进 kind——消息表已有 user_id 列，去重与清理按它分（旧版靠 kind 编用户，已废弃）。
 export const CONSOLIDATION_KIND: string = 'consolidation';
+const KIND_SEP: string = '|';
 
-export function consolidationKindOf(round: number): string {
-  return `${CONSOLIDATION_KIND}-${round}`;
+export interface ConsolidationRef {
+  day: string;
+  round: number;
 }
 
+export function consolidationKindOf(day: string, round: number): string {
+  return `${CONSOLIDATION_KIND}${KIND_SEP}${day}${KIND_SEP}${round}`;
+}
+
+// 解析失败返回 undefined。旧版本的单数 'consolidation'、带用户的旧格式、
+// 以及完成记录 'consolidation-done' 都解析不出来——调用方据此判断「这条提醒已经无处可去」。
+export function parseConsolidationKind(kind: string): ConsolidationRef | undefined {
+  const parts = kind.split(KIND_SEP);
+  if (parts.length !== 3 || parts[0] !== CONSOLIDATION_KIND) {
+    return undefined;
+  }
+  if (parts[1].length === 0) {
+    return undefined;
+  }
+  const round = digitValue(parts[2]);
+  if (round < 0) {
+    return undefined;
+  }
+  return { day: parts[1], round: round };
+}
+
+// 只有能解析出完整身份的行才是「某一轮的巩固提醒」
 export function isConsolidationKind(kind: string): boolean {
-  // 不能只看前缀：完成记录用的是 'consolidation-done'，误判成提醒会被清理逻辑删掉
-  return kind === CONSOLIDATION_KIND || roundOfConsolidationKind(kind) >= 0;
+  return parseConsolidationKind(kind) !== undefined;
 }
 
-// 从 kind 反解轮次；不是巩固提醒或解析失败返回 -1（调用方回退到「最近一条可练的链」）
-export function roundOfConsolidationKind(kind: string): number {
-  const prefix = `${CONSOLIDATION_KIND}-`;
-  if (!kind.startsWith(prefix)) {
+// 手写逐字符校验：Number('') 返 0、Number(' 3') 返 3，脏 kind 会被当成合法轮次
+function digitValue(text: string): number {
+  if (text.length === 0) {
     return -1;
   }
-  const rest = kind.substring(prefix.length);
   let parsed = 0;
-  for (let i = 0; i < rest.length; i++) {
-    const code = rest.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
     if (code < 48 || code > 57) {
       return -1;
     }
     parsed = parsed * 10 + (code - 48);
   }
-  return rest.length === 0 ? -1 : parsed;
+  return parsed;
 }
 
 // 已完成的链不再需要：计数走 countedRounds，完成消息已单独入消息中心
@@ -178,8 +205,8 @@ export function startConsolidation(
   singleRoundDay: boolean,
   random?: () => number
 ): ConsolidationChain | null {
-  const existing = chainForRound(state, userId, roundIndex);
-  if (existing && existing.day === day && existing.stage !== STAGE_EXPIRED) {
+  const existing = chainForRound(state, userId, day, roundIndex);
+  if (existing && existing.stage !== STAGE_EXPIRED) {
     return existing;
   }
   const chain: ConsolidationChain = {
@@ -193,7 +220,7 @@ export function startConsolidation(
   };
   pruneFinishedChains(state, userId);
   if (existing) {
-    // 同轮次但跨天重学：原地换掉，不另起一条
+    // 同一天同一轮但已是 expired：原地换掉，不另起一条
     const index = state.consolidation.indexOf(existing);
     state.consolidation[index] = chain;
   } else {
@@ -269,25 +296,6 @@ export function completeSecond(chain: ConsolidationChain): void {
     return;
   }
   chain.stage = STAGE_DONE;
-}
-
-// 巩固轮计数键：day#consolidation#1|2
-export function consolidationRoundKey(day: string, index: number): string {
-  return `${day}#consolidation#${index}`;
-}
-
-export function shouldCountRound(countedKeys: string[], key: string): boolean {
-  return !countedKeys.includes(key);
-}
-
-// 巩固完成计入总轮次 rounds，不影响受每日上限约束的 study_rounds
-export function countConsolidationRound(day: DayState, key: string, countedKeys: string[]): boolean {
-  if (!shouldCountRound(countedKeys, key)) {
-    return false;
-  }
-  day.rounds += 1;
-  countedKeys.push(key);
-  return true;
 }
 
 // 今天已完成的短时巩固次数：计数据键形如 用户|日期#序号#consolidation#done

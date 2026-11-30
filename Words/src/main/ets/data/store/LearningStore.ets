@@ -64,8 +64,6 @@ import {
 import { markWordShown } from '../../logic/Queue';
 import { applyRecheckResult, applySpotResult } from '../../logic/Graduation';
 import {
-  STAGE_WAITING30,
-  STAGE_WAITING5,
   chainActionable,
   chainForRound,
   chainRoundOf,
@@ -73,7 +71,8 @@ import {
   completeFirst,
   completeSecond,
   markFirstStarted,
-  markSecondStarted
+  markSecondStarted,
+  stepOf
 } from '../../logic/Consolidation';
 import { applyToGraduatedWord, applyToItemState, applyToPhonemeState } from '../../logic/ErrorStats';
 import {
@@ -1121,10 +1120,10 @@ export class LearningStore {
     const dayState = getDayState(state, quiz.userId, day);
     const kind = quiz.roundKind !== undefined && quiz.roundKind.length > 0 ? quiz.roundKind : 'normal';
     if (kind === 'consolidation') {
-      // 必须按轮次取链：每轮一条链后，「最近一条」不再等于「本次练习所属的那条」
+      // 必须按「日期 + 轮次」取链：每轮一条链后，「最近一条」不再等于「本次练习所属的那条」
       const chain = this.chainForQuiz(quiz);
       if (chain) {
-        const step = chain.stage === STAGE_WAITING30 ? 2 : 1;
+        const step = stepOf(chain);
         const chainRound = chainRoundOf(chain);
         // 计数键必须带学习轮次：step 只有 1/2，单靠它会让同一天第二轮起全被判重复，
         // 表现就是「巩固做完了、提醒没了、次数不涨、也没有完成消息」。
@@ -1181,29 +1180,31 @@ export class LearningStore {
   }
 
   // 只读判断：链还在就没完成，供消息中心决定提醒是否可点击。
-  // 每轮一条链，所以必须按轮次判；不传轮次时任意一条可练即可。
+  // 传了日期与轮次就精判那一条；不传时任意一条可练即可。
   // 链不再按天/按时间失效：用户什么时候看到就什么时候练。
-  canResumeConsolidation(userId: string, roundIndex: number = -1): boolean {
-    if (roundIndex >= 0) {
-      const chain = chainForRound(this.host.state, userId, roundIndex);
+  canResumeConsolidation(userId: string, day: string = '', roundIndex: number = -1): boolean {
+    if (day.length > 0 && roundIndex >= 0) {
+      const chain = chainForRound(this.host.state, userId, day, roundIndex);
       return chain !== undefined && chainActionable(chain);
     }
     return chainsOf(this.host.state, userId).some((chain) => chainActionable(chain));
   }
 
-  // 本次练习属于哪条链：优先按 quiz.roundIndex 精确匹配，
-  // 老快照没有轮次时退化到最近一条，保证已开始的练习还能正常结算
+  // 本次练习属于哪条链。用练习开始那一刻的日期，而不是 todayKey()：
+  // 跨零点完成时要回到链所属的那一天，否则算到今天的新链上。
   private chainForQuiz(quiz: QuizSession): ConsolidationChain | undefined {
     const state = this.host.state;
+    const day = dayKeyOf(quiz.startedAt);
     const round = quiz.roundIndex;
     if (round !== undefined && round >= 0) {
-      const exact = chainForRound(state, quiz.userId, round);
-      if (exact) {
-        return exact;
-      }
+      const exact = chainForRound(state, quiz.userId, day, round);
+      // 精确命中但已 done/expired：本轮已经结算过，不能再记一次，也不能换一条链凑数
+      return exact !== undefined && chainActionable(exact) ? exact : undefined;
     }
-    const list = chainsOf(state, quiz.userId);
-    return list.length === 0 ? undefined : list[0];
+    // 老快照没有轮次：只在同一天恰好唯一一条可练的链时才认，避免把结算记到别的轮次
+    const sameDay = chainsOf(state, quiz.userId).filter((chain: ConsolidationChain) =>
+      chain.day === day && chainActionable(chain));
+    return sameDay.length === 1 ? sameDay[0] : undefined;
   }
 
   // 巩固完成写入消息中心（只记完成，不记未完成）：step = 第几次，round = 学习轮次
@@ -1217,11 +1218,12 @@ export class LearningStore {
   }
 
   // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值。
-  // roundIndex 为提醒行带来的轮次；< 0 表示从其它入口进来，取最近一条可练的链。
-  startConsolidationQuiz(userId: string, roundIndex: number = -1, now: number = Date.now()): string {
+  // day + roundIndex 来自提醒行；day 为空表示从其它入口进来，取最近一条可练的链。
+  startConsolidationQuiz(userId: string, day: string = '', roundIndex: number = -1,
+    now: number = Date.now()): string {
     const state = this.host.state;
-    const chain = roundIndex >= 0
-      ? chainForRound(state, userId, roundIndex)
+    const chain = day.length > 0 && roundIndex >= 0
+      ? chainForRound(state, userId, day, roundIndex)
       : chainsOf(state, userId).find((item: ConsolidationChain) => chainActionable(item));
     if (!chain || !chainActionable(chain)) {
       return REASON_NO_CARDS;
@@ -1245,7 +1247,7 @@ export class LearningStore {
       return REASON_NO_CARDS;
     }
     // 点开始就锁定本次巩固：之后晚完成也都算完成
-    if (chain.stage === STAGE_WAITING5) {
+    if (stepOf(chain) === 1) {
       markFirstStarted(chain, now);
     } else {
       markSecondStarted(chain, now);

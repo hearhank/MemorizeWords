@@ -74,7 +74,10 @@ export const MILESTONE_DDL: string = `CREATE TABLE IF NOT EXISTS milestone (
   key TEXT, PRIMARY KEY (key))`;
 
 export const MESSAGE_DDL: string = `CREATE TABLE IF NOT EXISTS message (
-  id TEXT, kind TEXT, title TEXT, body TEXT, created_at INTEGER, read_flag INTEGER, PRIMARY KEY (id))`;
+  id TEXT, user_id TEXT, kind TEXT, title TEXT, body TEXT, created_at INTEGER, read_flag INTEGER, PRIMARY KEY (id))`;
+
+// 旧库补列：消息归属的学习者（提醒去重与清理按人分）
+export const MESSAGE_EXTRA_COLUMNS: string[] = ['user_id TEXT'];
 
 export const USER_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS user_word (
   word_key TEXT, word TEXT NOT NULL, ipa TEXT, ipa_us TEXT, pos TEXT,

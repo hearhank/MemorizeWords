@@ -229,11 +229,12 @@ export function milestoneRow(key: string): Record<string, string | number> {
   return { 'key': key };
 }
 
-export const MESSAGE_COLUMNS: string[] = ['id', 'kind', 'title', 'body', 'created_at', 'read_flag'];
+export const MESSAGE_COLUMNS: string[] = ['id', 'user_id', 'kind', 'title', 'body', 'created_at', 'read_flag'];
 
 export function messageRow(m: AppMessage): Record<string, string | number> {
   return {
     'id': m.id,
+    'user_id': m.userId,
     'kind': m.kind,
     'title': m.title,
     'body': m.body,

@@ -1075,6 +1075,19 @@ export const DEFAULT_SESSIONS_PER_DAY: number = 10;
 export const DEFAULT_NEW_WORDS_PER_DAY: number = 6;
 export const DEFAULT_PHONEMES_PER_DAY: number = 3;
 
+// 可调范围的唯一定义处：设置页的加减按钮与 dailySettings 的 clamp 必须同源，
+// 否则界面能调、实际被静默改回，用户只会觉得设置不生效。
+export const WORDS_PER_SESSION_MIN: number = 6;
+export const WORDS_PER_SESSION_MAX: number = 30;
+export const SESSIONS_PER_DAY_MIN: number = 1;
+export const SESSIONS_PER_DAY_MAX: number = 100;
+export const NEW_WORDS_PER_DAY_MIN: number = 0;
+export const NEW_WORDS_PER_DAY_MAX: number = 30;
+export const PHONEMES_PER_DAY_MIN: number = 0;
+export const PHONEMES_PER_DAY_MAX: number = 6;
+export const CONSOLIDATION_SIZE_MIN: number = 3;
+export const CONSOLIDATION_SIZE_MAX: number = 20;
+
 function clampSetting(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.floor(value)));
 }
@@ -1089,24 +1102,24 @@ export function dailySettings(state: AppState, userId: string): DailySettings {
   if (user) {
     // 旧语义里 0 表示未设置；这里按 0 回退默认值
     if (user.wordsPerSession !== undefined && user.wordsPerSession > 0) {
-      words = clampSetting(user.wordsPerSession, 6, 30);
+      words = clampSetting(user.wordsPerSession, WORDS_PER_SESSION_MIN, WORDS_PER_SESSION_MAX);
     }
     if (user.maxSessionsPerDay !== undefined && user.maxSessionsPerDay > 0) {
-      rounds = clampSetting(user.maxSessionsPerDay, 1, 100);
+      rounds = clampSetting(user.maxSessionsPerDay, SESSIONS_PER_DAY_MIN, SESSIONS_PER_DAY_MAX);
     }
     if (user.newWordsPerDay !== undefined && user.newWordsPerDay >= 0) {
-      newWords = clampSetting(user.newWordsPerDay, 0, 30);
+      newWords = clampSetting(user.newWordsPerDay, NEW_WORDS_PER_DAY_MIN, NEW_WORDS_PER_DAY_MAX);
     }
     if (user.phonemeEnabled !== undefined) {
       phonemeEnabled = user.phonemeEnabled;
     }
     if (user.phonemesPerDay !== undefined && user.phonemesPerDay >= 0) {
-      phonemes = clampSetting(user.phonemesPerDay, 0, 6);
+      phonemes = clampSetting(user.phonemesPerDay, PHONEMES_PER_DAY_MIN, PHONEMES_PER_DAY_MAX);
     }
   }
   const mode = state.settings.consolidationMode === CONSOLIDATION_SAMPLE
     ? CONSOLIDATION_SAMPLE : CONSOLIDATION_FULL;
-  const size = clampSetting(state.settings.consolidationSize, 3, 20);
+  const size = clampSetting(state.settings.consolidationSize, CONSOLIDATION_SIZE_MIN, CONSOLIDATION_SIZE_MAX);
   const spotRatioRaw = state.settings.spotRatio === undefined ? SPOT_RATIO_DEFAULT : state.settings.spotRatio;
   const spotRatio = clampSetting(spotRatioRaw, SPOT_RATIO_MIN, SPOT_RATIO_MAX);
   return {
@@ -1319,17 +1332,6 @@ export function ungraduatedCount(state: AppState, userId: string): number {
   let count = 0;
   for (const item of state.itemStates) {
     if (item.userId === userId) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-// 待满日：required 题型已齐、但还没满 3 个自然日
-export function waitingFullDayCount(state: AppState, userId: string): number {
-  let count = 0;
-  for (const word of state.graduatedWords) {
-    if (word.userId === userId && word.graduated === 0) {
       count += 1;
     }
   }

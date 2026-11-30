@@ -1430,7 +1430,7 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 **5. 练习卡 Check → Next 不刷新**
 
 - 根因：`common/Ui.ets` 的 `AppButton.label` 是普通字段。`@Component` 的普通字段只在首次构建取值，父组件 `qAnswered` 变化后按钮文字不会重算。
-- 改法：`label` 加 `@Prop`。`Chip.label`（同文件）保持普通字段——它不是会被父状态改写的文案。
+- 改法：`label` 加 `@Prop`。同文件的 `Chip.label` 本来就是 `@Prop`（之前日志误写成「保持普通字段」，已纠正）；普通字段的是 `Tag.label`，它是纯静态标签，不需要改写。
 - 影响面：`AppButton` 全部调用点都受益；`@Prop` 会带来一次子树重建，按钮只有一层 `Button`，代价可忽略。
 
 - 验证：422 全绿；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；`CardView` 无诊断。
@@ -1457,13 +1457,44 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 
 两个已避开的坑：
 
-- `isConsolidationKind` **不能只看前缀 `consolidation-`**：完成记录用的是 `consolidation-done`，误判成提醒会被僵尸行清理逻辑直接删掉，用户就看不到完成消息了。现改为「单数 kind 或剩余部分全是数字」。
+- `isConsolidationKind` **不能只看前缀 `consolidation-`**：完成记录用的是 `consolidation-done`，误判成提醒会被僵尸行清理逻辑直接删掉，用户就看不到完成消息了。当时改成「单数 kind 或剩余部分全是数字」；后续双轴审查又发现单靠轮次不够，现为 `consolidation|<day>|<round>`，归属人另存消息表的 `user_id` 列（见下一节）。
 - 多轮并存后的数组增长：按 Han 判定，每轮一条 → 上限就是当日轮次数（乘以每轮两次提醒也只是常数倍），**不设人工上限**；只裁 `done` / `expired`，它们没有任何读者。
 
 - 验证：426 全绿（从 422 新增 4 条：`finished_chains_are_pruned_on_next_round`、`consolidation_kind_roundtrips`、`actionable_covers_both_waiting_stages_only`、`two_rounds_keep_two_independent_prompts`；`every_round_creates_its_own_chain` 改写为 `every_round_keeps_its_own_chain`）；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
 - 真机待验：① 一天连做 3 轮，消息里是否同时存在多条「第 N 轮」巩固提醒；② 点第 1 轮的提醒是否考的是第 1 轮的词；③ 完成后是否只删除那一轮的行、其它轮照留；④ 完成消息里的轮次是否与提醒一致。
 
-## 遗留待办
+#### 双轴代码审查修复（代码完成，待真机）
+
+对 `1ed5a50...728017c` 跑了 Standards / Spec 双轴并行审查，按结论全量修复（Han 拍板「一起改」）。
+
+**P0 — 必现缺陷与数据风险**
+
+1. `MessagesView.kindLabel` 只认单数 `consolidation`，而提醒行写的是 `consolidation-<round>`，每条巩固提醒的徐标都掉到兵底「结果」。现在先试 `CONSOLIDATION_KIND` / `consolidation-done`，再走 `parseConsolidationKind` 拼出「巩固 · 第 N 轮」。
+2. **链身份补上 day**。`nextRoundIndex` 每天从 1 重来，`chainForRound` 只按 `userId + roundIndex` 匹配，所以昨天第 N 轮那条未到点的 30 分钟提醒，会在今天第 N 轮开局时被原地替掉——批次 4 要消灭的现象只是从「同一天内」挪到了「跨天」。现在身份是 `userId + day + roundIndex`。
+3. **提醒归属人进表**：`AppMessage` 新增 `userId`，消息表加 `user_id` 列（`DB_VERSION` 4 → 5，靠已有的 `addMissingColumns` 补列，不动业务数据）。`format` 去重与清理从「按 kind」改为「按 kind + userId」，`appendMessage` / `upsertNotice` / 新增的 `dropNotice` 全部按人分。
+   - 起因：消息表原本没有 `user_id`，两个学习者同轮次的提醒共用一行；僵尸行清理又会按当前用户的 `liveKinds` 删行，把另一个学习者还在等的提醒删掉。
+   - 同时把 `upsertNotice` 的 8 个位置参数换成 `NoticeSpec` 对象，删除路径不再写 `upsertNotice(kind, false, '', '', '', '', true, true)` 这种六个空串加两个裸 `true`。
+   - kind 随之退回 `consolidation|<day>|<round>`：归属人已经是一列，不再编进字符串。旧版单数 kind 与旧版带用户的 kind 都解析不出来，会被当成无处可去的行回收。
+   - 列表也按人分：`messagesIn24h` / `unreadMessageCount` / `markMessagesRead` 只碰「自己的 + `userId` 为空的」，否则进一次消息中心会把另一个学习者的未读一并标读，让他的首页提醒直接消失。旧版迁移过来的行 `user_id` 为空串，归入「与账号无关」一档，靠 24 小时 TTL 自然回收。
+
+**P1 — 结构、重复与可观测性**
+
+4. `Consolidation.stepOf(chain)` 收敛三处 `stage → 1/2` 判断（`finalizeQuiz`、`startConsolidationQuiz`）。
+5. `chainForQuiz` 不再兜底「最近一条」：精确命中但已 `done/expired` 时返回 undefined（本轮已结算过，不能换一条链凑数）；老快照没有轮次时，只在同一天恰好唯一一条可练的链时才认。日期取 `dayKeyOf(quiz.startedAt)`，跨零点完成不会算到今天的链上。
+6. 设置项上下限收敛到 `logic/Scheduler`：`WORDS_PER_SESSION_MIN/MAX` 等一组常量，`dailySettings` 的 clamp 与设置页的加减按钮共用；抽查比例改用 `SPOT_RATIO_MIN/MAX/STEP`（`SettingsView` 原来写死的 `5 / 60 / 5` 已删）。
+7. `SystemSettings.tryOpen` 的 `catch` 不再空吞：`hilog.warn` 记下是哪个 intent 失败。没走 `reportError`——那条会落到消息中心生成一条可点的 error 行，点它又回到通知设置，是个死循环。
+8. 去重：`CardView` 的左右可滑判定抽成 `allows(forward)`；`PracticeView` 填词/拼写两段重复的 Check/Next 按钮抽成 `@Builder answerButton(canCheck, onCheck)`；`Ui.ets` 删掉 `applyTheme` 里两处与静态默认值完全相同的 `spreadTrack` 赋值。
+9. 删死代码：`Scheduler.waitingFullDayCount`、`Graduation.SPOT_RATIO`（已被可调比例取代）、`Consolidation.chainOf / consolidationRoundKey / shouldCountRound / countConsolidationRound`（均只剩测试可达），以及它们的单测。
+10. `Consolidation.ets` 里那条描述旧计数键格式的注释已随函数一起删除；`AppMessage.kind` 的取值清单补上巩固提醒格式。
+
+**审查提出但我判定不改的两条**
+
+- 「`canResumeSnapshot` 改日历天属于越界」：不成立。这是上一批按 Han「学习清单当天有效、第二天重置」的明确要求改的，日志里也写了原因（旧逻辑下昨晚 20:00 的清单今天 19:00 还能续）。副作用是 quiz / practice 快照跟着一起当天有效，属于同一语义（都是「一轮的内容快照」）。
+- 「`CardView` 不是唯一可滑的卡，`StudyView` 才该加箭头」：不成立。`StudyView` 的滑动是**单向前进**（`advance()`），没有上一张可指，左右箭头无意义；它的「下一步」按钮与滑动早已带 `audioBusy` 守卫。可左右翻页的只有 `CardView`。
+
+- 单测：427 全绿（新增 `cross_day_rounds_do_not_collide`、`keeps_one_notice_per_kind_and_user`；`consolidation_kind_roundtrips` 改为断言 `day|round` 两段往返；`actionable_…` 补 `stepOf` 断言；删掉 `consolidation_round_counts_once…`）。
+- 验证：`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 巩固提醒的徐标是否显示「巩固 · 第 N 轮」而不是「结果」；② 切到另一个学习者再切回，第一个学习者的提醒是否还在；③ 跨天后再学一轮，昨天的提醒是否还在；④ 从旧版本升级安装能否正常启动（DB v4 → v5 迁移）。
 
 ## 遗留待办
 

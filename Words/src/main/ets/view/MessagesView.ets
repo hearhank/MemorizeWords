@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { AppMessage } from '../model/Models';
-import { isConsolidationKind, roundOfConsolidationKind } from '../logic/Consolidation';
+import { CONSOLIDATION_KIND, parseConsolidationKind } from '../logic/Consolidation';
 import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -13,8 +13,8 @@ export struct MessagesView {
   onReview: () => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenReport: () => void = () => {};
-  // 到点的短时巩固提醒：点开直接开始那个轮次还没完成的那一次，会计入轮次
-  onStartConsolidation: (round: number) => void = () => {};
+  // 到点的短时巩固提醒：点开直接开始那个日期 + 轮次还没完成的那一次，会计入轮次
+  onStartConsolidation: (day: string, round: number) => void = () => {};
   // 错误消息可点：跳到系统设置（权限/通知）
   onOpenSystemSettings: () => void = () => {};
 
@@ -48,8 +48,12 @@ export struct MessagesView {
     if (kind === 'progress') {
       return this.t('Progress', '进度');
     }
-    if (kind === 'consolidation' || kind === 'consolidation-done') {
+    if (kind === CONSOLIDATION_KIND || kind === 'consolidation-done') {
       return this.t('Consolidation', '巩固');
+    }
+    const ref = parseConsolidationKind(kind);
+    if (ref !== undefined) {
+      return this.t(`Consolidation · Round ${ref.round}`, `巩固 · 第 ${ref.round} 轮`);
     }
     if (kind === 'error') {
       return this.t('Error', '错误');
@@ -84,10 +88,15 @@ export struct MessagesView {
   }
 
   // 只有这些消息带可执行动作，其余仅作记录。
-  // 巩固提醒不再过期：链还在就一直可点；每轮一条链，所以按提醒行携带的轮次判
+  // 巩固提醒不再过期：链还在就一直可点；每轮一条链，所以按提醒行携带的日期 + 轮次判
   private hasAction(kind: string): boolean {
-    if (isConsolidationKind(kind)) {
-      return this.store.canResumeConsolidation(roundOfConsolidationKind(kind));
+    const ref = parseConsolidationKind(kind);
+    if (ref !== undefined) {
+      return this.store.canResumeConsolidation(ref.day, ref.round);
+    }
+    // 旧版本的单数 kind 没有日期/轮次信息，只能问「还有没有可练的链」
+    if (kind === CONSOLIDATION_KIND) {
+      return this.store.canResumeConsolidation();
     }
     return kind === 'review' || kind === 'backup' || kind === 'progress' || kind === 'error';
   }
@@ -105,8 +114,13 @@ export struct MessagesView {
       this.onOpenReport();
       return;
     }
-    if (isConsolidationKind(kind)) {
-      this.onStartConsolidation(roundOfConsolidationKind(kind));
+    const ref = parseConsolidationKind(kind);
+    if (ref !== undefined) {
+      this.onStartConsolidation(ref.day, ref.round);
+      return;
+    }
+    if (kind === CONSOLIDATION_KIND) {
+      this.onStartConsolidation('', -1);
       return;
     }
     if (kind === 'error') {

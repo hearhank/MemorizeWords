@@ -1026,21 +1026,26 @@ export struct PracticeView {
 
       // 填错时在下方直接给出正确单词与音标
       this.revealSlot()
-      // 同一个按钮只切文案与动作：作答前是「检查」，作答后是「下一个」，不重建节点。
-      // 作答后如果还在放音，下一个置灰：没播完不许换题
-      AppButton({
-        label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
-        isEnabled: this.qAnswered ? !this.audioBusy : this.assembledWord().trim().length > 0,
-        onTap: () => {
-          if (this.qAnswered) {
-            this.next(true);
-          } else {
-            this.checkFill();
-          }
-        }
-      })
+      this.answerButton(this.assembledWord().trim().length > 0, () => this.checkFill())
     }
     .width('100%')
+  }
+
+  // 填词与拼写共用同一个按钮：作答前「检查」，作答后「下一个」，不重建节点。
+  // 作答后如果还在放音就置灰：没播完不许换题。
+  @Builder
+  answerButton(canCheck: boolean, onCheck: () => void) {
+    AppButton({
+      label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
+      isEnabled: this.qAnswered ? !this.audioBusy : canCheck,
+      onTap: () => {
+        if (this.qAnswered) {
+          this.next(true);
+          return;
+        }
+        onCheck();
+      }
+    })
   }
 
   @Builder
@@ -1062,17 +1067,7 @@ export struct PracticeView {
           this.typed = value;
         })
       this.revealSlot()
-      AppButton({
-        label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
-        isEnabled: this.qAnswered ? !this.audioBusy : this.typed.trim().length > 0,
-        onTap: () => {
-          if (this.qAnswered) {
-            this.next(true);
-          } else {
-            this.checkSpelling();
-          }
-        }
-      })
+      this.answerButton(this.typed.trim().length > 0, () => this.checkSpelling())
     }
     .width('100%')
   }

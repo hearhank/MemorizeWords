@@ -2,8 +2,10 @@ import { AppStore } from '../data/AppStore';
 import { UserProfile, Library, Settings } from '../model/Models';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
-import { dailySettings } from '../logic/Scheduler';
-import { dailySpotQuota } from '../logic/Graduation';
+import { dailySettings, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
+  NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
+  SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
+import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
@@ -391,11 +393,12 @@ export struct SettingsView {
     return `${this.phonemesPerDay}`;
   }
 
-  // 上下限必须与 logic/Scheduler.dailySettings 里的 clamp 一致，否则界面能调、实际被静默改回
+  // 上下限一律取自 logic/Scheduler 的常量：与 dailySettings 的 clamp 同源，
+  // 写死两份的话界面能调、实际被静默改回
   private stepValue(kind: string, delta: number): void {
     if (kind === 'words') {
       const value = this.wordsPerSession + delta;
-      if (value >= 6 && value <= 30) {
+      if (value >= WORDS_PER_SESSION_MIN && value <= WORDS_PER_SESSION_MAX) {
         this.wordsPerSession = value;
         this.saveRoundSettings();
       }
@@ -403,7 +406,7 @@ export struct SettingsView {
     }
     if (kind === 'rounds') {
       const value = this.roundsPerDay + delta;
-      if (value >= 1 && value <= 100) {
+      if (value >= SESSIONS_PER_DAY_MIN && value <= SESSIONS_PER_DAY_MAX) {
         this.roundsPerDay = value;
         this.saveRoundSettings();
       }
@@ -411,7 +414,7 @@ export struct SettingsView {
     }
     if (kind === 'newWords') {
       const value = this.newWordsPerDay + delta;
-      if (value >= 0 && value <= 30) {
+      if (value >= NEW_WORDS_PER_DAY_MIN && value <= NEW_WORDS_PER_DAY_MAX) {
         this.newWordsPerDay = value;
         this.saveRoundSettings();
       }
@@ -419,7 +422,7 @@ export struct SettingsView {
     }
     if (kind === 'phonemes') {
       const value = this.phonemesPerDay + delta;
-      if (value >= 0 && value <= 6) {
+      if (value >= PHONEMES_PER_DAY_MIN && value <= PHONEMES_PER_DAY_MAX) {
         this.phonemesPerDay = value;
         this.saveRoundSettings();
       }
@@ -427,16 +430,16 @@ export struct SettingsView {
     }
     if (kind === 'consolidation') {
       const value = this.consolidationSize + delta;
-      if (value >= 3 && value <= 20) {
+      if (value >= CONSOLIDATION_SIZE_MIN && value <= CONSOLIDATION_SIZE_MAX) {
         this.consolidationSize = value;
         this.saveConsolidationMode(this.consolidationMode, value);
       }
       return;
     }
     if (kind === 'spotRatio') {
-      // 比例按 5% 一档，5–60%；与 logic/Graduation.dailySpotQuota 的 clamp 保持一致
-      const value = this.spotRatio + delta * 5;
-      if (value >= 5 && value <= 60) {
+      // 比例按 5% 一档
+      const value = this.spotRatio + delta * SPOT_RATIO_STEP;
+      if (value >= SPOT_RATIO_MIN && value <= SPOT_RATIO_MAX) {
         this.spotRatio = value;
         this.saveSpotRatio(value);
       }

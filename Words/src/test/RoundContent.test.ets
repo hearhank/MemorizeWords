@@ -13,7 +13,7 @@ import {
 } from '../main/ets/model/Models';
 import { LearningStore } from '../main/ets/data/store/LearningStore';
 import { StoreHost } from '../main/ets/data/store/StoreHost';
-import { chainOf, firstPromptDue } from '../main/ets/logic/Consolidation';
+import { chainsOf, firstPromptDue } from '../main/ets/logic/Consolidation';
 
 const USER = 'u1';
 const WORD_COUNT = 12;
@@ -256,9 +256,9 @@ export default function roundContentTest() {
         await store.nextQuestion();
       }
       expect(host.quiz === null || host.quiz.roundDone).assertTrue();
-      const chain = chainOf(state, USER);
-      expect(chain === undefined).assertFalse();
-      if (chain) {
+      const chains = chainsOf(state, USER);
+      expect(chains.length > 0).assertTrue();
+      for (const chain of chains) {
         expect(chain.roundIndex !== undefined && chain.roundIndex > 0).assertTrue();
         // 轮次结束后 5 分钟应到点
         expect(firstPromptDue(chain, chain.roundEndAt + 6 * 60 * 1000)).assertTrue();

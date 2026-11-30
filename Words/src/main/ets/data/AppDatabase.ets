@@ -13,8 +13,8 @@ import { DAY_COLUMNS, DAY_SCORE_COLUMNS, GRADUATED_WORD_COLUMNS, ITEM_STATE_COLU
   phonemeStateRow, pinnedRow, rowCells, typeScoreRow, unitRow, unitWordRow, userRow, CLEANUP_DONE_COLUMNS,
   CURSOR_COLUMNS, MESSAGE_COLUMNS, MILESTONE_COLUMNS, ROUND_LOG_COLUMNS, cleanupDoneRow, cursorRow,
   messageRow, milestoneRow, roundLogRow } from './RowShape';
-import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, LIBRARY_DDL, PHONEME_STATE_DDL,
-  PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL, CLEANUP_DONE_DDL, CURSOR_DDL,
+import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, LIBRARY_DDL, MESSAGE_EXTRA_COLUMNS,
+  PHONEME_STATE_DDL, PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL, CLEANUP_DONE_DDL, CURSOR_DDL,
   MESSAGE_DDL, MILESTONE_DDL, ROUND_LOG_DDL, DICT_EDIT_DDL, USER_WORD_DDL } from './TableDdl';
 import { persistedEntries } from '../logic/DictionaryMerge';
 import { reportError } from '../common/ErrorReporter';
@@ -25,7 +25,7 @@ const USER_WORD_TABLE: string = 'user_word';
 // 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
 const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
-const DB_VERSION: number = 4;
+const DB_VERSION: number = 5;
 
 // 用户设置新增列；-1 表示未设置，0 是合法值
 const USER_EXTRA_COLUMNS: string[] = [
@@ -413,6 +413,7 @@ export class AppDatabase {
     await this.addMissingColumns(store, 'phoneme_state', PHONEME_STATE_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'graduated_word', GRADUATED_WORD_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'day', DAY_EXTRA_COLUMNS);
+    await this.addMissingColumns(store, 'message', MESSAGE_EXTRA_COLUMNS);
   }
 
   // 缺列才补，幂等；新装库的表已由 DDL 建好，这里是空操作
@@ -1885,6 +1886,7 @@ export class AppDatabase {
     const rs = await store.querySql('SELECT * FROM message ORDER BY created_at');
     try {
       const iId = rs.getColumnIndex('id');
+      const iUser = rs.getColumnIndex('user_id');
       const iKind = rs.getColumnIndex('kind');
       const iTitle = rs.getColumnIndex('title');
       const iBody = rs.getColumnIndex('body');
@@ -1893,6 +1895,8 @@ export class AppDatabase {
       while (rs.goToNextRow()) {
         list.push({
           id: rs.getString(iId),
+          // 迁移前的旧行没有 user_id，按「与账号无关」补空串
+          userId: iUser < 0 ? '' : rs.getString(iUser),
           kind: rs.getString(iKind),
           title: rs.getString(iTitle),
           body: rs.getString(iBody),
