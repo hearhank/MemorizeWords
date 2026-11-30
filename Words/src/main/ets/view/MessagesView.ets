@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { AppMessage } from '../model/Models';
 import { CONSOLIDATION_KIND, parseConsolidationKind } from '../logic/Consolidation';
+import { ERROR_NOTIFY_KIND } from '../data/store/MessageStore';
 import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -55,7 +56,7 @@ export struct MessagesView {
     if (ref !== undefined) {
       return this.t(`Consolidation · Round ${ref.round}`, `巩固 · 第 ${ref.round} 轮`);
     }
-    if (kind === 'error') {
+    if (kind.indexOf('error') === 0) {
       return this.t('Error', '错误');
     }
     return this.t('Result', '结果');
@@ -68,7 +69,7 @@ export struct MessagesView {
     if (kind === 'progress') {
       return Palette.success;
     }
-    if (kind === 'error') {
+    if (kind.indexOf('error') === 0) {
       return Palette.danger;
     }
     return Palette.primary;
@@ -81,14 +82,15 @@ export struct MessagesView {
     if (kind === 'progress') {
       return Palette.successSoft;
     }
-    if (kind === 'error') {
+    if (kind.indexOf('error') === 0) {
       return Palette.dangerSoft;
     }
     return Palette.primarySoft;
   }
 
   // 只有这些消息带可执行动作，其余仅作记录。
-  // 巩固提醒不再过期：链还在就一直可点；每轮一条链，所以按提醒行携带的日期 + 轮次判
+  // 巩固提醒不再过期：链还在就一直可点；每轮一条链，所以按提醒行携带的日期 + 轮次判。
+  // error 里只有「通知相关」的才可点：数据库/音频错误点开去通知设置毫无意义。
   private hasAction(kind: string): boolean {
     const ref = parseConsolidationKind(kind);
     if (ref !== undefined) {
@@ -98,7 +100,7 @@ export struct MessagesView {
     if (kind === CONSOLIDATION_KIND) {
       return this.store.canResumeConsolidation();
     }
-    return kind === 'review' || kind === 'backup' || kind === 'progress' || kind === 'error';
+    return kind === 'review' || kind === 'backup' || kind === 'progress' || kind === ERROR_NOTIFY_KIND;
   }
 
   private openMessage(kind: string): void {
@@ -123,7 +125,7 @@ export struct MessagesView {
       this.onStartConsolidation('', -1);
       return;
     }
-    if (kind === 'error') {
+    if (kind === ERROR_NOTIFY_KIND) {
       this.onOpenSystemSettings();
     }
   }

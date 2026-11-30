@@ -55,6 +55,18 @@ export default function messageCenterTest() {
       expect(state.messages.length).assertEqual(3);
     });
 
+    // 通知类错误（error-notify）与普通 error 一样按内容去重，否则会反复刷屏
+    it('dedupes_both_error_kinds_by_content', 0, () => {
+      const now = 1000000000;
+      const state = stateWith([]);
+      expect(appendMessage(state, 'error-notify', USER, 'T', 'B', now)).assertTrue();
+      expect(appendMessage(state, 'error-notify', USER, 'T', 'B', now)).assertFalse();
+      expect(state.messages.length).assertEqual(1);
+      // 两种 kind 是两条不同的记录（点击去向不同）
+      expect(appendMessage(state, 'error', USER, 'T', 'B', now)).assertTrue();
+      expect(state.messages.length).assertEqual(2);
+    });
+
     // 进度消息的标题按天重复（「完成第 9 轮」），按内容去重会把今天的新记录吞掉
     it('progress_messages_are_never_deduped', 0, () => {
       const now = 1000000000;

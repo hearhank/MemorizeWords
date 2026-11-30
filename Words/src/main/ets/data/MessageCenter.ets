@@ -24,7 +24,8 @@ export function pruneMessages(state: AppState, now: number): boolean {
 export function appendMessage(state: AppState, kind: string, userId: string, title: string,
   body: string, now: number): boolean {
   pruneMessages(state, now);
-  if (kind === 'error') {
+  // error 与 error-notify 都是自动上报的异常，同内容要合并，否则会反复刷屏
+  if (kind.indexOf('error') === 0) {
     for (const message of state.messages) {
       if (message.kind === kind && message.userId === userId &&
         message.title === title && message.body === body) {

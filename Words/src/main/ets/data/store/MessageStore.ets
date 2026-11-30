@@ -12,6 +12,11 @@ import { CONSOLIDATION_KIND, chainRoundOf, chainsOf, consolidationBody, consolid
   parseConsolidationKind, promptTitleOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
 
+// 通知相关错误单独一种 kind：只有它点开应该去系统通知设置。
+// 数据库/音频/未知错误是纯告知，不能把人往通知设置里送。
+export const ERROR_KIND: string = 'error';
+export const ERROR_NOTIFY_KIND: string = 'error-notify';
+
 // 应用内消息与持续提醒；统一异常上报也落在这里
 export class MessageStore {
   private host: StoreHost;
@@ -122,7 +127,8 @@ export class MessageStore {
     }
     if (this.upsertNotice({
       kind: 'backup',
-      userId: user.id,
+      // 备份是整 APP 的、不分账号：所有人共用一条，读一次就算都看过
+      userId: '',
       active: needsBackupReminder(this.host.state, now),
       title: zh ? '该备份了' : 'Backup reminder',
       body: zh ? '很久没有导出备份了，建议现在备份一次。'
@@ -207,7 +213,7 @@ export class MessageStore {
       return;
     }
     if (scope === 'reminder') {
-      this.logMessage('error', zh ? '提醒发布失败' : 'Reminder failed',
+      this.logMessage(ERROR_NOTIFY_KIND, zh ? '提醒发布失败' : 'Reminder failed',
         zh ? '无法创建系统提醒，请在系统设置中检查通知权限。'
           : 'Could not schedule the reminder. Check notification permission in system settings.', true);
       return;
