@@ -90,6 +90,26 @@ export class MessageStore {
     return upsertNoticeEntry(this.host.state, spec, Date.now());
   }
 
+  // 还没完成、且已经到点的短时巩固提醒文案。首页消息框靠它决定「要不要一直滚」：
+  // 与是否已读无关，只看到期与完成
+  pendingConsolidationTexts(): string[] {
+    const now = Date.now();
+    const zh = this.host.state.settings.uiLanguage === 'zh';
+    const user = this.activeUser();
+    const list: string[] = [];
+    if (!user) {
+      return list;
+    }
+    for (const chain of chainsOf(this.host.state, user.id)) {
+      const title = consolidationPromptTitle(chain, now, zh);
+      if (title.length === 0) {
+        continue;
+      }
+      list.push(`${title} · ${consolidationPromptBody(zh)}`);
+    }
+    return list;
+  }
+
   private activeUser(): UserProfile | undefined {
     return this.host.state.users.find((c: UserProfile) => c.id === this.host.state.activeUserId);
   }

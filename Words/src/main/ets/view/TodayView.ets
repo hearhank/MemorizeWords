@@ -44,7 +44,7 @@ export struct TodayView {
     this.store.syncNotices();
     this.pinnedList = this.pinned();
     this.refreshSpread();
-    this.lastMessageCount = this.tickerList().length;
+    this.lastMessageCount = this.feedItems(true).length;
     if (this.lastMessageCount > 0) {
       this.startTicker();
     }
@@ -66,10 +66,10 @@ export struct TodayView {
     }
   }
 
-  // 有新消息时重新开始滚动，已有消息不打断当前显示
+  // 有新消息或提醒被消掉时重新开滚：新增要立刻出现，完成要让位
   private onRevisionChanged(): void {
-    const count = this.tickerList().length;
-    if (count > this.lastMessageCount) {
+    const count = this.feedItems(true).length;
+    if (count !== this.lastMessageCount) {
       this.startTicker();
     }
     this.lastMessageCount = count;
@@ -77,9 +77,14 @@ export struct TodayView {
     this.refreshSpread();
   }
 
+  // 还没完成的短时巩固提醒：不受「未读 1 分钟」限制，也不因已读而消失
+  private pendingConsolidation(): string[] {
+    return this.store.pendingConsolidationTexts();
+  }
+
   private startTicker(): void {
     this.stopTicker();
-    if (this.tickerList().length === 0) {
+    if (this.feedItems(true).length === 0) {
       this.tickerVisible = false;
       return;
     }
@@ -87,13 +92,15 @@ export struct TodayView {
     this.tickerVisible = true;
     this.tickerStartedAt = Date.now();
     this.tickerTimer = setInterval(() => {
-      if (Date.now() - this.tickerStartedAt >= this.tickerDuration) {
+      const total = this.feedItems(this.tickerVisible).length;
+      if (total === 0) {
         this.stopTicker();
         this.tickerVisible = false;
         return;
       }
-      const total = this.tickerList().length;
-      if (total === 0) {
+      // 未读消息/备份提醒按 1 分钟期限收尾；未完成的短时巩固一直滚，直到做完
+      if (this.pendingConsolidation().length === 0 &&
+        Date.now() - this.tickerStartedAt >= this.tickerDuration) {
         this.stopTicker();
         this.tickerVisible = false;
         return;
@@ -119,10 +126,15 @@ export struct TodayView {
       '很久没有备份了，导出一次以防数据丢失。');
   }
 
-  // 顶部消息框统一展示：未读消息按 1 分钟期限滚动，备份提醒常驻
-  private feedItems(): string[] {
+  // 顶部消息框的内容。includeUnread=false 只算常驻项：
+  // 未读消息过了 1 分钟就不再出现，未完成的巩固与备份提醒一直留
+  private feedItems(includeUnread: boolean): string[] {
     const items: string[] = [];
-    if (this.tickerVisible) {
+    // 未完成的短时巩固放在最前：它是唯一「不做就不消失」的提醒
+    for (const text of this.pendingConsolidation()) {
+      items.push(text);
+    }
+    if (includeUnread) {
       for (const message of this.tickerList()) {
         items.push(`${message.title} · ${message.body}`);
       }
@@ -134,7 +146,7 @@ export struct TodayView {
   }
 
   private feedText(): string {
-    const items = this.feedItems();
+    const items = this.feedItems(this.tickerVisible);
     if (items.length === 0) {
       return '';
     }
@@ -142,14 +154,14 @@ export struct TodayView {
   }
 
   private feedCount(): number {
-    return this.feedItems().length;
+    return this.feedItems(this.tickerVisible).length;
   }
 
   private feedIsBackup(): boolean {
     if (!this.backupDue()) {
       return false;
     }
-    const items = this.feedItems();
+    const items = this.feedItems(this.tickerVisible);
     if (items.length === 0) {
       return false;
     }
@@ -379,8 +391,8 @@ export struct TodayView {
 
   build() {
     Column({ space: 16 }) {
-      // 顶部消息框：统一显示未读消息与备份提醒，高度固定为 36
-      if (this.feedItems().length > 0) {
+      // 顶部消息框：未读消息、未完成的短时巩固与备份提醒，高度固定为 36
+      if (this.feedCount() > 0) {
         Row({ space: 8 }) {
           Image($r('app.media.ic_message'))
             .width(16)

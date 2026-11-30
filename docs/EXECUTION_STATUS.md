@@ -1492,9 +1492,25 @@ Han 确认上一轮的“收藏不显示”是把**毕业**误当**收藏**。�
 - 「`canResumeSnapshot` 改日历天属于越界」：不成立。这是上一批按 Han「学习清单当天有效、第二天重置」的明确要求改的，日志里也写了原因（旧逻辑下昨晚 20:00 的清单今天 19:00 还能续）。副作用是 quiz / practice 快照跟着一起当天有效，属于同一语义（都是「一轮的内容快照」）。
 - 「`CardView` 不是唯一可滑的卡，`StudyView` 才该加箭头」：不成立。`StudyView` 的滑动是**单向前进**（`advance()`），没有上一张可指，左右箭头无意义；它的「下一步」按钮与滑动早已带 `audioBusy` 守卫。可左右翻页的只有 `CardView`。
 
-- 单测：427 全绿（新增 `cross_day_rounds_do_not_collide`、`keeps_one_notice_per_kind_and_user`；`consolidation_kind_roundtrips` 改为断言 `day|round` 两段往返；`actionable_…` 补 `stepOf` 断言；删掉 `consolidation_round_counts_once…`）。
+- 单测：426 全绿（新增 `cross_day_rounds_do_not_collide`；`consolidation_kind_roundtrips` 改为断言 `userId|day|round` 三段往返、跨用户不同 kind；`actionable_…` 补 `stepOf` 断言；删掉 `consolidation_round_counts_once…`）。
 - 验证：`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
-- 真机待验：① 巩固提醒的徐标是否显示「巩固 · 第 N 轮」而不是「结果」；② 切到另一个学习者再切回，第一个学习者的提醒是否还在；③ 跨天后再学一轮，昨天的提醒是否还在；④ 从旧版本升级安装能否正常启动（DB v4 → v5 迁移）。
+- 真机待验：① 巩固提醒的徐标是否显示「巩固 · 第 N 轮」而不是「结果」；② 切到另一个学习者再切回，第一个学习者的提醒是否还在；③ 跨天后再学一轮，昨天的提醒是否还在。
+
+#### 短时巩固未完成时消息条常滚（代码完成，待真机）
+
+需求（Han）：「短时复习的提醒消息如果没有完成，就在消息框滚动提醒用户。」
+
+- 现状：首页顶部消息条（`TodayView`）只滚**未读**消息，且 1 分钟后无条件停滚。于是①打开过消息中心（标为已读）就再也不滚；②停滚后即使提醒还在也只剩静态文字。两个都不符合「没完成就一直提醒」。
+- 数据侧：`MessageStore.pendingConsolidationTexts()` ——只看链是否到点且未完成（`promptStateOf`），**不看已读状态**；标题与正文抽成 `consolidationPromptTitle` / `consolidationPromptBody`，与 `syncNotices` 写消息时共用同一份文案，不让两处跑偏。
+- 视图侧 `TodayView`：
+  - `feedItems(includeUnread)` 改成显式参数：常驻项（未完成的巩固）总是入列，未读消息只在 `tickerVisible` 时入列，备份提醒照旧常驻。
+  - 停滚条件从「1 分钟到了」改成「1 分钟到了且没有未完成的巩固」。未读消息仍然 1 分钟收尾，这是原设计；巩固提醒会一直转，直到做完。
+  - `onRevisionChanged` 改为「条目数变了就重开一轮」，既处理新增也处理完成后的让位。
+- 一个已避开的自锁：`feedItems` 原本用 `tickerVisible` 做内部条件，而 `startTicker` 要先用它算长度再置可见——改成显式参数后没这个环。
+- 边界：备份提醒**不**享受常滚（它会一直待着，常滚没有意义，也会改变既有的 1 分钟行为）；只有「第 N 轮 · 该做短时巩固了」这类未完成的才会。
+
+- 验证：427 全绿（新增 `keeps_one_notice_per_kind_and_user`，验证同 kind 跨用户各存一行、`dropNotice` 只删指定用户）；`check-i18n` 通过；`assembleHap` BUILD SUCCESSFUL；全项目无诊断。
+- 真机待验：① 做到一半放着不管，切到其它页再回首页，消息条是否还在转且内容是巩固提醒；② 进消息中心看一眼（标为已读）再回首页，是否仍然在转；③ 把这一步做完，是否立刻停下并让位。
 
 ## 遗留待办
 

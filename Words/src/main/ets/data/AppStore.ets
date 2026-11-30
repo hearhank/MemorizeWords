@@ -674,6 +674,11 @@ export class AppStore implements StoreHost, ReminderContext {
   }
 
   // ---- 应用内消息：只在 24 小时内保留 ----
+  // 还没完成的短时巩固提醒：首页消息框即使停滚也要继续把它推出来
+  pendingConsolidationTexts(): string[] {
+    return this.messageStore.pendingConsolidationTexts();
+  }
+
   messagesIn24h(): AppMessage[] {
     return this.messageStore.messagesIn24h();
   }
