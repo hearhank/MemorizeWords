@@ -463,10 +463,10 @@ export struct CardView {
   @Builder
   arrowMark(forward: boolean) {
     Image(forward ? $r('app.media.ic_chevron_right') : $r('app.media.ic_chevron_left'))
-      .width(26)
-      .height(26)
-      .padding(7)
-      .borderRadius(16)
+      .width(22)
+      .height(22)
+      .padding(6)
+      .borderRadius(14)
       .fillColor(Palette.primary)
       .backgroundColor(Palette.surface)
       .opacity(this.arrowOpacity(forward))

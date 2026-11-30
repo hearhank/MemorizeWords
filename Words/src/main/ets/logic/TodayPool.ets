@@ -42,6 +42,12 @@ function clamp01(value: number): number {
   return value > 1 ? 1 : value;
 }
 
+// 进度的两段权重：题型 75%、天数 25%
+const TYPE_WEIGHT: number = 0.75;
+const DAY_WEIGHT: number = 0.25;
+// 「将毕业」阈值：按进度取，不再用「只差最后一天」这种与公式绑死的写法
+const NEARING_PROGRESS: number = 0.9;
+
 // 毕业进度：题型部分占 75%，天数部分占 25%，两段各自归一后再加权。
 // 不用「题型数 + 3 天」等权：那样未毕业时最高只能到 8/9 ≈ 88.9%，
 // 「进度 > 90%」永远为空集。75/25 下真正全题型通过且只差最后一天 = 91.7%，
@@ -68,12 +74,6 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
 function entryId(kind: ItemKind, key: string): string {
   return `${kind}|${key}`;
 }
-
-// 进度的两段权重：题型 75%、天数 25%
-const TYPE_WEIGHT: number = 0.75;
-const DAY_WEIGHT: number = 0.25;
-// 「将毕业」阈值：按进度取，不再用「只差最后一天」这种与公式绑死的写法
-const NEARING_PROGRESS: number = 0.9;
 
 // 一次分组：池内上百条时避免逐条扫 typeScores 全表
 function groupScoresByWord(state: AppState, userId: string): Map<string, TypeScore[]> {

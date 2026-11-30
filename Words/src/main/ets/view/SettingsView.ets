@@ -259,6 +259,9 @@ export struct SettingsView {
     if (this.section === 'cards') {
       return this.t('Cards', '卡片');
     }
+    if (this.section === 'about') {
+      return this.t('About', '关于');
+    }
     if (this.section === 'pin') {
       return this.t('Parent PIN', '家长密码');
     }
@@ -709,6 +712,35 @@ export struct SettingsView {
     return this.libraryList.filter((l: Library) => l.id !== sourceId);
   }
 
+  // 消息测试：用户主动点击，所以每次都重新请求一次通知权限。
+  // 失败时直接把诊断信息展示出来（错误码 + 当前有效提醒数），否则没法定位
+  private sendTestNotification(): void {
+    this.store.scheduleTestNotification().then((detail: string) => {
+      this.onToast(detail.length === 0
+        ? this.t('Test notification scheduled. It should arrive in about 5 seconds.',
+          '测试通知已排入，约 5 秒后到达。')
+        : this.t(`Not sent: ${detail}`, `没有发出：${detail}`));
+    }).catch((error: Error) => {
+      this.onToast(this.t(`Not sent: ${error.message}`, `没有发出：${error.message}`));
+    });
+  }
+
+  @Builder
+  aboutLine(text: string) {
+    Row({ space: 6 }) {
+      Text('·')
+        .fontSize(12)
+        .fontColor(Palette.primary)
+      Text(text)
+        .fontSize(12)
+        .fontColor(Palette.ink)
+        .lineHeight(18)
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+
   build() {
     Column() {
       Row() {
@@ -763,6 +795,9 @@ export struct SettingsView {
               this.menuRow(this.t('Parent PIN', '家长密码'),
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
+              this.menuRow(this.t('About', '关于'),
+                this.t('What this app does and a notification test', '功能简介与消息测试'),
+                'about')
             }
             .width('100%')
           }
@@ -1592,6 +1627,51 @@ export struct SettingsView {
             .textAlign(TextAlign.Center)
             .padding({ top: 8, bottom: 28 })
             .visibility(this.shown(''))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('About', '关于') })
+            Text(this.t('Memorize keeps words alive by making you recall them, not by letting you look at them.',
+              'Memorize 用「反复取回」来记单词，重点不是看过，而是还能想起来。'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .lineHeight(18)
+              .width('100%')
+
+            this.aboutLine(this.t('Cards read themselves out: words, phrases, letters and phonemes.',
+              '卡片学习：单词、短语、字母、音标，打开即朗读。'))
+            this.aboutLine(this.t('A word graduates only after passing every quiz type on three separate days.',
+              '毕业机制：所有题型都通过、并且连续 3 个自然日都答对，才算毕业。'))
+            this.aboutLine(this.t('Each round ends with practice; graduated words come back for spot checks.',
+              '练习与抽查：每轮学完立刻练习；毕业满 7 天开始定期抽查。'))
+            this.aboutLine(this.t('Quick reviews arrive at 5 minutes and 30 minutes after each round.',
+              '短时巩固：每轮结束后 5 分钟，以及首次巩固完成后再 30 分钟，各提醒一次。'))
+            this.aboutLine(this.t('Several learners can share one device without touching each other.',
+              '多学习者：一台设备可建多个账号，进度互不干扰。'))
+            this.aboutLine(this.t('Everything stays on this device, and you can export a backup anytime.',
+              '数据只存在本机，可随时导出备份。'))
+          }
+          .width('100%')
+          .visibility(this.shown('about'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Notification test', '消息测试') })
+            Text(this.t('Tap and a system notification arrives in 5 seconds. Use it to check whether notifications and lock-screen display work on this phone.',
+              '点一下，5 秒后发出一条系统通知。用来确认这台手机的通知权限与锁屏显示是否正常。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
+              .width('100%')
+            AppButton({
+              label: this.t('Send a test notification', '发送测试通知'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => {
+                this.sendTestNotification();
+              }
+            })
+          }
+          .width('100%')
+          .visibility(this.shown('about'))
         }
         .padding({ left: 20, right: 20 })
         .width('100%')
