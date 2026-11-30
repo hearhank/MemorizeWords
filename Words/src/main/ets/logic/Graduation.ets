@@ -12,6 +12,10 @@ export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
 // 抽查占每轮卡位的比例与单轮上限
 export const SPOT_RATIO: number = 0.2;
 export const SPOT_PER_ROUND: number = 2;
+// 抽查比例的允许区间与默认值（百分比）
+export const SPOT_RATIO_MIN: number = 5;
+export const SPOT_RATIO_MAX: number = 60;
+export const SPOT_RATIO_DEFAULT: number = 20;
 
 export function ensureGraduated(state: AppState, userId: string, wordKey: string): GraduatedWord {
   const existing = graduatedOf(state, userId, wordKey);
@@ -124,9 +128,13 @@ export function sortSpotCandidates(words: GraduatedWord[]): GraduatedWord[] {
   return sorted;
 }
 
-// 每天抽查额度 = min(2 × 普通轮数, ceil(20% × 每轮卡位 × 每天轮数))
-export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: number): number {
-  const ratioQuota = Math.ceil(SPOT_RATIO * wordsPerSession * maxSessionsPerDay);
+// 每天抽查额度 = min(2 × 普通轮数, ceil(比例 × 每轮卡位 × 每天轮数))；
+// 比例由设置页可调（5–60%，默认 20），单轮 2 个的硬顶不变。
+// 用整数百分比算，不乘 0.xx：浮点会让 0.2×6×10 变成 12.000000000000002，ceil 多进一位
+export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: number,
+  ratioPercent: number = SPOT_RATIO_DEFAULT): number {
+  const percent = Math.min(SPOT_RATIO_MAX, Math.max(SPOT_RATIO_MIN, Math.floor(ratioPercent)));
+  const ratioQuota = Math.ceil((percent * wordsPerSession * maxSessionsPerDay) / 100);
   const roundQuota = SPOT_PER_ROUND * maxSessionsPerDay;
   return Math.min(roundQuota, ratioQuota);
 }

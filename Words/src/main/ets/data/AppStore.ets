@@ -261,7 +261,6 @@ export class AppStore implements StoreHost, ReminderContext {
     }
     const now = Date.now();
     this.learningStore.settleToday(userId, now);
-    this.learningStore.refreshConsolidation(userId, now);
     this.syncNotices();
     this.publishCard();
   }
@@ -270,13 +269,9 @@ export class AppStore implements StoreHost, ReminderContext {
     this.learningStore.settleToday(userId);
   }
 
-  refreshConsolidation(userId: string): void {
-    this.learningStore.refreshConsolidation(userId);
-  }
-
   // 点击巩固提示后开始巩固练习
-  startConsolidationQuiz(userId: string, replay: boolean = false): string {
-    return this.learningStore.startConsolidationQuiz(userId, Date.now(), replay);
+  startConsolidationQuiz(userId: string): string {
+    return this.learningStore.startConsolidationQuiz(userId);
   }
 
   // 关键节点真实落盘：取消节流、立即写入并等待写链结束，返回是否成功
@@ -389,7 +384,6 @@ export class AppStore implements StoreHost, ReminderContext {
       this.learningStore.settleToday(current);
     }
     await this.userStore.switchUser(userId);
-    this.learningStore.refreshConsolidation(userId);
     // 提醒文案与“今天是否跳过”都取决于当前用户
     this.refreshReminder();
   }
@@ -800,11 +794,26 @@ export class AppStore implements StoreHost, ReminderContext {
     const fresh = freshMilestones(this.state, userId);
     for (const milestone of fresh) {
       this.state.milestones.push(milestoneKey(userId, milestone));
+      this.logMilestone(milestone);
     }
     if (fresh.length > 0) {
       this.save();
     }
     return fresh;
+  }
+
+  // 里程碑原本只弹 2 秒 toast，滑走了就没了；同时留一条消息能回看
+  private logMilestone(milestone: Milestone): void {
+    const zh = this.state.settings.uiLanguage === 'zh';
+    if (milestone.type === 'streak') {
+      this.logMessage('progress',
+        zh ? `连续学习 ${milestone.value} 天` : `${milestone.value}-day streak`,
+        zh ? '保持住，连续天数越长越轻松。' : 'Keep it going — the streak makes it easier.');
+      return;
+    }
+    this.logMessage('progress',
+      zh ? `已毕业 ${milestone.value} 个单词` : `${milestone.value} words graduated`,
+      zh ? '这些词已通过全部题型与天数要求。' : 'These words passed every type and the day count.');
   }
 
   needsBackupReminder(now: number): boolean {
@@ -875,7 +884,7 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.learningStore.startPractice(userId);
   }
 
-  // 只读：今天的巩固链是否仍可补练（消息中心用它决定是否显示可点击箭头）
+  // 只读：短时巩固链还在就还能练（消息中心用它决定提醒是否可点）
   canResumeConsolidation(): boolean {
     const user = this.activeUser();
     return user ? this.learningStore.canResumeConsolidation(user.id) : false;

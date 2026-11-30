@@ -567,9 +567,8 @@ struct Index {
   }
 
   // 短时巩固：沿用第 1 轮冻结的整轮卡片与题型，按普通练习流程进入
-  // replay = true：从消息中心补练，不计任何一轮的完成
-  private startConsolidation(replay: boolean = false): void {
-    this.applyOutcome(this.actions.consolidation(replay));
+  private startConsolidation(): void {
+    this.applyOutcome(this.actions.consolidation());
   }
 
   // 回到前台/切页时结算当天作答并刷新巩固链，再让 Today 重新计算提示
@@ -1039,7 +1038,6 @@ struct Index {
             this.route = ROUTE_REPORT;
             this.bump();
           },
-          onConsolidation: () => this.startConsolidation(true),
           onStartConsolidation: () => this.startConsolidation()
         })
       }

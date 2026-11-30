@@ -35,6 +35,57 @@ export default function messageCenterTest() {
       expect(state.messages.length).assertEqual(2);
     });
 
+    // 进度消息的标题按天重复（「完成第 9 轮」），按内容去重会把今天的新记录吞掉
+    it('progress_messages_are_never_deduped', 0, () => {
+      const now = 1000000000;
+      const state = stateWith([]);
+      expect(appendMessage(state, 'progress', '完成第 9 轮', '今天已完成 9 / 20 轮。', now - 20 * 3600 * 1000))
+        .assertTrue();
+      expect(appendMessage(state, 'progress', '完成第 9 轮', '今天已完成 9 / 20 轮。', now)).assertTrue();
+      expect(state.messages.length).assertEqual(2);
+    });
+
+    // 巩固提醒：重新到期时文案会变，必须重新算未读，否则首页消息条再也不会显示它
+    it('notice_reactivates_unread_and_refreshes_time', 0, () => {
+      const now = 1000000000;
+      const state = stateWith([]);
+      expect(upsertNotice(state, 'consolidation', true, 'P1', 'b', 'D', 'd', now, true)).assertTrue();
+      expect(state.messages[0].read).assertFalse();
+      // 用户看过并完成了这一次 → 解除并标读
+      state.messages[0].read = true;
+      expect(upsertNotice(state, 'consolidation', false, 'P1', 'b', 'D', 'd', now, true)).assertTrue();
+      expect(state.messages[0].read).assertTrue();
+      // 下一次到期（文案变了）→ 重新未读，时间刷新为本次触发时刻
+      expect(upsertNotice(state, 'consolidation', true, 'P2', 'b', 'D', 'd', now + 5000, true)).assertTrue();
+      expect(state.messages[0].read).assertFalse();
+      expect(state.messages[0].title).assertEqual('P2');
+      expect(state.messages[0].createdAt).assertEqual(now + 5000);
+      // 内容没变且已读 → 保持已读，不在消息条里反复刷
+      state.messages[0].read = true;
+      expect(upsertNotice(state, 'consolidation', true, 'P2', 'b', 'D', 'd', now + 9000, true)).assertFalse();
+      expect(state.messages[0].read).assertTrue();
+    });
+
+    // 巩固完成后删掉提醒行，避免和「第 N 轮 · 巩固练习完成」重复记两遍
+    it('removes_notice_when_resolved', 0, () => {
+      const now = 1000000000;
+      const state = stateWith([]);
+      expect(upsertNotice(state, 'consolidation', true, 'P1', 'b', 'D', 'd', now, true, true)).assertTrue();
+      expect(state.messages.length).assertEqual(1);
+      // 解决：提醒行被移除，且不再写成完成文案
+      expect(upsertNotice(state, 'consolidation', false, 'P1', 'b', 'D', 'd', now + 1000, true, true))
+        .assertTrue();
+      expect(state.messages.length).assertEqual(0);
+      // 没有该 kind 的行时返回 false，不反复算变化
+      expect(upsertNotice(state, 'consolidation', false, 'P1', 'b', 'D', 'd', now + 2000, true, true))
+        .assertFalse();
+      // 其它提醒不受影响：仍保留完成行
+      expect(upsertNotice(state, 'review', true, 'R', 'b', 'RD', 'rd', now + 3000)).assertTrue();
+      expect(upsertNotice(state, 'review', false, 'R', 'b', 'RD', 'rd', now + 4000)).assertTrue();
+      expect(state.messages.length).assertEqual(1);
+      expect(state.messages[0].title).assertEqual('RD');
+    });
+
     it('upserts_persistent_notice', 0, () => {
       const now = 1000000000;
       const state = stateWith([]);

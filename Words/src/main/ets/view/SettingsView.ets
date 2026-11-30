@@ -3,6 +3,7 @@ import { UserProfile, Library, Settings } from '../model/Models';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings } from '../logic/Scheduler';
+import { dailySpotQuota } from '../logic/Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
@@ -50,6 +51,7 @@ export struct SettingsView {
   @State newWordsPerDay: number = 6;
   @State phonemeEnabled: boolean = true;
   @State phonemesPerDay: number = 3;
+  @State spotRatio: number = 20;
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
@@ -204,6 +206,7 @@ export struct SettingsView {
     this.newWordsPerDay = cfg.newWordsPerDay;
     this.phonemeEnabled = cfg.phonemeEnabled;
     this.phonemesPerDay = cfg.phonemesPerDay;
+    this.spotRatio = cfg.spotRatio;
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
@@ -382,13 +385,17 @@ export struct SettingsView {
     if (kind === 'consolidation') {
       return `${this.consolidationSize}`;
     }
+    if (kind === 'spotRatio') {
+      return `${this.spotRatio}%`;
+    }
     return `${this.phonemesPerDay}`;
   }
 
+  // 上下限必须与 logic/Scheduler.dailySettings 里的 clamp 一致，否则界面能调、实际被静默改回
   private stepValue(kind: string, delta: number): void {
     if (kind === 'words') {
       const value = this.wordsPerSession + delta;
-      if (value >= 8 && value <= 16) {
+      if (value >= 6 && value <= 30) {
         this.wordsPerSession = value;
         this.saveRoundSettings();
       }
@@ -396,7 +403,7 @@ export struct SettingsView {
     }
     if (kind === 'rounds') {
       const value = this.roundsPerDay + delta;
-      if (value >= 1 && value <= 20) {
+      if (value >= 1 && value <= 100) {
         this.roundsPerDay = value;
         this.saveRoundSettings();
       }
@@ -404,7 +411,7 @@ export struct SettingsView {
     }
     if (kind === 'newWords') {
       const value = this.newWordsPerDay + delta;
-      if (value >= 0 && value <= 12) {
+      if (value >= 0 && value <= 30) {
         this.newWordsPerDay = value;
         this.saveRoundSettings();
       }
@@ -420,11 +427,37 @@ export struct SettingsView {
     }
     if (kind === 'consolidation') {
       const value = this.consolidationSize + delta;
-      if (value >= 4 && value <= 12) {
+      if (value >= 3 && value <= 20) {
         this.consolidationSize = value;
         this.saveConsolidationMode(this.consolidationMode, value);
       }
+      return;
     }
+    if (kind === 'spotRatio') {
+      // 比例按 5% 一档，5–60%；与 logic/Graduation.dailySpotQuota 的 clamp 保持一致
+      const value = this.spotRatio + delta * 5;
+      if (value >= 5 && value <= 60) {
+        this.spotRatio = value;
+        this.saveSpotRatio(value);
+      }
+    }
+  }
+
+  // 抽查比例是全局设置，对所有学习者生效
+  private saveSpotRatio(value: number): void {
+    this.spotRatio = value;
+    const next = this.store.settings();
+    next.spotRatio = value;
+    this.saveSettings(next);
+  }
+
+  // 把比例换算成实际额度：min(2 × 轮数, ceil(比例 × 每轮词 × 轮数))
+  private spotQuotaHint(): string {
+    const user = this.store.activeUser();
+    const cfg = dailySettings(this.store.state, user ? user.id : '');
+    const quota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay, cfg.spotRatio);
+    return this.t(`Up to ${quota} checks a day at ${cfg.wordsPerSession} words × ${cfg.maxSessionsPerDay} rounds.`,
+      `按每轮 ${cfg.wordsPerSession} 词 × 每天 ${cfg.maxSessionsPerDay} 轮计算，每天最多抽查 ${quota} 个。`);
   }
 
   // 巩固范围是全局设置，对所有学习者生效
@@ -1104,6 +1137,23 @@ export struct SettingsView {
             Text(this.consolidationEstimate())
               .fontSize(11)
               .fontColor(Palette.sub)
+              .width('100%')
+            Text(this.t('Applies to every learner.', '这个选择对所有学习者生效。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+          }
+          .width('100%')
+          .visibility(this.shown('study'))
+
+          // 抽查比例：直接影响每天能抽查多少个已毕业词
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Spot-check ratio', '抽查比例') })
+            this.stepper(this.t('Share of cards to check', '抽查占比'), 'spotRatio')
+            Text(this.spotQuotaHint())
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
               .width('100%')
             Text(this.t('Applies to every learner.', '这个选择对所有学习者生效。'))
               .fontSize(11)

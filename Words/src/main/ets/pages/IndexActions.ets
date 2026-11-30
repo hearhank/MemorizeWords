@@ -297,13 +297,13 @@ export class IndexActions {
     return outcome;
   }
 
-  // 短时巩固：沿用该轮冻结的卡片与题型，按普通练习流程进；replay 表示从消息中心补练
-  consolidation(replay: boolean): ActionOutcome {
+  // 短时巩固：沿用该轮冻结的卡片与题型，按普通练习流程进
+  consolidation(): ActionOutcome {
     const user = this.store.activeUser();
     if (!user) {
       return this.noUserOutcome();
     }
-    const reason = this.store.startConsolidationQuiz(user.id, replay);
+    const reason = this.store.startConsolidationQuiz(user.id);
     if (reason.length > 0) {
       const outcome = new ActionOutcome();
       outcome.message = this.reasonText(reason);

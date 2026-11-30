@@ -1,4 +1,4 @@
-import { AppMessage, UserProfile, todayKey } from '../../model/Models';
+import { AppMessage, UserProfile } from '../../model/Models';
 import {
   appendMessage,
   pruneMessages as pruneMessageList,
@@ -7,7 +7,7 @@ import {
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
 import { spotDueCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
-import { chainOf, firstPromptDue, secondPromptDue } from '../../logic/Consolidation';
+import { chainOf, PROMPT_FIRST, PROMPT_SECOND, promptStateOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
 
 // 应用内消息与持续提醒；统一异常上报也落在这里
@@ -43,7 +43,7 @@ export class MessageStore {
     }
   }
 
-  // 记录一条消息；同样内容在 24 小时内不重复添加
+  // 记录一条消息；只有 error 会按内容去重（见 MessageCenter.appendMessage）
   logMessage(kind: string, title: string, body: string): void {
     if (appendMessage(this.host.state, kind, title, body, Date.now())) {
       this.host.save();
@@ -51,8 +51,10 @@ export class MessageStore {
   }
 
   private upsertNotice(kind: string, active: boolean, title: string, body: string,
-    doneTitle: string, doneBody: string): boolean {
-    return upsertNoticeEntry(this.host.state, kind, active, title, body, doneTitle, doneBody, Date.now());
+    doneTitle: string, doneBody: string, unreadWhenActivated: boolean = false,
+    removeWhenResolved: boolean = false): boolean {
+    return upsertNoticeEntry(this.host.state, kind, active, title, body, doneTitle, doneBody, Date.now(),
+      unreadWhenActivated, removeWhenResolved);
   }
 
   private activeUser(): UserProfile | undefined {
@@ -86,16 +88,26 @@ export class MessageStore {
       zh ? '最近已经导出过备份。' : 'A recent backup exists.')) {
       changed = true;
     }
-    // 短时巩固取代了首页的提示条：到点就在这里留一条消息，点开直接开始巩固
+    // 短时巩固取代了首页的提示条：到点就在这里留一条消息，点开直接开始巩固。
+    // 提醒不再按天/按时间失效：链还在一直提醒，用户什么时候看到都能练。
     const chain = chainOf(this.host.state, user.id);
-    const due = chain !== undefined && chain.day === todayKey() &&
-      (firstPromptDue(chain, now) || secondPromptDue(chain, now));
-    if (this.upsertNotice('consolidation', due,
-      zh ? '该做短时巩固了' : 'Quick review ready',
+    const promptState = promptStateOf(chain, now);
+    const first = promptState === PROMPT_FIRST;
+    const second = promptState === PROMPT_SECOND;
+    const round = chain !== undefined && chain.roundIndex !== undefined ? chain.roundIndex : 0;
+    // 标题带轮次与第几次：每次新提示文案都会变，upsertNotice 才能把它重新标为未读，
+    // 否则提醒第一次被解决后就永久 read=true，首页消息条再也不會出现。
+    let pendingTitle: string = zh ? '该做短时巩固了' : 'Quick review ready';
+    if (second) {
+      pendingTitle = zh ? `第${round}轮 · 第 2 次短时巩固` : `Round ${round} · second quick review`;
+    } else if (first) {
+      pendingTitle = zh ? `第${round}轮 · 该做短时巩固了` : `Round ${round} · quick review ready`;
+    }
+    if (this.upsertNotice('consolidation', first || second, pendingTitle,
       zh ? '把上一轮的卡片再练一遍，记忆会更牢。'
         : 'Go over the last round once more; it makes the words stick.',
       zh ? '短时巩固已完成' : 'Quick review done',
-      zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.')) {
+      zh ? '这一轮的短时巩固已经做完了。' : 'This round\'s quick review is done.', true, true)) {
       changed = true;
     }
     if (changed) {

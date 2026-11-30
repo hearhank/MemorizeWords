@@ -1,7 +1,6 @@
 import { ItemKind, QuizItem, Session, SessionCard } from '../model/Models';
 
-// 每轮开始时生成内容，整轮完成后失效；未完成的内容最多保留 1 天，超过则重新生成
-const CONTENT_TTL_MS: number = 24 * 60 * 60 * 1000;
+// 每轮开始时生成内容，整轮完成后失效；未完成的内容只保留到当天结束，第二天重新生成
 // 允许轻微时钟回拨
 const CLOCK_SKEW_MS: number = 60 * 60 * 1000;
 
@@ -74,6 +73,13 @@ interface RawPracticeSnapshot {
   seed?: PracticeSeed;
 }
 
+function dayStartOf(now: number): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+// 学习清单当天有效：第二天零点起重新生成，不按滞动 24 小时算
 export function canResumeSnapshot(savedAt: number, now: number): boolean {
   if (savedAt <= 0) {
     return false;
@@ -82,7 +88,7 @@ export function canResumeSnapshot(savedAt: number, now: number): boolean {
   if (savedAt > now + CLOCK_SKEW_MS) {
     return false;
   }
-  return now - savedAt <= CONTENT_TTL_MS;
+  return dayStartOf(savedAt) === dayStartOf(now);
 }
 
 function isFrozenTypes(value: string[] | undefined, size: number): boolean {

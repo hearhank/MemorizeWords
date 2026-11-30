@@ -77,6 +77,33 @@ export default function schedulerFlowTest() {
       expect(custom.phonemesPerDay).assertEqual(0);
     });
 
+    // 上限放宽后仍要夹住越界值；音标额度故意保持原限
+    it('clamps_round_settings_to_widened_ranges', 0, () => {
+      const state = createEmptyState();
+      const user = addUser(state);
+      user.wordsPerSession = 30;
+      user.maxSessionsPerDay = 100;
+      user.newWordsPerDay = 30;
+      const ok = dailySettings(state, USER);
+      expect(ok.wordsPerSession).assertEqual(30);
+      expect(ok.maxSessionsPerDay).assertEqual(100);
+      expect(ok.newWordsPerDay).assertEqual(30);
+      // 越界值向内夹紧
+      user.wordsPerSession = 40;
+      user.maxSessionsPerDay = 200;
+      user.newWordsPerDay = 50;
+      const high = dailySettings(state, USER);
+      expect(high.wordsPerSession).assertEqual(30);
+      expect(high.maxSessionsPerDay).assertEqual(100);
+      expect(high.newWordsPerDay).assertEqual(30);
+      // 下限：每轮词数不再允许 8 以下
+      user.wordsPerSession = 1;
+      expect(dailySettings(state, USER).wordsPerSession).assertEqual(6);
+      // 音标额度不变：仍为 0–6
+      user.phonemesPerDay = 9;
+      expect(dailySettings(state, USER).phonemesPerDay).assertEqual(6);
+    });
+
     it('round_plan_can_add_new_words_in_later_rounds', 0, () => {
       const state = createEmptyState();
       const user = addUser(state);

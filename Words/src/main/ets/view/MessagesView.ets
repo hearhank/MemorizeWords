@@ -12,9 +12,7 @@ export struct MessagesView {
   onReview: () => void = () => {};
   onExportBackup: () => void = () => {};
   onOpenReport: () => void = () => {};
-  // 错过窗口的巩固可以从消息里补练，不计当日轮次
-  onConsolidation: () => void = () => {};
-  // 到点的短时巩固提示：点开就是正式完成一次，会计入轮次
+  // 到点的短时巩固提醒：点开直接开始还没完成的那一次，会计入轮次
   onStartConsolidation: () => void = () => {};
 
   aboutToAppear(): void {
@@ -47,10 +45,7 @@ export struct MessagesView {
     if (kind === 'progress') {
       return this.t('Progress', '进度');
     }
-    if (kind === 'consolidation') {
-      return this.t('Consolidation', '巩固');
-    }
-    if (kind === 'consolidation-missed') {
+    if (kind === 'consolidation' || kind === 'consolidation-done') {
       return this.t('Consolidation', '巩固');
     }
     if (kind === 'error') {
@@ -86,9 +81,9 @@ export struct MessagesView {
   }
 
   // 只有这些消息带可执行动作，其余仅作记录。
-  // 巩固补练的链接按天失效：链跨日作废后，这条消息不再可点。
+  // 巩固提醒不再过期：链还在就一直可点，点了直接开始还没完成的那一次。
   private hasAction(kind: string): boolean {
-    if (kind === 'consolidation-missed' || kind === 'consolidation') {
+    if (kind === 'consolidation') {
       return this.store.canResumeConsolidation();
     }
     return kind === 'review' || kind === 'backup' || kind === 'progress';
@@ -105,10 +100,6 @@ export struct MessagesView {
     }
     if (kind === 'progress') {
       this.onOpenReport();
-      return;
-    }
-    if (kind === 'consolidation-missed') {
-      this.onConsolidation();
       return;
     }
     if (kind === 'consolidation') {

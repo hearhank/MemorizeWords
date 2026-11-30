@@ -16,8 +16,8 @@ const SIZE_FULL: number = 0;
 // 只在开始后完成、换成新一轮的链、或跨天时才消失。
 export const FIRST_PROMPT_DELAY_MS: number = 5 * 60 * 1000;
 
-// 第二次提示：首次巩固完成后 25 分钟出现，同样不过期
-export const SECOND_PROMPT_DELAY_MS: number = 25 * 60 * 1000;
+// 第二次提示：首次短时重练完成后 30 分钟出现，同样不过期
+export const SECOND_PROMPT_DELAY_MS: number = 30 * 60 * 1000;
 
 function defaultRandom(): number {
   return Math.random();
@@ -152,7 +152,7 @@ export function firstPromptDue(chain: ConsolidationChain, now: number): boolean 
   return chain.stage === STAGE_WAITING5 && now >= chain.roundEndAt + FIRST_PROMPT_DELAY_MS;
 }
 
-// 第二次提示时间：首次完成后 25 分钟
+// 第二次提示时间：首次完成后 30 分钟
 export function secondPromptAt(chain: ConsolidationChain): number {
   return chain.firstDoneAt + SECOND_PROMPT_DELAY_MS;
 }
@@ -160,6 +160,25 @@ export function secondPromptAt(chain: ConsolidationChain): number {
 // 第二段依赖第一段：只有首次巩固已经完成（firstDoneAt 已写、阶段转到 waiting30）才会提示
 export function secondPromptDue(chain: ConsolidationChain, now: number): boolean {
   return chain.stage === STAGE_WAITING30 && chain.firstDoneAt > 0 && now >= secondPromptAt(chain);
+}
+
+// 当前该弹哪一次提醒：none / first / second。
+// 消息中心只靠这一个函数决定文案与是否可点，时间线可以直接单测。
+export const PROMPT_NONE: string = 'none';
+export const PROMPT_FIRST: string = 'first';
+export const PROMPT_SECOND: string = 'second';
+
+export function promptStateOf(chain: ConsolidationChain | undefined, now: number): string {
+  if (chain === undefined) {
+    return PROMPT_NONE;
+  }
+  if (secondPromptDue(chain, now)) {
+    return PROMPT_SECOND;
+  }
+  if (firstPromptDue(chain, now)) {
+    return PROMPT_FIRST;
+  }
+  return PROMPT_NONE;
 }
 
 // 第一次巩固完成。即使晚于 +30 分钟也进入 waiting30，第二次提示照常发出
@@ -176,15 +195,6 @@ export function completeSecond(chain: ConsolidationChain): void {
     return;
   }
   chain.stage = STAGE_DONE;
-}
-
-// 跨日作废：链只对生成当天有效
-export function expireIfStaleDay(chain: ConsolidationChain, day: string): boolean {
-  if (chain.day !== day) {
-    chain.stage = STAGE_EXPIRED;
-    return true;
-  }
-  return false;
 }
 
 // 巩固轮计数键：day#consolidation#1|2

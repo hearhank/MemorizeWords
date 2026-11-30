@@ -3,7 +3,6 @@ import { AppState, ConsolidationChain, ConsolidationItem, DayState, ItemKind, cr
 import { itemStateOf, settleDay, tallyAttempt, typeScoreOf } from '../main/ets/logic/Score';
 import {
   STAGE_DONE,
-  STAGE_EXPIRED,
   STAGE_WAITING30,
   STAGE_WAITING5,
   chainOf,
@@ -14,9 +13,12 @@ import {
   consolidationPack,
   countConsolidationRound,
   firstPromptDue,
-  expireIfStaleDay,
   markFirstStarted,
   markSecondStarted,
+  promptStateOf,
+  PROMPT_FIRST,
+  PROMPT_NONE,
+  PROMPT_SECOND,
   secondPromptAt,
   secondPromptDue,
   startConsolidation
@@ -102,11 +104,12 @@ export default function consolidationTest() {
       // 首段未完成：再久也不提示第二段
       expect(secondPromptDue(chain, 200 * MIN)).assertFalse();
       completeFirst(chain, 10 * MIN);
-      expect(secondPromptAt(chain)).assertEqual(35 * MIN);
-      expect(secondPromptDue(chain, 34 * MIN)).assertFalse();
-      expect(secondPromptDue(chain, 35 * MIN)).assertTrue();
-      // 超过原来的 30 分钟窗口依然提示
-      expect(secondPromptDue(chain, 100 * MIN)).assertTrue();
+      // 首次重练完成后 30 分钟
+      expect(secondPromptAt(chain)).assertEqual(40 * MIN);
+      expect(secondPromptDue(chain, 39 * MIN)).assertFalse();
+      expect(secondPromptDue(chain, 40 * MIN)).assertTrue();
+      // 超过提示点依然提示（不过期）
+      expect(secondPromptDue(chain, 200 * MIN)).assertTrue();
       expect(chain.stage).assertEqual(STAGE_WAITING30);
     });
 
@@ -121,8 +124,9 @@ export default function consolidationTest() {
       const chain = mustChain(start(createEmptyState()));
       completeFirst(chain, 40 * MIN);
       expect(chain.stage).assertEqual(STAGE_WAITING30);
-      expect(secondPromptAt(chain)).assertEqual(65 * MIN);
-      expect(secondPromptDue(chain, 65 * MIN)).assertTrue();
+      // 首次完成晚也不影响：第二次提示固定在其后 30 分钟
+      expect(secondPromptAt(chain)).assertEqual(70 * MIN);
+      expect(secondPromptDue(chain, 70 * MIN)).assertTrue();
     });
 
     it('second_completion_finishes_chain', 0, () => {
@@ -232,13 +236,6 @@ export default function consolidationTest() {
       expect(chain.pack.length).assertEqual(2);
     });
 
-    it('expires_across_days', 0, () => {
-      const chain = mustChain(start(createEmptyState()));
-      expect(expireIfStaleDay(chain, '2026-01-02')).assertTrue();
-      expect(chain.stage).assertEqual(STAGE_EXPIRED);
-      expect(expireIfStaleDay(chain, DAY)).assertFalse();
-    });
-
     // 首页状态区显示的当天短时复习次数只看计数键，不受链被替换影响
     it('done_count_reads_todays_counted_keys', 0, () => {
       const state = createEmptyState();
@@ -253,6 +250,27 @@ export default function consolidationTest() {
       expect(consolidationDoneCount(state, USER, '2026-01-02')).assertEqual(1);
       expect(consolidationDoneCount(state, 'u2', DAY)).assertEqual(1);
       expect(consolidationDoneCount(state, 'u3', DAY)).assertEqual(0);
+    });
+
+    // 提醒的整条时间线：轮次结束 +5 分钟 → 第一次；首次完成 +30 分钟 → 第二次；全程不过期
+    it('prompt_timeline_first_then_thirty_minutes', 0, () => {
+      const chain = mustChain(start(createEmptyState(), 1, 10 * MIN));
+      // 未到 5 分钟：不提示
+      expect(promptStateOf(chain, 10 * MIN)).assertEqual(PROMPT_NONE);
+      expect(promptStateOf(chain, 14 * MIN + 59 * 1000)).assertEqual(PROMPT_NONE);
+      // 满 5 分钟：第一次提醒；放置一天也还在
+      expect(promptStateOf(chain, 15 * MIN)).assertEqual(PROMPT_FIRST);
+      expect(promptStateOf(chain, 20 * 60 * MIN)).assertEqual(PROMPT_FIRST);
+      // 首次练完：进入等待期，不到 30 分钟不提示
+      completeFirst(chain, 16 * MIN);
+      expect(promptStateOf(chain, 45 * MIN + 59 * 1000)).assertEqual(PROMPT_NONE);
+      expect(promptStateOf(chain, 46 * MIN)).assertEqual(PROMPT_SECOND);
+      expect(promptStateOf(chain, 30 * 60 * MIN)).assertEqual(PROMPT_SECOND);
+      // 两次都完成：不再提示
+      completeSecond(chain);
+      expect(promptStateOf(chain, 40 * 60 * MIN)).assertEqual(PROMPT_NONE);
+      // 没有链时也不提示
+      expect(promptStateOf(undefined, 100 * MIN)).assertEqual(PROMPT_NONE);
     });
   });
 }

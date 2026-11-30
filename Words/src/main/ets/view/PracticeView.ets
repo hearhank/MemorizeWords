@@ -687,13 +687,14 @@ export struct PracticeView {
               }
               .width('100%')
               .justifyContent(FlexAlign.Center)
-              if (this.qAnswered) {
-                Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-                  .textAlign(TextAlign.Center)
-                  .width('100%')
-              }
+              // 入口提示常驻占位：只在作答后可见，否则揭晓瞬间整块变高、下方内容下跑
+              Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+                .maxLines(1)
+                .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
             } else if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
               // 作答前后同骨架：两个文案常驻，只切可见性。
               // Hidden 仍参与测量，Stack 取两者较高者 ⇒ 块高与显示哪个文案无关。
@@ -783,13 +784,14 @@ export struct PracticeView {
               }
               .width('100%')
               .justifyContent(FlexAlign.Center)
-              if (this.qAnswered) {
-                Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-                  .textAlign(TextAlign.Center)
-                  .width('100%')
-              }
+              // 与音标题一致：提示常驻占位，只切可见性
+              Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+                .maxLines(1)
+                .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
             } else {
               Text(this.qPrompt)
                 .fontSize(24)
@@ -926,7 +928,9 @@ export struct PracticeView {
     return this.optionIpa(this.ansKey);
   }
 
-  // 两行常驻占位：内容只在作答后可见，避免揭晓时下方被顶下去
+  // 两行常驻占位：内容只在作答后可见。两行都必须有固定高度：
+  // 空串的 Text 测量为 0 高，光靠 visibility(Hidden) 托不住位置，
+  // 作答瞬间会凭空长出一行把下方按钮顶下去。
   @Builder
   revealSlot() {
     Column({ space: 2 }) {
@@ -935,6 +939,7 @@ export struct PracticeView {
         .fontColor(this.revealColor())
         .textAlign(TextAlign.Center)
         .width('100%')
+        .height(22)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .decoration({
@@ -1021,15 +1026,18 @@ export struct PracticeView {
 
       // 填错时在下方直接给出正确单词与音标
       this.revealSlot()
-      if (this.qAnswered) {
-        AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
-      } else {
-        AppButton({
-          label: this.t('Check', '检查'),
-          isEnabled: this.assembledWord().trim().length > 0,
-          onTap: () => this.checkFill()
-        })
-      }
+      // 同一个按钮只切文案与动作：作答前是「检查」，作答后是「下一个」，不重建节点
+      AppButton({
+        label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
+        isEnabled: this.qAnswered || this.assembledWord().trim().length > 0,
+        onTap: () => {
+          if (this.qAnswered) {
+            this.next(true);
+          } else {
+            this.checkFill();
+          }
+        }
+      })
     }
     .width('100%')
   }
@@ -1053,15 +1061,17 @@ export struct PracticeView {
           this.typed = value;
         })
       this.revealSlot()
-      if (this.qAnswered) {
-        AppButton({ label: this.t('Next', '下一个'), onTap: () => this.next(true) })
-      } else {
-        AppButton({
-          label: this.t('Check', '检查'),
-          isEnabled: this.typed.trim().length > 0,
-          onTap: () => this.checkSpelling()
-        })
-      }
+      AppButton({
+        label: this.qAnswered ? this.t('Next', '下一个') : this.t('Check', '检查'),
+        isEnabled: this.qAnswered || this.typed.trim().length > 0,
+        onTap: () => {
+          if (this.qAnswered) {
+            this.next(true);
+          } else {
+            this.checkSpelling();
+          }
+        }
+      })
     }
     .width('100%')
   }

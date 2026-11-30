@@ -31,6 +31,9 @@ import { RoundContext, RoundPlan, buildRound, spotBacklog } from './Queue';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, settleDay, typeScoresOf,
   WORD_QUIZ_TYPES } from './Score';
 import {
+  SPOT_RATIO_DEFAULT,
+  SPOT_RATIO_MAX,
+  SPOT_RATIO_MIN,
   checksToday,
   dailySpotQuota,
   recheckTypeOf,
@@ -379,6 +382,7 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     maxSessionsPerDay: base.maxSessionsPerDay,
     consolidationMode: base.consolidationMode,
     consolidationSize: base.consolidationSize,
+    spotRatio: base.spotRatio,
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,
@@ -1055,6 +1059,8 @@ export interface DailySettings {
   newWordsPerDay: number;
   phonemeEnabled: boolean;
   phonemesPerDay: number;
+  // 抽查比例（百分比），影响每日抽查额度
+  spotRatio: number;
   consolidationMode: string;
   consolidationSize: number;
 }
@@ -1083,13 +1089,13 @@ export function dailySettings(state: AppState, userId: string): DailySettings {
   if (user) {
     // 旧语义里 0 表示未设置；这里按 0 回退默认值
     if (user.wordsPerSession !== undefined && user.wordsPerSession > 0) {
-      words = clampSetting(user.wordsPerSession, 8, 16);
+      words = clampSetting(user.wordsPerSession, 6, 30);
     }
     if (user.maxSessionsPerDay !== undefined && user.maxSessionsPerDay > 0) {
-      rounds = clampSetting(user.maxSessionsPerDay, 1, 20);
+      rounds = clampSetting(user.maxSessionsPerDay, 1, 100);
     }
     if (user.newWordsPerDay !== undefined && user.newWordsPerDay >= 0) {
-      newWords = clampSetting(user.newWordsPerDay, 0, 12);
+      newWords = clampSetting(user.newWordsPerDay, 0, 30);
     }
     if (user.phonemeEnabled !== undefined) {
       phonemeEnabled = user.phonemeEnabled;
@@ -1100,13 +1106,16 @@ export function dailySettings(state: AppState, userId: string): DailySettings {
   }
   const mode = state.settings.consolidationMode === CONSOLIDATION_SAMPLE
     ? CONSOLIDATION_SAMPLE : CONSOLIDATION_FULL;
-  const size = clampSetting(state.settings.consolidationSize, 4, 12);
+  const size = clampSetting(state.settings.consolidationSize, 3, 20);
+  const spotRatioRaw = state.settings.spotRatio === undefined ? SPOT_RATIO_DEFAULT : state.settings.spotRatio;
+  const spotRatio = clampSetting(spotRatioRaw, SPOT_RATIO_MIN, SPOT_RATIO_MAX);
   return {
     wordsPerSession: words,
     maxSessionsPerDay: rounds,
     newWordsPerDay: newWords,
     phonemeEnabled: phonemeEnabled,
     phonemesPerDay: phonemes,
+    spotRatio: spotRatio,
     consolidationMode: mode,
     consolidationSize: size
   };
@@ -1204,6 +1213,7 @@ export function buildRoundPlan(
     newWordsPerDay: cfg.newWordsPerDay,
     phonemesPerDay: cfg.phonemesPerDay,
     phonemeEnabled: cfg.phonemeEnabled,
+    spotRatio: cfg.spotRatio,
     disabledTypes: disabledTypes,
     newCandidates: newCandidates,
     dailyPhonemes: dailyPhonemes,
@@ -1334,7 +1344,7 @@ export function spotDueCount(state: AppState, userId: string, now: number): numb
 // 当日抽查额度还剩多少（待补考存量也占名额）
 export function spotQuotaLeft(state: AppState, userId: string, now: number): number {
   const cfg = dailySettings(state, userId);
-  const quota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay);
+  const quota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay, cfg.spotRatio);
   return Math.max(0, quota - checksToday(state, userId, dayStartOf(now), dayEndOf(now)) -
     spotBacklog(state, userId));
 }

@@ -32,6 +32,7 @@ function makeCtx(state: AppState, roundIndex: number): RoundContext {
     newWordsPerDay: 0,
     phonemesPerDay: 0,
     phonemeEnabled: false,
+    spotRatio: 20,
     disabledTypes: [],
     newCandidates: [],
     dailyPhonemes: [],

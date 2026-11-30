@@ -474,11 +474,12 @@ export struct SoundPracticeView {
           Text(this.t('Which word has this sound?', '哪个单词包含这个音？'))
             .fontSize(15)
             .fontColor(Palette.sub)
-          if (this.answered) {
-            Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-          }
+          // 入口提示常驻占位，只切可见性：否则作答后卡片变高、下方选项会下跑
+          Text(this.t('Tap the sound for its examples', '点击音标查看例词'))
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .maxLines(1)
+            .visibility(this.answered ? Visibility.Visible : Visibility.Hidden)
         }
         .width('100%')
         .padding(22)

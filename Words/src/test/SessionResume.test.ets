@@ -65,15 +65,13 @@ export default function sessionResumeTest() {
       }
     });
 
-    it('keeps_unfinished_content_for_one_day', 0, () => {
-      const savedAt = 1000;
-      const day = 24 * 60 * 60 * 1000;
-      // 中途退出后一天内回来仍是同一批内容
+    it('keeps_unfinished_content_until_the_next_day', 0, () => {
+      // 用本地时间的当天 10:00 作基准：当天任何时刻都能续上，第二天零点起重新生成
+      const savedAt = new Date(2026, 0, 5, 10, 0, 0).getTime();
       expect(canResumeSnapshot(savedAt, savedAt + 60 * 1000)).assertTrue();
-      expect(canResumeSnapshot(savedAt, savedAt + 23 * 60 * 60 * 1000)).assertTrue();
-      expect(canResumeSnapshot(savedAt, savedAt + day)).assertTrue();
-      // 超过一天重新生成
-      expect(canResumeSnapshot(savedAt, savedAt + day + 1)).assertFalse();
+      expect(canResumeSnapshot(savedAt, new Date(2026, 0, 5, 22, 0, 0).getTime())).assertTrue();
+      expect(canResumeSnapshot(savedAt, new Date(2026, 0, 5, 23, 59, 0).getTime())).assertTrue();
+      expect(canResumeSnapshot(savedAt, new Date(2026, 0, 6, 0, 1, 0).getTime())).assertFalse();
       // 时间戳缺失或明显在未来（时钟回拨过多）时丢弃
       expect(canResumeSnapshot(0, savedAt)).assertFalse();
       expect(canResumeSnapshot(savedAt + 2 * 60 * 60 * 1000, savedAt)).assertFalse();

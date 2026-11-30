@@ -63,13 +63,11 @@ import {
 import { markWordShown } from '../../logic/Queue';
 import { applyRecheckResult, applySpotResult } from '../../logic/Graduation';
 import {
-  STAGE_EXPIRED,
   STAGE_WAITING30,
   STAGE_WAITING5,
   chainOf,
   completeFirst,
   completeSecond,
-  expireIfStaleDay,
   markFirstStarted,
   markSecondStarted
 } from '../../logic/Consolidation';
@@ -670,10 +668,6 @@ export class LearningStore {
       this.savePracticeSeed(session);
       if (!this.host.demo) {
         this.host.state.quizSnapshot = '';
-        // 弱项学习不产生待练内容，不提示练习
-        if (session.mode !== 'weak') {
-          this.logPracticeReady();
-        }
       }
       // 弱项学习只更新学习内容，不写入当日学习统计，也不影响每日轮次
       if (session.mode === 'weak') {
@@ -686,15 +680,6 @@ export class LearningStore {
       await this.host.persist();
     }
     return done;
-  }
-
-  // 学完一轮后提示可以在 30 分钟内练习同一批单词，并记入消息中心
-  private logPracticeReady(): void {
-    const zh = this.host.state.settings.uiLanguage === 'zh';
-    this.host.logMessage('progress',
-      zh ? '学完一轮，可以练习了' : 'Round learned, ready to practice',
-      zh ? '刚学完，30 分钟内可以练习同一批单词。' :
-        'Just finished learning. Practice the same words within 30 minutes.');
   }
 
   private async finalizeStudy(): Promise<void> {
@@ -932,6 +917,10 @@ export class LearningStore {
     const passed = item.firstTry === 1;
     if (word.pendingRecheck === 1) {
       applyRecheckResult(state, quiz.userId, key, passed, now);
+      // 补考再次答错 = 降级重学：进度清零，不告知的话“学过的词又回到学习列表”看起来像丢数据
+      if (!passed) {
+        this.logDowngrade(key);
+      }
       // 补考失败会清零该词全部题型的 type_score 并重建 item_state
       this.host.markTypeScoresDirty();
       this.host.markGraduatedWordsDirty();
@@ -940,6 +929,15 @@ export class LearningStore {
     }
     applySpotResult(state, quiz.userId, key, item.question.type, passed, now);
     this.host.markGraduatedWordsDirty();
+  }
+
+  // 降级重学写一条消息：进度凭空归零必须能解释
+  private logDowngrade(wordKey: string): void {
+    const zh = this.host.state.settings.uiLanguage === 'zh';
+    this.host.logMessage('progress',
+      zh ? `「${wordKey}」进度已清零` : `"${wordKey}" was reset`,
+      zh ? '抽查补考再次答错，这个词要重新走一遍题型与天数。'
+        : 'Missed again on the recheck, so this word starts over from the first type.');
   }
 
   // 只有首次作答计入记忆；答错后进入学习卡复习，错题随机插回剩余题目中
@@ -1126,7 +1124,7 @@ export class LearningStore {
         // 巩固完成只加总轮次，不占当日普通轮上限
         if (claimRoundCount(state, quiz.userId, day, index, 'consolidation', 'done')) {
           dayState.rounds += 1;
-          this.logConsolidation(chainRound, index, true);
+          this.logConsolidation(chainRound, index);
         }
         if (index === 1) {
           completeFirst(chain, now);
@@ -1143,8 +1141,7 @@ export class LearningStore {
         dayState.rounds += 1;
         dayState.sessions += 1;
       }
-      // 每一轮都生成自己的巩固链；替换前把上一轮没做完的记成消息
-      this.closeUnfinishedChain(quiz.userId, day);
+      // 每一轮都生成自己的巩固链；旧链直接被替换，不再记「未完成」消息
       const cfg = dailySettings(state, quiz.userId);
       startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
         cfg.maxSessionsPerDay === 1, this.disabledTypes());
@@ -1174,82 +1171,35 @@ export class LearningStore {
     this.host.save();
   }
 
-  // 进入前台/切页/跨日时刷新巩固链：过期的第一条提示作废
-  refreshConsolidation(userId: string, now: number = Date.now()): void {
-    if (this.host.demo || userId.length === 0) {
-      return;
-    }
-    const chain = chainOf(this.host.state, userId);
-    if (!chain) {
-      return;
-    }
-    const before = chain.stage;
-    // 提示不过期：只有跨天才作废（昨天的巩固包今天无法点开）
-    expireIfStaleDay(chain, dayKeyOf(now));
-    const changed = before !== chain.stage;
-    const chainRound = chain.roundIndex === undefined ? 0 : chain.roundIndex;
-    // 跨日作废：记为未完成，每次状态转变只记一条
-    if (changed && chain.stage === STAGE_EXPIRED) {
-      this.logConsolidation(chainRound, before === STAGE_WAITING30 ? 2 : 1, false);
-    }
-    // 定时器会高频调用：没有任何阶段变化时不写盘
-    if (changed) {
-      this.host.save();
-    }
-  }
-
-  // 只读判断：今天的巩固链是否还在（同一天内错过窗口也可补练）。
-  // 供消息中心决定「未完成」那条消息是否可点击，因此不能在这里改写状态。
-  canResumeConsolidation(userId: string, now: number = Date.now()): boolean {
+  // 只读判断：链还在就没完成，供消息中心决定提醒是否可点击。
+  // 链不再按天/按时间失效：用户什么时候看到就什么时候练。
+  canResumeConsolidation(userId: string): boolean {
     const chain = chainOf(this.host.state, userId);
     if (!chain) {
       return false;
     }
-    return chain.day === dayKeyOf(now);
+    return chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
   }
 
-  // 巩固结果写入消息中心：step = 第几次巩固（1/2），round = 学习轮次
-  private logConsolidation(round: number, step: number, done: boolean): void {
+  // 巩固完成写入消息中心（只记完成，不记未完成）：step = 第几次，round = 学习轮次
+  private logConsolidation(round: number, step: number): void {
     const zh = this.host.state.settings.uiLanguage === 'zh';
     const title = zh
-      ? `第${round}轮 · 巩固练习${step}${done ? '完成' : '未完成'}`
-      : `Round ${round} · consolidation ${step} ${done ? 'done' : 'missed'}`;
-    const body = zh
-      ? (done ? '按时完成巩固，记忆会更牢。' : '这次巩固没做完，下次记得补上。')
-      : (done ? 'Consolidation finished on time. That helps the words stick.'
-        : 'This consolidation round was missed.');
-    this.host.logMessage(done ? 'consolidation' : 'consolidation-missed', title, body);
-  }
-
-  // 同一用户只保留一条链：新一轮接管前，把上一轮没做完的巩固记成未完成
-  private closeUnfinishedChain(userId: string, day: string): void {
-    const chain = chainOf(this.host.state, userId);
-    if (!chain || chain.day !== day) {
-      return;
-    }
-    const round = chain.roundIndex === undefined ? 0 : chain.roundIndex;
-    if (chain.stage === STAGE_WAITING5) {
-      this.logConsolidation(round, 1, false);
-    } else if (chain.stage === STAGE_WAITING30) {
-      this.logConsolidation(round, 2, false);
-    }
+      ? `第${round}轮 · 巩固练习${step}完成`
+      : `Round ${round} · consolidation ${step} done`;
+    const body = zh ? '按时完成巩固，记忆会更牢。' : 'Consolidation finished. That helps the words stick.';
+    this.host.logMessage('consolidation-done', title, body);
   }
 
   // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值
-  startConsolidationQuiz(userId: string, now: number = Date.now(), replay: boolean = false): string {
+  startConsolidationQuiz(userId: string, now: number = Date.now()): string {
     const state = this.host.state;
     const chain = chainOf(state, userId);
     if (!chain) {
       return REASON_NO_CARDS;
     }
-    // 链接按天失效：链记录的日期与今天不同，昨天的巩固不再补练
-    if (chain.day !== dayKeyOf(now)) {
-      return REASON_NO_CARDS;
-    }
-    expireIfStaleDay(chain, dayKeyOf(now));
     const active = chain.stage === STAGE_WAITING5 || chain.stage === STAGE_WAITING30;
-    // 已作废的链仍允许从消息中心补练：只练不记轮次，也不改写完成状态
-    if (!active && chain.stage !== STAGE_EXPIRED) {
+    if (!active) {
       return REASON_NO_CARDS;
     }
     const questions: QuizQuestion[] = [];
@@ -1270,17 +1220,13 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_CARDS;
     }
-    // 窗口内点开始就锁定本次巩固，之后晚完成也不再判超时。
-    // 从消息补练（replay）不算任何一轮的完成：链可能已被后续轮次替换。
-    if (active && !replay) {
-      if (chain.stage === STAGE_WAITING5) {
-        markFirstStarted(chain, now);
-      } else {
-        markSecondStarted(chain, now);
-      }
+    // 点开始就锁定本次巩固：之后晚完成也都算完成
+    if (chain.stage === STAGE_WAITING5) {
+      markFirstStarted(chain, now);
+    } else {
+      markSecondStarted(chain, now);
     }
-    // replay 与作废链都走 noRound：不计今日轮次，也不写完成消息
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), replay || !active, 1, 'consolidation');
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, 1, 'consolidation');
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();

@@ -53,6 +53,8 @@ export interface RoundContext {
   phonemesPerDay: number;
   phonemeEnabled: boolean;
   disabledTypes: string[];
+  // 抽查比例（百分比）：决定每天抽查额度，单轮仍封顶 2 个
+  spotRatio: number;
   // 尚未学过的词，按课程顺序
   newCandidates: string[];
   // 当天选中的音标集合；空数组表示今天还没定下集合（不再临时从 48 池随机）
@@ -238,7 +240,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     ? spotLimit
     : Math.max(
       0,
-      dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay) -
+      dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay, ctx.spotRatio) -
         checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) -
         spotBacklog(state, ctx.userId)
     );

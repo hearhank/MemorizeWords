@@ -272,5 +272,18 @@ export default function graduationTest() {
       expect(dailySpotQuota(12, 3)).assertEqual(6);
       expect(dailySpotQuota(10, 2)).assertEqual(4);
     });
+
+    // 比例可调：提高比例只在没撞上「单轮 2 个」硬顶时才会真正扩容
+    it('daily_spot_quota_follows_the_configurable_ratio', 0, () => {
+      // 默认 20%：6 词 × 10 轮 → ceil(12) = 12，低于 2×10 的硬顶
+      expect(dailySpotQuota(6, 10)).assertEqual(12);
+      expect(dailySpotQuota(6, 10, 5)).assertEqual(3);
+      expect(dailySpotQuota(6, 10, 60)).assertEqual(20);
+      // 硬顶始终生效：2 × 轮数
+      expect(dailySpotQuota(30, 2, 60)).assertEqual(4);
+      // 越界百分比向内夹到 5–60
+      expect(dailySpotQuota(6, 10, 999)).assertEqual(20);
+      expect(dailySpotQuota(6, 10, 0)).assertEqual(3);
+    });
   });
 }
