@@ -27,7 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_START = 1_000_000;
 const DAY_END = DAY_START + DAY_MS;
 
-function item(word: string, lastAt: number, errorCount: number): ItemState {
+function item(word: string, lastAt: number, errorCount: number, roundFail: number = 0): ItemState {
   return {
     userId: USER,
     wordKey: word,
@@ -37,7 +37,8 @@ function item(word: string, lastAt: number, errorCount: number): ItemState {
     lastAt: lastAt,
     createdDay: '2026-01-02',
     errorCount: errorCount,
-    correctStreak: 0, correctCount: 0, wrongStreak: 0
+    correctStreak: 0, correctCount: 0, wrongStreak: 0,
+    roundFail: roundFail
   };
 }
 
@@ -78,8 +79,8 @@ function phonemeState(symbol: string, score: number): PhonemeState {
 function baseState(): AppState {
   const state = createEmptyState();
   state.itemStates = [
-    item('apple', DAY_START + 500, 0),
-    item('zebra', 0, 2)
+    item('apple', DAY_START + 500, 0, 1),
+    item('zebra', 0, 2, 2)
   ];
   state.graduatedWords = [
     graduated('cat', DAY_START - 1000, DAY_START + 200, 0, 1),
@@ -242,21 +243,24 @@ export default function todayPoolTest() {
         POOL_ERROR, []);
       expect(errors.length).assertEqual(2);
       expect(errors[0].key).assertEqual('zebra');
-      expect(errors[0].errorCount).assertEqual(2);
-      expect(errors[1].key).assertEqual('cat');
+      expect(errors[0].roundFail).assertEqual(2);
+      expect(errors[1].key).assertEqual('apple');
     });
 
     it('other_filter_excludes_errors', 0, () => {
       const state = baseState();
       const other = filterEntries(poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END), POOL_OTHER);
+      // 非当天毕业、非薄弱：两个抽查词 + 音标
       expect(other.length).assertEqual(3);
       for (const entry of other) {
-        expect(entry.errorCount).assertEqual(0);
+        expect(entry.roundFail).assertEqual(0);
       }
       const list = keys(other);
-      // 出错项与当天毕业的词都不在"其它"里
-      expect(list.includes('cat')).assertFalse();
+      // 薄弱项与当天毕业的词都不在「其它」里
+      expect(list.includes('apple')).assertFalse();
+      expect(list.includes('zebra')).assertFalse();
       expect(list.includes('bird')).assertFalse();
+      expect(list.includes('cat')).assertTrue();
     });
 
     it('other_filter_survives_negative_error_count', 0, () => {
@@ -267,29 +271,30 @@ export default function todayPoolTest() {
       expect(keys(filterEntries(all, POOL_ERROR)).includes('yak')).assertFalse();
     });
 
-    it('weak_needs_errors_at_least_matching_corrects', 0, () => {
+    // 薄弱项：整轮做砸过（失败轮次 > 0）且毕业进度不到 50%
+    it('weak_needs_round_failure_and_low_progress', 0, () => {
       const state = createEmptyState();
-      const light = item('light', DAY_START, 1);
-      light.correctCount = 5;
-      const heavy = item('heavy', DAY_START, 2);
-      heavy.correctCount = 2;
-      const fresh = item('fresh', DAY_START, 1);
+      const light = item('light', DAY_START, 0, 1);
+      const advanced = item('advanced', DAY_START, 0, 1);
+      advanced.passDays = 4;
+      const clean = item('clean', DAY_START, 0, 0);
       state.itemStates.push(light);
-      state.itemStates.push(heavy);
-      state.itemStates.push(fresh);
+      state.itemStates.push(advanced);
+      state.itemStates.push(clean);
+      addPassedTypes(state, 'advanced', 6);
       const all = poolEntries(state, USER, [], DAY_START, DAY_END);
       const weak = keys(filterEntries(all, POOL_ERROR));
-      // 错 1 对 5：比值 0.2，不算薄弱
-      expect(weak.includes('light')).assertFalse();
-      // 错 2 对 2：比值 1，算薄弱
-      expect(weak.includes('heavy')).assertTrue();
-      // 对 0 错 1：分母为 0，算薄弱
-      expect(weak.includes('fresh')).assertTrue();
-      // 互斥完备：非薄弱项必须落到「其它」里，不能两边都没有
+      // 失败过一轮且进度为 0：算薄弱
+      expect(weak.includes('light')).assertTrue();
+      // 题型全过、学习天数满：进度接近 100%，不算薄弱
+      expect(weak.includes('advanced')).assertFalse();
+      // 从未失败：不算薄弱
+      expect(weak.includes('clean')).assertFalse();
+      // 互斥完备：非薄弱项必须落到「其它」里
       const other = keys(filterEntries(all, POOL_OTHER));
-      expect(other.includes('light')).assertTrue();
-      expect(other.includes('heavy')).assertFalse();
-      expect(other.includes('fresh')).assertFalse();
+      expect(other.includes('light')).assertFalse();
+      expect(other.includes('advanced')).assertTrue();
+      expect(other.includes('clean')).assertTrue();
     });
 
     it('carries_error_and_correct_counts', 0, () => {

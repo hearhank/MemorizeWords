@@ -24,7 +24,8 @@ import {
 } from '../../model/Models';
 import { PHONEMES, PhonemeInfo } from '../../data/PhonemeData';
 import { IpaSource, wordHasPhoneme } from '../../logic/PhonemeSplit';
-import { buildMixedQuiz, weakItems } from '../../logic/Records';
+import { weakWordKeys } from '../../logic/TodayPool';
+import { buildMixedQuiz } from '../../logic/Records';
 import {
   advanceCursorIfGraduated,
   allUnitsGraduated,
@@ -466,22 +467,19 @@ export class LearningStore {
     return REASON_NONE;
   }
 
-  // 负分（词条，题型）按绝对值排序，取仍能查到词条的单词
+  // 弱项：整轮做砸过且进度不到 50% 的词，失败轮次多的优先
   private weakWordKeysOf(userId: string, limit: number): string[] {
     const keys: string[] = [];
-    for (const item of weakItems(this.host.state.typeScores, userId)) {
-      if (item.kind !== ItemKind.WORD || !findEntry(this.host.state, item.key)) {
+    for (const key of weakWordKeys(this.host.state, userId, this.disabledTypes(), limit)) {
+      if (!findEntry(this.host.state, key)) {
         continue;
       }
-      keys.push(item.key);
-      if (keys.length >= limit) {
-        break;
-      }
+      keys.push(key);
     }
     return keys;
   }
 
-  // 弱项学习：按负分排序取前 10 个，不限制学习次数，也不消耗每日轮次
+  // 弱项学习：整轮做砸过且进度不到 50% 的词，不限制学习次数，也不消耗每日轮次
   startWeakStudy(userId: string): number {
     if (this.resumeStudy(userId, 'weak') && this.host.session !== null) {
       return this.host.session.cards.length;

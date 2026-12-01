@@ -65,7 +65,7 @@ import {
   streakDays,
   ungraduatedCount
 } from '../logic/Scheduler';
-import { ProgressSpread, pendingProgressSpread } from '../logic/TodayPool';
+import { ProgressSpread, pendingProgressSpread, weakCount } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemeStateOf } from '../logic/PhonemePlan';
 
 export type ImportReport = LibraryImportReport;
@@ -572,6 +572,11 @@ export class AppStore implements StoreHost, ReminderContext {
 
   spotDueTotal(userId: string): number {
     return spotDueCount(this.state, userId, Date.now());
+  }
+
+  // 薄弱项：整轮做砸过且毕业进度不到 50% 的词
+  weakTotal(userId: string): number {
+    return weakCount(this.state, userId, this.state.disabledQuizTypes);
   }
 
   // 今日待复习：旧词里今天还没碰过的数量

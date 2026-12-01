@@ -369,6 +369,26 @@ export class IndexActions {
     return outcome;
   }
 
+  // 首页薄弱项入口：直接开一轮弱项学习
+  weakStudy(): ActionOutcome {
+    const user = this.store.activeUser();
+    if (!user) {
+      return this.noUserOutcome();
+    }
+    const count = this.store.startWeakStudy(user.id);
+    if (count === 0) {
+      const outcome = new ActionOutcome();
+      outcome.message = this.t('No weak items yet', '还没有薄弱项');
+      outcome.changed = true;
+      return outcome;
+    }
+    const outcome = new ActionOutcome();
+    outcome.route = ROUTE_WEAK_STUDY;
+    outcome.backTo = ROUTE_MAIN;
+    outcome.changed = true;
+    return outcome;
+  }
+
   // 收藏夹点词：从该词起取一段学习，学完接着练这一段
   pinnedStudy(keys: string[], backRoute: string): ActionOutcome {
     const user = this.store.activeUser();

@@ -22,6 +22,8 @@ export struct TodayView {
   onOpenChart: () => void = () => {};
   onExportBackup: () => void = () => {};
   onReviewPinned: () => void = () => {};
+  // 首页薄弱项入口：点开直接开一轮弱项学习
+  onStartWeakStudy: () => void = () => {};
   onReviewDue: () => void = () => {};
   onOpenMessages: () => void = () => {};
   // 首页初始化会改当天日状态与音标集合，其它视图（尤其记录页）靠 revision 重算
@@ -290,6 +292,11 @@ export struct TodayView {
   private reviewPending(): number {
     const user = this.store.activeUser();
     return user ? this.store.reviewPendingTotal(user.id) : 0;
+  }
+
+  private weakCount(): number {
+    const user = this.store.activeUser();
+    return user ? this.store.weakTotal(user.id) : 0;
   }
 
   // 复习数字颜色：绿 → 黄 → 红，随到期数量和逾期时间渐变
@@ -564,19 +571,19 @@ export struct TodayView {
             .width('100%')
             .justifyContent(FlexAlign.Center)
 
-            // 左下角错词本入口与短时复习次数，右下角显示轮次
+            // 左下角薄弱项入口与短时复习次数，右下角显示轮次
             Row() {
-              if (this.pinnedList.length > 0) {
-                Text(this.t(`Pinned words · ${this.pinnedList.length}`, `错词本 · ${this.pinnedList.length}`))
+              if (this.weakCount() > 0) {
+                Text(this.t(`Weak items · ${this.weakCount()}`, `薄弱项 · ${this.weakCount()}`))
                   .fontSize(11)
                   .fontColor(Palette.primary)
-                  .onClick(() => this.onReviewPinned())
+                  .onClick(() => this.onStartWeakStudy())
               }
               Text(this.t(`Quick review · ${this.consolidationsToday()}`,
                 `短时复习 · ${this.consolidationsToday()}`))
                 .fontSize(11)
                 .fontColor(this.consolidationsToday() > 0 ? Palette.success : Palette.sub)
-                .margin({ left: this.pinnedList.length > 0 ? 10 : 0 })
+                .margin({ left: this.weakCount() > 0 ? 10 : 0 })
               Blank()
               Text(this.roundText())
                 .fontSize(13)

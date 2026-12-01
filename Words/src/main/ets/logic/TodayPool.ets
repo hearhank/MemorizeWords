@@ -1,7 +1,6 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { requiredTypes } from './Score';
-import { emptyRoundScore, roundScoreOf } from './Score';
+import { emptyRoundScore, roundScoreOf, requiredTypes, RoundScore } from './Score';
 import { GRADUATE_STUDY_DAYS } from './Graduation';
 import { PHONEME_MAX_SCORE } from './PhonemePlan';
 import { userLibraries } from './Scheduler';
@@ -34,6 +33,8 @@ export interface PoolEntry {
   graduatedAt: number;
   // 完成度 0–1：单词为毕业进度，音标为掌握程度，毕业行恒为 1
   progress: number;
+  // 失败轮次：该词整轮做砸过的次数，用于薄弱项判定
+  roundFail: number;
 }
 
 function clamp01(value: number): number {
@@ -152,7 +153,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_RECHECK,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1
+        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0
       });
       continue;
     }
@@ -160,7 +161,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_GRAD_TODAY,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1
+        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, roundFail: 0
       });
       continue;
     }
@@ -168,7 +169,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_SPOT,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1
+        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0
       });
     }
   }
@@ -185,7 +186,8 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       errorCount: current ? errorOf(current.errorCount) : 0,
       correctCount: current ? errorOf(current.correctCount) : 0,
       lastAt: current ? current.lastAt : 0,
-      graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0
+      graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0,
+      roundFail: 0
     });
   }
 
@@ -198,7 +200,8 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
       lastAt: item.lastAt, graduatedAt: 0,
       progress: wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled,
-        nearingThresholdOf(state))
+        nearingThresholdOf(state)),
+      roundFail: roundScoreOf(item).fail
     });
   }
 
@@ -260,22 +263,78 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
   return spread;
 }
 
-// 薄弱项判定：错误净计数达到累计答对次数的多少倍才算薄弱
-// 取 1 表示「错得不比对少」；只错一次但对过很多次的词不进薄弱项
-export const WEAK_ERROR_RATIO: number = 1;
+// 薄弱项：整轮做砸过（roundFail > 0）且毕业进度不到 50% 的词。
+// 不用「错误净计数 >= 累计答对」那一套：答对会同时减小分子、增大分母，永远不成立。
+export const WEAK_PROGRESS_LIMIT: number = 0.5;
 
 export function isWeak(entry: PoolEntry): boolean {
   if (entry.source === POOL_SOURCE_GRAD_TODAY) {
     return false;
   }
-  if (entry.errorCount <= 0) {
+  if (entry.roundFail <= 0) {
     return false;
   }
-  // 没答对过：分母为 0，直接算薄弱
-  if (entry.correctCount <= 0) {
-    return true;
+  return entry.progress < WEAK_PROGRESS_LIMIT;
+}
+
+// 薄弱项计数：与记录页筛选同一口径
+export function weakCount(state: AppState, userId: string, disabled: string[]): number {
+  const scoresByKey = groupScoresByWord(state, userId);
+  const threshold = nearingThresholdOf(state);
+  let count = 0;
+  for (const item of state.itemStates) {
+    if (item.userId !== userId) {
+      continue;
+    }
+    if (roundScoreOf(item).fail <= 0) {
+      continue;
+    }
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold);
+    if (progress < WEAK_PROGRESS_LIMIT) {
+      count += 1;
+    }
   }
-  return entry.errorCount >= WEAK_ERROR_RATIO * entry.correctCount;
+  return count;
+}
+
+interface WeakPick {
+  key: string;
+  fail: number;
+}
+
+// 弱项练习的取词：失败轮次多的优先，其次按词形稳定排序
+export function weakWordKeys(state: AppState, userId: string, disabled: string[], limit: number): string[] {
+  const scoresByKey = groupScoresByWord(state, userId);
+  const threshold = nearingThresholdOf(state);
+  const picked: WeakPick[] = [];
+  for (const item of state.itemStates) {
+    if (item.userId !== userId) {
+      continue;
+    }
+    const rounds: RoundScore = roundScoreOf(item);
+    if (rounds.fail <= 0) {
+      continue;
+    }
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold);
+    if (progress >= WEAK_PROGRESS_LIMIT) {
+      continue;
+    }
+    picked.push({ key: item.wordKey, fail: rounds.fail });
+  }
+  picked.sort((a: WeakPick, b: WeakPick) => {
+    if (a.fail !== b.fail) {
+      return b.fail - a.fail;
+    }
+    return a.key.localeCompare(b.key);
+  });
+  const keys: string[] = [];
+  for (const pick of picked) {
+    if (keys.length >= limit) {
+      break;
+    }
+    keys.push(pick.key);
+  }
+  return keys;
 }
 
 // 三个子集互斥且完备：毕业 ∪ 薄弱 ∪ 其它 = 全集
