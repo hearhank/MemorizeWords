@@ -86,9 +86,11 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
   const typePart = passed / required.length;
   const dayPart = Math.min(1, days / GRADUATE_STUDY_DAYS);
   const raw = clamp01(TYPE_WEIGHT * typePart + DAY_WEIGHT * dayPart);
-  // 成功轮次不占优时封顶到阈值：保证这类词不会误入待满日
+  // 成功轮次不占优时封顶到阈值：保证这类词不会误入待满日。
+  // 没有失败记录（fail = 0）不算不占优 —— 否则新字段上线后旧数据全部被封顶
   const rounds = item === undefined ? emptyRoundScore() : roundScoreOf(item);
-  return rounds.success > rounds.fail ? raw : Math.min(raw, threshold);
+  const capped = rounds.fail > 0 && rounds.success <= rounds.fail;
+  return capped ? Math.min(raw, threshold) : raw;
 }
 
 // 「将毕业」判定：抽卡与首页指标共用这一个口径，避免两处阈值跑偏
