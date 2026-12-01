@@ -1,6 +1,8 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, normWord, recallSecondsOf } from '../model/Models';
+import { ItemKind, normWord, recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme } from '../data/PhonemeData';
+import { graduatedOf, itemStateOf } from '../logic/Score';
+import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
@@ -261,6 +263,29 @@ export struct StudyView {
     .backgroundColor(Palette.bg)
   }
 
+  // 卡片身份：新 / 复 / 抽；音标卡显示还差多少掌握
+  private sourceBadge(): string {
+    const user = this.store.activeUser();
+    if (!user) {
+      return '';
+    }
+    if (!this.isWordCard) {
+      const state = phonemeStateOf(this.store.state, user.id, this.cardKey);
+      const score = state ? state.score : 0;
+      const left = Math.max(0, Math.round((1 - score / PHONEME_MAX_SCORE) * 100));
+      return this.t(`${left}% to go`, `还差 ${left}%`);
+    }
+    const grad = graduatedOf(this.store.state, user.id, this.cardKey);
+    if (grad && grad.graduated === 1) {
+      return this.t('Spot', '抽');
+    }
+    const item = itemStateOf(this.store.state, user.id, this.cardKey);
+    if (item && item.createdDay === todayKey()) {
+      return this.t('New', '新');
+    }
+    return this.t('Review', '复');
+  }
+
   @Builder
   studyView() {
     Column({ space: 14 }) {
@@ -269,6 +294,15 @@ export struct StudyView {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
+        if (this.sourceBadge().length > 0) {
+          Text(this.sourceBadge())
+            .fontSize(10)
+            .fontColor(Palette.primary)
+            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(6)
+            .margin({ left: 8 })
+        }
         Blank()
         Text(this.cardCounter)
           .fontSize(13)
