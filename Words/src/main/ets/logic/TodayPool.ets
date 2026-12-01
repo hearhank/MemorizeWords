@@ -46,15 +46,28 @@ function clamp01(value: number): number {
 // 进度的两段权重：题型 75%、天数 25%
 const TYPE_WEIGHT: number = 0.75;
 const DAY_WEIGHT: number = 0.25;
-// 「将毕业」阈值：按进度取，不再用「只差最后一天」这种与公式绑死的写法
-const NEARING_PROGRESS: number = 0.9;
+// 「将毕业」阈值默认 85%，可在设置页调整（70–95，步长 5）
+export const NEARING_PERCENT_DEFAULT: number = 85;
+export const NEARING_PERCENT_MIN: number = 70;
+export const NEARING_PERCENT_MAX: number = 95;
+export const NEARING_PERCENT_STEP: number = 5;
+
+// 0–1 的阈值：缺省或越界时回落到 85%
+export function nearingThresholdOf(state: AppState): number {
+  const value = state.settings.nearingPercent;
+  if (value === undefined || value < NEARING_PERCENT_MIN || value > NEARING_PERCENT_MAX) {
+    return NEARING_PERCENT_DEFAULT / 100;
+  }
+  return value / 100;
+}
 
 // 毕业进度：题型部分占 75%，天数部分占 25%，两段各自归一后再加权。
 // 不用「题型数 + 3 天」等权：那样未毕业时最高只能到 8/9 ≈ 88.9%，
 // 「进度 > 90%」永远为空集。75/25 下真正全题型通过且只差最后一天 = 91.7%，
 // 而差一天（只有 1 个通过日）只有 83.3%，于是「>90%」恰好等价于「只差最后一天」。
 // scores 由调用方按词分组传入：逐条 filter 全表会让池子大时退化成 O(n²)
-function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled: string[]): number {
+function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled: string[],
+  threshold: number): number {
   const required = requiredTypes(scores, disabled);
   if (required.length === 0) {
     return 0;
@@ -70,14 +83,15 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
   const typePart = passed / required.length;
   const dayPart = Math.min(1, days / GRADUATE_STUDY_DAYS);
   const raw = clamp01(TYPE_WEIGHT * typePart + DAY_WEIGHT * dayPart);
-  // 成功轮次不占优时封顶 0.9：避免出现「进度 100% 却不毕业」
+  // 成功轮次不占优时封顶到阈值：保证这类词不会误入待满日
   const rounds = item === undefined ? emptyRoundScore() : roundScoreOf(item);
-  return rounds.success > rounds.fail ? raw : Math.min(raw, NEARING_PROGRESS);
+  return rounds.success > rounds.fail ? raw : Math.min(raw, threshold);
 }
 
 // 「将毕业」判定：抽卡与首页指标共用这一个口径，避免两处阈值跑偏
-export function nearingGraduation(item: ItemState, scores: TypeScore[], disabled: string[]): boolean {
-  return wordProgress(item, scores, disabled) > NEARING_PROGRESS;
+export function nearingGraduation(item: ItemState, scores: TypeScore[], disabled: string[],
+  threshold: number): boolean {
+  return wordProgress(item, scores, disabled, threshold) > threshold;
 }
 
 function entryId(kind: ItemKind, key: string): string {
@@ -183,7 +197,8 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
       lastAt: item.lastAt, graduatedAt: 0,
-      progress: wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled)
+      progress: wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled,
+        nearingThresholdOf(state))
     });
   }
 
@@ -229,15 +244,16 @@ export function progressBucketIndex(progress: number): number {
 export function pendingProgressSpread(state: AppState, userId: string, disabled: string[]): ProgressSpread {
   const spread = emptyProgressSpread();
   const scoresByKey = groupScoresByWord(state, userId);
+  const threshold = nearingThresholdOf(state);
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
     }
     const scores = scoresOfWord(scoresByKey, item.wordKey);
-    const progress = wordProgress(item, scores, disabled);
+    const progress = wordProgress(item, scores, disabled, threshold);
     spread.buckets[progressBucketIndex(progress)] += 1;
     spread.total += 1;
-    if (progress > NEARING_PROGRESS) {
+    if (progress > threshold) {
       spread.nearing += 1;
     }
   }

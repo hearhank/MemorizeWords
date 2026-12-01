@@ -8,6 +8,9 @@ export interface ReminderContext {
   activeUser(): UserProfile | undefined;
   setReminderId(id: number): Promise<void>;
   ungraduatedTotal(userId: string): number;
+  // 今日待复习：旧词里今天还没碰过的数量
+  reviewPendingTotal(userId: string): number;
+  // 今日待抽查：毕业满 7 天的词
   spotDueTotal(userId: string): number;
   bundleName(): string;
   notificationEnabled(): Promise<boolean>;

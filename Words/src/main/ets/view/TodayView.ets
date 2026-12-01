@@ -287,9 +287,9 @@ export struct TodayView {
     return Math.round(this.spreadShare(index) * 100);
   }
 
-  private spotDue(): number {
+  private reviewPending(): number {
     const user = this.store.activeUser();
-    return user ? this.store.spotDueTotal(user.id) : 0;
+    return user ? this.store.reviewPendingTotal(user.id) : 0;
   }
 
   // 复习数字颜色：绿 → 黄 → 红，随到期数量和逾期时间渐变
@@ -344,7 +344,7 @@ export struct TodayView {
       return this.nearing();
     }
     if (kind === METRIC_SPOT) {
-      return this.spotDue();
+      return this.reviewPending();
     }
     return this.ungraduated();
   }
@@ -354,18 +354,21 @@ export struct TodayView {
       return this.t('Nearly done', '将毕业');
     }
     if (kind === METRIC_SPOT) {
-      return this.t('Spot check', '待抽查');
+      return this.t('To review', '待复习');
     }
     return this.t('Learning', '未毕业');
   }
 
   private metricColor(kind: string): string {
-    return kind === METRIC_SPOT ? this.reviewColor() : Palette.ink;
+    if (kind === METRIC_SPOT) {
+      return this.reviewPending() > 0 ? Palette.primary : Palette.ink;
+    }
+    return Palette.ink;
   }
 
   private openMetric(kind: string): void {
     if (kind === METRIC_SPOT) {
-      if (this.spotDue() > 0) {
+      if (this.reviewPending() > 0) {
         this.onReviewDue();
       } else {
         this.onOpenChart();

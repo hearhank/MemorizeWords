@@ -7,7 +7,7 @@ import {
   sortedMessages,
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
-import { spotDueCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
+import { reviewPendingCount, ungraduatedCount, needsBackupReminder } from '../../logic/Scheduler';
 import { CONSOLIDATION_KIND, chainRoundOf, chainsOf, consolidationBody, consolidationKindOf,
   parseConsolidationKind, promptTitleOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
@@ -112,16 +112,16 @@ export class MessageStore {
       return;
     }
     const words = ungraduatedCount(this.host.state, user.id);
-    const spots = spotDueCount(this.host.state, user.id, now);
+    const pending = reviewPendingCount(this.host.state, user.id, now);
     if (this.upsertNotice({
       kind: 'review',
       userId: user.id,
-      active: words + spots > 0,
+      active: words + pending > 0,
       title: zh ? '该复习了' : 'Time to review',
-      body: zh ? `${words} 个词未毕业、${spots} 个词待抽查，点击开始复习。`
-        : `${words} words in progress and ${spots} due for a check. Tap to review.`,
+      body: zh ? `${words} 个词未毕业，今天还有 ${pending} 个待复习。`
+        : `${words} words in progress, ${pending} still to review today.`,
       doneTitle: zh ? '复习已完成' : 'Review done',
-      doneBody: zh ? '当前没有待学习的词。' : 'Nothing is waiting right now.'
+      doneBody: zh ? '当前没有待复习的词。' : 'Nothing is waiting right now.'
     })) {
       changed = true;
     }

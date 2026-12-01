@@ -77,6 +77,10 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.spotRatio) {
       state.settings.spotRatio = 20;
     }
+    // 旧存档没有「将毕业」阈值：默认 85%
+    if (!state.settings.nearingPercent) {
+      state.settings.nearingPercent = 85;
+    }
     if (!state.settings.uiLanguage) {
       state.settings.uiLanguage = 'en';
     }

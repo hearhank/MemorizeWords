@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore, createEmptyState } from '../main/ets/model/Models';
+import { reviewPendingCount } from '../main/ets/logic/Scheduler';
 import {
   POOL_ALL,
   POOL_ERROR,
@@ -431,8 +432,8 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 「将毕业」= 进度 > 90%，在本公式下等价于「题型全过且只差最后一个自然日」
-    it('nearing_needs_all_types_and_one_day_left', 0, () => {
+    // 「将毕业」= 进度 > 阈值，阈值可在设置页调（默认 85%）
+    it('nearing_respects_default_threshold', 0, () => {
       const state = createEmptyState();
       const w6 = item('w6', DAY_START, 0);
       const w7 = item('w7', DAY_START, 0);
@@ -456,8 +457,37 @@ export default function todayPoolTest() {
       // partial 只过了 5 个题型，天数再多也不算将毕业
       addPassedTypes(state, 'partial', 5);
       const spread = pendingProgressSpread(state, USER, []);
-      // 只有 w8（93.75%）命中：w6 = 75%、w7 = 81.25%、partial = 87.5% 都不够
-      expect(spread.nearing).assertEqual(1);
+      // 默认 85%：w8（93.75%）与 partial（87.5%）命中，w6（75%）、w7（81.25%）不够
+      expect(spread.nearing).assertEqual(2);
+      // 阈值提到 95% 后一个都不够（最高 w8 = 93.75%）
+      state.settings.nearingPercent = 95;
+      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(0);
+      // 降到 70% 后四个全部命中
+      state.settings.nearingPercent = 70;
+      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(4);
+    });
+
+    it('review_pending_counts_untouched_old_words', 0, () => {
+      const state = createEmptyState();
+      const day = '2026-01-02';
+      // 旧词：今天没碰过 → 计入
+      const old = item('old', DAY_START, 0);
+      old.createdDay = '2026-01-01';
+      state.itemStates.push(old);
+      // 今天新建的词不算复习
+      const fresh = item('fresh', DAY_START, 0);
+      fresh.createdDay = day;
+      state.itemStates.push(fresh);
+      // 今天已经答过的旧词不计入
+      const touched = item('touched', DAY_START, 0);
+      touched.createdDay = '2026-01-01';
+      state.itemStates.push(touched);
+      state.dayScores.push({
+        userId: USER, day: day, kind: 'word', itemKey: 'touched', type: 'meaning',
+        correct: 1, wrong: 0, settled: 1, roundIndex: 1
+      });
+      const now = new Date(2026, 0, 2, 12, 0, 0).getTime();
+      expect(reviewPendingCount(state, USER, now)).assertEqual(1);
     });
 
     it('spread_ignores_other_users', 0, () => {

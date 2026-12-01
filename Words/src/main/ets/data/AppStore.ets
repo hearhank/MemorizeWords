@@ -61,6 +61,7 @@ import {
   needsBackupReminder,
   setCursor,
   spotDueCount,
+  reviewPendingCount,
   streakDays,
   ungraduatedCount
 } from '../logic/Scheduler';
@@ -571,6 +572,11 @@ export class AppStore implements StoreHost, ReminderContext {
 
   spotDueTotal(userId: string): number {
     return spotDueCount(this.state, userId, Date.now());
+  }
+
+  // 今日待复习：旧词里今天还没碰过的数量
+  reviewPendingTotal(userId: string): number {
+    return reviewPendingCount(this.state, userId, Date.now());
   }
 
   // 音标进度：score 0–5，show_count 表示是否练习过

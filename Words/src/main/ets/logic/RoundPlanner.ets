@@ -1,7 +1,7 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
 import { graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
-import { nearingGraduation } from './TodayPool';
+import { nearingGraduation, nearingThresholdOf } from './TodayPool';
 import {
   SPOT_PER_ROUND,
   checksToday,
@@ -317,7 +317,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     if (item.lastAt >= ctx.dayStart && item.lastAt < ctx.dayEnd) {
       continue;
     }
-    if (nearingGraduation(item, typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes)) {
+    if (nearingGraduation(item, typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes,
+      nearingThresholdOf(state))) {
       pendingGraduation.push(item);
     }
   }

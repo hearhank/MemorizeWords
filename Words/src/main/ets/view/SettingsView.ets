@@ -6,6 +6,7 @@ import { dailySettings, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORD
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
 import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
+import { NEARING_PERCENT_DEFAULT, NEARING_PERCENT_MAX, NEARING_PERCENT_MIN, NEARING_PERCENT_STEP } from '../logic/TodayPool';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
@@ -56,6 +57,7 @@ export struct SettingsView {
   @State phonemeEnabled: boolean = true;
   @State phonemesPerDay: number = 3;
   @State spotRatio: number = 20;
+  @State nearingPercent: number = 85;
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
@@ -213,6 +215,8 @@ export struct SettingsView {
     this.phonemeEnabled = cfg.phonemeEnabled;
     this.phonemesPerDay = cfg.phonemesPerDay;
     this.spotRatio = cfg.spotRatio;
+    const percent = this.store.state.settings.nearingPercent;
+    this.nearingPercent = percent === undefined ? NEARING_PERCENT_DEFAULT : percent;
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
@@ -415,6 +419,9 @@ export struct SettingsView {
     if (kind === 'spotRatio') {
       return `${this.spotRatio}%`;
     }
+    if (kind === 'nearing') {
+      return `${this.nearingPercent}%`;
+    }
     return `${this.phonemesPerDay}`;
   }
 
@@ -468,6 +475,14 @@ export struct SettingsView {
         this.spotRatio = value;
         this.saveSpotRatio(value);
       }
+      return;
+    }
+    if (kind === 'nearing') {
+      const value = this.nearingPercent + delta * NEARING_PERCENT_STEP;
+      if (value >= NEARING_PERCENT_MIN && value <= NEARING_PERCENT_MAX) {
+        this.nearingPercent = value;
+        this.saveNearingPercent(value);
+      }
     }
   }
 
@@ -476,6 +491,14 @@ export struct SettingsView {
     this.spotRatio = value;
     const next = this.store.settings();
     next.spotRatio = value;
+    this.saveSettings(next);
+  }
+
+  // 「将毕业」阈值：进度超过它才算待满日
+  private saveNearingPercent(value: number): void {
+    this.nearingPercent = value;
+    const next = this.store.settings();
+    next.nearingPercent = value;
     this.saveSettings(next);
   }
 
@@ -1209,6 +1232,7 @@ export struct SettingsView {
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Spot-check ratio', '抽查比例') })
             this.stepper(this.t('Share of cards to check', '抽查占比'), 'spotRatio')
+            this.stepper(this.t('Nearly-done threshold', '待毕业阈值'), 'nearing')
             Text(this.spotQuotaHint())
               .fontSize(11)
               .fontColor(Palette.sub)
