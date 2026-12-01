@@ -9,10 +9,10 @@ import {
   checksToday,
   dailySpotQuota,
   sortSpotCandidates,
+  spotBacklog,
   spotCandidates,
   syncGraduation
 } from '../main/ets/logic/Graduation';
-import { spotBacklog } from '../main/ets/logic/Queue';
 
 const USER = 'u1';
 const DAY = '2026-01-01';

@@ -30,7 +30,6 @@ import {
   allUnitsGraduated,
   buildQuiz,
   buildQuizForKeys,
-  buildRoundPlan,
   buildSoundQuestion,
   buildWordQuestionOfType,
   claimRoundCount,
@@ -44,7 +43,7 @@ import {
   phonemeCard,
   questionTypeFor,
   rebuildQuestion,
-  settleAndGraduate,
+  resolveChainDay,
   startConsolidationAfterRound,
   userLibraries
 } from '../../logic/Scheduler';
@@ -61,8 +60,8 @@ import {
   tallyAttempt,
   typeScoreOf
 } from '../../logic/Score';
-import { markWordShown } from '../../logic/Queue';
-import { applyRecheckResult, applySpotResult } from '../../logic/Graduation';
+import { buildRoundPlan, markWordShown } from '../../logic/RoundPlanner';
+import { applyRecheckResult, applySpotResult, settleAndGraduate } from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
   SECOND_PROMPT_DELAY_MS,
@@ -258,6 +257,9 @@ export class LearningStore {
       roundIndex: quiz.roundIndex,
       roundKind: quiz.roundKind
     };
+    if (quiz.chainDay !== undefined && quiz.chainDay.length > 0) {
+      content.chainDay = quiz.chainDay;
+    }
     this.host.state.quizSnapshot = quizSnapshotText(content, Date.now());
     // 练习也算“刚学完”的延续：同步续期待练内容，避免中途退出后 Today 入口提前消失
     this.touchPracticeSeed(quiz.userId);
@@ -348,7 +350,7 @@ export class LearningStore {
       this.host.state.quizSnapshot = '';
       return false;
     }
-    if (!canResumeSnapshot(snapshot.savedAt, Date.now())) {
+    if (!this.canResumeQuizContent(snapshot.content, snapshot.savedAt, Date.now())) {
       this.host.state.quizSnapshot = '';
       return false;
     }
@@ -383,9 +385,23 @@ export class LearningStore {
     const kind = content.roundKind !== undefined && content.roundKind.length > 0
       ? content.roundKind
       : 'normal';
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), content.noRound, index, kind);
+    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), content.noRound, index, kind,
+      content.chainDay === undefined ? '' : content.chainDay);
     this.host.quiz.resumable = true;
     return true;
+  }
+
+  // 巩固会话跟着链活着：链还能练就允许恢复，不按日历天作废。
+  // 普通学习/练习仍限当天，否则旧的待练内容会跨天冒出来。
+  private canResumeQuizContent(content: QuizContent, savedAt: number, now: number): boolean {
+    const chainDay = content.chainDay;
+    const round = content.roundIndex;
+    if (content.roundKind === 'consolidation' && chainDay !== undefined &&
+      chainDay.length > 0 && round !== undefined && round > 0) {
+      const chain = chainForRound(this.host.state, content.userId, chainDay, round);
+      return chain !== undefined && chainActionable(chain);
+    }
+    return canResumeSnapshot(savedAt, now);
   }
 
   // 学完那一轮后 30 分钟内再练习：沿用同一批单词与音标，不额外混入弱项词
@@ -825,12 +841,12 @@ export class LearningStore {
   }
 
   private newQuizSession(userId: string, questions: QuizQuestion[], noRound: boolean = false,
-    roundIndex: number = 1, roundKind: string = 'normal'): QuizSession {
+    roundIndex: number = 1, roundKind: string = 'normal', chainDay: string = ''): QuizSession {
     const items: QuizItem[] = [];
     for (const question of questions) {
       items.push({ question: question, attempts: 0, firstTry: -1, resolved: false });
     }
-    return {
+    const session: QuizSession = {
       userId: userId,
       items: items,
       index: 0,
@@ -844,6 +860,10 @@ export class LearningStore {
       roundIndex: roundIndex,
       roundKind: roundKind
     };
+    if (chainDay.length > 0) {
+      session.chainDay = chainDay;
+    }
+    return session;
   }
 
   async answerChoice(index: number): Promise<void> {
@@ -1207,11 +1227,11 @@ export class LearningStore {
     return chainsOf(this.host.state, userId).some((chain) => chainActionable(chain));
   }
 
-  // 本次练习属于哪条链。用练习开始那一刻的日期，而不是 todayKey()：
-  // 跨零点完成时要回到链所属的那一天，否则算到今天的新链上。
+  // 本次练习属于哪条链。用会话自带的链日期，而不是 todayKey()，
+  // 也不是 startedAt：跨零点开始时两者都会指到新的一天，查不到链所属的那天。
   private chainForQuiz(quiz: QuizSession): ConsolidationChain | undefined {
     const state = this.host.state;
-    const day = dayKeyOf(quiz.startedAt);
+    const day = resolveChainDay(quiz.chainDay, quiz.startedAt);
     const round = quiz.roundIndex;
     if (round !== undefined && round >= 0) {
       const exact = chainForRound(state, quiz.userId, day, round);
@@ -1361,7 +1381,7 @@ export class LearningStore {
     }
     this.dropChainReminder(chain, step);
     this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, chainRoundOf(chain),
-      'consolidation');
+      'consolidation', chain.day);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
     this.host.save();

@@ -10,7 +10,7 @@ import {
   roundPhonemeQuota,
   roundSpotLimit,
   wordPoolCap
-} from '../main/ets/logic/Queue';
+} from '../main/ets/logic/RoundPlanner';
 
 const USER = 'u1';
 const DAY = '2026-01-01';
@@ -108,7 +108,7 @@ function indexOf(words: string[], key: string): number {
 }
 
 export default function queueTest() {
-  describe('Queue', () => {
+  describe('RoundPlanner', () => {
     it('includes_every_ungraduated_word', 0, () => {
       const state = createEmptyState();
       addItem(state, 'a');

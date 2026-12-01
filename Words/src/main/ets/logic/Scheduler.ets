@@ -27,8 +27,7 @@ import {
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
-import { RoundContext, RoundPlan, buildRound, spotBacklog } from './Queue';
-import { enabledTypes, graduatedOf, itemStateOf, pickType, settleDay, typeScoresOf,
+import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
   WORD_QUIZ_TYPES } from './Score';
 import {
   SPOT_RATIO_DEFAULT,
@@ -37,8 +36,8 @@ import {
   checksToday,
   dailySpotQuota,
   recheckTypeOf,
-  spotCandidates,
-  syncGraduation
+  spotBacklog,
+  spotCandidates
 } from './Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
 import { IpaSource, wordHasPhoneme } from './PhonemeSplit';
@@ -1066,11 +1065,6 @@ export interface DailySettings {
   consolidationSize: number;
 }
 
-export interface SettleOutcome {
-  settled: number;
-  graduated: string[];
-}
-
 export const DEFAULT_WORDS_PER_SESSION: number = 12;
 export const DEFAULT_SESSIONS_PER_DAY: number = 10;
 export const DEFAULT_NEW_WORDS_PER_DAY: number = 6;
@@ -1144,6 +1138,12 @@ export function dayKeyOf(now: number): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
+// 巩固链的日期：会话自带就用它，旧会话没带才退回开始那一刻的日期。
+// 跨零点开始练习时两者不同，用后者会查不到链（链属于轮次结束那天）。
+export function resolveChainDay(quizDay: string | undefined, startedAt: number): string {
+  return quizDay !== undefined && quizDay.length > 0 ? quizDay : dayKeyOf(startedAt);
+}
+
 export function dayStartOf(now: number): number {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
@@ -1203,39 +1203,7 @@ export function newWordCandidates(state: AppState, userId: string): string[] {
   return keys;
 }
 
-// 一轮构成：补考 → 今日新词复现 → 待满日 → 抽查 → 旧词 → 新词
-export function buildRoundPlan(
-  state: AppState,
-  userId: string,
-  now: number,
-  roundIndex: number,
-  newCandidates: string[],
-  disabledTypes: string[] = [],
-  dailyPhonemes: string[] = [],
-  random?: () => number
-): RoundPlan {
-  const cfg = dailySettings(state, userId);
-  const ctx: RoundContext = {
-    state: state,
-    userId: userId,
-    day: dayKeyOf(now),
-    dayStart: dayStartOf(now),
-    dayEnd: dayEndOf(now),
-    roundIndex: roundIndex,
-    wordsPerSession: cfg.wordsPerSession,
-    maxSessionsPerDay: cfg.maxSessionsPerDay,
-    newWordsPerDay: cfg.newWordsPerDay,
-    phonemesPerDay: cfg.phonemesPerDay,
-    phonemeEnabled: cfg.phonemeEnabled,
-    spotRatio: cfg.spotRatio,
-    disabledTypes: disabledTypes,
-    newCandidates: newCandidates,
-    dailyPhonemes: dailyPhonemes,
-    now: now,
-    random: random
-  };
-  return buildRound(ctx);
-}
+// 抽卡入口已搬到 logic/RoundPlanner.ets（buildRoundPlan / buildRound）
 
 // 出题题型：补考沿用冻结题型；否则取最低分的未通过已启用题型
 export function questionTypeFor(
@@ -1251,32 +1219,7 @@ export function questionTypeFor(
   return pickType(typeScoresOf(state, userId, wordKey), disabledTypes);
 }
 
-// 结算当天未结算的作答，并对涉及的词执行毕业判定
-export function settleAndGraduate(
-  state: AppState,
-  userId: string,
-  day: string,
-  now: number,
-  disabledTypes: string[] = []
-): SettleOutcome {
-  const touched: string[] = [];
-  for (const row of state.dayScores) {
-    if (row.userId !== userId || row.day !== day || row.settled !== 0 || row.kind !== 'word') {
-      continue;
-    }
-    if (!touched.includes(row.itemKey)) {
-      touched.push(row.itemKey);
-    }
-  }
-  const settled = settleDay(state, userId, day);
-  const graduated: string[] = [];
-  for (const key of touched) {
-    if (syncGraduation(state, userId, key, disabledTypes, now)) {
-      graduated.push(key);
-    }
-  }
-  return { settled: settled, graduated: graduated };
-}
+// 结算入口已搬到 logic/Graduation.ets（settleAndGraduate）
 
 // 第 1 轮结束后生成巩固链；题型在此冻结，恢复会话时不再随机重建
 export function startConsolidationAfterRound(

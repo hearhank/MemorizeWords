@@ -1,5 +1,5 @@
 import { AppState, GraduatedWord, ItemState } from '../model/Models';
-import { allRequiredPassed, allTypesNA, graduatedOf, itemStateOf, typeScoresOf } from './Score';
+import { allRequiredPassed, allTypesNA, graduatedOf, itemStateOf, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -138,6 +138,52 @@ export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: numbe
   const ratioQuota = Math.ceil((percent * wordsPerSession * maxSessionsPerDay) / 100);
   const roundQuota = SPOT_PER_ROUND * maxSessionsPerDay;
   return Math.min(roundQuota, ratioQuota);
+}
+
+// 一次结算的结果：结算了多少行作答，哪些词因此新毕业
+export interface SettleOutcome {
+  settled: number;
+  graduated: string[];
+}
+
+// 结算当天未结算的作答，并对涉及的词执行毕业判定。
+// 从 Scheduler 搬入：它是「毕业判定」的对外入口，而非排程逻辑。
+export function settleAndGraduate(
+  state: AppState,
+  userId: string,
+  day: string,
+  now: number,
+  disabledTypes: string[] = []
+): SettleOutcome {
+  const touched: string[] = [];
+  for (const row of state.dayScores) {
+    if (row.userId !== userId || row.day !== day || row.settled !== 0 || row.kind !== 'word') {
+      continue;
+    }
+    if (!touched.includes(row.itemKey)) {
+      touched.push(row.itemKey);
+    }
+  }
+  const settled = settleDay(state, userId, day);
+  const graduated: string[] = [];
+  for (const key of touched) {
+    if (syncGraduation(state, userId, key, disabledTypes, now)) {
+      graduated.push(key);
+    }
+  }
+  return { settled: settled, graduated: graduated };
+}
+
+// 待补考存量：它也占当日抽查名额，先把欠账算进去
+// 从抽卡模块搬入：它只读 graduation 表，属于毕业域
+export function spotBacklog(state: AppState, userId: string): number {
+  let count = 0;
+  for (const word of state.graduatedWords) {
+    if (word.userId === userId && word.pendingRecheck === 1) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 // 当天已抽查个数：以 last_check_at 是否落在当天为准

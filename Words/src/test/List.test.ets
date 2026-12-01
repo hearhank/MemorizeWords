@@ -24,7 +24,7 @@ import libraryPacksTest from './LibraryPacks.test';
 import quizQueueTest from './QuizQueue.test';
 import scoreTest from './Score.test';
 import graduationTest from './Graduation.test';
-import queueTest from './Queue.test';
+import roundPlannerTest from './RoundPlanner.test';
 import consolidationTest from './Consolidation.test';
 import phonemePlanTest from './PhonemePlan.test';
 import schedulerFlowTest from './SchedulerFlow.test';
@@ -68,7 +68,7 @@ export default function testsuite() {
   cardDemoTest();
   scoreTest();
   graduationTest();
-  queueTest();
+  roundPlannerTest();
   consolidationTest();
   phonemePlanTest();
   schedulerFlowTest();

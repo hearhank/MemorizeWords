@@ -4,10 +4,19 @@
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-# 可用 DEVECO_HOME 覆盖安装目录，换机器时无需改脚本
+# 可用 DEVECO_HOME 覆盖安装目录；未设置时按常见安装位置依次探测
 $devEcoHome = $env:DEVECO_HOME
 if ([string]::IsNullOrEmpty($devEcoHome)) {
-  $devEcoHome = 'C:\Program Files\Huawei\DevEco Studio'
+  $candidates = @(
+    'C:\Program Files\Huawei\DevEco Studio',
+    (Join-Path $env:LOCALAPPDATA 'Programs\DevEco Studio')
+  )
+  foreach ($candidate in $candidates) {
+    if (Test-Path (Join-Path $candidate 'tools\hvigor\bin\hvigorw.bat')) {
+      $devEcoHome = $candidate
+      break
+    }
+  }
 }
 $hvigor = Join-Path $devEcoHome 'tools\hvigor\bin\hvigorw.bat'
 

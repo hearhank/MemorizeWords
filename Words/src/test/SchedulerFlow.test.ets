@@ -1,17 +1,16 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, CardTarget, DictEntry, ItemKind, UserProfile, createEmptyState } from '../main/ets/model/Models';
 import {
-  buildRoundPlan,
   dailySettings,
   dayKeyOf,
   newWordCandidates,
   nextRoundIndex,
   questionTypeFor,
-  settleAndGraduate,
   startConsolidationAfterRound
 } from '../main/ets/logic/Scheduler';
+import { buildRoundPlan } from '../main/ets/logic/RoundPlanner';
 import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord, tallyAttempt } from '../main/ets/logic/Score';
-import { applyRecheckResult, applySpotResult, ensureGraduated } from '../main/ets/logic/Graduation';
+import { applyRecheckResult, applySpotResult, ensureGraduated, settleAndGraduate } from '../main/ets/logic/Graduation';
 import { CONSOLIDATION_SAMPLE, chainsOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
 import { claimRoundCount } from '../main/ets/logic/Scheduler';
 

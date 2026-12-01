@@ -28,6 +28,7 @@ import {
   buildSoundQuestion,
   buildWordQuestion,
   completeRound,
+  dayKeyOf,
   effectiveSettings,
   freshMilestones,
   getDayState,
@@ -37,6 +38,7 @@ import {
   reachedMilestones,
   rebuildQuestion,
   reminderDaysOfWeek,
+  resolveChainDay,
   roundsFinishedToday,
   serializeBackup
 } from '../main/ets/logic/Scheduler';
@@ -462,6 +464,15 @@ export default function schedulerTest() {
       }
       // 单音标词不做分块
       expect(buildPhonemeFillPlan('a', '/ə/')).assertEqual(null);
+    });
+
+    it('resolve_chain_day_prefers_quiz_day', 0, () => {
+      // 链属于 11-30，练习跨零点 12-01 才开始：必须回到链那一天，否则结算时查不到链
+      const afterMidnight = new Date(2026, 11, 1, 0, 2, 0).getTime();
+      expect(resolveChainDay('2026-11-30', afterMidnight)).assertEqual('2026-11-30');
+      // 旧会话没带链日期时才退回开始时刻的日期
+      expect(resolveChainDay(undefined, afterMidnight)).assertEqual(dayKeyOf(afterMidnight));
+      expect(resolveChainDay('', afterMidnight)).assertEqual(dayKeyOf(afterMidnight));
     });
   });
 }

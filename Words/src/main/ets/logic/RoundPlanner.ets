@@ -1,12 +1,17 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState } from '../model/Models';
+import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
 import { graduatedOf, itemStateOf } from './Score';
 import {
   SPOT_PER_ROUND,
   checksToday,
   dailySpotQuota,
   sortSpotCandidates,
+  spotBacklog,
   spotCandidates
 } from './Graduation';
+
+// 抽卡（轮次组卡）的唯一实现。入口是 buildRoundPlan，内部按固定顺序组卡。
+// 这里只读 state、不写 state：show_count / last_at 由调用方在计数确认后写。
 
 // 可用学习池总量：每轮词数的 10 倍
 export function learningPoolSize(wordsPerSession: number): number {
@@ -99,17 +104,6 @@ export function shownInDailySet(state: AppState, userId: string, dayStart: numbe
     }
   }
   return shown;
-}
-
-// 待补考存量：它也占当日抽查名额，先把欠账算进去
-export function spotBacklog(state: AppState, userId: string): number {
-  let count = 0;
-  for (const word of state.graduatedWords) {
-    if (word.userId === userId && word.pendingRecheck === 1) {
-      count += 1;
-    }
-  }
-  return count;
 }
 
 // 音标额度按剩余轮次均摊，单轮不超过 2
@@ -376,4 +370,38 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     phonemeQuota: phonemeQuota,
     wordSlots: wordSlots
   };
+}
+
+// 抽卡唯一入口：把用户设置与日期边界打包成 RoundContext 后交给 buildRound
+export function buildRoundPlan(
+  state: AppState,
+  userId: string,
+  now: number,
+  roundIndex: number,
+  newCandidates: string[],
+  disabledTypes: string[] = [],
+  dailyPhonemes: string[] = [],
+  random?: () => number
+): RoundPlan {
+  const cfg = dailySettings(state, userId);
+  const ctx: RoundContext = {
+    state: state,
+    userId: userId,
+    day: dayKeyOf(now),
+    dayStart: dayStartOf(now),
+    dayEnd: dayEndOf(now),
+    roundIndex: roundIndex,
+    wordsPerSession: cfg.wordsPerSession,
+    maxSessionsPerDay: cfg.maxSessionsPerDay,
+    newWordsPerDay: cfg.newWordsPerDay,
+    phonemesPerDay: cfg.phonemesPerDay,
+    phonemeEnabled: cfg.phonemeEnabled,
+    spotRatio: cfg.spotRatio,
+    disabledTypes: disabledTypes,
+    newCandidates: newCandidates,
+    dailyPhonemes: dailyPhonemes,
+    now: now,
+    random: random
+  };
+  return buildRound(ctx);
 }

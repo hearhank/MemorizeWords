@@ -412,6 +412,9 @@ export interface QuizSession {
   // 本轮序号（当天第几个普通轮，从 1 开始）与类型 normal / consolidation
   roundIndex?: number;
   roundKind?: string;
+  // 所属巩固链的日期。结算时按它回链，不能从 startedAt 反推：
+  // 链属于学习轮结束那天，而练习可能跨零点才开始
+  chainDay?: string;
 }
 
 export interface PlanResult {

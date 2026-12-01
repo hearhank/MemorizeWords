@@ -36,6 +36,8 @@ export interface QuizContent {
   items: QuizItemSeed[];
   roundIndex?: number;
   roundKind?: string;
+  // 所属巩固链的日期，跨零点恢复后仍能回到同一条链
+  chainDay?: string;
 }
 
 export interface QuizSnapshot {
@@ -199,6 +201,10 @@ export function parseQuizSnapshot(text: string): QuizSnapshot | null {
       return null;
     }
     if (typeof raw.content.userId !== 'string' || raw.content.userId.length === 0) {
+      return null;
+    }
+    if (raw.content.chainDay !== undefined &&
+      (typeof raw.content.chainDay !== 'string' || raw.content.chainDay.length === 0)) {
       return null;
     }
     for (const item of raw.content.items) {

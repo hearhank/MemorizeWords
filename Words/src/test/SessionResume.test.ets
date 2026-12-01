@@ -116,6 +116,28 @@ export default function sessionResumeTest() {
       expect(parseQuizSnapshot(badKind) === null).assertTrue();
     });
 
+    it('quiz_snapshot_keeps_chain_day', 0, () => {
+      const content: QuizContent = {
+        userId: 'c1',
+        noRound: false,
+        items: [{ kind: ItemKind.WORD, key: 'cat' }],
+        roundIndex: 19,
+        roundKind: 'consolidation',
+        chainDay: '2026-11-30'
+      };
+      const parsed = parseQuizSnapshot(quizSnapshotText(content, 7000));
+      expect(parsed === null).assertFalse();
+      if (parsed) {
+        // 跨零点恢复时靠它回链，丢了就只能靠开始时刻猜
+        expect(parsed.content.chainDay).assertEqual('2026-11-30');
+        expect(parsed.content.roundIndex).assertEqual(19);
+      }
+      // 空串的 chainDay 视为脏数据，整份快照丢弃
+      const badChain = '{"savedAt":1,"content":{"userId":"c1","noRound":false,"items":' +
+        '[{"kind":"word","key":"cat"}],"chainDay":""}}';
+      expect(parseQuizSnapshot(badChain) === null).assertTrue();
+    });
+
     it('restored_session_starts_from_zero', 0, () => {
       const session = sessionFromContent(studyContent(), 1234);
       expect(session.userId).assertEqual('c1');
