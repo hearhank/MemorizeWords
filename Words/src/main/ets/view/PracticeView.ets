@@ -3,9 +3,10 @@ import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeTypeBgFor,
   phonemeTypeColorFor } from '../data/PhonemeData';
-import { ItemKind, ipaFor, normWord } from '../model/Models';
+import { ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
-import { graduatedOf } from '../logic/Score';
+import { graduatedOf, itemStateOf } from '../logic/Score';
+import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr } from '../common/I18n';
@@ -92,6 +93,7 @@ export struct PracticeView {
   }
 
   // 当前题的来源标识：巩固 / 补考 / 抽查；普通练习返回空串
+  // 卡片身份：新 / 复 / 抽；音标卡改成「还差多少掌握」
   private roundBadge(): string {
     const quiz = this.store.quiz;
     if (!quiz) {
@@ -112,9 +114,24 @@ export struct PracticeView {
       return this.t('Recheck', '补考');
     }
     if (word && word.graduated === 1) {
-      return this.t('Spot check', '抽查');
+      return this.t('Spot', '抽');
     }
-    return '';
+    if (this.qKind === 'phoneme') {
+      return this.masteryBadge(user.id);
+    }
+    const item = itemStateOf(this.store.state, user.id, this.qKey);
+    if (item && item.createdDay === todayKey()) {
+      return this.t('New', '新');
+    }
+    return this.t('Review', '复');
+  }
+
+  // 音标还差多少掌握：score 0–5，差 20% × (5 − score)
+  private masteryBadge(userId: string): string {
+    const state = phonemeStateOf(this.store.state, userId, this.qKey);
+    const score = state ? state.score : 0;
+    const left = Math.max(0, Math.round((1 - score / PHONEME_MAX_SCORE) * 100));
+    return this.t(`${left}% to go`, `还差 ${left}%`);
   }
 
   // 正常轮次结束后提示新达到的里程碑；快捷复习不计入轮次，也不提示
