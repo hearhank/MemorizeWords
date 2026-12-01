@@ -294,15 +294,6 @@ export struct StudyView {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
-        if (this.sourceBadge().length > 0) {
-          Text(this.sourceBadge())
-            .fontSize(10)
-            .fontColor(Palette.primary)
-            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(6)
-            .margin({ left: 8 })
-        }
         Blank()
         Text(this.cardCounter)
           .fontSize(13)
@@ -323,7 +314,7 @@ export struct StudyView {
         Scroll() {
           Column({ space: 16 }) {
             Column({ space: 12 }) {
-              // 顶部一行：左侧词性标签，右侧喇叭，和单词卡片保持一致
+              // 顶部一行：左侧词性标签与身份徽标，右侧喇叭，和单词卡片保持一致
               Row() {
                 if (this.cardPos.length > 0) {
                   // 非交互标签：用中性灰底小字，和右侧可点击的蓝色按钮区分
@@ -334,6 +325,16 @@ export struct StudyView {
                     .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                     .backgroundColor(Palette.chipBg)
                     .borderRadius(6)
+                }
+                if (this.sourceBadge().length > 0) {
+                  Text(this.sourceBadge())
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(6)
+                    .margin({ left: this.cardPos.length > 0 ? 6 : 0 })
                 }
                 Blank()
                 SpeakerButton({
