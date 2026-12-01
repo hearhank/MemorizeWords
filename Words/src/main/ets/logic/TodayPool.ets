@@ -33,8 +33,10 @@ export interface PoolEntry {
   graduatedAt: number;
   // 完成度 0–1：单词为毕业进度，音标为掌握程度，毕业行恒为 1
   progress: number;
-  // 失败轮次：该词整轮做砸过的次数，用于薄弱项判定
+  // 失败轮次：该词整轮做砸过的次数
   roundFail: number;
+  // 薄弱项：出过错，且进度没到「将毕业」阈值
+  weak: boolean;
 }
 
 function clamp01(value: number): number {
@@ -153,7 +155,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_RECHECK,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0
+        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0, weak: false
       });
       continue;
     }
@@ -161,7 +163,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_GRAD_TODAY,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, roundFail: 0
+        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, roundFail: 0, weak: false
       });
       continue;
     }
@@ -169,7 +171,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_SPOT,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0
+        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0, weak: false
       });
     }
   }
@@ -187,7 +189,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       correctCount: current ? errorOf(current.correctCount) : 0,
       lastAt: current ? current.lastAt : 0,
       graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0,
-      roundFail: 0
+      roundFail: 0, weak: false
     });
   }
 
@@ -195,13 +197,16 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     if (item.userId !== userId) {
       continue;
     }
+    const threshold = nearingThresholdOf(state);
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled,
+      threshold);
     push({
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
       lastAt: item.lastAt, graduatedAt: 0,
-      progress: wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled,
-        nearingThresholdOf(state)),
-      roundFail: roundScoreOf(item).fail
+      progress: progress,
+      roundFail: roundScoreOf(item).fail,
+      weak: weakItemOf(item, progress, threshold)
     });
   }
 
@@ -263,18 +268,18 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
   return spread;
 }
 
-// 薄弱项：整轮做砸过（roundFail > 0）且毕业进度不到 50% 的词。
-// 不用「错误净计数 >= 累计答对」那一套：答对会同时减小分子、增大分母，永远不成立。
-export const WEAK_PROGRESS_LIMIT: number = 0.5;
+// 薄弱项：出过错（残留错误计数或整轮失败过），且进度还没到「将毕业」阈值。
+// 阈值与待满日同源，所以薄弱项与将毕业天然互斥。
+function weakItemOf(item: ItemState, progress: number, threshold: number): boolean {
+  const rounds: RoundScore = roundScoreOf(item);
+  if (item.errorCount <= 0 && rounds.fail <= 0) {
+    return false;
+  }
+  return progress < threshold;
+}
 
 export function isWeak(entry: PoolEntry): boolean {
-  if (entry.source === POOL_SOURCE_GRAD_TODAY) {
-    return false;
-  }
-  if (entry.roundFail <= 0) {
-    return false;
-  }
-  return entry.progress < WEAK_PROGRESS_LIMIT;
+  return entry.weak;
 }
 
 // 薄弱项计数：与记录页筛选同一口径
@@ -286,11 +291,8 @@ export function weakCount(state: AppState, userId: string, disabled: string[]): 
     if (item.userId !== userId) {
       continue;
     }
-    if (roundScoreOf(item).fail <= 0) {
-      continue;
-    }
     const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold);
-    if (progress < WEAK_PROGRESS_LIMIT) {
+    if (weakItemOf(item, progress, threshold)) {
       count += 1;
     }
   }
@@ -312,11 +314,8 @@ export function weakWordKeys(state: AppState, userId: string, disabled: string[]
       continue;
     }
     const rounds: RoundScore = roundScoreOf(item);
-    if (rounds.fail <= 0) {
-      continue;
-    }
     const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold);
-    if (progress >= WEAK_PROGRESS_LIMIT) {
+    if (!weakItemOf(item, progress, threshold)) {
       continue;
     }
     picked.push({ key: item.wordKey, fail: rounds.fail });

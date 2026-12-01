@@ -297,6 +297,20 @@ export default function todayPoolTest() {
       expect(other.includes('clean')).assertTrue();
     });
 
+    it('weak_includes_single_error_below_threshold', 0, () => {
+      const state = createEmptyState();
+      // 只错过一次、没有整轮失败，但进度远低于阈值 → 也算薄弱
+      const miss = item('miss', DAY_START, 1, 0);
+      state.itemStates.push(miss);
+      const list = keys(filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END), POOL_ERROR));
+      expect(list.includes('miss')).assertTrue();
+      // 进度达到阈值后不再算薄弱
+      addPassedTypes(state, 'miss', 6);
+      miss.passDays = 4;
+      const after = keys(filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END), POOL_ERROR));
+      expect(after.includes('miss')).assertFalse();
+    });
+
     it('carries_error_and_correct_counts', 0, () => {
       const state = baseState();
       const apple = state.itemStates.find((row: ItemState) => row.wordKey === 'apple');
