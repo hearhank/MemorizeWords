@@ -7,7 +7,6 @@ import {
   buildRound,
   markWordMissed,
   minWordPoolSize,
-  roundPhonemeQuota,
   roundSpotLimit,
   wordPoolCap
 } from '../main/ets/logic/RoundPlanner';
@@ -384,14 +383,18 @@ export default function queueTest() {
       expect(roundSpotLimit(60, 60, 12)).assertEqual(2);
     });
 
-    it('phoneme_quota_spreads_and_caps_at_two', 0, () => {
-      expect(roundPhonemeQuota(1, 3, 3, 0, true)).assertEqual(1);
-      expect(roundPhonemeQuota(2, 3, 3, 1, true)).assertEqual(1);
-      expect(roundPhonemeQuota(3, 3, 3, 2, true)).assertEqual(1);
-      expect(roundPhonemeQuota(1, 3, 6, 0, true)).assertEqual(2);
-      expect(roundPhonemeQuota(2, 3, 6, 2, true)).assertEqual(2);
-      expect(roundPhonemeQuota(1, 3, 5, 0, true)).assertEqual(2);
-      expect(roundPhonemeQuota(3, 3, 5, 4, true)).assertEqual(1);
+    it('phoneme_quota_is_random_within_daily_total', 0, () => {
+      const state = createEmptyState();
+      const ctx = makeCtx(state, 1);
+      ctx.phonemeEnabled = true;
+      ctx.phonemesPerDay = 3;
+      ctx.dailyPhonemes = ['aɪ', 'iː', 'uː'];
+      // random 接近 1 → 取满当天总数
+      ctx.random = () => 0.99;
+      expect(buildRound(ctx).phonemes.length).assertEqual(3);
+      // random 为 0 时前三轮保底 1
+      ctx.random = () => 0;
+      expect(buildRound(ctx).phonemes.length).assertEqual(1);
     });
 
     it('disabled_phonemes_give_slots_to_words', 0, () => {

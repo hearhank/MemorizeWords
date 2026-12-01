@@ -29,7 +29,7 @@ export struct MessagesView {
   }
 
   private messages(): AppMessage[] {
-    return this.store.messagesIn24h();
+    return this.store.todayMessages();
   }
 
   private timeText(createdAt: number): string {

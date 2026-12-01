@@ -1,6 +1,7 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
 import { graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
+import { nearingGraduation, nearingThresholdOf } from './TodayPool';
 import {
   SPOT_PER_ROUND,
   checksToday,
@@ -99,40 +100,6 @@ function shuffled<T>(list: T[], random?: () => number): T[] {
     result[j] = tmp;
   }
   return result;
-}
-
-// 当天集合里已经展示过的音标；统计范围限定在集合内，避免从音标 tab 单独练的音标挤占名额
-export function shownInDailySet(state: AppState, userId: string, dayStart: number, dayEnd: number,
-  dailyPhonemes: string[]): Set<string> {
-  const shown: Set<string> = new Set<string>();
-  for (const symbol of dailyPhonemes) {
-    const item = state.phonemeStates.find(
-      (row: PhonemeState) => row.userId === userId && row.symbol === symbol
-    );
-    if (item && item.lastAt >= dayStart && item.lastAt < dayEnd) {
-      shown.add(symbol);
-    }
-  }
-  return shown;
-}
-
-// 音标额度按剩余轮次均摊，单轮不超过 2
-export function roundPhonemeQuota(
-  roundIndex: number,
-  maxSessionsPerDay: number,
-  phonemesPerDay: number,
-  shownToday: number,
-  phonemeEnabled: boolean
-): number {
-  if (!phonemeEnabled || phonemesPerDay <= 0) {
-    return 0;
-  }
-  const remaining = Math.max(0, phonemesPerDay - shownToday);
-  if (remaining === 0) {
-    return 0;
-  }
-  const roundsLeft = Math.max(1, maxSessionsPerDay - (roundIndex - 1));
-  return Math.min(2, remaining, Math.ceil(remaining / roundsLeft));
 }
 
 // 词进入普通轮：show_count += 1，并刷新 last_at；一轮内学习与练习只记一次
@@ -323,7 +290,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 3. 复习词：今天一次没出现过的先上，0 次的用完了再补今天已出现过的。
+  // 3. 复习词：待满日词优先，其次今天没出现过的，最后今天已出现过的
   // 先给抽查预留卡位，否则复习词总能填满，抽查永远轮不到
   const minCap = minWordPoolSize(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
   const thinPool = items.length < minCap;
@@ -351,7 +318,26 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       untouched.push(item);
     }
   }
-  for (const item of orderUnfinished(state, ctx, untouched)) {
+  // 待满日词必须每天出场才能推进天数，因此在「今天没出现过」层里再提到最前
+  const pendingGraduation: ItemState[] = [];
+  const restUntouched: ItemState[] = [];
+  const nearingThreshold = nearingThresholdOf(state);
+  for (const item of untouched) {
+    if (nearingGraduation(item, typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes,
+      nearingThreshold)) {
+      pendingGraduation.push(item);
+    } else {
+      restUntouched.push(item);
+    }
+  }
+  pendingGraduation.sort((a: ItemState, b: ItemState) => a.lastAt - b.lastAt);
+  for (const item of pendingGraduation) {
+    if (words.length >= reviewSlots) {
+      break;
+    }
+    pushUnique(words, item.wordKey, reviewSlots);
+  }
+  for (const item of orderUnfinished(state, ctx, restUntouched)) {
     if (words.length >= reviewSlots) {
       break;
     }

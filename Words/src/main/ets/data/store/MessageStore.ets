@@ -34,7 +34,8 @@ export class MessageStore {
     return message.userId.length === 0 || message.userId === this.host.state.activeUserId;
   }
 
-  messagesIn24h(): AppMessage[] {
+  // 当天消息：跨 0 点由 pruneMessages 清空
+  todayMessages(): AppMessage[] {
     return sortedMessages(this.host.state, Date.now()).filter((message: AppMessage) =>
       this.visibleToActive(message));
   }

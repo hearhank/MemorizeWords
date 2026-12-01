@@ -124,7 +124,7 @@ export struct TodayView {
 
   // 消息条只滚动未读消息，读过的提醒不再重复出现
   private tickerList(): AppMessage[] {
-    return this.store.messagesIn24h().filter((m: AppMessage) => !m.read);
+    return this.store.todayMessages().filter((m: AppMessage) => !m.read);
   }
 
   private backupText(): string {
@@ -299,44 +299,6 @@ export struct TodayView {
     return user ? this.store.weakTotal(user.id) : 0;
   }
 
-  // 复习数字颜色：绿 → 黄 → 红，随到期数量和逾期时间渐变
-  private reviewColor(): string {
-    const user = this.store.activeUser();
-    if (!user) {
-      return Palette.ink;
-    }
-    const urgency = this.store.reviewUrgency(user.id);
-    if (urgency <= 0) {
-      return Palette.ink;
-    }
-    if (urgency <= 0.5) {
-      return this.mixColor('#2FB380', '#F2B705', urgency * 2);
-    }
-    return this.mixColor('#F2B705', '#E5484D', (urgency - 0.5) * 2);
-  }
-
-  private mixColor(from: string, to: string, ratio: number): string {
-    const a = this.hexRgb(from);
-    const b = this.hexRgb(to);
-    const r = Math.round(a[0] + (b[0] - a[0]) * ratio);
-    const g = Math.round(a[1] + (b[1] - a[1]) * ratio);
-    const bl = Math.round(a[2] + (b[2] - a[2]) * ratio);
-    return `#${this.hex2(r)}${this.hex2(g)}${this.hex2(bl)}`;
-  }
-
-  private hexRgb(value: string): number[] {
-    return [
-      parseInt(value.substring(1, 3), 16),
-      parseInt(value.substring(3, 5), 16),
-      parseInt(value.substring(5, 7), 16)
-    ];
-  }
-
-  private hex2(value: number): string {
-    const text = value.toString(16);
-    return text.length === 1 ? `0${text}` : text;
-  }
-
   private backupDue(): boolean {
     return this.store.needsBackupReminder(Date.now());
   }
@@ -485,7 +447,7 @@ export struct TodayView {
             .fontColor(Palette.ink)
             .layoutWeight(1)
           // 24 小时内有消息时才显示气泡入口
-          if (this.store.messagesIn24h().length > 0) {
+          if (this.store.todayMessages().length > 0) {
             Stack({ alignContent: Alignment.TopEnd }) {
               Image($r('app.media.ic_message'))
                 .width(20)

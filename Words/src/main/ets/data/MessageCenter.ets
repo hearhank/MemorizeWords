@@ -1,13 +1,12 @@
 import { AppMessage, AppState, newId } from '../model/Models';
+import { dayKeyOf } from '../logic/Scheduler';
 
-export const MESSAGE_TTL_MS: number = 24 * 60 * 60 * 1000;
-
-// 只保留 24 小时内的消息；返回是否有变化
+// 消息只保留当天：跨过 0 点全部清空（与轮次、进度等口径一致）
 export function pruneMessages(state: AppState, now: number): boolean {
-  const cutoff = now - MESSAGE_TTL_MS;
+  const today = dayKeyOf(now);
   const kept: AppMessage[] = [];
   for (const message of state.messages) {
-    if (message.createdAt >= cutoff) {
+    if (dayKeyOf(message.createdAt) === today) {
       kept.push(message);
     }
   }
@@ -142,7 +141,7 @@ export function upsertNotice(state: AppState, spec: NoticeSpec, now: number): bo
   return true;
 }
 
-// 按时间倒序返回 24 小时内的消息（会顺手清理过期项）
+// 按时间倒序返回当天的消息（会顺手清理过期项）
 export function sortedMessages(state: AppState, now: number): AppMessage[] {
   pruneMessages(state, now);
   const list = state.messages.slice();

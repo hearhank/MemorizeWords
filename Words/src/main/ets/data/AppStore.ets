@@ -674,53 +674,14 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.userStore.updatePin(pin);
   }
 
-  // 复习紧迫度 0..1：到期抽查与待补考越多、逾期越久越接近 1
-  reviewUrgency(userId: string): number {
-    const now = Date.now();
-    let due = 0;
-    let overdueMs = 0;
-    for (const word of this.state.graduatedWords) {
-      if (word.userId !== userId) {
-        continue;
-      }
-      if (word.pendingRecheck === 1) {
-        due += 1;
-        continue;
-      }
-      if (word.graduated !== 1) {
-        continue;
-      }
-      if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
-        continue;
-      }
-      if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
-        continue;
-      }
-      due += 1;
-      const anchor = Math.max(word.graduatedAt, word.lastCheckAt);
-      const late = now - anchor - SPOT_INTERVAL_MS;
-      if (late > overdueMs) {
-        overdueMs = late;
-      }
-    }
-    if (due === 0) {
-      return 0;
-    }
-    const perRound = Math.max(1, this.settingsFor(userId).wordsPerSession);
-    const countScore = Math.min(1, due / (perRound * 3));
-    const day = 24 * 60 * 60 * 1000;
-    const overdueScore = Math.min(1, overdueMs / (day * 3));
-    return Math.min(1, countScore * 0.6 + overdueScore * 0.4);
-  }
-
-  // ---- 应用内消息：只在 24 小时内保留 ----
+  // ---- 应用内消息：只在当天保留，跨 0 点全部清空 ----
   // 还没完成的短时巩固提醒：首页消息框即使停滚也要继续把它推出来
   pendingConsolidationTexts(): string[] {
     return this.messageStore.pendingConsolidationTexts();
   }
 
-  messagesIn24h(): AppMessage[] {
-    return this.messageStore.messagesIn24h();
+  todayMessages(): AppMessage[] {
+    return this.messageStore.todayMessages();
   }
 
   unreadMessageCount(): number {
