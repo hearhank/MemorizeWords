@@ -245,7 +245,8 @@ export default function queueTest() {
       expect(plan.words.includes('g2')).assertTrue();
     });
 
-    it('recheck_then_spot_then_old_words', 0, () => {
+    // ADR 0005 的构成顺序：补考 → 当天新词复现 → 待满日保底 → 抽查 → 旧词
+    it('recheck_then_pending_graduation_then_spot', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'r', 1, 0, 0, 1);
       addItem(state, 'w');
@@ -254,8 +255,20 @@ export default function queueTest() {
       addGraduated(state, 's', 1, NOW - 8 * DAY_MS);
       const plan = buildRound(makeCtx(state, 1));
       expect(indexOf(plan.words, 'r')).assertEqual(0);
-      expect(indexOf(plan.words, 's') > 0).assertTrue();
-      expect(indexOf(plan.words, 's') < indexOf(plan.words, 'w')).assertTrue();
+      // 待满日词保证进入本轮，且排在抽查之前
+      expect(indexOf(plan.words, 'w') > 0).assertTrue();
+      expect(indexOf(plan.words, 'w') < indexOf(plan.words, 's')).assertTrue();
+    });
+
+    it('new_words_reappear_in_later_rounds', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 20; i++) {
+        addItem(state, `o${i}`, '2025-12-01');
+      }
+      // 今天新建的词：即使当天没在最前面，后续轮次也要强制复现一次
+      addItem(state, 'fresh');
+      const plan = buildRound(makeCtx(state, 2));
+      expect(plan.words.includes('fresh')).assertTrue();
     });
 
     it('spot_check_respects_per_round_and_daily_quota', 0, () => {

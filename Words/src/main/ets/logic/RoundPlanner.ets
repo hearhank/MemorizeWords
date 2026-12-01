@@ -1,6 +1,6 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
-import { graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
+import { allRequiredPassed, graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
 import {
   SPOT_PER_ROUND,
   checksToday,
@@ -239,7 +239,7 @@ function orderUnfinished(state: AppState, ctx: RoundContext, items: ItemState[])
   });
 }
 
-// 一轮构成：补考 → 抽查 → 未毕业词（随机）→ 新词 → 已毕业补位
+// 一轮构成：补考 → 当天新词复现 → 待满日保底 → 抽查 → 未毕业词（难度优先）→ 新词 → 已毕业补位
 export function buildRound(ctx: RoundContext): RoundPlan {
   const state = ctx.state;
   // 音标只从当天集合里取：已展示的排除，额度按剩余轮次均摊且不超过可用量
@@ -263,6 +263,13 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const recheckWords: string[] = [];
   const newWords: string[] = [];
 
+  const items: ItemState[] = [];
+  for (const item of state.itemStates) {
+    if (item.userId === ctx.userId) {
+      items.push(item);
+    }
+  }
+
   // 1. 补考：每轮优先，题型沿用冻结的 last_check_type
   const rechecks: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
@@ -285,11 +292,40 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  const items: ItemState[] = [];
-  for (const item of state.itemStates) {
-    if (item.userId === ctx.userId) {
-      items.push(item);
+  // 2. 当天新词在后续轮次强制复现一次（ADR 0005 §1），不占新词定额
+  if (ctx.roundIndex > 1) {
+    for (const item of items) {
+      if (words.length >= wordSlots) {
+        break;
+      }
+      if (item.createdDay !== ctx.day) {
+        continue;
+      }
+      pushUnique(words, item.wordKey, wordSlots);
     }
+  }
+
+  // 3. 待满日词每天保底 1 次（ADR 0005 §3）：题型已全通过、只差天数的词
+  // 若不在任何一轮出现就无法推进 pass_days，会永久卡在待满日
+  const pendingGraduation: ItemState[] = [];
+  for (const item of items) {
+    if (words.includes(item.wordKey)) {
+      continue;
+    }
+    // 今天已经出现过就不再占位，避免每轮都被同一个词吃掉卡位
+    if (item.lastAt >= ctx.dayStart && item.lastAt < ctx.dayEnd) {
+      continue;
+    }
+    if (allRequiredPassed(typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes)) {
+      pendingGraduation.push(item);
+    }
+  }
+  pendingGraduation.sort((a: ItemState, b: ItemState) => a.lastAt - b.lastAt);
+  for (const item of pendingGraduation) {
+    if (words.length >= wordSlots) {
+      break;
+    }
+    pushUnique(words, item.wordKey, wordSlots);
   }
 
   // 学习列表偏薄时放宽抽查：提高已毕业词的抽查覆盖率
@@ -298,7 +334,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const thinPool = items.length < minCap;
   const spotLimit = roundSpotLimit(items.length, minCap, wordSlots);
 
-  // 2. 抽查：正常每轮最多 2 个且受当天剩余额度约束；列表偏薄时改用本轮名额上限
+  // 4. 抽查：正常每轮最多 2 个且受当天剩余额度约束；列表偏薄时改用本轮名额上限
   let spotRemaining = thinPool
     ? spotLimit
     : Math.max(
@@ -319,7 +355,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 3. 建立当天可用词列表：总量 = 每轮词数 × 10，音标占 10%，其余给单词
+  // 5. 建立当天可用词列表：总量 = 每轮词数 × 10，音标占 10%，其余给单词
   let newAllowance = Math.max(0, wordCap - items.length);
   // 第一轮先按“每天新词”引入一批进入本轮
   if (ctx.roundIndex === 1) {
@@ -342,7 +378,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 4. 未毕业词按难度优先补位（ADR 0005 §2 的四键排序）
+  // 6. 未毕业词按难度优先补位（ADR 0005 §2 的四键排序）
   const rest: ItemState[] = [];
   for (const item of items) {
     if (!words.includes(item.wordKey)) {
@@ -356,7 +392,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     pushUnique(words, item.wordKey, wordSlots);
   }
 
-  // 5. 仍不足时增加新词进入本轮（后面轮次同样适用）
+  // 7. 仍不足时增加新词进入本轮（后面轮次同样适用）
   for (const key of ctx.newCandidates) {
     if (words.length >= wordSlots || newAllowance <= 0) {
       break;
@@ -373,7 +409,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 6. 补足当天可用词列表：第一轮建到上限；之后有词毕业腾出名额时补新词
+  // 8. 补足当天可用词列表：第一轮建到上限；之后有词毕业腾出名额时补新词
   for (const key of ctx.newCandidates) {
     if (newAllowance <= 0) {
       break;
@@ -388,7 +424,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     newAllowance -= 1;
   }
 
-  // 7. 已毕业词随机补位，保证每轮卡位数
+  // 9. 已毕业词随机补位，保证每轮卡位数
   if (words.length < wordSlots) {
     const graduated: GraduatedWord[] = [];
     for (const word of state.graduatedWords) {
@@ -404,7 +440,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 8. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
+  // 10. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
   if (words.length < wordSlots) {
     const pool: string[] = [];
     for (const item of shuffled(items, ctx.random)) {
