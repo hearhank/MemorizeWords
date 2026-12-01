@@ -172,22 +172,51 @@ export default function queueTest() {
       }
     });
 
-    it('first_round_uses_quota_then_fills_with_new_words', 0, () => {
+    it('first_three_rounds_guarantee_one_phoneme', 0, () => {
+      const state = createEmptyState();
+      const first = makeCtx(state, 1);
+      first.phonemesPerDay = 3;
+      first.phonemeEnabled = true;
+      first.dailyPhonemes = ['aɪ', 'iː', 'uː'];
+      first.random = () => 0;
+      // 随机到 0 个，但前三轮保底 1 个
+      expect(buildRound(first).phonemes.length).assertEqual(1);
+      const later = makeCtx(state, 4);
+      later.phonemesPerDay = 3;
+      later.phonemeEnabled = true;
+      later.dailyPhonemes = ['aɪ', 'iː', 'uː'];
+      later.random = () => 0;
+      // 第四轮起允许 0 个
+      expect(buildRound(later).phonemes.length).assertEqual(0);
+    });
+
+    it('untouched_review_words_come_before_touched', 0, () => {
+      const state = createEmptyState();
+      const fresh = addItem(state, 'fresh');
+      fresh.lastAt = 0;
+      const seen = addItem(state, 'seen');
+      seen.lastAt = DAY_START + 5;
+      const plan = buildRound(makeCtx(state, 2));
+      // 今天一次没出现过的复习词排在今天已出现过的前面
+      expect(indexOf(plan.words, 'fresh') < indexOf(plan.words, 'seen')).assertTrue();
+    });
+
+    it('first_round_fills_pool_then_stops_adding_new_words', 0, () => {
       const state = createEmptyState();
       const ctx = makeCtx(state, 1);
       ctx.newCandidates = ['a', 'b', 'c'];
       ctx.newWordsPerDay = 2;
       const first = buildRound(ctx);
-      // 先按每天新词引入 a、b，再补足卡位时加入 c
-      expect(first.newWords[0]).assertEqual('a');
-      expect(first.newWords[1]).assertEqual('b');
-      expect(first.words.includes('c')).assertTrue();
+      // 第一轮按每天新词定额只登记 a、b；c 不进当天学习池
+      expect(first.newWords.length).assertEqual(2);
+      expect(first.words.includes('a')).assertTrue();
+      expect(first.words.includes('c')).assertFalse();
       expect(first.words.length).assertEqual(12);
-      // 后面轮次内容不足时同样可以补新词
+      // 后续轮次不再引入新词
       const secondCtx = makeCtx(state, 2);
       secondCtx.newCandidates = ['a', 'b', 'c'];
       const second = buildRound(secondCtx);
-      expect(second.words.length).assertEqual(12);
+      expect(second.newWords.length).assertEqual(0);
     });
 
     it('pool_cap_reserves_ten_percent_for_phonemes', 0, () => {
@@ -315,12 +344,14 @@ export default function queueTest() {
         addItem(state, `o${i}`, '2025-12-01');
       }
       const plan = buildRound(makeCtx(state, 1));
-      // 抽查排在本轮最前：名额放宽后前 5 个卡位都应是被抽查的词
-      // 不能用「本轮出现过几个 s 词」断言：第 7 步的毕业词补位也会把它们拉进来
-      expect(plan.words.length >= 5).assertTrue();
-      for (let i = 0; i < 5; i++) {
-        expect(plan.words[i].startsWith('s')).assertTrue();
+      // 抽查排在复习词之后：只要名额放宽，5 个候选都应进本轮
+      let spotInPlan = 0;
+      for (const key of plan.words) {
+        if (key.startsWith('s')) {
+          spotInPlan += 1;
+        }
       }
+      expect(spotInPlan >= 5).assertTrue();
     });
 
     it('full_pool_keeps_spot_limit_at_two', 0, () => {
@@ -332,10 +363,16 @@ export default function queueTest() {
         addItem(state, `o${i}`, '2025-12-01');
       }
       const plan = buildRound(makeCtx(state, 1));
-      // 正常额度下抽查只占前 2 个卡位，第 3 个是被随机抽到的未毕业词
-      expect(plan.words[0].startsWith('s')).assertTrue();
-      expect(plan.words[1].startsWith('s')).assertTrue();
-      expect(plan.words[2].startsWith('s')).assertFalse();
+      // 正常额度下抽查只出 2 个，无论排在哪
+      let spotInPlan = 0;
+      for (const key of plan.words) {
+        if (key.startsWith('s')) {
+          spotInPlan += 1;
+        }
+      }
+      expect(spotInPlan).assertEqual(2);
+      // 抽查排在复习词之后
+      expect(plan.words[0].startsWith('s')).assertFalse();
     });
 
     it('limits_derive_from_pool_cap', 0, () => {
@@ -375,9 +412,10 @@ export default function queueTest() {
       // 音标只从当天集合里取
       on.dailyPhonemes = ['aɪ', 'iː', 'uː'];
       const planOn = buildRound(on);
-      expect(planOn.phonemeQuota).assertEqual(1);
-      expect(planOn.wordSlots).assertEqual(11);
-      expect(planOn.phonemes.length).assertEqual(1);
+      // random = 0.5 → floor(0.5 × (3+1)) = 2 个音标
+      expect(planOn.phonemeQuota).assertEqual(2);
+      expect(planOn.wordSlots).assertEqual(10);
+      expect(planOn.phonemes.length).assertEqual(2);
     });
 
     it('phonemes_come_only_from_the_daily_set', 0, () => {
@@ -393,20 +431,20 @@ export default function queueTest() {
       expect(plan.wordSlots).assertEqual(12);
     });
 
-    it('skips_phonemes_already_shown_today', 0, () => {
+    it('phonemes_can_repeat_across_rounds', 0, () => {
       const state = createEmptyState();
       const ctx = makeCtx(state, 1);
       ctx.phonemesPerDay = 2;
       ctx.phonemeEnabled = true;
       ctx.dailyPhonemes = ['aɪ', 'iː'];
-      // 模拟今天先从音标 tab 练过 aɪ：不应再占当天集合的卡位
+      // 今天先从音标 tab 练过 aɪ：仍可再出现，音标允许重复练习
       state.phonemeStates.push({
         userId: USER, symbol: 'aɪ', score: 1, showCount: 1, lastAt: DAY_START + 10,
         lastResult: 1, errorCount: 0, correctStreak: 0, correctCount: 0, wrongStreak: 0, studyDays: 0
       });
       const plan = buildRound(ctx);
-      expect(plan.phonemes.includes('aɪ')).assertFalse();
-      expect(plan.phonemes[0]).assertEqual('iː');
+      // random = 0.5 → floor(0.5 × 3) = 1 个音标
+      expect(plan.phonemes.length).assertEqual(1);
     });
 
     it('spot_backlog_eats_the_daily_quota', 0, () => {

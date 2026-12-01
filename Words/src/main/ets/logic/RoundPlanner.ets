@@ -1,7 +1,6 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
 import { graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
-import { nearingGraduation, nearingThresholdOf } from './TodayPool';
 import {
   SPOT_PER_ROUND,
   checksToday,
@@ -77,6 +76,16 @@ export interface RoundPlan {
   phonemes: string[];
   phonemeQuota: number;
   wordSlots: number;
+}
+
+// 0–max 的整数（含两端）；random 由调用方注入，便于测试
+function randomIntInclusive(max: number, random?: () => number): number {
+  if (max <= 0) {
+    return 0;
+  }
+  const r = random ? random() : Math.random();
+  const value = Math.floor(r * (max + 1));
+  return value > max ? max : value;
 }
 
 // Fisher–Yates 洗牌；random 由调用方注入，便于测试
@@ -240,26 +249,23 @@ function orderUnfinished(state: AppState, ctx: RoundContext, items: ItemState[])
   });
 }
 
-// 一轮构成：补考 → 当天新词复现 → 待满日保底 → 抽查 → 未毕业词（难度优先）→ 新词 → 已毕业补位
+// 一轮构成：补考 → 新词（仅第一轮）→ 今天没复习过的词 → 今天复习过的词 → 抽查 → 已毕业补位
+// 音标：当天 N 个里随机取，一轮内不重复、跨轮可重复；前三轮至少 1
 export function buildRound(ctx: RoundContext): RoundPlan {
   const state = ctx.state;
-  // 音标只从当天集合里取：已展示的排除，额度按剩余轮次均摊且不超过可用量
-  const shownSet = shownInDailySet(state, ctx.userId, ctx.dayStart, ctx.dayEnd, ctx.dailyPhonemes);
-  const available: string[] = [];
-  for (const symbol of ctx.dailyPhonemes) {
-    if (!shownSet.has(symbol)) {
-      available.push(symbol);
+  const totalPhonemes = ctx.dailyPhonemes.length;
+  let phonemeQuota = 0;
+  if (ctx.phonemeEnabled && totalPhonemes > 0) {
+    phonemeQuota = randomIntInclusive(totalPhonemes, ctx.random);
+    // 前三轮保底一个，否则新学音标可能整天轮不到
+    if (ctx.roundIndex <= 3 && phonemeQuota < 1) {
+      phonemeQuota = 1;
     }
+    phonemeQuota = Math.min(phonemeQuota, ctx.wordsPerSession);
   }
-  const quotaByRounds = roundPhonemeQuota(
-    ctx.roundIndex,
-    ctx.maxSessionsPerDay,
-    ctx.phonemesPerDay,
-    shownSet.size,
-    ctx.phonemeEnabled
-  );
-  const phonemeQuota = Math.min(quotaByRounds, available.length);
-  const wordSlots = Math.max(0, ctx.wordsPerSession - phonemeQuota);
+  const phonemes = shuffled(ctx.dailyPhonemes.slice(), ctx.random)
+    .slice(0, Math.min(phonemeQuota, totalPhonemes));
+  const wordSlots = Math.max(0, ctx.wordsPerSession - phonemes.length);
   const words: string[] = [];
   const recheckWords: string[] = [];
   const newWords: string[] = [];
@@ -293,50 +299,36 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 2. 当天新词在后续轮次强制复现一次（ADR 0005 §1），不占新词定额
-  if (ctx.roundIndex > 1) {
-    for (const item of items) {
+  // 2. 第一轮：补当天学习池（新词优先），补进来的新词全部入场；之后轮次不再引入新词
+  const wordCap = wordPoolCap(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
+  let newAllowance = Math.max(0, wordCap - items.length);
+  if (ctx.roundIndex === 1) {
+    let preferred = Math.max(0, Math.floor(ctx.newWordsPerDay));
+    for (const key of ctx.newCandidates) {
+      if (preferred <= 0 || newAllowance <= 0) {
+        break;
+      }
+      if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
+        continue;
+      }
+      newWords.push(key);
+      preferred -= 1;
+      newAllowance -= 1;
+    }
+    for (const key of newWords) {
       if (words.length >= wordSlots) {
         break;
       }
-      if (item.createdDay !== ctx.day) {
-        continue;
-      }
-      pushUnique(words, item.wordKey, wordSlots);
+      pushUnique(words, key, wordSlots);
     }
   }
 
-  // 3. 待满日保底（ADR 0006 §4）：按毕业进度过滤（> 90%），不再用「题型全通过」
-  // 进度含学习天数与成功轮次优势，因此断档后会自动退出待满日
-  const pendingGraduation: ItemState[] = [];
-  for (const item of items) {
-    if (words.includes(item.wordKey)) {
-      continue;
-    }
-    // 今天已经出现过就不再占位，避免每轮都被同一个词吃掉卡位
-    if (item.lastAt >= ctx.dayStart && item.lastAt < ctx.dayEnd) {
-      continue;
-    }
-    if (nearingGraduation(item, typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes,
-      nearingThresholdOf(state))) {
-      pendingGraduation.push(item);
-    }
-  }
-  pendingGraduation.sort((a: ItemState, b: ItemState) => a.lastAt - b.lastAt);
-  for (const item of pendingGraduation) {
-    if (words.length >= wordSlots) {
-      break;
-    }
-    pushUnique(words, item.wordKey, wordSlots);
-  }
-
-  // 学习列表偏薄时放宽抽查：提高已毕业词的抽查覆盖率
-  const wordCap = wordPoolCap(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
+  // 3. 复习词：今天一次没出现过的先上，0 次的用完了再补今天已出现过的。
+  // 先给抽查预留卡位，否则复习词总能填满，抽查永远轮不到
   const minCap = minWordPoolSize(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
   const thinPool = items.length < minCap;
   const spotLimit = roundSpotLimit(items.length, minCap, wordSlots);
-
-  // 4. 抽查：正常每轮最多 2 个且受当天剩余额度约束；列表偏薄时改用本轮名额上限
+  // 当天剩余抽查额度：额度为 0 时不预留卡位，否则空位会被毕业词补位占掉
   let spotRemaining = thinPool
     ? spotLimit
     : Math.max(
@@ -345,6 +337,34 @@ export function buildRound(ctx: RoundContext): RoundPlan {
         checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) -
         spotBacklog(state, ctx.userId)
     );
+  const spotReserve = Math.min(spotLimit, spotRemaining, wordSlots);
+  const reviewSlots = Math.max(0, wordSlots - spotReserve);
+  const untouched: ItemState[] = [];
+  const touchedToday: ItemState[] = [];
+  for (const item of items) {
+    if (words.includes(item.wordKey)) {
+      continue;
+    }
+    if (item.lastAt >= ctx.dayStart && item.lastAt < ctx.dayEnd) {
+      touchedToday.push(item);
+    } else {
+      untouched.push(item);
+    }
+  }
+  for (const item of orderUnfinished(state, ctx, untouched)) {
+    if (words.length >= reviewSlots) {
+      break;
+    }
+    pushUnique(words, item.wordKey, reviewSlots);
+  }
+  for (const item of orderUnfinished(state, ctx, touchedToday)) {
+    if (words.length >= reviewSlots) {
+      break;
+    }
+    pushUnique(words, item.wordKey, reviewSlots);
+  }
+
+  // 4. 抽查：单轮最多 2 个，且受当天额度约束
   let spotCount = 0;
   const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now));
   for (const word of candidates) {
@@ -357,76 +377,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 5. 建立当天可用词列表：总量 = 每轮词数 × 10，音标占 10%，其余给单词
-  let newAllowance = Math.max(0, wordCap - items.length);
-  // 第一轮先按“每天新词”引入一批进入本轮
-  if (ctx.roundIndex === 1) {
-    let preferred = Math.max(0, Math.floor(ctx.newWordsPerDay));
-    for (const key of ctx.newCandidates) {
-      if (words.length >= wordSlots || preferred <= 0 || newAllowance <= 0) {
-        break;
-      }
-      if (words.includes(key)) {
-        continue;
-      }
-      if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
-        continue;
-      }
-      if (pushUnique(words, key, wordSlots)) {
-        newWords.push(key);
-        preferred -= 1;
-        newAllowance -= 1;
-      }
-    }
-  }
-
-  // 6. 未毕业词按难度优先补位（ADR 0005 §2 的四键排序）
-  const rest: ItemState[] = [];
-  for (const item of items) {
-    if (!words.includes(item.wordKey)) {
-      rest.push(item);
-    }
-  }
-  for (const item of orderUnfinished(state, ctx, rest)) {
-    if (words.length >= wordSlots) {
-      break;
-    }
-    pushUnique(words, item.wordKey, wordSlots);
-  }
-
-  // 7. 仍不足时增加新词进入本轮（后面轮次同样适用）
-  for (const key of ctx.newCandidates) {
-    if (words.length >= wordSlots || newAllowance <= 0) {
-      break;
-    }
-    if (words.includes(key)) {
-      continue;
-    }
-    if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
-      continue;
-    }
-    if (pushUnique(words, key, wordSlots)) {
-      newWords.push(key);
-      newAllowance -= 1;
-    }
-  }
-
-  // 8. 补足当天可用词列表：第一轮建到上限；之后有词毕业腾出名额时补新词
-  for (const key of ctx.newCandidates) {
-    if (newAllowance <= 0) {
-      break;
-    }
-    if (words.includes(key) || newWords.includes(key)) {
-      continue;
-    }
-    if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
-      continue;
-    }
-    newWords.push(key);
-    newAllowance -= 1;
-  }
-
-  // 9. 已毕业词随机补位，保证每轮卡位数
+  // 5. 已毕业词随机补位，保证每轮卡位数
   if (words.length < wordSlots) {
     const graduated: GraduatedWord[] = [];
     for (const word of state.graduatedWords) {
@@ -442,7 +393,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 10. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
+  // 6. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
   if (words.length < wordSlots) {
     const pool: string[] = [];
     for (const item of shuffled(items, ctx.random)) {
@@ -452,9 +403,6 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       if (word.userId === ctx.userId && word.graduated === 1) {
         pool.push(word.wordKey);
       }
-    }
-    for (const key of ctx.newCandidates) {
-      pool.push(key);
     }
     if (pool.length === 0) {
       for (const key of words) {
@@ -467,8 +415,6 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       index += 1;
     }
   }
-
-  const phonemes = available.slice(0, phonemeQuota);
   return {
     words: words,
     recheckWords: recheckWords,

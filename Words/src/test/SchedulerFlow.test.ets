@@ -103,19 +103,19 @@ export default function schedulerFlowTest() {
       expect(dailySettings(state, USER).phonemesPerDay).assertEqual(6);
     });
 
-    it('round_plan_can_add_new_words_in_later_rounds', 0, () => {
+    it('round_plan_adds_new_words_in_first_round_only', 0, () => {
       const state = createEmptyState();
       const user = addUser(state);
       user.newWordsPerDay = 2;
       user.phonemesPerDay = 0;
       const now = Date.now();
       const first = buildRoundPlan(state, USER, now, 1, ['a', 'b', 'c']);
-      // 先按每天新词引入 2 个，卡位不足时继续补新词
-      expect(first.newWords.length).assertEqual(3);
+      // 第一轮按每天新词定额只登记 2 个
+      expect(first.newWords.length).assertEqual(2);
       expect(first.newWords[0]).assertEqual('a');
-      // 后面轮次内容不足时允许补新词
+      // 后续轮次不再引入新词
       const second = buildRoundPlan(state, USER, now, 2, ['a', 'b', 'c']);
-      expect(second.newWords.length).assertEqual(3);
+      expect(second.newWords.length).assertEqual(0);
     });
 
     it('question_type_prefers_recheck_then_lowest', 0, () => {
