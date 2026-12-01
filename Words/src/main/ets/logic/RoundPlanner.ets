@@ -1,6 +1,7 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
-import { allRequiredPassed, graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
+import { graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
+import { nearingGraduation } from './TodayPool';
 import {
   SPOT_PER_ROUND,
   checksToday,
@@ -305,8 +306,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 3. 待满日词每天保底 1 次（ADR 0005 §3）：题型已全通过、只差天数的词
-  // 若不在任何一轮出现就无法推进 pass_days，会永久卡在待满日
+  // 3. 待满日保底（ADR 0006 §4）：按毕业进度过滤（> 90%），不再用「题型全通过」
+  // 进度含学习天数与成功轮次优势，因此断档后会自动退出待满日
   const pendingGraduation: ItemState[] = [];
   for (const item of items) {
     if (words.includes(item.wordKey)) {
@@ -316,7 +317,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     if (item.lastAt >= ctx.dayStart && item.lastAt < ctx.dayEnd) {
       continue;
     }
-    if (allRequiredPassed(typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes)) {
+    if (nearingGraduation(item, typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes)) {
       pendingGraduation.push(item);
     }
   }

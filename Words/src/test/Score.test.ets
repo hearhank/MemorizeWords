@@ -109,7 +109,8 @@ export default function scoreTest() {
       expect(row.passDay).assertEqual('');
       const item = itemStateOf(state, USER, 'cat');
       if (item) {
-        expect(item.passDays).assertEqual(0);
+        // 题型未通过；但「学习天数」不要求通过，当天答过就算一天
+        expect(item.passDays).assertEqual(1);
       }
     });
 

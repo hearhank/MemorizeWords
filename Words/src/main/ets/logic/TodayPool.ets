@@ -1,7 +1,8 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
 import { requiredTypes } from './Score';
-import { GRADUATE_PASS_DAYS } from './Graduation';
+import { emptyRoundScore, roundScoreOf } from './Score';
+import { GRADUATE_STUDY_DAYS } from './Graduation';
 import { PHONEME_MAX_SCORE } from './PhonemePlan';
 import { userLibraries } from './Scheduler';
 
@@ -67,8 +68,16 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
   }
   const days = item && item.passDays > 0 ? item.passDays : 0;
   const typePart = passed / required.length;
-  const dayPart = Math.min(1, days / GRADUATE_PASS_DAYS);
-  return clamp01(TYPE_WEIGHT * typePart + DAY_WEIGHT * dayPart);
+  const dayPart = Math.min(1, days / GRADUATE_STUDY_DAYS);
+  const raw = clamp01(TYPE_WEIGHT * typePart + DAY_WEIGHT * dayPart);
+  // 成功轮次不占优时封顶 0.9：避免出现「进度 100% 却不毕业」
+  const rounds = item === undefined ? emptyRoundScore() : roundScoreOf(item);
+  return rounds.success > rounds.fail ? raw : Math.min(raw, NEARING_PROGRESS);
+}
+
+// 「将毕业」判定：抽卡与首页指标共用这一个口径，避免两处阈值跑偏
+export function nearingGraduation(item: ItemState, scores: TypeScore[], disabled: string[]): boolean {
+  return wordProgress(item, scores, disabled) > NEARING_PROGRESS;
 }
 
 function entryId(kind: ItemKind, key: string): string {

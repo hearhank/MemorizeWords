@@ -1,13 +1,14 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
+import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, recordRoundOutcome, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
 import {
-  GRADUATE_PASS_DAYS,
+  GRADUATE_STUDY_DAYS,
   SPOT_INTERVAL_MS,
   applyRecheckResult,
   applySpotResult,
   checksToday,
   dailySpotQuota,
+  decayStudyDays,
   sortSpotCandidates,
   spotBacklog,
   spotCandidates,
@@ -28,7 +29,10 @@ function addItem(state: AppState, key: string, passDays: number, createdDay: str
     lastAt: 0,
     createdDay: createdDay,
     errorCount: 0,
-    correctStreak: 0, correctCount: 0, wrongStreak: 0
+    correctStreak: 0, correctCount: 0, wrongStreak: 0,
+    // 有学习天数就视为已有成功轮次，满足「成功 > 失败」
+    roundSuccess: passDays,
+    roundFail: 0
   };
   state.itemStates.push(item);
   return item;
@@ -97,9 +101,9 @@ export default function graduationTest() {
       expect(item.passDays).assertEqual(2);
     });
 
-    it('three_pass_days_graduates_and_removes_item_state', 0, () => {
+    it('study_days_graduates_and_removes_item_state', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', GRADUATE_PASS_DAYS);
+      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
       const graduated = syncGraduation(state, USER, 'cat', [], 2000);
       expect(graduated).assertTrue();
@@ -112,12 +116,14 @@ export default function graduationTest() {
     it('all_types_passed_day_one_graduates_without_deadlock', 0, () => {
       const state = createEmptyState();
       addItem(state, 'cat', 0);
-      const days = ['2026-01-01', '2026-01-02', '2026-01-03'];
+      const days = ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04'];
       let graduated = false;
       for (let i = 0; i < days.length; i++) {
         for (const type of WORD_QUIZ_TYPES) {
-          tallyAttempt(state, USER, days[i], 'word', 'cat', type, true);
+          tallyAttempt(state, USER, days[i], 'word', 'cat', type, true, 1);
         }
+        // 轮末结算要在 settleDay 清零 correct/wrong 之前
+        recordRoundOutcome(state, USER, days[i], 1);
         settleDay(state, USER, days[i]);
         graduated = syncGraduation(state, USER, 'cat', [], 1000 + i);
         if (i < days.length - 1) {
@@ -128,6 +134,65 @@ export default function graduationTest() {
       expect(graduated).assertTrue();
       expect(mustGraduated(state, 'cat').graduated).assertEqual(1);
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    it('study_days_decay_on_idle_days', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 3);
+      // 没学的日子 −1
+      decayStudyDays(state, USER, '2026-01-05');
+      expect(item.passDays).assertEqual(2);
+      // 同一自然日重复调用不再减
+      decayStudyDays(state, USER, '2026-01-05');
+      expect(item.passDays).assertEqual(2);
+      // 当天学过（lastPassDay 已更新）不减
+      item.lastPassDay = '2026-01-06';
+      decayStudyDays(state, USER, '2026-01-06');
+      expect(item.passDays).assertEqual(2);
+      // 降到 0 后不再变负
+      for (const day of ['2026-01-07', '2026-01-08', '2026-01-09']) {
+        decayStudyDays(state, USER, day);
+      }
+      expect(item.passDays).assertEqual(0);
+    });
+
+    it('round_net_zero_counts_as_failure', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 0);
+      // 1 对 2 错 → net = 2 × 1 − 2 = 0，不算成功
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true, 1);
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', false, 1);
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', false, 1);
+      recordRoundOutcome(state, USER, DAY, 1);
+      expect(item.roundSuccess === undefined ? 0 : item.roundSuccess).assertEqual(0);
+      expect(item.roundFail === undefined ? 0 : item.roundFail).assertEqual(1);
+      // 净分为正时记一次成功
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true, 2);
+      recordRoundOutcome(state, USER, DAY, 2);
+      expect(item.roundSuccess === undefined ? 0 : item.roundSuccess).assertEqual(1);
+    });
+
+    it('no_graduation_without_round_advantage', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      passAllTypes(state, 'cat', DAY);
+      item.roundSuccess = 1;
+      item.roundFail = 2;
+      expect(syncGraduation(state, USER, 'cat', [], 5000)).assertFalse();
+      item.roundFail = 0;
+      expect(syncGraduation(state, USER, 'cat', [], 5000)).assertTrue();
+    });
+
+    it('ignored_type_does_not_block_graduation', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      // 5 个题型通过，最后 1 个累计降级 3 次记 N/A（忽略）
+      for (let i = 0; i < WORD_QUIZ_TYPES.length - 1; i++) {
+        addScore(state, 'cat', WORD_QUIZ_TYPES[i], 5, DAY);
+      }
+      addScore(state, 'cat', WORD_QUIZ_TYPES[WORD_QUIZ_TYPES.length - 1], 0, '', 3);
+      const graduated = syncGraduation(state, USER, 'cat', [], 6000);
+      expect(graduated).assertTrue();
     });
 
     it('all_types_na_is_allowed_to_graduate', 0, () => {
@@ -144,7 +209,7 @@ export default function graduationTest() {
 
     it('graduation_keeps_type_scores', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', GRADUATE_PASS_DAYS);
+      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
       let index = 1;
       for (const type of WORD_QUIZ_TYPES) {
         addScore(state, 'cat', type, index, DAY);

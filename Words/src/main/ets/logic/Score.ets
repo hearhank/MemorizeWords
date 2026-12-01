@@ -266,7 +266,8 @@ export function isPassRow(row: DayScore): boolean {
   return netOf(row) >= 1;
 }
 
-// 逐次作答暂记；跨轮与巩固继续累计到同一行
+// 逐次作答暂记；跨轮与巩固继续累计到同一行。
+// roundIndex 用于轮末聚合「成功/失败轮次」，同一词在不同轮次分开记行。
 export function tallyAttempt(
   state: AppState,
   userId: string,
@@ -274,11 +275,13 @@ export function tallyAttempt(
   kind: string,
   itemKey: string,
   type: string,
-  correct: boolean
+  correct: boolean,
+  roundIndex: number = 0
 ): DayScore {
   let row = state.dayScores.find(
     (item: DayScore) => item.userId === userId && item.day === day && item.kind === kind &&
-      item.itemKey === itemKey && item.type === type
+      item.itemKey === itemKey && item.type === type &&
+      (item.roundIndex === undefined ? 0 : item.roundIndex) === roundIndex
   );
   if (!row) {
     row = {
@@ -289,7 +292,8 @@ export function tallyAttempt(
       type: type,
       correct: 0,
       wrong: 0,
-      settled: 0
+      settled: 0,
+      roundIndex: roundIndex
     };
     state.dayScores.push(row);
   }
@@ -311,7 +315,7 @@ export function settleDay(state: AppState, userId: string, day: string): number 
   if (rows.length === 0) {
     return 0;
   }
-  const passedWords: string[] = [];
+  const studiedWords: string[] = [];
   for (const row of rows) {
     if (row.kind === 'word') {
       const score = ensureTypeScore(state, userId, row.itemKey, row.type);
@@ -321,9 +325,10 @@ export function settleDay(state: AppState, userId: string, day: string): number 
           score.passDay = day;
         }
         score.passCount += 1;
-        if (!passedWords.includes(row.itemKey)) {
-          passedWords.push(row.itemKey);
-        }
+      }
+      // 学习天数不要求通过：当天答过就算学过
+      if (!studiedWords.includes(row.itemKey)) {
+        studiedWords.push(row.itemKey);
       }
     }
     row.settled = 1;
@@ -332,7 +337,7 @@ export function settleDay(state: AppState, userId: string, day: string): number 
     row.wrong = 0;
   }
   // pass_days 每个自然日最多 +1，同一天多题型通过不重复加
-  for (const wordKey of passedWords) {
+  for (const wordKey of studiedWords) {
     const item = ensureItemState(state, userId, wordKey);
     if (item.lastPassDay !== day) {
       item.passDays += 1;
@@ -340,6 +345,55 @@ export function settleDay(state: AppState, userId: string, day: string): number 
     }
   }
   return rows.length;
+}
+
+// 普通轮的成功/失败轮次：旧数据缺字段时按 0
+export function roundScoreOf(item: ItemState): RoundScore {
+  return {
+    success: item.roundSuccess === undefined ? 0 : item.roundSuccess,
+    fail: item.roundFail === undefined ? 0 : item.roundFail
+  };
+}
+
+export interface RoundScore {
+  success: number;
+  fail: number;
+}
+
+export function emptyRoundScore(): RoundScore {
+  return { success: 0, fail: 0 };
+}
+
+// 轮末结算：按词聚合本轮净分，> 0 记一次成功，<= 0 记一次失败。
+// 只在普通轮调用；巩固、抽查、补考不计入。
+export function recordRoundOutcome(
+  state: AppState,
+  userId: string,
+  day: string,
+  roundIndex: number
+): void {
+  const netByWord = new Map<string, number>();
+  for (const row of state.dayScores) {
+    if (row.userId !== userId || row.day !== day || row.kind !== 'word') {
+      continue;
+    }
+    if ((row.roundIndex === undefined ? 0 : row.roundIndex) !== roundIndex) {
+      continue;
+    }
+    const current = netByWord.get(row.itemKey);
+    netByWord.set(row.itemKey, (current === undefined ? 0 : current) + netOf(row));
+  }
+  netByWord.forEach((net: number, wordKey: string) => {
+    const item = itemStateOf(state, userId, wordKey);
+    if (item === undefined) {
+      return;
+    }
+    if (net > 0) {
+      item.roundSuccess = (item.roundSuccess === undefined ? 0 : item.roundSuccess) + 1;
+    } else {
+      item.roundFail = (item.roundFail === undefined ? 0 : item.roundFail) + 1;
+    }
+  });
 }
 
 // 同一轮同一（词，题型）最多 3 次作答；新建实例即新的一轮

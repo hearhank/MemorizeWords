@@ -1,10 +1,10 @@
 import { AppState, GraduatedWord, ItemState } from '../model/Models';
-import { allRequiredPassed, allTypesNA, graduatedOf, itemStateOf, settleDay, typeScoresOf } from './Score';
+import { allRequiredPassed, allTypesNA, emptyRoundScore, graduatedOf, itemStateOf, roundScoreOf, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 毕业需要 3 个不同自然日都有题型结算通过
-export const GRADUATE_PASS_DAYS: number = 3;
+// 毕业需要 4 个学习日：学过 +1，断档一天 -1，同一天只算一次
+export const GRADUATE_STUDY_DAYS: number = 4;
 
 // 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
@@ -74,12 +74,15 @@ export function syncGraduation(
   }
   const item = itemStateOf(state, userId, wordKey);
   const passDays = item ? item.passDays : 0;
+  // 失败次数不占优就不毕业：即使题型齐、天数够也继续练
+  const rounds = item === undefined ? emptyRoundScore() : roundScoreOf(item);
+  const roundAdvantage = rounds.success > rounds.fail;
   const word = ensureGraduated(state, userId, wordKey);
   if (word.fiveTypesDoneAt === 0) {
     word.fiveTypesDoneAt = now;
   }
-  // 全部题型 N/A 视为已通过，直接毕业；否则要满 3 个自然日
-  if (allNA || passDays >= GRADUATE_PASS_DAYS) {
+  // 全部题型 N/A 视为已通过，直接毕业；否则要满天数且成功轮次占优
+  if (allNA || (passDays >= GRADUATE_STUDY_DAYS && roundAdvantage)) {
     word.graduated = 1;
     word.graduatedAt = now;
     word.pendingRecheck = 0;
@@ -146,6 +149,23 @@ export interface SettleOutcome {
   graduated: string[];
 }
 
+// 学习天数衰减：自然日结算时，昨天没学过的词 pass_days −1（下限 0）。
+// lastDecayDay 保证同一自然日只执行一次。
+export function decayStudyDays(state: AppState, userId: string, day: string): void {
+  for (const item of state.itemStates) {
+    if (item.userId !== userId) {
+      continue;
+    }
+    if (item.lastDecayDay === day) {
+      continue;
+    }
+    if (item.lastPassDay !== day && item.passDays > 0) {
+      item.passDays -= 1;
+    }
+    item.lastDecayDay = day;
+  }
+}
+
 // 结算当天未结算的作答，并对涉及的词执行毕业判定。
 // 从 Scheduler 搬入：它是「毕业判定」的对外入口，而非排程逻辑。
 export function settleAndGraduate(
@@ -165,6 +185,8 @@ export function settleAndGraduate(
     }
   }
   const settled = settleDay(state, userId, day);
+  // 必须在 settleDay 之后：当天学过的词 lastPassDay 已更新，不会被误减
+  decayStudyDays(state, userId, day);
   const graduated: string[] = [];
   for (const key of touched) {
     if (syncGraduation(state, userId, key, disabledTypes, now)) {

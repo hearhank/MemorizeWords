@@ -141,13 +141,14 @@ export default function schedulerFlowTest() {
       state.itemStates.push({
         userId: USER,
         wordKey: 'cat',
-        passDays: 2,
+        passDays: 3,
         lastPassDay: '2026-01-01',
         showCount: 3,
         lastAt: 100,
         createdDay: '2026-01-01',
         errorCount: 0,
-        correctStreak: 0, correctCount: 0, wrongStreak: 0
+        correctStreak: 0, correctCount: 0, wrongStreak: 0,
+        roundSuccess: 2, roundFail: 0
       });
       passAll(state, 'cat', '2026-01-01');
       tallyAttempt(state, USER, day, 'word', 'cat', 'meaning', true);
@@ -349,10 +350,11 @@ export default function schedulerFlowTest() {
         expect(item.passDays).assertEqual(1);
       }
 
-      // 4. 再通过两个自然日 → 毕业并删除 item_state
+      // 4. 再通过三个自然日 → 毕业并删除 item_state
       if (item) {
-        item.passDays = 2;
+        item.passDays = 3;
         item.lastPassDay = '2020-01-02';
+        item.roundSuccess = 2;
       }
       for (const type of WORD_QUIZ_TYPES) {
         tallyAttempt(state, USER, day, 'word', word, type, true);

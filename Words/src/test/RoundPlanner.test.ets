@@ -249,7 +249,10 @@ export default function queueTest() {
     it('recheck_then_pending_graduation_then_spot', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'r', 1, 0, 0, 1);
-      addItem(state, 'w');
+      // 待满日按毕业进度 > 90% 判定：需要题型全过 + 3 个学习日 + 成功轮次占优
+      const w = addItem(state, 'w');
+      w.passDays = 3;
+      w.roundSuccess = 2;
       addGraduated(state, 'w', 0, 0);
       passAllTypes(state, 'w');
       addGraduated(state, 's', 1, NOW - 8 * DAY_MS);

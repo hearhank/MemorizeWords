@@ -55,6 +55,7 @@ import {
   isNA,
   itemStateOf,
   materializeWord,
+  recordRoundOutcome,
   recordFallback,
   resetFallback,
   tallyAttempt,
@@ -899,7 +900,10 @@ export class LearningStore {
       // 抽查与补考走毕业表，不进当日结算，避免重建 item_state
       return;
     }
-    tallyAttempt(state, userId, todayKey(), 'word', item.question.key, item.question.type, correct);
+    const quiz = this.host.quiz;
+    const roundIndex = quiz !== null && quiz.roundIndex !== undefined ? quiz.roundIndex : 0;
+    tallyAttempt(state, userId, todayKey(), 'word', item.question.key, item.question.type, correct,
+      roundIndex);
     this.host.markDayScoresDirty();
   }
 
@@ -1179,6 +1183,8 @@ export class LearningStore {
         dayState.studyRounds += 1;
         dayState.rounds += 1;
         dayState.sessions += 1;
+        // 轮末按净分结算成功/失败轮次，必须在 settleDay 清零之前
+        recordRoundOutcome(state, quiz.userId, day, index);
       }
       // 每一轮都生成自己的巩固链；不同轮次共存，不再互相替换。
       // 链被裁掉时它的系统通知也要跟着取消，否则会在锁屏上弹一条已经没用的提醒

@@ -159,6 +159,11 @@ export interface ItemState {
   correctCount: number;
   // 连续答错次数：满 3 时清空累计答对数
   wrongStreak: number;
+  // 普通轮的成功/失败轮次（轮净分 > 0 记成功），只增不减；旧数据缺失按 0
+  roundSuccess?: number;
+  roundFail?: number;
+  // 最近一次执行天数衰减的自然日，保证同一自然日只说一次
+  lastDecayDay?: string;
 }
 
 // （词，题型）粒度的积分与通过记录
@@ -223,6 +228,8 @@ export interface DayScore {
   correct: number;
   wrong: number;
   settled: number;
+  // 属于当天第几个普通轮：轮末按它聚合出「成功/失败轮次」；旧数据缺失按 0
+  roundIndex?: number;
 }
 
 // 巩固包条目：冻结题型与来源，恢复会话时不再随机重建
