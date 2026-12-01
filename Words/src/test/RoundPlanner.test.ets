@@ -109,6 +109,42 @@ function indexOf(words: string[], key: string): number {
 
 export default function queueTest() {
   describe('RoundPlanner', () => {
+    // ADR 0005 §2：未通过题型数降序 → 最低分升序 → show_count 升序 → last_at 升序
+    it('unfinished_sorted_by_difficulty', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'a');
+      addItem(state, 'b');
+      addItem(state, 'c');
+      // a：4 个题型未通过，最低分 -3；b：1 个未通过，最低分 10；c：4 个未通过，最低分 0
+      seedTypes(state, 'a', 2, -3);
+      seedTypes(state, 'b', 5, 10);
+      seedTypes(state, 'c', 2, 0);
+      const plan = buildRound(makeCtx(state, 1));
+      // 未通过多的排前面；同为 4 个时最低分低的在前
+      expect(plan.words[0]).assertEqual('a');
+      expect(plan.words[1]).assertEqual('c');
+      expect(plan.words[2]).assertEqual('b');
+    });
+
+    it('unfinished_ties_break_by_show_count_then_last_at', 0, () => {
+      const state = createEmptyState();
+      const first = addItem(state, 'first');
+      const second = addItem(state, 'second');
+      seedTypes(state, 'first', 2, 0);
+      seedTypes(state, 'second', 2, 0);
+      // 同样难度：少展示的优先
+      first.showCount = 3;
+      second.showCount = 1;
+      let plan = buildRound(makeCtx(state, 1));
+      expect(indexOf(plan.words, 'second') < indexOf(plan.words, 'first')).assertTrue();
+      // 展示次数也一样时，更早出现过的优先
+      first.showCount = 1;
+      first.lastAt = NOW - 1000;
+      second.lastAt = NOW;
+      plan = buildRound(makeCtx(state, 1));
+      expect(indexOf(plan.words, 'first') < indexOf(plan.words, 'second')).assertTrue();
+    });
+
     it('includes_every_ungraduated_word', 0, () => {
       const state = createEmptyState();
       addItem(state, 'a');

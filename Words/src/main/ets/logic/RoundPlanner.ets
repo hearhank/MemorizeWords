@@ -1,6 +1,6 @@
-import { AppState, GraduatedWord, ItemState, PhonemeState } from '../model/Models';
+import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
-import { graduatedOf, itemStateOf } from './Score';
+import { graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
 import {
   SPOT_PER_ROUND,
   checksToday,
@@ -170,6 +170,75 @@ function pushUnique(words: string[], key: string, limit: number): boolean {
   return true;
 }
 
+// 未毕业词的难度画像：还差几个题型通过、未通过题型里的最低分
+interface PendingProfile {
+  pending: number;
+  minScore: number;
+}
+
+const NO_PENDING_SCORE: number = Number.MAX_SAFE_INTEGER;
+
+function pendingProfile(scores: TypeScore[], disabled: string[]): PendingProfile {
+  const required = requiredTypes(scores, disabled);
+  let pending = 0;
+  let minScore = NO_PENDING_SCORE;
+  for (const type of required) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    // 缺行按「未通过」处理，与 allRequiredPassed 同口径，分数按 0 算
+    if (!score || score.passDay === '') {
+      pending += 1;
+      const value = score ? score.score : 0;
+      if (value < minScore) {
+        minScore = value;
+      }
+    }
+  }
+  return { pending: pending, minScore: minScore };
+}
+
+// ADR 0005 §2：未通过题型数降序 → 最低分升序 → show_count 升序 → last_at 升序。
+// 不再用随机：只按展现次数排会让遗忘词被反复推迟，完全随机则难度信号全丢。
+function orderUnfinished(state: AppState, ctx: RoundContext, items: ItemState[]): ItemState[] {
+  const scoresByKey = new Map<string, TypeScore[]>();
+  for (const score of state.typeScores) {
+    if (score.userId !== ctx.userId) {
+      continue;
+    }
+    const bucket = scoresByKey.get(score.wordKey);
+    if (bucket === undefined) {
+      scoresByKey.set(score.wordKey, [score]);
+    } else {
+      bucket.push(score);
+    }
+  }
+  const profiles = new Map<string, PendingProfile>();
+  for (const item of items) {
+    const scores = scoresByKey.get(item.wordKey);
+    profiles.set(item.wordKey, pendingProfile(scores === undefined ? [] : scores, ctx.disabledTypes));
+  }
+  return items.slice().sort((a: ItemState, b: ItemState) => {
+    const pa = profiles.get(a.wordKey);
+    const pb = profiles.get(b.wordKey);
+    const na = pa === undefined ? 0 : pa.pending;
+    const nb = pb === undefined ? 0 : pb.pending;
+    if (na !== nb) {
+      return nb - na;
+    }
+    const ma = pa === undefined ? NO_PENDING_SCORE : pa.minScore;
+    const mb = pb === undefined ? NO_PENDING_SCORE : pb.minScore;
+    if (ma !== mb) {
+      return ma - mb;
+    }
+    if (a.showCount !== b.showCount) {
+      return a.showCount - b.showCount;
+    }
+    if (a.lastAt !== b.lastAt) {
+      return a.lastAt - b.lastAt;
+    }
+    return a.wordKey.localeCompare(b.wordKey);
+  });
+}
+
 // 一轮构成：补考 → 抽查 → 未毕业词（随机）→ 新词 → 已毕业补位
 export function buildRound(ctx: RoundContext): RoundPlan {
   const state = ctx.state;
@@ -273,14 +342,14 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 4. 未毕业词随机补位：包括今天第一轮与前几天学过、尚未毕业的词
+  // 4. 未毕业词按难度优先补位（ADR 0005 §2 的四键排序）
   const rest: ItemState[] = [];
   for (const item of items) {
     if (!words.includes(item.wordKey)) {
       rest.push(item);
     }
   }
-  for (const item of shuffled(rest, ctx.random)) {
+  for (const item of orderUnfinished(state, ctx, rest)) {
     if (words.length >= wordSlots) {
       break;
     }
