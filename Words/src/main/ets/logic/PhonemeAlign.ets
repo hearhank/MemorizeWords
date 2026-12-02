@@ -7,13 +7,6 @@ export interface WordPiece {
   silent: boolean;
 }
 
-// 展示用的补充拼写，只影响卡片上的字母着色，不改练习题的切分规则
-const EXTRA_SPELLINGS: string[][] = [
-  ['ɔː', 'oar'],
-  ['eɪ', 'ei'],
-  ['uː', 'eu']
-];
-
 const NEG_SCORE: number = -1000000;
 const MAX_SYMBOLS: number = 24;
 
@@ -55,11 +48,6 @@ function alignSpellings(symbol: string): string[] {
     appendUnique(out, raw);
     if (raw.length === 1) {
       appendUnique(out, raw + raw);
-    }
-  }
-  for (const extra of EXTRA_SPELLINGS) {
-    if (extra[0] === symbol) {
-      appendUnique(out, extra[1]);
     }
   }
   out.sort((a: string, b: string) => b.length - a.length);

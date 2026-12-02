@@ -1,12 +1,12 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme, phonemeFontSize,
-  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
+  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
 import { SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
-import { cardTr } from '../common/I18n';
+import { cardTr, isChinese } from '../common/I18n';
 
 function shufflePractice(items: string[]): string[] {
   const copy = items.slice();
@@ -78,6 +78,10 @@ export struct SoundPracticeView {
   private detailSpellings(): string[] {
     const info = this.detailInfo();
     return info ? info.spellings : [];
+  }
+
+  private detailTip(): string {
+    return phonemeTip(this.currentSymbol(), isChinese(this.store));
   }
 
   aboutToAppear(): void {
@@ -380,6 +384,24 @@ export struct SoundPracticeView {
               .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               .backgroundColor(Palette.surface)
               .borderRadius(8)
+          }
+
+          if (this.detailTip().length > 0) {
+            Column({ space: 6 }) {
+              Text(this.t('How to make it', '发音技巧'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .width('100%')
+              Text(this.detailTip())
+                .fontSize(13)
+                .fontColor(Palette.ink)
+                .lineHeight(21)
+                .width('100%')
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+                .backgroundColor(Palette.surface)
+                .borderRadius(10)
+            }
+            .width('100%')
           }
 
           if (this.detailSpellings().length > 0) {

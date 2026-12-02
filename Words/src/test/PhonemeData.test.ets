@@ -13,6 +13,7 @@ import {
   phonemeGroupColor,
   phonemeBgFor,
   phonemeSampleWord,
+  phonemeTip,
   phonemeUsNote
 } from '../main/ets/data/PhonemeData';
 
@@ -163,6 +164,44 @@ export default function phonemeTest() {
       expect(containsPhoneme('/ˈʤuːs/', 'dʒ')).assertTrue();
       expect(containsPhoneme('/kæʦ/', 'ts')).assertTrue();
       expect(containsPhoneme('/beʣ/', 'dz')).assertTrue();
+    });
+
+    // 常见拼写按文章口径补齐：漏一个就会在填空中把整个字母块当成不发音
+    it('lists_the_common_spellings_each_sound', 0, () => {
+      const has = (symbol: string, spelling: string): boolean => {
+        for (const info of PHONEMES) {
+          if (info.symbol === symbol) {
+            return info.spellings.includes(spelling);
+          }
+        }
+        return false;
+      };
+      expect(has('ʃ', 'ssi')).assertTrue();
+      expect(has('k', 'que')).assertTrue();
+      expect(has('k', 'x')).assertTrue();
+      expect(has('s', 'ce')).assertTrue();
+      expect(has('s', 'ps')).assertTrue();
+      expect(has('n', 'gn')).assertTrue();
+      expect(has('n', 'pn')).assertTrue();
+      expect(has('r', 'rh')).assertTrue();
+      expect(has('f', 'lf')).assertTrue();
+      expect(has('ɔː', 'oar')).assertTrue();
+      expect(has('ɔː', 'our')).assertTrue();
+      expect(has('ə', 'er')).assertTrue();
+      expect(has('eɪ', 'eigh')).assertTrue();
+      expect(has('eɪ', 'ei')).assertTrue();
+      expect(has('aɪ', 'uy')).assertTrue();
+      expect(has('ɪ', 'u')).assertTrue();
+      expect(has('ʊ', 'o')).assertTrue();
+    });
+
+    // 详情页的发音技巧：48 个音标中英文都要有
+    it('gives_every_sound_a_pronunciation_tip', 0, () => {
+      for (const info of PHONEMES) {
+        expect(phonemeTip(info.symbol, true).length > 10).assertTrue();
+        expect(phonemeTip(info.symbol, false).length > 10).assertTrue();
+      }
+      expect(phonemeTip('not-a-symbol', true)).assertEqual('');
     });
 
     it('notes_us_notation_only_when_it_differs', 0, () => {
