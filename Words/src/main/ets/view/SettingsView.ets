@@ -18,6 +18,17 @@ import { GateDialog } from './GateDialog';
 import { PasteImportDialog } from './PasteImportDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 
+// 试听用词：每一行差别一个维度，切换口音时一耳朵能听出来
+// [单词, 英美差异提示]
+const ACCENT_SAMPLES: string[][] = [
+  ['schedule', 'ʃ / sk'],
+  ['tomato', 'ɑː / eɪ'],
+  ['car', 'ɑː / ɑːr'],
+  ['hot', 'ɒ / ɑː'],
+  ['vitamin', 'ɪ / aɪ'],
+  ['class', 'ɑː / æ']
+];
+
 @Component
 export struct SettingsView {
   store: AppStore = AppStore.get();
@@ -65,6 +76,8 @@ export struct SettingsView {
   @State studyMode: string = 'mixed';
   @State ipaAccent: string = 'uk';
   @StorageProp('audioBusy') audioBusy: boolean = false;
+  // 选中的试听词：默认前三，覆盖辅音、卷舌、元音三类差异
+  @State previewPicked: string[] = ['schedule', 'car', 'tomato'];
   @State showMeaningCn: boolean = false;
   @State autoSpeak: boolean = true;
   @State resetUserConfirm: boolean = false;
@@ -176,19 +189,38 @@ export struct SettingsView {
   // 试听：切完口音立刻用新口音读一遍，确认音标和发音一起变了
   private previewAccent(): void {
     const user = this.store.activeUser();
-    if (!user) {
+    if (!user || this.previewPicked.length === 0) {
       return;
     }
     AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user),
       this.ipaAccent === 'us' ? 'en-US' : 'en-GB');
-    AudioFacade.speak('schedule, water, tomato');
+    AudioFacade.speak(this.previewPicked.join(', '));
+  }
+
+  private isPreviewPicked(word: string): boolean {
+    return this.previewPicked.includes(word);
+  }
+
+  private togglePreviewWord(word: string): void {
+    const next: string[] = [];
+    let removed = false;
+    for (const value of this.previewPicked) {
+      if (value === word) {
+        removed = true;
+      } else {
+        next.push(value);
+      }
+    }
+    if (!removed) {
+      next.push(word);
+    }
+    this.previewPicked = next;
   }
 
   // 试听文本旁边标出当前口音的音标，方便对着听
   private accentSample(): string {
-    const words: string[] = ['schedule', 'water', 'tomato'];
     const parts: string[] = [];
-    for (const word of words) {
+    for (const word of this.previewPicked) {
       const entry = findEntry(this.store.state, word);
       const ipa = entry !== undefined ? ipaFor(entry, this.ipaAccent) : '';
       parts.push(ipa.length > 0 ? `${word} ${ipa}` : word);
@@ -1346,18 +1378,31 @@ export struct SettingsView {
               })
             }
             .width('100%')
-            // 试听：这三个词的英美读法差异最大，一耳朵能分辨
+            // 试听词：可多选，每个词只差一个维度
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(ACCENT_SAMPLES, (item: string[]) => {
+                Row() {
+                  Chip({
+                    label: `${item[0]}  ${item[1]}`,
+                    active: this.isPreviewPicked(item[0]),
+                    onTap: () => this.togglePreviewWord(item[0])
+                  })
+                }
+                .margin({ right: 8, bottom: 8 })
+              }, (item: string[]) => item[0])
+            }
+            .width('100%')
             Row({ space: 10 }) {
               AppButton({
                 label: this.t('Try it', '试听'),
-                isEnabled: !this.audioBusy,
+                isEnabled: !this.audioBusy && this.previewPicked.length > 0,
                 onTap: () => this.previewAccent()
               })
               Text(this.accentSample())
                 .fontSize(11)
                 .fontColor(Palette.sub)
                 .layoutWeight(1)
-                .maxLines(2)
+                .maxLines(3)
             }
             .width('100%')
             Text(this.t('Words without an American transcription keep the British one.',
