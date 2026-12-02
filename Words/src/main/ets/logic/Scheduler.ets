@@ -25,6 +25,7 @@ import {
   normWord
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, usDisplayHasSymbol, ipaPhonemes } from '../data/PhonemeData';
+import { needsUsIpaReview } from '../data/IpaUsReview';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { frozenKeys } from './SpecMark';
 import { wordPieces } from './PhonemeAlign';
@@ -1060,7 +1061,11 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
   // 英式字段只用来确认音素身份，美式展示串里必须真的看得到标题上的那个符号，
   // 否则会把 usually /ˈjuːʒʊəlɪ/ 当成 /ʊr/ 的正确答案。
   // ʊə 例外：英式把 sure /ˈʃɔː(r)/ 记成 ɔː，身份校验交给美式那一侧。
+  // 美式音标已知有噪声的词不进选项，否则会成为错误答案。
   const hasSymbol = (entry: DictEntry): boolean => {
+    if (needsUsIpaReview(entry.word, entry.ipaUs)) {
+      return false;
+    }
     if (symbol !== 'ʊə' && !wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
       return false;
     }

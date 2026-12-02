@@ -23,6 +23,7 @@ import {
   todayKey
 } from '../../model/Models';
 import { PHONEMES, PhonemeInfo, displayUsIpa, exampleFitsSymbol } from '../../data/PhonemeData';
+import { needsUsIpaReview } from '../../data/IpaUsReview';
 import { weakWordKeys } from '../../logic/TodayPool';
 import { buildMixedQuiz } from '../../logic/Records';
 import {
@@ -1575,8 +1576,9 @@ export class LearningStore {
     }
     const result: SessionCard[] = [];
     // 标题显示的是美式符号，例词必须真的含这个音、且展示串里看得到这个符号，
-    // 判定逻辑见 exampleFitsSymbol
-    const hasSymbol = (entry: DictEntry): boolean => exampleFitsSymbol(entry.ipa, entry.ipaUs, symbol);
+    // 判定逻辑见 exampleFitsSymbol；美式音标已知有噪声的词直接不用
+    const hasSymbol = (entry: DictEntry): boolean =>
+      !needsUsIpaReview(entry.word, entry.ipaUs) && exampleFitsSymbol(entry.ipa, entry.ipaUs, symbol);
     for (const key of libraryKeys) {
       const entry = findEntry(this.host.state, key);
       if (entry && hasSymbol(entry)) {

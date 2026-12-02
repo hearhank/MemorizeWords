@@ -12,11 +12,11 @@ import {
   specStateOf
 } from '../main/ets/logic/SpecMark';
 
-function entryOf(word: string, ipa: string): DictEntry {
+function entryOf(word: string, ipa: string, ipaUs: string = ''): DictEntry {
   return {
     word: word,
     ipa: ipa,
-    ipaUs: '',
+    ipaUs: ipaUs,
     pos: '',
     meaning: '',
     meaningCn: '',
@@ -41,6 +41,18 @@ export default function specMarkTest() {
       // 裸 ɔ 属于无法自动判定的写法
       expect(specStateOf(state, entryOf('Boston', '/ˈbɔstən/'))).assertEqual(SPEC_PENDING);
       expect(specStateNeedsFix(SPEC_PENDING)).assertTrue();
+    });
+
+    // 美式音标多出 r 的词条进规范列表；音标改对后不再提示
+    it('flags_entries_with_extra_r_in_american_ipa', 0, () => {
+      const state = stateOf();
+      expect(specStateOf(state, entryOf('amphibian', '/æmˈfɪbɪən/', '/æmˈfɪbɪrn/'))).assertEqual(SPEC_PENDING);
+      expect(specStateOf(state, entryOf('serious', '/ˈsɪərɪəs/', '/ˈsɪrɪrs/'))).assertEqual(SPEC_PENDING);
+      expect(specStateOf(state, entryOf('your', '/jɔː(r)/', '/jʊrr/'))).assertEqual(SPEC_PENDING);
+      // 改成正确写法后自动离开待规范
+      expect(specStateOf(state, entryOf('amphibian', '/æmˈfɪbɪən/', '/æmˈfɪbiən/'))).assertEqual(SPEC_NONE);
+      // 名单之外的词不受影响
+      expect(specStateOf(state, entryOf('cat', '/kæt/', '/kæt/'))).assertEqual(SPEC_NONE);
     });
 
     it('keeps_the_mark_after_review', 0, () => {

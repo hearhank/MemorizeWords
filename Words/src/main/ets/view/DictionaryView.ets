@@ -10,6 +10,7 @@ import { findEntry } from '../logic/Scheduler';
 import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
 import { ipaNeedsNotationReview, displayIpa } from '../data/PhonemeData';
+import { needsUsIpaReview } from '../data/IpaUsReview';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
   from '../logic/SpecMark';
 import {
@@ -204,7 +205,8 @@ export struct DictionaryView {
       if (entry.builtin && replaced.has(normWord(entry.word))) {
         continue;
       }
-      if (ipaNeedsNotationReview(entry.ipa, entry.word) || this.isFrozenEntry(entry)) {
+      if (ipaNeedsNotationReview(entry.ipa, entry.word) || needsUsIpaReview(entry.word, entry.ipaUs) ||
+        this.isFrozenEntry(entry)) {
         list.push(entry);
       }
     }

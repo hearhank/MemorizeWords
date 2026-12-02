@@ -1,5 +1,6 @@
 import { AppState, DictEntry, normWord } from '../model/Models';
 import { ipaNeedsNotationReview } from '../data/PhonemeData';
+import { needsUsIpaReview } from '../data/IpaUsReview';
 
 // 学习卡上的音标状态；文案由视图层翻译，逻辑层只给状态码
 export const SPEC_NONE: string = '';
@@ -41,7 +42,8 @@ export function specStateOf(state: AppState, entry: DictEntry): string {
   const frozen = isWordFrozen(state, key);
   const reviewed = isIpaReviewed(state, key);
   const pending = ipaNeedsNotationReview(entry.ipa, entry.word) ||
-    ipaNeedsNotationReview(entry.ipaUs, entry.word);
+    ipaNeedsNotationReview(entry.ipaUs, entry.word) ||
+    needsUsIpaReview(entry.word, entry.ipaUs);
   if (!pending && !reviewed && !frozen) {
     return SPEC_NONE;
   }
