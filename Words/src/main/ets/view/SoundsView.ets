@@ -100,25 +100,25 @@ export struct SoundsView {
             SectionTitle({ title: this.groupLabel(group) })
             Flex({ wrap: FlexWrap.Wrap }) {
               ForEach(this.groupItems(group), (info: PhonemeInfo) => {
-                Column({ space: 3 }) {
+                Column({ space: 2 }) {
                   Text(displayPhoneme(info.symbol))
-                    .fontSize(14)
+                    .fontSize(17)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.groupColor(info.group))
                     .textAlign(TextAlign.Center)
                     .maxLines(2)
                     .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
                   Text(this.statusText(info.symbol))
-                    .fontSize(9)
+                    .fontSize(10)
                     .fontColor(this.statusColor(info.symbol))
                 }
-                .width(78)
-                .height(66)
+                .width('23%')
+                .height(64)
                 .justifyContent(FlexAlign.Center)
                 .backgroundColor(this.groupBg(info.group))
-                .borderRadius(16)
+                .borderRadius(14)
                 .border({ width: this.isMastered(info.symbol) ? 1.5 : 0, color: Palette.success })
-                .margin({ right: 8, bottom: 8 })
+                .margin({ right: 4, bottom: 4 })
                 .onClick(() => this.onOpenSound(info.symbol))
               }, (info: PhonemeInfo) => info.symbol)
             }
@@ -133,12 +133,12 @@ export struct SoundsView {
             ForEach(ALPHABET, (item: LetterInfo) => {
               Column({ space: 2 }) {
                 Text(item.letter)
-                  .fontSize(20)
+                  .fontSize(21)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Palette.ink)
                 if (this.letterIpaText(item.letter).length > 0) {
                   Text(this.letterIpaText(item.letter))
-                    .fontSize(9)
+                    .fontSize(10)
                     .fontColor(Palette.sub)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -149,7 +149,7 @@ export struct SoundsView {
               .justifyContent(FlexAlign.Center)
               .backgroundColor(Palette.chipBg)
               .borderRadius(14)
-              .margin({ right: 6, bottom: 6 })
+              .margin({ right: 5, bottom: 5 })
               .onClick(() => this.onOpenLetter(item.letter))
             }, (item: LetterInfo) => item.letter)
           }
