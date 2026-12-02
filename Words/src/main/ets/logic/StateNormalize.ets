@@ -93,8 +93,9 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.studyMode) {
       state.settings.studyMode = 'mixed';
     }
-    if (!state.settings.ipaAccent) {
-      state.settings.ipaAccent = 'uk';
+    // 音标与发音统一美式：不再提供口音切换，旧数据里的 uk 一律纠正
+    if (state.settings.ipaAccent !== 'us') {
+      state.settings.ipaAccent = 'us';
     }
     if (state.settings.reminderEnabled === undefined) {
       state.settings.reminderEnabled = false;

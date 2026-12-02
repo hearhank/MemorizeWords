@@ -19,17 +19,6 @@ import { GateDialog } from './GateDialog';
 import { PasteImportDialog } from './PasteImportDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 
-// 试听用词：每一行差别一个维度，切换口音时一耳朵能听出来
-// [单词, 英美差异提示]
-const ACCENT_SAMPLES: string[][] = [
-  ['schedule', 'ʃ / sk'],
-  ['tomato', 'ɑː / eɪ'],
-  ['car', 'ɑː / ɑːr'],
-  ['hot', 'ɒ / ɑː'],
-  ['vitamin', 'ɪ / aɪ'],
-  ['class', 'ɑː / æ']
-];
-
 @Component
 export struct SettingsView {
   store: AppStore = AppStore.get();
@@ -75,12 +64,7 @@ export struct SettingsView {
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
   @State studyMode: string = 'mixed';
-  @State ipaAccent: string = 'uk';
   @StorageProp('audioBusy') audioBusy: boolean = false;
-  // 选中的试听词：默认前三，覆盖辅音、卷舌、元音三类差异
-  @State previewPicked: string[] = ['schedule', 'car', 'tomato'];
-  // 设备缺目标口音的语音包时，这里提示实际用哪种语言在读
-  @State accentNote: string = '';
   // 朗读声音：只列系统已装的音色
   @State ttsVoices: TtsVoice[] = [];
   @State ttsPersonValue: number = 0;
@@ -172,7 +156,6 @@ export struct SettingsView {
   // 数据版本变化时重新同步本地显示，避免设置改完仍显示旧值
   onRevisionChanged(): void {
     this.refreshLists();
-    this.refreshAccentNote();
   }
 
   private refreshLists(): void {
@@ -181,7 +164,6 @@ export struct SettingsView {
     this.activeUserId = this.store.state.activeUserId;
     this.libraryList = this.libraries();
     this.studyMode = this.store.settings().studyMode;
-    this.ipaAccent = this.store.settings().ipaAccent;
     this.showMeaningCn = this.store.settings().showMeaningCn;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.syncRoundSettings();
@@ -220,9 +202,8 @@ export struct SettingsView {
     this.ttsPersonValue = person;
     const rate = ttsRateOf(user);
     this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      AudioFacade.configure(rate, person, this.ipaAccent === 'us' ? 'en-US' : 'en-GB');
+      AudioFacade.configure(rate, person, 'en-US');
       this.onChange();
-      this.scheduleAccentNote();
     });
   }
 
@@ -233,90 +214,26 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  // 试听：切完口音立刻用新口音读一遍，确认音标和发音一起变了
+  // 试听：系统只有一套美式英文音色，读几个词确认音量与语速
   private previewAccent(): void {
     const user = this.store.activeUser();
-    if (!user || this.previewPicked.length === 0) {
+    if (!user) {
       return;
     }
-    AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user),
-      this.ipaAccent === 'us' ? 'en-US' : 'en-GB');
-    AudioFacade.speak(this.previewPicked.join(', '));
-    this.scheduleAccentNote();
+    AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), 'en-US');
+    AudioFacade.speak('schedule, car, tomato');
   }
 
-  // 引擎是异步创建的，稍等一下再读实际语言
-  private scheduleAccentNote(): void {
-    setTimeout(() => {
-      this.refreshAccentNote();
-    }, 1200);
-  }
-
-  private refreshAccentNote(): void {
-    const actual = AudioFacade.currentLanguage();
-    if (actual.length === 0 || !AudioFacade.accentMismatch()) {
-      this.accentNote = '';
-      return;
-    }
-    const want = this.ipaAccent === 'us' ? this.t('American', '美式') : this.t('British', '英式');
-    this.accentNote = this.t(
-      `No ${want} voice pack on this device; reading with ${actual} instead.`,
-      `本机没有${want}语音包，实际用 ${actual} 朗读。`);
-  }
-
-  private downloadAccentVoice(): void {
-    const language = this.ipaAccent === 'us' ? 'en-US' : 'en-GB';
-    AudioFacade.installVoiceFor(language).then((ok: boolean) => {
-      this.onToast(ok
-        ? this.t('Voice pack ready', '语音包已就绪')
-        : this.t('This device has no voice pack for that accent', '本机没有该口音的语音包'));
-      this.scheduleAccentNote();
-    });
-  }
-
-  private isPreviewPicked(word: string): boolean {
-    return this.previewPicked.includes(word);
-  }
-
-  private togglePreviewWord(word: string): void {
-    const next: string[] = [];
-    let removed = false;
-    for (const value of this.previewPicked) {
-      if (value === word) {
-        removed = true;
-      } else {
-        next.push(value);
-      }
-    }
-    if (!removed) {
-      next.push(word);
-    }
-    this.previewPicked = next;
-  }
-
-  // 试听文本旁边标出当前口音的音标，方便对着听
+  // 试听文本旁边标出音标，方便对着听
   private accentSample(): string {
+    const words: string[] = ['schedule', 'car', 'tomato'];
     const parts: string[] = [];
-    for (const word of this.previewPicked) {
+    for (const word of words) {
       const entry = findEntry(this.store.state, word);
-      const ipa = entry !== undefined ? ipaFor(entry, this.ipaAccent) : '';
+      const ipa = entry !== undefined ? ipaFor(entry, 'us') : '';
       parts.push(ipa.length > 0 ? `${word} ${ipa}` : word);
     }
     return parts.join('  ·  ');
-  }
-
-  private changeIpaAccent(accent: string): void {
-    this.ipaAccent = accent;
-    const next = this.store.settings();
-    next.ipaAccent = accent;
-    this.saveSettings(next);
-    // 口音同时决定发音：改完立即重建 TTS 引擎，不用等重启
-    const user = this.store.activeUser();
-    if (user) {
-      AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user),
-        accent === 'us' ? 'en-US' : 'en-GB');
-    }
-    this.scheduleAccentNote();
   }
 
   // 开启后卡片释义优先显示中文；关闭时全部保持英文
@@ -944,8 +861,7 @@ export struct SettingsView {
                   `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`),
                 'study')
               this.menuRow(this.t('Display & voice', '显示与发音'),
-                this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Card display`,
-                  `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 卡片显示`),
+                this.t('US IPA · Card display', '美式音标 · 卡片显示'),
                 'general')
               this.menuRow(this.t('Online lookup', '在线查词'),
                 this.t('Lookup URL and allowed domains', '查词地址与允许的域名'),
@@ -1442,38 +1358,17 @@ export struct SettingsView {
           .visibility(this.shownInline())
 
           Column({ space: 10 }) {
-            SectionTitle({ title: this.t('IPA accent', '音标口音') })
-            Row({ space: 8 }) {
-              Chip({
-                label: this.t('British', '英式'),
-                active: this.ipaAccent === 'uk',
-                onTap: () => this.changeIpaAccent('uk')
-              })
-              Chip({
-                label: this.t('American', '美式'),
-                active: this.ipaAccent === 'us',
-                onTap: () => this.changeIpaAccent('us')
-              })
-            }
-            .width('100%')
-            // 试听词：可多选，每个词只差一个维度
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(ACCENT_SAMPLES, (item: string[]) => {
-                Row() {
-                  Chip({
-                    label: `${item[0]}  ${item[1]}`,
-                    active: this.isPreviewPicked(item[0]),
-                    onTap: () => this.togglePreviewWord(item[0])
-                  })
-                }
-                .margin({ right: 8, bottom: 8 })
-              }, (item: string[]) => item[0])
-            }
-            .width('100%')
+            SectionTitle({ title: this.t('Pronunciation', '音标与发音') })
+            // 系统 TTS 只有 en-US，没有英式语音包：不再提供口音切换
+            Text(this.t('IPA and speech are both American English.',
+              '音标显示与朗读发音均为美式英语。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
             Row({ space: 10 }) {
               AppButton({
                 label: this.t('Try it', '试听'),
-                isEnabled: !this.audioBusy && this.previewPicked.length > 0,
+                isEnabled: !this.audioBusy,
                 onTap: () => this.previewAccent()
               })
               Text(this.accentSample())
@@ -1483,20 +1378,6 @@ export struct SettingsView {
                 .maxLines(3)
             }
             .width('100%')
-            if (this.accentNote.length > 0) {
-              Column({ space: 6 }) {
-                Text(this.accentNote)
-                  .fontSize(11)
-                  .fontColor(Palette.danger)
-                  .width('100%')
-                AppButton({
-                  label: this.t('Download the voice pack', '下载该口音语音包'),
-                  isEnabled: !this.audioBusy,
-                  onTap: () => this.downloadAccentVoice()
-                })
-              }
-              .width('100%')
-            }
             Text(this.t('Words without an American transcription keep the British one.',
               '没有美式音标的单词会继续显示英式音标。'))
               .fontSize(11)
@@ -2112,8 +1993,7 @@ export struct SettingsView {
         `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`);
     }
     if (key === 'general') {
-      return this.t(`${this.ipaAccent === 'us' ? 'US' : 'UK'} IPA · Speech & display`,
-        `${this.ipaAccent === 'us' ? '美式' : '英式'}音标 · 朗读与显示`);
+      return this.t('US IPA · Speech & display', '美式音标 · 朗读与显示');
     }
     return fallback;
   }

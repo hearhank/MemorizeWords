@@ -86,24 +86,6 @@ export function ipaFor(entry: DictEntry, accent: string): string {
   return entry.ipa;
 }
 
-// 音标作为标题展示时把英式与美式并列：/ˈbɒstən·ˈbɔːstən/
-// 两套写法相同时只留一份，避免同一串重复两遍
-export function ipaBothFor(entry: DictEntry): string {
-  const uk = entry.ipa.trim();
-  const us = entry.ipaUs.trim();
-  if (us.length === 0 || us === uk) {
-    return uk;
-  }
-  if (uk.length === 0) {
-    return us;
-  }
-  return `/${stripSlashes(uk)}·${stripSlashes(us)}/`;
-}
-
-function stripSlashes(ipa: string): string {
-  return ipa.replace(/\//g, '');
-}
-
 // 英文释义为空时退回中文释义；都没有时显示 N/A，避免卡片释义空白
 export function meaningText(entry: DictEntry): string {
   if (entry.meaning.length > 0) {
@@ -499,7 +481,7 @@ export function defaultSettings(): Settings {
     nearingPercent: 85,
     uiLanguage: 'en',
     studyMode: 'mixed',
-    ipaAccent: 'uk',
+    ipaAccent: 'us',
     showMeaningCn: false,
     autoSpeakOnCard: true,
     reminderEnabled: false,

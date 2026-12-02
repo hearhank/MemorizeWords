@@ -72,13 +72,9 @@ export struct UserView {
     });
   }
 
-  // 口音决定 TTS 语言；音标体系是英式，默认也读英式
+  // 音标与发音固定美式；系统 TTS 也只有 en-US
   private ttsLanguage(): string {
-    const user = this.user();
-    if (!user) {
-      return 'en-GB';
-    }
-    return this.store.settingsFor(user.id).ipaAccent === 'us' ? 'en-US' : 'en-GB';
+    return 'en-US';
   }
 
   // 拖动只改本地显示，松手或点轨道后才写入

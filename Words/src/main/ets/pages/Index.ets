@@ -351,13 +351,12 @@ struct Index {
     if (!user) {
       return;
     }
-    AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), this.ttsLanguageOf(user));
+    AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), this.ttsLanguageOf());
   }
 
-  // 口音决定 TTS 语言：音标体系是英式，默认也读英式
-  private ttsLanguageOf(user: UserProfile): string {
-    const accent = this.store.settingsFor(user.id).ipaAccent;
-    return accent === 'us' ? 'en-US' : 'en-GB';
+  // 音标与发音固定美式；系统 TTS 也只有 en-US
+  private ttsLanguageOf(): string {
+    return 'en-US';
   }
 
   // record 为空表示只弹提示；result/error 会同时写入 24 小时消息中心

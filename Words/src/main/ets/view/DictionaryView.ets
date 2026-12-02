@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { DictEntry, ipaBothFor, meaningText, normWord } from '../model/Models';
+import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
@@ -856,8 +856,8 @@ export struct DictionaryView {
               }
               .width('100%')
               Row({ space: 8 }) {
-                if (ipaBothFor(entry).length > 0) {
-                  Text(ipaBothFor(entry))
+                if (ipaFor(entry, 'us').length > 0) {
+                  Text(ipaFor(entry, 'us'))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                     .maxLines(1)
