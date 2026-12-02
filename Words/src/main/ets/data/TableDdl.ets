@@ -27,16 +27,21 @@ export const DAY_DDL: string = `CREATE TABLE IF NOT EXISTS day (
 
 export const ITEM_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS item_state (
   user_id TEXT NOT NULL, word_key TEXT NOT NULL, pass_days INTEGER NOT NULL DEFAULT 0,
-  last_pass_day TEXT NOT NULL DEFAULT '', show_count INTEGER NOT NULL DEFAULT 0,
-  last_at INTEGER NOT NULL DEFAULT 0, created_day TEXT NOT NULL DEFAULT '',
+  last_pass_day TEXT NOT NULL DEFAULT '',
+  show_count INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL DEFAULT 0,
+  created_day TEXT NOT NULL DEFAULT '',
   error_count INTEGER NOT NULL DEFAULT 0, correct_streak INTEGER NOT NULL DEFAULT 0,
   correct_count INTEGER NOT NULL DEFAULT 0, wrong_streak INTEGER NOT NULL DEFAULT 0,
+  no_pass_streak INTEGER NOT NULL DEFAULT 0,
+  round_success INTEGER NOT NULL DEFAULT 0, round_fail INTEGER NOT NULL DEFAULT 0,
+  last_decay_day TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, word_key))`;
 
 export const TYPE_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS type_score (
   user_id TEXT NOT NULL, word_key TEXT NOT NULL, type TEXT NOT NULL,
   score REAL NOT NULL DEFAULT 0, pass_day TEXT NOT NULL DEFAULT '',
   pass_count INTEGER NOT NULL DEFAULT 0, fallback_count INTEGER NOT NULL DEFAULT 0,
+  last_pass_day TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, word_key, type))`;
 
 export const GRADUATED_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS graduated_word (

@@ -109,8 +109,8 @@ export default function scoreTest() {
       expect(row.passDay).assertEqual('');
       const item = itemStateOf(state, USER, 'cat');
       if (item) {
-        // 题型未通过；但「学习天数」不要求通过，当天答过就算一天
-        expect(item.passDays).assertEqual(1);
+        // 题型净分为 0，不算通过：学习天数只认答对
+        expect(item.passDays).assertEqual(0);
       }
     });
 
@@ -120,8 +120,8 @@ export default function scoreTest() {
       tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true);
       const first = settleDay(state, USER, DAY);
       const second = settleDay(state, USER, DAY);
-      expect(first).assertEqual(1);
-      expect(second).assertEqual(0);
+      expect(first.rows).assertEqual(1);
+      expect(second.rows).assertEqual(0);
       const row = mustScore(state, 'cat', 'meaning');
       expect(row.score).assertEqual(2);
       expect(row.passCount).assertEqual(1);

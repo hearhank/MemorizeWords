@@ -1,10 +1,10 @@
 import { AppState, GraduatedWord, ItemState } from '../model/Models';
-import { allRequiredPassed, allTypesNA, emptyRoundScore, graduatedOf, itemStateOf, roundScoreOf, settleDay, typeScoresOf } from './Score';
+import { allRequiredPassed, allTypesNA, emptyRoundScore, ensureItemState, graduatedOf, itemStateOf, roundScoreOf, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 毕业需要 4 个学习日：学过 +1，断档一天 -1，同一天只算一次
-export const GRADUATE_STUDY_DAYS: number = 4;
+// 毕业需要 3 个答对日：当天答对 +1，超过 1 天没答对 -1，同一天只算一次
+export const GRADUATE_STUDY_DAYS: number = 3;
 
 // 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
@@ -81,8 +81,8 @@ export function syncGraduation(
   if (word.fiveTypesDoneAt === 0) {
     word.fiveTypesDoneAt = now;
   }
-  // 全部题型 N/A 视为已通过，直接毕业；否则要满天数且成功轮次占优
-  if (allNA || (passDays >= GRADUATE_STUDY_DAYS && roundAdvantage)) {
+  // 全题型 N/A 只用于放行「题型条件」，天数与轮次优势不能豁免
+  if (passDays >= GRADUATE_STUDY_DAYS && roundAdvantage) {
     word.graduated = 1;
     word.graduatedAt = now;
     word.pendingRecheck = 0;
@@ -147,11 +147,27 @@ export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: numbe
 export interface SettleOutcome {
   settled: number;
   graduated: string[];
+  // 本次结算降级为新词的词（天数归零后再断档，或归零当天答错）
+  downgraded: string[];
 }
 
-// 学习天数衰减：自然日结算时，昨天没学过的词 pass_days −1（下限 0）。
+// 昨天：直接从日期键推算。补结算历史日期时不能用「此刻」去算，否则锚点会错位。
+function prevDayKeyOf(day: string): string {
+  const parts = day.split('-');
+  const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  d.setDate(d.getDate() - 1);
+  const m = d.getMonth() + 1;
+  const dd = d.getDate();
+  const mm = m < 10 ? `0${m}` : `${m}`;
+  const ddd = dd < 10 ? `0${dd}` : `${dd}`;
+  return `${d.getFullYear()}-${mm}-${ddd}`;
+}
+
+// 学习天数衰减：宽容一天。
+// 只有「连续两个自然日都没答对」才扣 1；单天没回答、单天答错都不扣。
+// noPassStreak 记连续没答对的完整天数：今天答对清零，昨天答对置 1，其余累加。
 // lastDecayDay 保证同一自然日只执行一次。
-export function decayStudyDays(state: AppState, userId: string, day: string): void {
+export function decayStudyDays(state: AppState, userId: string, day: string, prevDay: string): void {
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
@@ -159,10 +175,66 @@ export function decayStudyDays(state: AppState, userId: string, day: string): vo
     if (item.lastDecayDay === day) {
       continue;
     }
-    if (item.lastPassDay !== day && item.passDays > 0) {
-      item.passDays -= 1;
+    const passedToday = item.lastPassDay === day;
+    const passedYesterday = item.lastPassDay === prevDay;
+    if (passedToday) {
+      item.noPassStreak = 0;
+    } else if (passedYesterday) {
+      item.noPassStreak = 1;
+    } else {
+      const streak = (item.noPassStreak === undefined ? 0 : item.noPassStreak) + 1;
+      item.noPassStreak = streak;
+      if (streak >= 2) {
+        if (item.passDays > 0) {
+          item.passDays -= 1;
+        } else if (item.lastPassDay !== '') {
+          // 曾经答对过、天数已经归零：再断一天触发降级（由 settleAndGraduate 统一处理）
+          item.passDays = -1;
+        }
+        // 从未答对的新词停在 0，不产生负值
+      }
     }
     item.lastDecayDay = day;
+  }
+}
+
+// 降级为新词：答题数据全部清零，词回到从零开始的状态。
+// 天数跌破 0 与「补考再错」都走这里，保证两条路径口径一致。
+// created_day 保留：它记录首次进入学习的日期，清掉会让词重新占用当天新词定额。
+export function downgradeToNewWord(state: AppState, userId: string, wordKey: string, now: number): void {
+  for (const score of typeScoresOf(state, userId, wordKey)) {
+    score.score = 0;
+    score.passDay = '';
+    score.passCount = 0;
+    score.fallbackCount = 0;
+    score.lastPassDay = '';
+  }
+  const item = ensureItemState(state, userId, wordKey, '');
+  item.passDays = 0;
+  item.lastPassDay = '';
+  item.noPassStreak = 0;
+  item.showCount = 0;
+  item.lastAt = now;
+  item.errorCount = 0;
+  item.correctStreak = 0;
+  item.correctCount = 0;
+  item.wrongStreak = 0;
+  item.roundSuccess = 0;
+  item.roundFail = 0;
+  const word = graduatedOf(state, userId, wordKey);
+  if (word) {
+    word.graduated = 0;
+    word.graduatedAt = 0;
+    word.fiveTypesDoneAt = 0;
+    word.pendingRecheck = 0;
+    word.checkCount = 0;
+    word.lastCheckAt = 0;
+    word.lastCheckType = '';
+    word.failCount = 0;
+    word.errorCount = 0;
+    word.correctStreak = 0;
+    word.correctCount = 0;
+    word.wrongStreak = 0;
   }
 }
 
@@ -185,15 +257,34 @@ export function settleAndGraduate(
     }
   }
   const settled = settleDay(state, userId, day);
-  // 必须在 settleDay 之后：当天学过的词 lastPassDay 已更新，不会被误减
-  decayStudyDays(state, userId, day);
+  const downgraded: string[] = [];
+  // 天数已归零的老词当天答了但没答对：不必等跨天，立即降级
+  for (const wordKey of settled.answeredWords) {
+    if (settled.passedWords.includes(wordKey)) {
+      continue;
+    }
+    const item = itemStateOf(state, userId, wordKey);
+    if (item !== undefined && item.passDays === 0 && item.lastPassDay !== '') {
+      downgradeToNewWord(state, userId, wordKey, now);
+      downgraded.push(wordKey);
+    }
+  }
+  // 锚点跟着被结算的那一天走：补结算历史日期时不能拿今天的前一天当真
+  decayStudyDays(state, userId, day, prevDayKeyOf(day));
+  // 衰减后跌到负数的一律降级：pass_days 不留负值
+  for (const item of state.itemStates) {
+    if (item.userId === userId && item.passDays < 0) {
+      downgradeToNewWord(state, userId, item.wordKey, now);
+      downgraded.push(item.wordKey);
+    }
+  }
   const graduated: string[] = [];
   for (const key of touched) {
     if (syncGraduation(state, userId, key, disabledTypes, now)) {
       graduated.push(key);
     }
   }
-  return { settled: settled, graduated: graduated };
+  return { settled: settled.rows, graduated: graduated, downgraded: downgraded };
 }
 
 // 待补考存量：它也占当日抽查名额，先把欠账算进去
@@ -239,6 +330,14 @@ export function applySpotResult(
   if (!word || word.graduated !== 1) {
     return;
   }
+  // 不到抽查间隔的毕业词只是本轮补位占卡，不是抽查：不记次数，更不能挂补考。
+  // 真实抽查在组卡时必然已满足这两个闸门，所以不会被误挡。
+  if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
+    return;
+  }
+  if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+    return;
+  }
   word.checkCount += 1;
   if (correct) {
     word.lastCheckAt = now;
@@ -268,46 +367,7 @@ export function applyRecheckResult(
     word.lastCheckAt = now;
     return;
   }
-  const scores = typeScoresOf(state, userId, wordKey);
-  for (const score of scores) {
-    score.score = 0;
-    score.passDay = '';
-    score.fallbackCount = 0;
-  }
-  let item = itemStateOf(state, userId, wordKey);
-  // 毕业时 item_state 已删除，降级重建；created_day 留空，避免占用当天新词定额
-  if (!item) {
-    item = {
-      userId: userId,
-      wordKey: wordKey,
-      passDays: 0,
-      lastPassDay: '',
-      showCount: 0,
-      lastAt: 0,
-      createdDay: '',
-      errorCount: 0,
-      correctStreak: 0,
-      correctCount: 0,
-      wrongStreak: 0
-    };
-    state.itemStates.push(item);
-  }
-  item.passDays = 0;
-  item.lastPassDay = '';
-  item.showCount = 0;
-  item.lastAt = now;
-  item.errorCount = 0;
-  item.correctStreak = 0;
-  word.graduated = 0;
-  word.graduatedAt = 0;
-  word.fiveTypesDoneAt = 0;
-  word.pendingRecheck = 0;
-  // 降级重置出错计数与累计答对数，重新从 0 开始
-  word.errorCount = 0;
-  word.correctStreak = 0;
-  word.correctCount = 0;
-  word.wrongStreak = 0;
-  // check_count 与 fail_count 保留，便于统计抽查历史
+  downgradeToNewWord(state, userId, wordKey, now);
 }
 
 // 补考冻结的题型；没有待补考时返回空串

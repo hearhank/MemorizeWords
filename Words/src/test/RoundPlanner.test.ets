@@ -1,9 +1,10 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, ensureTypeScore, itemStateOf } from '../main/ets/logic/Score';
+import { WORD_QUIZ_TYPES, ensureTypeScore, itemStateOf, typeScoresOf } from '../main/ets/logic/Score';
 import { dailySpotQuota } from '../main/ets/logic/Graduation';
 import {
   RoundContext,
+  allTypesPassedToday,
   buildRound,
   markWordMissed,
   minWordPoolSize,
@@ -155,6 +156,30 @@ export default function queueTest() {
       expect(plan.words.includes('b')).assertTrue();
       // 内容不足卡位时允许重复，保证每轮数量固定
       expect(plan.words.length).assertEqual(12);
+    });
+
+    // 当天所有启用题型都答对才算全对；差一个就不算
+    it('all_types_passed_today_detects_full_pass', 0, () => {
+      const state = createEmptyState();
+      for (const type of WORD_QUIZ_TYPES) {
+        addScore(state, 'a', type, 10, DAY).lastPassDay = DAY;
+      }
+      expect(allTypesPassedToday(typeScoresOf(state, USER, 'a'), [], DAY)).assertTrue();
+      const first = state.typeScores.find((row: TypeScore) => row.wordKey === 'a');
+      if (first) {
+        first.lastPassDay = '';
+      }
+      expect(allTypesPassedToday(typeScoresOf(state, USER, 'a'), [], DAY)).assertFalse();
+    });
+
+    it('all_correct_word_fills_when_slots_run_out', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'a');
+      for (const type of WORD_QUIZ_TYPES) {
+        addScore(state, 'a', type, 10, DAY).lastPassDay = DAY;
+      }
+      // 池子里只有这一个词：卡位不足时必须回来补位
+      expect(buildRound(makeCtx(state, 2)).words.includes('a')).assertTrue();
     });
 
     it('missing_word_keeps_show_count', 0, () => {

@@ -568,6 +568,9 @@ export class LearningStore {
     const now = Date.now();
     const state = this.host.state;
     const day = todayKey();
+    // 跨天重置学习池之前先结算上一段：天数衰减必须在组卡之前完成，
+    // 否则刚跨天的新一轮还会看到昨天没答对的词停在旧天数上
+    this.settleToday(userId, now);
     this.beginDay(userId, now);
     const dayState = getDayState(state, userId, day);
     const cfg = dailySettings(state, userId);
@@ -900,7 +903,9 @@ export class LearningStore {
     }
     const quiz = this.host.quiz;
     const roundIndex = quiz !== null && quiz.roundIndex !== undefined ? quiz.roundIndex : 0;
-    tallyAttempt(state, userId, todayKey(), 'word', item.question.key, item.question.type, correct,
+    // 一轮跨零点时整轮归开始那天：按「此刻的今天」拆到两天会让前一天的行永远不被结算
+    const roundDay = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
+    tallyAttempt(state, userId, roundDay, 'word', item.question.key, item.question.type, correct,
       roundIndex);
     this.host.markDayScoresDirty();
   }
@@ -970,6 +975,15 @@ export class LearningStore {
       zh ? `「${wordKey}」进度已清零` : `"${wordKey}" was reset`,
       zh ? '抽查补考再次答错，这个词要重新走一遍题型与天数。'
         : 'Missed again on the recheck, so this word starts over from the first type.');
+  }
+
+  // 断档降级：和补考降级分开报，用户才知道是因为太久没练
+  private logDecayDowngrade(wordKey: string): void {
+    const zh = this.host.state.settings.uiLanguage === 'zh';
+    this.host.logMessage('progress',
+      zh ? `「${wordKey}」进度已清零` : `"${wordKey}" was reset`,
+      zh ? '太久没有答对，这个词要重新走一遍题型与天数。'
+        : 'Too long without a correct answer, so this word starts over.');
   }
 
   // 只有首次作答计入记忆；答错后进入学习卡复习，错题随机插回剩余题目中
@@ -1145,8 +1159,8 @@ export class LearningStore {
     }
     const now = Date.now();
     const state = this.host.state;
-    const day = todayKey();
-    const dayState = getDayState(state, quiz.userId, day);
+    // 一轮跨零点时整轮归开始那天：轮次计数、净分、巩固链都落同一天
+    const roundDay = dayKeyOf(quiz.startedAt);
     const kind = quiz.roundKind !== undefined && quiz.roundKind.length > 0 ? quiz.roundKind : 'normal';
     if (kind === 'consolidation') {
       // 必须按「日期 + 轮次」取链：每轮一条链后，「最近一条」不再等于「本次练习所属的那条」
@@ -1158,9 +1172,11 @@ export class LearningStore {
         // 表现就是「巩固做完了、提醒没了、次数不涨、也没有完成消息」。
         // 轮次 × 10 + step 既保持数字类型，又在 step ≤ 9 时不会撞车。
         const claimIndex = chainRound * 10 + step;
+        // 巩固计数归链所属的日期，跨零点练巩固也不会记到新的一天
+        const chainDay = chain.day;
         // 巩固完成只加总轮次，不占当日普通轮上限
-        if (claimRoundCount(state, quiz.userId, day, claimIndex, 'consolidation', 'done')) {
-          dayState.rounds += 1;
+        if (claimRoundCount(state, quiz.userId, chainDay, claimIndex, 'consolidation', 'done')) {
+          getDayState(state, quiz.userId, chainDay).rounds += 1;
           this.logConsolidation(chainRound, step);
         }
         if (step === 1) {
@@ -1174,22 +1190,23 @@ export class LearningStore {
         }
       }
     } else {
+      const dayState = getDayState(state, quiz.userId, roundDay);
       const index = quiz.roundIndex !== undefined && quiz.roundIndex > 0
         ? quiz.roundIndex
-        : nextRoundIndex(state, quiz.userId, day);
-      if (claimRoundCount(state, quiz.userId, day, index, 'normal', 'done')) {
+        : nextRoundIndex(state, quiz.userId, roundDay);
+      if (claimRoundCount(state, quiz.userId, roundDay, index, 'normal', 'done')) {
         dayState.studyRounds += 1;
         dayState.rounds += 1;
         dayState.sessions += 1;
         // 轮末按净分结算成功/失败轮次，必须在 settleDay 清零之前
-        recordRoundOutcome(state, quiz.userId, day, index);
+        recordRoundOutcome(state, quiz.userId, roundDay, index);
       }
       // 每一轮都生成自己的巩固链；不同轮次共存，不再互相替换。
       // 链被裁掉时它的系统通知也要跟着取消，否则会在锁屏上弹一条已经没用的提醒
       const before = this.chainReminderIds(quiz.userId);
       const cfg = dailySettings(state, quiz.userId);
       const chain = startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
-        cfg.maxSessionsPerDay === 1, this.disabledTypes());
+        cfg.maxSessionsPerDay === 1, this.disabledTypes(), undefined, roundDay);
       await this.dropOrphanReminders(quiz.userId, before);
       if (chain !== null) {
         this.scheduleChainReminder(chain, 1, chain.roundEndAt + FIRST_PROMPT_DELAY_MS);
@@ -1211,13 +1228,45 @@ export class LearningStore {
     if (this.host.demo || userId.length === 0) {
       return;
     }
-    settleAndGraduate(this.host.state, userId, dayKeyOf(now), now, this.disabledTypes());
+    // 当前轮还没收尾：settleDay 会清空本轮的 correct/wrong，
+    // 轮末的 recordRoundOutcome 就读到 0，把满对的一轮记成失败。
+    // 这一轮留到 finalizeQuiz 再结算；快照失效后由下一次 settleToday 补上。
+    const activeQuiz = this.host.quiz;
+    if (activeQuiz !== null && activeQuiz.userId === userId && !activeQuiz.noRound &&
+      !activeQuiz.roundDone) {
+      return;
+    }
+    const today = dayKeyOf(now);
+    // 一轮可能跨零点：先补结算所有历史未结算日期，再结算今天。
+    // 只结算「今天」会让前一天的行永久停在 settled = 0，那部分作答再也算不进分数。
+    const pending: string[] = [];
+    for (const row of this.host.state.dayScores) {
+      if (row.userId !== userId || row.settled !== 0 || row.day === today) {
+        continue;
+      }
+      if (!pending.includes(row.day)) {
+        pending.push(row.day);
+      }
+    }
+    pending.sort();
+    for (const day of pending) {
+      this.settleDayOf(userId, day, now);
+    }
+    this.settleDayOf(userId, today, now);
+    this.host.save();
+  }
+
+  // 结算单日：给历史日期补结算时锚点必须跟着那天走，不能拿「今天」去算
+  private settleDayOf(userId: string, day: string, now: number): void {
+    const outcome = settleAndGraduate(this.host.state, userId, day, now, this.disabledTypes());
+    for (const key of outcome.downgraded) {
+      this.logDecayDowngrade(key);
+    }
     this.host.markDayScoresDirty();
     this.host.markTypeScoresDirty();
     this.host.markGraduatedWordsDirty();
     // settleDay 写 pass_days，syncGraduation 会在毕业时删除 item_state 行
     this.host.markItemStatesDirty();
-    this.host.save();
   }
 
   // 只读判断：链还在就没完成，供消息中心决定提醒是否可点击。

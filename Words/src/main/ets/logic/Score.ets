@@ -130,7 +130,8 @@ export function ensureTypeScore(state: AppState, userId: string, wordKey: string
     score: 0,
     passDay: '',
     passCount: 0,
-    fallbackCount: 0
+    fallbackCount: 0,
+    lastPassDay: ''
   };
   state.typeScores.push(created);
   return created;
@@ -308,27 +309,40 @@ export function tallyAttempt(
 }
 
 // 日终结算：以 day_score.settled 为唯一依据，重复调用不会重复计分
-export function settleDay(state: AppState, userId: string, day: string): number {
+export interface DaySettleResult {
+  rows: number;
+  // 当天答对（有题型净分 >= 1）的词
+  passedWords: string[];
+  // 当天有任何作答的词
+  answeredWords: string[];
+}
+
+export function settleDay(state: AppState, userId: string, day: string): DaySettleResult {
   const rows = state.dayScores.filter(
     (row: DayScore) => row.userId === userId && row.day === day && row.settled === 0
   );
   if (rows.length === 0) {
-    return 0;
+    return { rows: 0, passedWords: [], answeredWords: [] };
   }
-  const studiedWords: string[] = [];
+  const answeredWords: string[] = [];
+  const passedWords: string[] = [];
   for (const row of rows) {
     if (row.kind === 'word') {
       const score = ensureTypeScore(state, userId, row.itemKey, row.type);
       score.score += netOf(row);
+      if (!answeredWords.includes(row.itemKey)) {
+        answeredWords.push(row.itemKey);
+      }
       if (isPassRow(row)) {
         if (score.passDay === '') {
           score.passDay = day;
         }
         score.passCount += 1;
-      }
-      // 学习天数不要求通过：当天答过就算学过
-      if (!studiedWords.includes(row.itemKey)) {
-        studiedWords.push(row.itemKey);
+        // 题型级最近答对日：组卡据此判断「今天所有题型是否都答对」，跨轮累计
+        score.lastPassDay = day;
+        if (!passedWords.includes(row.itemKey)) {
+          passedWords.push(row.itemKey);
+        }
       }
     }
     row.settled = 1;
@@ -336,15 +350,16 @@ export function settleDay(state: AppState, userId: string, day: string): number 
     row.correct = 0;
     row.wrong = 0;
   }
-  // pass_days 每个自然日最多 +1，同一天多题型通过不重复加
-  for (const wordKey of studiedWords) {
+  // 学习天数只认「答对」：当天有任何题型净分 >= 1 才算过了一天
+  for (const wordKey of passedWords) {
     const item = ensureItemState(state, userId, wordKey);
     if (item.lastPassDay !== day) {
       item.passDays += 1;
       item.lastPassDay = day;
     }
+    item.noPassStreak = 0;
   }
-  return rows.length;
+  return { rows: rows.length, passedWords: passedWords, answeredWords: answeredWords };
 }
 
 // 普通轮的成功/失败轮次：旧数据缺字段时按 0

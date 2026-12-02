@@ -11,6 +11,9 @@ import {
   spotCandidates
 } from './Graduation';
 
+// 每轮最多提前复现多少个「今天出过错」的词
+const MISSED_FIRST_PER_ROUND: number = 2;
+
 // 抽卡（轮次组卡）的唯一实现。入口是 buildRoundPlan，内部按固定顺序组卡。
 // 这里只读 state、不写 state：show_count / last_at 由调用方在计数确认后写。
 
@@ -139,6 +142,21 @@ export function markWordMissed(state: AppState, userId: string, wordKey: string,
   }
 }
 
+// 今天所有「启用且非 N/A」的题型都答对了吗：答对即该题型 lastPassDay 是今天
+export function allTypesPassedToday(scores: TypeScore[], disabled: string[], day: string): boolean {
+  const required = requiredTypes(scores, disabled);
+  if (required.length === 0) {
+    return false;
+  }
+  for (const type of required) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    if (!score || score.lastPassDay !== day) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function pushUnique(words: string[], key: string, limit: number): boolean {
   if (words.length >= limit || words.includes(key)) {
     return false;
@@ -243,6 +261,19 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       items.push(item);
     }
   }
+  // 题型按词分组：判断「今天全对」与排序复用，避免逐词重扫全表
+  const scoresByKey = new Map<string, TypeScore[]>();
+  for (const score of state.typeScores) {
+    if (score.userId !== ctx.userId) {
+      continue;
+    }
+    const bucket = scoresByKey.get(score.wordKey);
+    if (bucket === undefined) {
+      scoresByKey.set(score.wordKey, [score]);
+    } else {
+      bucket.push(score);
+    }
+  }
 
   // 1. 补考：每轮优先，题型沿用冻结的 last_check_type
   const rechecks: GraduatedWord[] = [];
@@ -308,8 +339,15 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const reviewSlots = Math.max(0, wordSlots - spotReserve);
   const untouched: ItemState[] = [];
   const touchedToday: ItemState[] = [];
+  const allCorrectToday: ItemState[] = [];
   for (const item of items) {
     if (words.includes(item.wordKey)) {
+      continue;
+    }
+    // 今天所有题型都答对的词不再进复习层，只在卡位不足时回来补位
+    const wordScores = scoresByKey.get(item.wordKey);
+    if (allTypesPassedToday(wordScores === undefined ? [] : wordScores, ctx.disabledTypes, ctx.day)) {
+      allCorrectToday.push(item);
       continue;
     }
     if (item.lastAt >= ctx.dayStart && item.lastAt < ctx.dayEnd) {
@@ -337,6 +375,29 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
     pushUnique(words, item.wordKey, reviewSlots);
   }
+  // 今天出过错的词先提一轮：它们已经露过面，否则会被「今天没出现过」整层压到队尾。
+  // 每轮最多 2 个，池子薄时不能把还没露面的词全挤掉。
+  const missedPool: ItemState[] = [];
+  for (const item of untouched) {
+    if (item.errorCount > 0) {
+      missedPool.push(item);
+    }
+  }
+  for (const item of touchedToday) {
+    if (item.errorCount > 0) {
+      missedPool.push(item);
+    }
+  }
+  // missedPool 为空时不要调 orderUnfinished：它每次都要重新扫 typeScores
+  if (missedPool.length > 0) {
+    const missedFirst = orderUnfinished(state, ctx, missedPool).slice(0, MISSED_FIRST_PER_ROUND);
+    for (const item of missedFirst) {
+      if (words.length >= reviewSlots) {
+        break;
+      }
+      pushUnique(words, item.wordKey, reviewSlots);
+    }
+  }
   for (const item of orderUnfinished(state, ctx, restUntouched)) {
     if (words.length >= reviewSlots) {
       break;
@@ -363,11 +424,28 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 5. 已毕业词随机补位，保证每轮卡位数
+  // 5. 今天全对但还没毕业的词：只在卡位不足时回来补
   if (words.length < wordSlots) {
+    for (const item of shuffled(allCorrectToday, ctx.random)) {
+      if (words.length >= wordSlots) {
+        break;
+      }
+      pushUnique(words, item.wordKey, wordSlots);
+    }
+  }
+
+  // 6. 已毕业词随机补位，保证每轮卡位数。
+  // 仍符合抽查条件的词不参与补位：它们该由抽查段按额度抽，
+  // 混进补位会变成事实上的抽查，绕过 7 天闸门与当日额度。
+  if (words.length < wordSlots) {
+    const spotKeys: string[] = [];
+    for (const candidate of candidates) {
+      spotKeys.push(candidate.wordKey);
+    }
     const graduated: GraduatedWord[] = [];
     for (const word of state.graduatedWords) {
-      if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey)) {
+      if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey) &&
+        !spotKeys.includes(word.wordKey)) {
         graduated.push(word);
       }
     }
@@ -379,7 +457,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 6. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
+  // 7. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
   if (words.length < wordSlots) {
     const pool: string[] = [];
     for (const item of shuffled(items, ctx.random)) {

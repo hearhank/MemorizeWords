@@ -116,7 +116,8 @@ function addPassedTypes(state: AppState, wordKey: string, count: number): void {
       score: i < count ? 5 : 0,
       passDay: i < count ? '2026-01-02' : '',
       passCount: i < count ? 1 : 0,
-      fallbackCount: 0
+      fallbackCount: 0,
+      lastPassDay: i < count ? '2026-01-02' : ''
     });
   }
 }
@@ -202,14 +203,14 @@ export default function todayPoolTest() {
       state.itemStates.push(row);
       state.typeScores.push({
         userId: USER, wordKey: 'apple', type: 'audio', score: 5,
-        passDay: '2026-01-02', passCount: 1, fallbackCount: 0
+        passDay: '2026-01-02', passCount: 1, fallbackCount: 0, lastPassDay: '2026-01-02'
       });
       state.typeScores.push({
         userId: USER, wordKey: 'apple', type: 'meaning', score: 5,
-        passDay: '2026-01-02', passCount: 1, fallbackCount: 0
+        passDay: '2026-01-02', passCount: 1, fallbackCount: 0, lastPassDay: '2026-01-02'
       });
-      // 题型段 75%（6 个启用题型过 2 个）+ 天数段 25%（4 天过 1 天）
-      const expected = 0.75 * (2 / 6) + 0.25 * (1 / 4);
+      // 题型段 75%（6 个启用题型过 2 个）+ 天数段 25%（3 天过 1 天）
+      const expected = 0.75 * (2 / 6) + 0.25 * (1 / 3);
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       const apple = entries.find((entry: PoolEntry) => entry.key === 'apple');
       if (apple) {
@@ -471,7 +472,7 @@ export default function todayPoolTest() {
       const w7 = item('w7', DAY_START, 0);
       w7.passDays = 1;
       const w8 = item('w8', DAY_START, 0);
-      w8.passDays = 3;
+      w8.passDays = 2;
       const partial = item('partial', DAY_START, 0);
       partial.passDays = 4;
       // 三个词都已有成功轮次，否则进度会被封顶 0.9
@@ -489,9 +490,9 @@ export default function todayPoolTest() {
       // partial 只过了 5 个题型，天数再多也不算将毕业
       addPassedTypes(state, 'partial', 5);
       const spread = pendingProgressSpread(state, USER, []);
-      // 默认 85%：w8（93.75%）与 partial（87.5%）命中，w6（75%）、w7（81.25%）不够
+      // 默认 85%：w8（91.67%）与 partial（87.5%）命中，w6（75%）、w7（83.33%）不够
       expect(spread.nearing).assertEqual(2);
-      // 阈值提到 95% 后一个都不够（最高 w8 = 93.75%）
+      // 阈值提到 95% 后一个都不够（最高 w8 = 91.67%）
       state.settings.nearingPercent = 95;
       expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(0);
       // 降到 70% 后四个全部命中

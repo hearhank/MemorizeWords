@@ -368,7 +368,11 @@ export default function schedulerFlowTest() {
       }
       expect(itemStateOf(state, USER, word) === undefined).assertTrue();
 
-      // 5. 抽查答错 → 挂补考并冻结题型
+      // 5. 抽查答错 → 挂补考并冻结题型（抽查需毕业满 7 天）
+      const spotRow = graduatedOf(state, USER, word);
+      if (spotRow) {
+        spotRow.graduatedAt = 0;
+      }
       applySpotResult(state, USER, word, 'meaning', false, now);
       const spotted = graduatedOf(state, USER, word);
       expect(spotted === undefined).assertFalse();
@@ -382,7 +386,8 @@ export default function schedulerFlowTest() {
       expect(downgraded === undefined).assertFalse();
       if (downgraded) {
         expect(downgraded.graduated).assertEqual(0);
-        expect(downgraded.checkCount).assertEqual(1);
+        // 降级把统计一并清零，不再保留抽查历史
+        expect(downgraded.checkCount).assertEqual(0);
       }
       const rebuilt = itemStateOf(state, USER, word);
       expect(rebuilt === undefined).assertFalse();

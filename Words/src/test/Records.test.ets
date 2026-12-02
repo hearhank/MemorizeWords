@@ -12,7 +12,8 @@ function typeScore(wordKey: string, type: string, score: number, userId: string 
     score: score,
     passDay: '',
     passCount: 0,
-    fallbackCount: 0
+    fallbackCount: 0,
+    lastPassDay: ''
   };
 }
 

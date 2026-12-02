@@ -280,7 +280,7 @@ function makeProgressState(): AppState {
   });
   state.typeScores.push({
     userId: USER, wordKey: 'apple', type: 'meaning', score: 3,
-    passDay: '', passCount: 0, fallbackCount: 0
+    passDay: '', passCount: 0, fallbackCount: 0, lastPassDay: ''
   });
   state.graduatedWords.push({
     userId: USER, wordKey: 'apple', graduated: 1, fiveTypesDoneAt: 1, graduatedAt: 2,
@@ -390,12 +390,67 @@ export default function dirtyMarkingTest() {
       await finishStudyCards(store, probe);
       store.startPractice(USER);
       await store.answerChoice(correctIndexOf(probe));
+      // 进行中的轮不结算（避免 settleDay 清掉本轮作答），这里模拟轮已收尾
+      probe.quiz = null;
       probe.marked = [];
       const before = fingerprints(state);
       store.settleToday(USER, Date.now());
       const changed = changedDomains(before, fingerprints(state));
       expect(changed.length > 0).assertTrue();
       assertAllChangedAreMarked(probe, changed);
+    });
+
+    it('settle_today_backfills_unsettled_past_day', 0, () => {
+      const state = makeLearningState();
+      const probe = new DomainProbe(state);
+      const store = new LearningStore(probe);
+      const yesterday = '2026-03-01';
+      state.dayScores.push({
+        userId: USER, day: yesterday, kind: 'word', itemKey: 'w0', type: 'meaning',
+        correct: 1, wrong: 0, settled: 0, roundIndex: 1
+      });
+      store.settleToday(USER, new Date('2026-03-02T09:00:00').getTime());
+      const row = state.dayScores.find((item: DayScore) => item.day === yesterday);
+      expect(row === undefined).assertFalse();
+      if (row) {
+        expect(row.settled).assertEqual(1);
+      }
+      // 补结算把题型分数与学习天数一并补上，不能只标 settled
+      const score = state.typeScores.find((item: TypeScore) =>
+        item.wordKey === 'w0' && item.type === 'meaning');
+      expect(score === undefined).assertFalse();
+      if (score) {
+        expect(score.score).assertEqual(2);
+        expect(score.passDay).assertEqual(yesterday);
+      }
+      const item = state.itemStates.find((state_item: ItemState) => state_item.wordKey === 'w0');
+      expect(item === undefined).assertFalse();
+      if (item) {
+        expect(item.passDays).assertEqual(1);
+      }
+    });
+
+    // 一轮跨零点：整轮作答落开始那天，不按作答时刻拆到两天
+    it('quiz_round_stays_on_its_start_day', 0, async () => {
+      const state = makeLearningState();
+      const probe = new DomainProbe(state);
+      const store = new LearningStore(probe);
+      store.startStudy(USER, false);
+      await finishStudyCards(store, probe);
+      store.startPractice(USER);
+      const quiz = probe.quiz;
+      expect(quiz === null).assertFalse();
+      if (quiz === null) {
+        return;
+      }
+      // 23:50 开始，零点之后才作答
+      quiz.startedAt = new Date('2026-03-01T23:50:00').getTime();
+      await store.answerChoice(correctIndexOf(probe));
+      const rows = state.dayScores.filter((row: DayScore) => row.settled === 0);
+      expect(rows.length > 0).assertTrue();
+      for (const row of rows) {
+        expect(row.day).assertEqual('2026-03-01');
+      }
     });
 
     it('demo_mode_blocks_dictionary_writes', 0, async () => {

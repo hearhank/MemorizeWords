@@ -77,8 +77,9 @@ export function unitWordRow(unitId: string, word: string, ord: number): Record<s
 }
 
 export const ITEM_STATE_COLUMNS: string[] = [
-  'user_id', 'word_key', 'pass_days', 'last_pass_day', 'show_count', 'last_at', 'created_day',
-  'error_count', 'correct_streak', 'correct_count', 'wrong_streak'
+  'user_id', 'word_key', 'pass_days', 'last_pass_day', 'show_count', 'last_at',
+  'created_day', 'error_count', 'correct_streak', 'correct_count', 'wrong_streak',
+  'no_pass_streak', 'round_success', 'round_fail', 'last_decay_day'
 ];
 
 export function itemStateRow(s: ItemState): Record<string, string | number> {
@@ -93,12 +94,16 @@ export function itemStateRow(s: ItemState): Record<string, string | number> {
     'error_count': s.errorCount === undefined ? 0 : s.errorCount,
     'correct_streak': s.correctStreak === undefined ? 0 : s.correctStreak,
     'correct_count': s.correctCount === undefined ? 0 : s.correctCount,
-    'wrong_streak': s.wrongStreak === undefined ? 0 : s.wrongStreak
+    'wrong_streak': s.wrongStreak === undefined ? 0 : s.wrongStreak,
+    'no_pass_streak': s.noPassStreak === undefined ? 0 : s.noPassStreak,
+    'round_success': s.roundSuccess === undefined ? 0 : s.roundSuccess,
+    'round_fail': s.roundFail === undefined ? 0 : s.roundFail,
+    'last_decay_day': s.lastDecayDay === undefined ? '' : s.lastDecayDay
   };
 }
 
 export const TYPE_SCORE_COLUMNS: string[] = [
-  'user_id', 'word_key', 'type', 'score', 'pass_day', 'pass_count', 'fallback_count'
+  'user_id', 'word_key', 'type', 'score', 'pass_day', 'pass_count', 'fallback_count', 'last_pass_day'
 ];
 
 export function typeScoreRow(s: TypeScore): Record<string, string | number> {
@@ -109,7 +114,8 @@ export function typeScoreRow(s: TypeScore): Record<string, string | number> {
     'score': s.score,
     'pass_day': s.passDay,
     'pass_count': s.passCount,
-    'fallback_count': s.fallbackCount
+    'fallback_count': s.fallbackCount,
+    'last_pass_day': s.lastPassDay
   };
 }
 

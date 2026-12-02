@@ -25,7 +25,7 @@ const USER_WORD_TABLE: string = 'user_word';
 // 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
 const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
-const DB_VERSION: number = 5;
+const DB_VERSION: number = 7;
 
 // 用户设置新增列；-1 表示未设置，0 是合法值
 const USER_EXTRA_COLUMNS: string[] = [
@@ -39,7 +39,16 @@ const ITEM_STATE_EXTRA_COLUMNS: string[] = [
   'error_count INTEGER NOT NULL DEFAULT 0',
   'correct_streak INTEGER NOT NULL DEFAULT 0',
   'correct_count INTEGER NOT NULL DEFAULT 0',
-  'wrong_streak INTEGER NOT NULL DEFAULT 0'
+  'wrong_streak INTEGER NOT NULL DEFAULT 0',
+  'no_pass_streak INTEGER NOT NULL DEFAULT 0',
+  'round_success INTEGER NOT NULL DEFAULT 0',
+  'round_fail INTEGER NOT NULL DEFAULT 0',
+  'last_decay_day TEXT NOT NULL DEFAULT \'\''
+];
+
+// 题型最近一次答对日：组卡靠它判断「今天所有题型是否都答对」
+const TYPE_SCORE_EXTRA_COLUMNS: string[] = [
+  'last_pass_day TEXT NOT NULL DEFAULT \'\''
 ];
 
 const PHONEME_STATE_EXTRA_COLUMNS: string[] = [
@@ -412,6 +421,7 @@ export class AppDatabase {
     await this.addMissingColumns(store, 'item_state', ITEM_STATE_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'phoneme_state', PHONEME_STATE_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'graduated_word', GRADUATED_WORD_EXTRA_COLUMNS);
+    await this.addMissingColumns(store, 'type_score', TYPE_SCORE_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'day', DAY_EXTRA_COLUMNS);
     // v4 及之前的消息没有归属人，无法判定该给谁看：继续留着就会对每个学习者
     // 显示同一份混合清单。消息本身只保留 24 小时，清空比猜归属更安全。
@@ -1611,6 +1621,10 @@ export class AppDatabase {
       const iStreak = rs.getColumnIndex('correct_streak');
       const iCorrect = rs.getColumnIndex('correct_count');
       const iWrongStreak = rs.getColumnIndex('wrong_streak');
+      const iNoPass = rs.getColumnIndex('no_pass_streak');
+      const iRoundSuccess = rs.getColumnIndex('round_success');
+      const iRoundFail = rs.getColumnIndex('round_fail');
+      const iLastDecay = rs.getColumnIndex('last_decay_day');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1623,7 +1637,11 @@ export class AppDatabase {
           errorCount: rs.getLong(iError),
           correctStreak: rs.getLong(iStreak),
           correctCount: rs.getLong(iCorrect),
-          wrongStreak: rs.getLong(iWrongStreak)
+          wrongStreak: rs.getLong(iWrongStreak),
+          noPassStreak: rs.getLong(iNoPass),
+          roundSuccess: rs.getLong(iRoundSuccess),
+          roundFail: rs.getLong(iRoundFail),
+          lastDecayDay: rs.getString(iLastDecay)
         });
       }
     } finally {
@@ -1647,6 +1665,7 @@ export class AppDatabase {
       const iPassDay = rs.getColumnIndex('pass_day');
       const iPassCount = rs.getColumnIndex('pass_count');
       const iFallback = rs.getColumnIndex('fallback_count');
+      const iLastPass = rs.getColumnIndex('last_pass_day');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1655,7 +1674,8 @@ export class AppDatabase {
           score: rs.getDouble(iScore),
           passDay: rs.getString(iPassDay),
           passCount: rs.getLong(iPassCount),
-          fallbackCount: rs.getLong(iFallback)
+          fallbackCount: rs.getLong(iFallback),
+          lastPassDay: rs.getString(iLastPass)
         });
       }
     } finally {

@@ -1231,12 +1231,14 @@ export function startConsolidationAfterRound(
   cards: CardTarget[],
   singleRoundDay: boolean,
   disabledTypes: string[] = [],
-  random?: () => number
+  random?: () => number,
+  roundDay?: string
 ): ConsolidationChain | null {
   const cfg = dailySettings(state, userId);
   // 完全复习传 0（不截断）；抽查才使用设置的数量
   const size = cfg.consolidationMode === CONSOLIDATION_SAMPLE ? cfg.consolidationSize : 0;
-  const day = dayKeyOf(roundEndAt);
+  // 链归属轮开始那天：跨零点结束时用结束日会让链和 session 的 chainDay 对不上
+  const day = roundDay !== undefined && roundDay.length > 0 ? roundDay : dayKeyOf(roundEndAt);
   const candidates: ConsolidationItem[] = [];
   const newKeys: string[] = [];
   for (const card of cards) {

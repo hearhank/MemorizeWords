@@ -146,6 +146,8 @@ export interface ItemState {
   // 有题型结算通过的自然日天数，同一天只算一次
   passDays: number;
   lastPassDay: string;
+  // 连续「没答对」的完整天数：答对清零。衰减靠它实现「宽容一天」
+  noPassStreak?: number;
   // 被排进普通轮的次数；答错不加
   showCount: number;
   lastAt: number;
@@ -177,6 +179,8 @@ export interface TypeScore {
   passCount: number;
   // 素材不足的连续降级次数，累计到 3 记 N/A
   fallbackCount: number;
+  // 最近一次答对的自然日：组卡据此判断「今天所有题型是否都答对」
+  lastPassDay: string;
 }
 
 // 毕业表：graduated 为 0 表示题型已齐但未满 3 天（待满日）

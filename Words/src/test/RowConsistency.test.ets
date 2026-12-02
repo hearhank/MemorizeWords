@@ -180,7 +180,8 @@ function typeScore(): TypeScore {
     score: 2.5,
     passDay: '2026-01-02',
     passCount: 1,
-    fallbackCount: 0
+    fallbackCount: 0,
+    lastPassDay: '2026-01-02'
   };
 }
 
