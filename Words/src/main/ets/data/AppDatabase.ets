@@ -153,6 +153,26 @@ function parseIntSafe(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+// meta 里存的小字符串数组；损坏时当空数组处理，不影响启动
+function parseStringList(value: string | undefined): string[] {
+  const list: string[] = [];
+  if (value === undefined || value.length === 0) {
+    return list;
+  }
+  try {
+    const parsed = JSON.parse(value) as string[];
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (typeof item === 'string') {
+          list.push(item);
+        }
+      }
+    }
+  } catch (error) {
+  }
+  return list;
+}
+
 function text(v: string | undefined): string {
   return v === undefined ? '' : v;
 }
@@ -521,6 +541,8 @@ export class AppDatabase {
       dictionary: await this.loadDictionary(USER_WORD_TABLE),
       dictionaryEdits: await this.loadDictionary('dict_edit'),
       cleanupDone: await this.loadCleanup(),
+      ipaReviewed: parseStringList(meta.get('ipa_reviewed')),
+      frozenWords: parseStringList(meta.get('frozen_words')),
       libraries: await this.loadLibraries(),
       itemStates: await this.loadItemStates(),
       typeScores: await this.loadTypeScores(),
@@ -839,6 +861,9 @@ export class AppDatabase {
     meta.set('dirty_since_backup', state.dirtySinceBackup ? '1' : '0');
     meta.set('last_saved_at', `${state.lastSavedAt}`);
     meta.set('settings', JSON.stringify(state.settings));
+    // 词条规范的人工结论：体量小，跟 settings 一样直接放 meta
+    meta.set('ipa_reviewed', JSON.stringify(state.ipaReviewed));
+    meta.set('frozen_words', JSON.stringify(state.frozenWords));
     // 未完成会话快照较小，直接放 meta；每次 flush 都会随 meta 比对写入
     meta.set('session_snapshot', state.sessionSnapshot);
     meta.set('quiz_snapshot', state.quizSnapshot);

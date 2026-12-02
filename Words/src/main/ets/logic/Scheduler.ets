@@ -26,6 +26,7 @@ import {
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes, symbolUsOf } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
+import { frozenKeys } from './SpecMark';
 import { wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
@@ -742,12 +743,13 @@ function shuffleTiles(items: FillTile[], random: () => number): FillTile[] {
 
 function practiceWordKeys(state: AppState, userId: string): string[] {
   // 已学过的词不限于当前单元：按最近出现时间取前 10 个
+  const frozen = frozenKeys(state);
   const learned = state.itemStates
     .filter((item: ItemState) => item.userId === userId && item.showCount > 0)
     .sort((a: ItemState, b: ItemState) => b.lastAt - a.lastAt);
   const keys: string[] = [];
   for (const item of learned) {
-    if (!findEntry(state, item.wordKey) || keys.includes(item.wordKey)) {
+    if (frozen.has(item.wordKey) || !findEntry(state, item.wordKey) || keys.includes(item.wordKey)) {
       continue;
     }
     keys.push(item.wordKey);

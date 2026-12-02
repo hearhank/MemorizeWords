@@ -12,6 +12,8 @@ import { cardTr } from '../common/I18n';
 import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
 import { WordLine } from './WordLine';
+import { WordLookupDialog } from './WordLookupDialog';
+import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, specStateOf } from '../logic/SpecMark';
 import { findEntry } from '../logic/Scheduler';
 
 @Component
@@ -48,18 +50,70 @@ export struct StudyView {
   onToast: (message: string) => void = () => {};
 
   private timerId: number = -1;
+  private lookupDialog: CustomDialogController | null = null;
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
   }
 
   // 音标跟当前口音走：卡片自带的 ipa 是开卡时的快照，切口音后发音变了而音标不变
+  // 音标跟当前口音走：卡片自带的 ipa 是开卡时的快照
   private displayIpa(): string {
     const entry = findEntry(this.store.state, normWord(this.cardKey));
     if (entry !== undefined) {
       return ipaFor(entry, this.store.settings().ipaAccent);
     }
     return this.cardIpa;
+  }
+
+  // 词条规范结论：待规范 / 已规范，冻结时追加「·冻结」
+  private specBadge(): string {
+    if (!this.isWordCard) {
+      return '';
+    }
+    const entry = findEntry(this.store.state, normWord(this.cardKey));
+    if (entry === undefined) {
+      return '';
+    }
+    const state = specStateOf(this.store.state, entry);
+    if (state === SPEC_PENDING) {
+      return this.t('IPA to review', '待规范');
+    }
+    if (state === SPEC_PENDING_FROZEN) {
+      return this.t('IPA to review · frozen', '待规范 · 冻结');
+    }
+    if (state === SPEC_DONE) {
+      return this.t('IPA checked', '已规范');
+    }
+    if (state === SPEC_DONE_FROZEN) {
+      return this.t('IPA checked · frozen', '已规范 · 冻结');
+    }
+    return '';
+  }
+
+  // 点标记直接改词条：手动编辑或在线查询回填，保存后标记转为已规范
+  private openSpecEdit(): void {
+    this.lookupDialog = new CustomDialogController({
+      builder: WordLookupDialog({
+        initialWord: this.cardWord,
+        editOriginal: this.cardKey,
+        onSaved: () => {
+          this.store.markIpaReviewed(this.cardKey).then(() => {
+            this.onChange();
+          });
+        },
+        onClosed: () => {
+          if (this.lookupDialog !== null) {
+            this.lookupDialog.close();
+          }
+        },
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.lookupDialog.open();
   }
 
   // 单词配图：只有配了简笔画的单词才显示，音标卡不显示
@@ -418,6 +472,17 @@ export struct StudyView {
                 }
                 .width('100%')
                 .height(28)
+              }
+
+              // 词条规范标记：点了直接改词条，改完变「已规范」但标记保留
+              if (this.specBadge().length > 0) {
+                Text(this.specBadge())
+                  .fontSize(11)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(8)
+                  .onClick(() => this.openSpecEdit())
               }
 
               // 变形词（studies 等）标注与原形的关系，点击打开原形卡片

@@ -10,6 +10,8 @@ import { findEntry } from '../logic/Scheduler';
 import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
 import { ipaNeedsNotationReview } from '../data/PhonemeData';
+import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
+  from '../logic/SpecMark';
 import {
   CLEANUP_CHINESE_MEANING,
   CLEANUP_NO_MEANING,
@@ -202,7 +204,7 @@ export struct DictionaryView {
       if (entry.builtin && replaced.has(normWord(entry.word))) {
         continue;
       }
-      if (ipaNeedsNotationReview(entry.ipa, entry.word)) {
+      if (ipaNeedsNotationReview(entry.ipa, entry.word) || this.isFrozenEntry(entry)) {
         list.push(entry);
       }
     }
@@ -248,6 +250,10 @@ export struct DictionaryView {
     return 2;
   }
 
+  private isFrozenEntry(entry: DictEntry): boolean {
+    return isWordFrozen(this.store.state, entry.word);
+  }
+
   private specLabels(entry: DictEntry): string[] {
     const labels: string[] = [];
     const reason = cleanupReason(entry);
@@ -256,8 +262,15 @@ export struct DictionaryView {
     } else if (reason === CLEANUP_CHINESE_MEANING) {
       labels.push(this.t('Chinese explanation', '释义为中文'));
     }
-    if (ipaNeedsNotationReview(entry.ipa, entry.word)) {
+    const state = specStateOf(this.store.state, entry);
+    if (state === SPEC_PENDING) {
       labels.push(this.t('IPA to review', '音标待规范'));
+    } else if (state === SPEC_PENDING_FROZEN) {
+      labels.push(this.t('IPA to review · frozen', '音标待规范 · 冻结'));
+    } else if (state === SPEC_DONE) {
+      labels.push(this.t('IPA checked', '音标已规范'));
+    } else if (state === SPEC_DONE_FROZEN) {
+      labels.push(this.t('IPA checked · frozen', '音标已规范 · 冻结'));
     }
     return labels;
   }
@@ -580,8 +593,10 @@ export struct DictionaryView {
       }
       if (this.specMode && hadCleanup) {
         await this.store.markCleanupDone(this.formWord);
+        await this.store.markIpaReviewed(this.editingOriginal);
         this.onToast(this.t('Saved and removed from the list', '已保存并移出列表'));
       } else if (systemEdit) {
+        await this.store.markIpaReviewed(this.editingOriginal);
         this.onToast(this.t('Saved as an editable copy', '已保存为可编辑副本'));
       } else {
         this.onToast(this.t('Word updated', '词条已更新'));
@@ -864,6 +879,16 @@ export struct DictionaryView {
                     .fontSize(12)
                     .fontColor(Palette.primary)
                     .onClick(() => this.startEdit(entry))
+                  // 音标修不好时可以直接冻结：不进抽卡，但保留在列表里等以后处理
+                  Text(this.isFrozenEntry(entry) ? this.t('Unfreeze', '解冻') : this.t('Freeze', '冻结'))
+                    .fontSize(12)
+                    .fontColor(this.isFrozenEntry(entry) ? Palette.success : Palette.danger)
+                    .margin({ left: 10 })
+                    .onClick(() => {
+                      this.store.setWordFrozen(entry.word, !this.isFrozenEntry(entry)).then(() => {
+                        this.onChange();
+                      });
+                    })
                 } else if (entry.origin !== undefined && entry.origin.length > 0) {
                   Tag({ label: this.t('Edited', '已修改') })
                   Text(this.t('Edit', '编辑'))

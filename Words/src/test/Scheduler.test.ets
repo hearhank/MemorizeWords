@@ -488,6 +488,18 @@ export default function schedulerTest() {
       expect(recallSecondsOf(user)).assertEqual(0);
     });
 
+    // 冻结的词不再参与练习抽题
+    it('freezing_a_word_drops_it_from_practice', 0, () => {
+      const state = baseState();
+      state.itemStates.push({
+        userId: 'c1', wordKey: 'cat', passDays: 0, lastPassDay: '', showCount: 2, lastAt: 1,
+        createdDay: '2026-01-01', errorCount: 0, correctStreak: 0, correctCount: 0, wrongStreak: 0
+      });
+      expect(buildQuiz(state, 'c1', 0).questions.length > 0).assertTrue();
+      state.frozenWords = ['cat'];
+      expect(buildQuiz(state, 'c1', 0).questions.length).assertEqual(0);
+    });
+
     it('phoneme_chunks_follow_sounds', 0, () => {
       const cat = alignPhonemeChunks('cat', ['k', 'æ', 't']);
       expect(cat !== null).assertTrue();

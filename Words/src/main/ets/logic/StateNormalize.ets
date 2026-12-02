@@ -21,6 +21,12 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.cleanupDone) {
     state.cleanupDone = [];
   }
+  if (!state.ipaReviewed) {
+    state.ipaReviewed = [];
+  }
+  if (!state.frozenWords) {
+    state.frozenWords = [];
+  }
   if (!state.libraries) {
     state.libraries = [];
   }

@@ -313,6 +313,42 @@ export class DictionaryStore {
     await this.host.persist();
   }
 
+  // 词条规范里确认过音标：学习卡标记从「待规范」变「已规范」，但不再回退
+  async markIpaReviewed(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    for (const done of this.host.state.ipaReviewed) {
+      if (normWord(done) === key) {
+        return;
+      }
+    }
+    this.host.state.ipaReviewed.push(key);
+    await this.host.persist();
+  }
+
+  // 冻结：记录在案，抽卡时排除；解冻则从名单里去掉
+  async setWordFrozen(word: string, frozen: boolean): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    const list = this.host.state.frozenWords;
+    const next: string[] = [];
+    for (const value of list) {
+      if (normWord(value) !== key) {
+        next.push(value);
+      }
+    }
+    if (frozen) {
+      next.push(key);
+    }
+    this.host.state.frozenWords = next;
+    this.host.markCardDirty();
+    await this.host.persist();
+  }
+
   async deleteWord(word: string): Promise<boolean> {
     if (this.host.demo) {
       return false;

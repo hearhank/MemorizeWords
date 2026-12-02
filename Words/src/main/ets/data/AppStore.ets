@@ -1000,6 +1000,14 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.dictionaryStore.markCleanupDone(word);
   }
 
+  async markIpaReviewed(word: string): Promise<void> {
+    return this.dictionaryStore.markIpaReviewed(word);
+  }
+
+  async setWordFrozen(word: string, frozen: boolean): Promise<void> {
+    return this.dictionaryStore.setWordFrozen(word, frozen);
+  }
+
   async deleteWord(word: string): Promise<boolean> {
     return this.dictionaryStore.deleteWord(word);
   }

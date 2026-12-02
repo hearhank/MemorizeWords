@@ -346,6 +346,10 @@ export interface AppState {
   dictionaryEdits: DictEntry[];
   // 已在「待整理」列表确认编辑过的词，不再出现在列表里
   cleanupDone: string[];
+  // 人工确认过音标的词：学习卡上持续显示「已规范」
+  ipaReviewed: string[];
+  // 音标无法修正、暂停参与抽卡的词：学习卡上显示「·冻结」
+  frozenWords: string[];
   libraries: Library[];
   itemStates: ItemState[];
   typeScores: TypeScore[];
@@ -545,6 +549,8 @@ export function createEmptyState(): AppState {
     dictionary: [],
     dictionaryEdits: [],
     cleanupDone: [],
+    ipaReviewed: [],
+    frozenWords: [],
     libraries: [],
     itemStates: [],
     typeScores: [],

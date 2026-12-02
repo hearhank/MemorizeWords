@@ -2,6 +2,7 @@ import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
 import { graduatedOf, itemStateOf, requiredTypes } from './Score';
 import { nearingGraduation, nearingThresholdOf } from './TodayPool';
+import { frozenKeys } from './SpecMark';
 import {
   SPOT_PER_ROUND,
   checksToday,
@@ -248,8 +249,10 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const newWords: string[] = [];
 
   const items: ItemState[] = [];
+  // 冻结的词退出抽卡：数据不可信，不能拿来出题
+  const frozen = frozenKeys(state);
   for (const item of state.itemStates) {
-    if (item.userId === ctx.userId) {
+    if (item.userId === ctx.userId && !frozen.has(item.wordKey)) {
       items.push(item);
     }
   }
@@ -270,7 +273,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   // 1. 补考：每轮优先，题型沿用冻结的 last_check_type
   const rechecks: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
-    if (word.userId === ctx.userId && word.pendingRecheck === 1) {
+    if (word.userId === ctx.userId && word.pendingRecheck === 1 && !frozen.has(word.wordKey)) {
       rechecks.push(word);
     }
   }
@@ -300,6 +303,9 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       if (preferred <= 0 || newAllowance <= 0) {
         break;
       }
+      if (frozen.has(key)) {
+        continue;
+      }
       if (itemStateOf(state, ctx.userId, key) || graduatedOf(state, ctx.userId, key)) {
         continue;
       }
@@ -321,7 +327,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const thinPool = items.length < minCap;
   const spotLimit = roundSpotLimit(items.length, minCap, wordSlots);
   // 候选先算：没有候选时预留卡位要还给复习词，否则复习词被挤到补位段之后
-  const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now));
+  const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now))
+    .filter((candidate: GraduatedWord) => !frozen.has(candidate.wordKey));
   // 薄池放宽单轮名额，但仍然受当天总额约束：否则一天可能抽它几十次
   const dailyQuota = dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay, ctx.spotRatio);
   const quota = thinPool ? Math.max(dailyQuota, spotLimit * ctx.maxSessionsPerDay) : dailyQuota;
@@ -439,7 +446,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     const graduated: GraduatedWord[] = [];
     for (const word of state.graduatedWords) {
       if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey) &&
-        !spotKeys.includes(word.wordKey)) {
+        !spotKeys.includes(word.wordKey) && !frozen.has(word.wordKey)) {
         graduated.push(word);
       }
     }
@@ -461,7 +468,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       }
     }
     for (const word of shuffled(state.graduatedWords, ctx.random)) {
-      if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey)) {
+      if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey) &&
+        !frozen.has(word.wordKey)) {
         pool.push(word.wordKey);
       }
     }
