@@ -494,6 +494,12 @@ function normalizeNotation(ipa: string): string {
     .replace(/ʦ/g, 'ts')
     .replace(/ʣ/g, 'dz')
     .replace(/ʳ/g, '')
+    // 源数据编码缺字：^ 是 ɡ（greatest /ˈ^reɪtist/）、\\ 是 ɜː（quirky /ˈkw\\ːki/）
+    .replace(/\^/g, 'ɡ')
+    .replace(/\\\\/g, 'ɜː')
+    // 个别词条用 ' 当主重音、= 当杂符
+    .replace(/'/g, 'ˈ')
+    .replace(/=/g, '')
     .replace(/[\u0300-\u036F]/g, '')
     .replace(/[\u200B-\u200D\uFEFF]/g, '');
 }
@@ -503,9 +509,53 @@ function normalizeNotation(ipa: string): string {
 // 它既可能是英式短音 /ɒ/，也可能是英式长音 /ɔː/，自动映射容易改错，因此保持原样；
 // 词典页的「音标待规范」过滤会列出这些词条，供人工修订。
 // ɔr 混了美式卷舌 r（英式应为 ɔː），美式符号 oʊ / ɝ / ɚ 混进英式，同样无法自动判定，一并列出。
-export function ipaNeedsNotationReview(ipa: string): boolean {
+// 词典把多份读音拼在同一字段：/tʃænt tʃɑːnt/、/əˈɡen, əˈɡen/。
+// 选哪一份是语义判断，自动归一只能择一，因此交给人工修订。
+function hasConcatenatedReadings(ipa: string, word: string): boolean {
+  let text = '';
+  let i = 0;
+  while (i < ipa.length) {
+    const ch = ipa.charAt(i);
+    if (ch === '(') {
+      const end = ipa.indexOf(')', i + 1);
+      if (end < 0) {
+        break;
+      }
+      i = end + 1;
+      continue;
+    }
+    if (ch !== '/' && ch !== '[' && ch !== ']') {
+      text += ch;
+    }
+    i += 1;
+  }
+  text = text.trim();
+  if (text.length === 0) {
+    return false;
+  }
+  // 分号、句点、逗号后跟空格：多个读音串在一起
+  if (/[,;.]\s/.test(text)) {
+    return true;
+  }
+  if (!/\s/.test(text) || word.length === 0) {
+    return false;
+  }
+  // 单个小写单词的音标里不该出现空格；全大写缩写（TV、RSVP）是按字母念的，例外
+  for (let k = 0; k < word.length; k++) {
+    const code = word.charCodeAt(k);
+    if (code < 97 || code > 122) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function ipaNeedsNotationReview(ipa: string, word: string = ''): boolean {
   if (ipa.trim().length === 0) {
     return false;
+  }
+  if (hasConcatenatedReadings(ipa, word)) {
+    return true;
   }
   if (/ɔ(?!ː|ɪ)/.test(ipa)) {
     return true;

@@ -202,7 +202,7 @@ export struct DictionaryView {
       if (entry.builtin && replaced.has(normWord(entry.word))) {
         continue;
       }
-      if (ipaNeedsNotationReview(entry.ipa)) {
+      if (ipaNeedsNotationReview(entry.ipa, entry.word)) {
         list.push(entry);
       }
     }
@@ -256,7 +256,7 @@ export struct DictionaryView {
     } else if (reason === CLEANUP_CHINESE_MEANING) {
       labels.push(this.t('Chinese explanation', '释义为中文'));
     }
-    if (ipaNeedsNotationReview(entry.ipa)) {
+    if (ipaNeedsNotationReview(entry.ipa, entry.word)) {
       labels.push(this.t('IPA to review', '音标待规范'));
     }
     return labels;

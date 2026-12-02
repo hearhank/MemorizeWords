@@ -146,6 +146,27 @@ export default function phonemeTest() {
       expect(ipaNeedsNotationReview('')).assertFalse();
     });
 
+    // 源数据编码缺字：^ 是 ɡ、\\\\ 是 ɜː，能自动修就不该进人工队列
+    it('repairs_encoding_lost_symbols', 0, () => {
+      expect(ipaPhonemes('/ˈ^reɪtist/').join(' ')).assertEqual('ɡ r eɪ t ɪ s t');
+      expect(ipaPhonemes('/ˈæŋ^lə/').join(' ')).assertEqual('æ ŋ ɡ l ə');
+      expect(ipaPhonemes('/ˈkw\\\\ːki/').join(' ')).assertEqual('k w ɜː k ɪ');
+      expect(containsPhoneme("'eθɪks", 'e')).assertTrue();
+      expect(ipaNeedsNotationReview('/ˈ^reɪtist/', 'greatest')).assertFalse();
+    });
+
+    // 多份读音拼在同一字段：只能人工选一份
+    it('flags_concatenated_readings', 0, () => {
+      expect(ipaNeedsNotationReview('/tʃænt tʃɑːnt/', 'chant')).assertTrue();
+      expect(ipaNeedsNotationReview('/əˈɡen, əˈɡen/', 'again')).assertTrue();
+      expect(ipaNeedsNotationReview('/ˈænti, -tai, -tə/', 'anti-')).assertTrue();
+      // 全大写缩写按字母念，空格是正常的
+      expect(ipaNeedsNotationReview('/ˌtiː ˈviː/', 'TV')).assertFalse();
+      // 短语里的空格正常；逗号当次重音符也不报
+      expect(ipaNeedsNotationReview('/ˈlɪv.ɪŋ ruːm/', 'living room')).assertFalse();
+      expect(ipaNeedsNotationReview('/,æbəˈlɪʃən/', 'abolition')).assertFalse();
+    });
+
     it('does_not_join_sounds_across_syllable_boundaries', 0, () => {
       // 重音符号和空格是边界，多字符音标不能跨过去拼出来
       expect(containsPhoneme('/ˌaʊtˈsaɪd/', 'ts')).assertFalse();
