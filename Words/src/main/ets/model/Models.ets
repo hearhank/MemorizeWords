@@ -411,6 +411,10 @@ export interface QuizQuestion {
   correctIndex: number;
   // 字母填空：'_' 表示待填位置，其余字符（含空格、连字符、撇号）原样显示
   maskedWord?: string;
+  // 与 options 等长：每个选项对应的音标
+  optionSymbols?: string[];
+  // 与 maskedWord 等长：固定字符对应的音标，'#' 表示这串字母不发音
+  maskSymbols?: string[];
   // 看音标选词：题干里的那个音标符号，用于着色与播放录音
   phoneme?: string;
 }

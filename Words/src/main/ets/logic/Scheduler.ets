@@ -26,6 +26,7 @@ import {
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes, symbolUsOf } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
+import { wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
   WORD_QUIZ_TYPES } from './Score';
@@ -427,14 +428,19 @@ function shuffleWith<T>(items: T[], random: () => number): T[] {
 }
 
 // 字母填空：保留首字母，挖掉约一半字母，选项池 = 全部空缺字母 + 30%~50% 干扰字母
-const FILL_MIN_LETTERS = 3;
-const FILL_MAX_BLANKS = 6;
-const FILL_MAX_DISTRACTORS = 6;
-const FILL_ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
-
+// 字母填空：保留首字母，挖掉约一半字母
 export interface FillPlan {
   maskedWord: string;
   options: string[];
+  // 与 options 等长：每个选项对应的音标
+  optionSymbols: string[];
+  // 与 maskedWord 等长：固定字符对应的音标，'#' 表示不发音字母
+  maskSymbols: string[];
+}
+
+interface FillTile {
+  text: string;
+  symbol: string;
 }
 
 // 音标 → 常见字母组合，用于把单词按音标切块
@@ -533,92 +539,159 @@ export function alignPhonemeChunks(word: string, symbols: string[]): string[] | 
   return alignFrom(lower, symbols, 0, 0, '', []);
 }
 
-// 音标分块填空：一个音标一个选项，另加近似音标的字母组合干扰项
+// 音标分块填空：一个可发音字母块一个选项，保留的提示块不进选项池
+// practiceCount 越大提示越少，实现同一个词「先易后难」
 export function buildPhonemeFillPlan(word: string, ipa: string,
-  random: () => number = Math.random): FillPlan | null {
-  const symbols = ipaPhonemes(ipa);
-  const chunks = alignPhonemeChunks(word, symbols);
-  if (chunks === null || chunks.length < 2) {
+  random: () => number = Math.random, practiceCount: number = 0): FillPlan | null {
+  const pieces = wordPieces(word, ipa);
+  if (pieces.length === 0) {
     return null;
   }
-  const used = new Set<string>();
-  for (const chunk of chunks) {
-    used.add(chunk);
-  }
-  const pool: string[] = [];
-  for (const symbol of symbols) {
-    for (const similar of confusableSymbols(symbol)) {
-      const spellings = spellingsOf(similar);
-      for (const spelling of spellings) {
-        if (spelling.length === 0 || used.has(spelling)) {
-          continue;
-        }
-        used.add(spelling);
-        pool.push(spelling);
-      }
+  const fillable: number[] = [];
+  for (let i = 0; i < pieces.length; i++) {
+    if (!pieces[i].silent) {
+      fillable.push(i);
     }
   }
-  const wanted = Math.min(4, Math.max(2, Math.round(chunks.length * 0.5)));
-  const distractors = shuffleWith(pool, random).slice(0, Math.min(wanted, pool.length));
-  const tiles: string[] = [];
-  for (const chunk of chunks) {
-    tiles.push(chunk);
+  if (fillable.length < 2) {
+    return null;
   }
-  for (const item of distractors) {
-    tiles.push(item);
+  // 提示块上限 30%；练得越熟留得越少，同一个词随复习次数变难
+  const hintBudget = Math.floor(fillable.length * 0.3);
+  const ease = Math.max(0, 3 - practiceCount) / 3;
+  let keep = 0;
+  if (hintBudget > 0 && ease > 0) {
+    keep = Math.floor(hintBudget * ease * (0.5 + 0.5 * random()));
+    keep = Math.min(hintBudget, Math.max(0, keep));
+  }
+  const order = shuffleIndexes(fillable, random);
+  const kept = new Set<number>();
+  for (let i = 0; i < keep; i++) {
+    kept.add(order[i]);
   }
   let masked = '';
-  for (let i = 0; i < chunks.length; i++) {
-    masked += '_';
-  }
-  return { maskedWord: masked, options: shuffleWith(tiles, random) };
-}
-
-function isFillLetter(ch: string): boolean {
-  return ch >= 'a' && ch <= 'z';
-}
-
-// 词太短（少于 3 个字母）时返回 null，练习回退为键盘拼写
-export function buildFillPlan(word: string, random: () => number = Math.random): FillPlan | null {
-  const lower = word.toLowerCase();
-  const letterIndexes: number[] = [];
-  for (let i = 0; i < lower.length; i++) {
-    if (isFillLetter(lower.charAt(i))) {
-      letterIndexes.push(i);
+  const maskSymbols: string[] = [];
+  const blanks: FillTile[] = [];
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i];
+    if (!piece.silent && !kept.has(i)) {
+      masked += '_';
+      maskSymbols.push('');
+      blanks.push({ text: piece.text, symbol: piece.symbol });
+      continue;
+    }
+    for (let k = 0; k < piece.text.length; k++) {
+      masked += piece.text.charAt(k);
+      maskSymbols.push(piece.silent ? '#' : piece.symbol);
     }
   }
-  if (letterIndexes.length < FILL_MIN_LETTERS) {
-    return null;
+  // 干扰项至少 3 个；2–3 个音标的短词必须凑足 6 个选项
+  let wanted = Math.max(3, Math.min(5, Math.ceil(blanks.length * 0.5)));
+  if (blanks.length + wanted < 6) {
+    wanted = 6 - blanks.length;
   }
-  // 首字母始终显示，只在其后的字母里挖空
-  const candidates: number[] = [];
-  for (let i = 1; i < letterIndexes.length; i++) {
-    candidates.push(letterIndexes[i]);
+  const used: Set<string> = new Set<string>();
+  for (const tile of blanks) {
+    used.add(tile.text);
   }
-  const wanted = Math.max(1, Math.round(letterIndexes.length * 0.5));
-  const blanks = Math.min(wanted, FILL_MAX_BLANKS, candidates.length);
-  const picked = shuffleWith(candidates, random).slice(0, blanks);
-  const chars: string[] = [];
-  const hidden: string[] = [];
-  for (let i = 0; i < lower.length; i++) {
-    const ch = lower.charAt(i);
-    if (picked.includes(i)) {
-      chars.push('_');
-      hidden.push(ch);
-    } else {
-      chars.push(ch);
+  const near: FillTile[] = [];
+  const nearSeen: Set<string> = new Set<string>();
+  for (const tile of blanks) {
+    for (const similar of confusableSymbols(tile.symbol)) {
+      collectSpellings(similar, used, nearSeen, near);
     }
   }
-  const wantedDistractors = Math.round(hidden.length * (0.3 + random() * 0.2));
-  const distractors = Math.min(FILL_MAX_DISTRACTORS, Math.max(1, wantedDistractors));
-  const tiles: string[] = [];
-  for (const letter of hidden) {
-    tiles.push(letter);
+  const chosen: FillTile[] = [];
+  for (const tile of shuffleTiles(near, random)) {
+    if (chosen.length >= wanted) {
+      break;
+    }
+    chosen.push(tile);
   }
-  for (let i = 0; i < distractors; i++) {
-    tiles.push(FILL_ALPHABET.charAt(Math.floor(random() * FILL_ALPHABET.length)));
+  if (chosen.length < wanted) {
+    const rest: FillTile[] = [];
+    const restSeen: Set<string> = new Set<string>();
+    for (const tile of near) {
+      restSeen.add(tile.text);
+    }
+    for (const info of PHONEMES) {
+      collectSpellings(info.symbol, used, restSeen, rest);
+    }
+    for (const tile of shuffleTiles(rest, random)) {
+      if (chosen.length >= wanted) {
+        break;
+      }
+      chosen.push(tile);
+    }
   }
-  return { maskedWord: chars.join(''), options: shuffleWith(tiles, random) };
+  const tiles: FillTile[] = [];
+  for (const tile of blanks) {
+    tiles.push(tile);
+  }
+  for (const tile of chosen) {
+    tiles.push(tile);
+  }
+  const mixed = shuffleTiles(tiles, random);
+  const options: string[] = [];
+  const optionSymbols: string[] = [];
+  for (const tile of mixed) {
+    options.push(tile.text);
+    optionSymbols.push(tile.symbol);
+  }
+  return { maskedWord: masked, options: options, optionSymbols: optionSymbols, maskSymbols: maskSymbols };
+}
+
+function isLetterSpelling(text: string): boolean {
+  if (text.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 97 || code > 122) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function collectSpellings(symbol: string, used: Set<string>, seen: Set<string>, out: FillTile[]): void {
+  for (const spelling of spellingsOf(symbol)) {
+    if (!isLetterSpelling(spelling) || used.has(spelling) || seen.has(spelling)) {
+      continue;
+    }
+    seen.add(spelling);
+    out.push({ text: spelling, symbol: symbol });
+  }
+}
+
+function optionIndexes(count: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(i);
+  }
+  return out;
+}
+
+function shuffleIndexes(items: number[], random: () => number): number[] {
+  const copy = items.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function shuffleTiles(items: FillTile[], random: () => number): FillTile[] {
+  const copy = items.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
 }
 
 function practiceWordKeys(state: AppState, userId: string): string[] {
@@ -721,6 +794,12 @@ function sampleMeaningDistractors(dictionary: DictEntry[], correctText: string, 
     }
   }
   return picked;
+}
+
+// 累计答对次数：越大说明这个词练得越熟，填空时的提示越少
+function practiceCountOf(state: AppState, key: string): number {
+  const item = itemStateOf(state, state.activeUserId, key);
+  return item ? item.correctCount : 0;
 }
 
 // 按指定题型生成单词练习，选项每次重新洗牌，重试时保持一致题型
@@ -834,19 +913,21 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     return wordQuestionOfType(state, entry, 'meaning');
   }
   if (type === 'listen-spell') {
-    // 先按音标切块做选项；对齐不可靠时退回字母填空，仍不再要求键盘输入
-    const phonemePlan = buildPhonemeFillPlan(entry.word, ipaFor(entry, state.settings.ipaAccent));
-    const fill = phonemePlan !== null ? phonemePlan : buildFillPlan(entry.word);
-    if (fill !== null) {
+    // 选项一律按音标分块：每块对应一个音标，不发音字母不挖空
+    const plan = buildPhonemeFillPlan(entry.word, ipaFor(entry, state.settings.ipaAccent),
+      Math.random, practiceCountOf(state, key));
+    if (plan !== null) {
       return {
         kind: ItemKind.WORD,
         type: 'listen-spell',
         key: key,
         prompt: entry.word,
         hint: '',
-        options: fill.options,
+        options: plan.options,
         correctIndex: -1,
-        maskedWord: fill.maskedWord
+        maskedWord: plan.maskedWord,
+        optionSymbols: plan.optionSymbols,
+        maskSymbols: plan.maskSymbols
       };
     }
     return {
@@ -859,7 +940,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       correctIndex: -1
     };
   }
-  const fill = buildFillPlan(entry.word);
+  const fill = buildPhonemeFillPlan(entry.word, ipaFor(entry, state.settings.ipaAccent),
+    Math.random, practiceCountOf(state, key));
   if (fill !== null) {
     return {
       kind: ItemKind.WORD,
@@ -869,7 +951,9 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       hint: ipaFor(entry, state.settings.ipaAccent),
       options: fill.options,
       correctIndex: -1,
-      maskedWord: fill.maskedWord
+      maskedWord: fill.maskedWord,
+      optionSymbols: fill.optionSymbols,
+      maskSymbols: fill.maskSymbols
     };
   }
   return {
@@ -1028,15 +1112,25 @@ export function rebuildQuestion(state: AppState, userId: string, question: QuizQ
   // 填空题重试时沿用同一挖空位置，只重新洗牌选项
   if ((question.type === 'spelling' || question.type === 'listen-spell') &&
     question.maskedWord !== undefined && question.maskedWord.length > 0) {
+    const tileOrder = shuffleIndexes(optionIndexes(question.options.length), Math.random);
+    const options: string[] = [];
+    const symbols: string[] = [];
+    const sourceSymbols: string[] = question.optionSymbols !== undefined ? question.optionSymbols : [];
+    for (const index of tileOrder) {
+      options.push(question.options[index]);
+      symbols.push(index < sourceSymbols.length ? sourceSymbols[index] : '');
+    }
     return {
       kind: question.kind,
       type: question.type,
       key: question.key,
       prompt: question.prompt,
       hint: question.hint,
-      options: shuffle(question.options),
+      options: options,
       correctIndex: question.correctIndex,
-      maskedWord: question.maskedWord
+      maskedWord: question.maskedWord,
+      optionSymbols: symbols,
+      maskSymbols: question.maskSymbols
     };
   }
   const entry = findEntry(state, question.key);

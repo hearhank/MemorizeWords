@@ -36,10 +36,15 @@ export struct PracticeView {
   @State qPicked: number = -1;
   @State qTyped: string = '';
   @State qMasked: string = '';
+  // 填空项与固定字符对应的音标，用于作答后上色
+  @State qOptionSymbols: string[] = [];
+  @State qMaskSymbols: string[] = [];
   // 看音标题干的音标符号：按发音类型着色，并能播放录音
   @State qPhoneme: string = '';
   @State fillChars: string[] = [];
   @State fillCharSlot: number[] = [];
+  // 与 fillChars 等长：固定字符的音标，'#' 表示不发音
+  @State fillCharSymbol: string[] = [];
   @State fillSlots: string[] = [];
   @State fillSlotTile: number[] = [];
   @State fillUsed: boolean[] = [];
@@ -229,6 +234,8 @@ export struct PracticeView {
     this.qPicked = quiz.picked;
     this.qTyped = quiz.typed;
     this.qMasked = question.maskedWord !== undefined ? question.maskedWord : '';
+    this.qOptionSymbols = question.optionSymbols !== undefined ? question.optionSymbols : [];
+    this.qMaskSymbols = question.maskSymbols !== undefined ? question.maskSymbols : [];
     this.qPhoneme = question.phoneme !== undefined ? question.phoneme : '';
     this.syncFill();
     this.restoreAnsweredState(quiz.answered, quiz.picked, quiz.typed);
@@ -291,6 +298,7 @@ export struct PracticeView {
         this.fillSig = '';
         this.fillChars = [];
         this.fillCharSlot = [];
+        this.fillCharSymbol = [];
         this.fillSlots = [];
         this.fillSlotTile = [];
         this.fillUsed = [];
@@ -304,11 +312,13 @@ export struct PracticeView {
     this.fillSig = sig;
     const chars: string[] = [];
     const charSlot: number[] = [];
+    const charSymbol: string[] = [];
     const slots: string[] = [];
     const slotTiles: number[] = [];
     for (let i = 0; i < this.qMasked.length; i++) {
       const ch = this.qMasked.charAt(i);
       chars.push(ch);
+      charSymbol.push(i < this.qMaskSymbols.length ? this.qMaskSymbols[i] : '');
       if (ch === '_') {
         charSlot.push(slots.length);
         slots.push('');
@@ -323,9 +333,40 @@ export struct PracticeView {
     }
     this.fillChars = chars;
     this.fillCharSlot = charSlot;
+    this.fillCharSymbol = charSymbol;
     this.fillSlots = slots;
     this.fillSlotTile = slotTiles;
     this.fillUsed = used;
+  }
+
+  // 固定字母：不发音的始终灰色加删除线，看得到的音标在作答后上色
+  private fixedCharColor(index: number): string {
+    const symbol = index >= 0 && index < this.fillCharSymbol.length ? this.fillCharSymbol[index] : '';
+    if (symbol === '#') {
+      return Palette.sub;
+    }
+    return this.qAnswered && symbol.length > 0 ? phonemeTypeColorFor(symbol) : Palette.ink;
+  }
+
+  private fixedCharSilent(index: number): boolean {
+    return index >= 0 && index < this.fillCharSymbol.length && this.fillCharSymbol[index] === '#';
+  }
+
+  // 槽内字母按所选选项对应的音标着色；对错仍由底色区分
+  private slotTextColor(index: number): string {
+    if (!this.qAnswered) {
+      return Palette.ink;
+    }
+    const slot = this.fillCharSlot[index];
+    if (slot < 0 || slot >= this.fillSlotTile.length) {
+      return Palette.ink;
+    }
+    const tile = this.fillSlotTile[slot];
+    if (tile < 0 || tile >= this.qOptionSymbols.length) {
+      return Palette.ink;
+    }
+    const symbol = this.qOptionSymbols[tile];
+    return symbol.length > 0 ? phonemeTypeColorFor(symbol) : Palette.ink;
   }
 
   private slotLetter(index: number): string {
@@ -1000,9 +1041,7 @@ export struct PracticeView {
             Text(this.slotLetter(index))
               .fontSize(20)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.qAnswered
-                ? (this.answerWasCorrect() ? Palette.success : Palette.danger)
-                : Palette.ink)
+              .fontColor(this.slotTextColor(index))
               .textAlign(TextAlign.Center)
               .constraintSize({ minWidth: 34, minHeight: 44 })
               .padding({ left: 4, right: 4 })
@@ -1020,7 +1059,11 @@ export struct PracticeView {
             Text(ch)
               .fontSize(24)
               .fontWeight(FontWeight.Medium)
-              .fontColor(Palette.ink)
+              .fontColor(this.fixedCharColor(index))
+              .decoration({
+                type: this.fixedCharSilent(index) ? TextDecorationType.LineThrough : TextDecorationType.None,
+                color: Palette.sub
+              })
               .textAlign(TextAlign.Center)
               .width(26)
               .height(44)

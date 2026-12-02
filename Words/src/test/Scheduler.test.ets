@@ -24,7 +24,6 @@ import {
   alignPhonemeChunks,
   buildPhonemeFillPlan,
   buildQuiz,
-  buildFillPlan,
   buildSoundQuestion,
   buildWordQuestion,
   completeRound,
@@ -42,6 +41,28 @@ import {
   roundsFinishedToday,
   serializeBackup
 } from '../main/ets/logic/Scheduler';
+import { wordPieces } from '../main/ets/logic/PhonemeAlign';
+
+function blankCount(masked: string): number {
+  let count = 0;
+  for (let i = 0; i < masked.length; i++) {
+    if (masked.charAt(i) === '_') {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// 可发音音标块的个数，与出题时的空间预算同口径
+function fillableCount(word: string, ipa: string): number {
+  let count = 0;
+  for (const piece of wordPieces(word, ipa)) {
+    if (!piece.silent) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 function baseState(): AppState {
   const state = createEmptyState();
@@ -300,29 +321,11 @@ export default function schedulerTest() {
       expect(reminderDaysOfWeek(0, false).length).assertEqual(7);
     });
 
-    it('fill_plan_masks_half_but_keeps_first_letter', 0, () => {
-      const plan = buildFillPlan('apple', () => 0.5);
+    it('fill_plan_masks_every_pronounceable_chunk', 0, () => {
+      // apple 有 3 个可发音音标（0.3 上限取整为 0），全部挖空
+      const plan = buildPhonemeFillPlan('apple', '/ˈæp(ə)l/', () => 0.5, 0);
+      expect(plan !== null).assertTrue();
       if (plan === null) {
-        expect(false).assertTrue();
-        return;
-      }
-      expect(plan.maskedWord.length).assertEqual(5);
-      expect(plan.maskedWord.charAt(0)).assertEqual('a');
-      let blanks = 0;
-      for (let i = 0; i < plan.maskedWord.length; i++) {
-        if (plan.maskedWord.charAt(i) === '_') {
-          blanks += 1;
-        }
-      }
-      expect(blanks).assertEqual(3);
-      // 3 个空位 + 1 个干扰项
-      expect(plan.options.length).assertEqual(4);
-    });
-
-    it('fill_options_cover_every_blank', 0, () => {
-      const plan = buildFillPlan('banana', () => 0.5);
-      if (plan === null) {
-        expect(false).assertTrue();
         return;
       }
       let blanks = 0;
@@ -331,57 +334,90 @@ export default function schedulerTest() {
           blanks += 1;
         }
       }
-      const available = plan.options.slice();
-      let missing = 0;
-      for (let i = 0; i < plan.maskedWord.length; i++) {
-        const ch = plan.maskedWord.charAt(i);
-        if (ch !== '_') {
-          continue;
-        }
-        const need = 'banana'.charAt(i);
-        const at = available.indexOf(need);
-        if (at < 0) {
-          missing += 1;
-        } else {
-          available.splice(at, 1);
-        }
+      expect(blanks >= 2).assertTrue();
+      expect(plan.maskSymbols.length).assertEqual(plan.maskedWord.length);
+      expect(plan.optionSymbols.length).assertEqual(plan.options.length);
+      // 每个选项都必须对应一个音标
+      for (const symbol of plan.optionSymbols) {
+        expect(symbol.length > 0).assertTrue();
       }
-      expect(blanks > 0).assertTrue();
-      expect(missing).assertEqual(0);
     });
 
-    it('fill_distractors_stay_within_range', 0, () => {
-      const plan = buildFillPlan('elephant', () => 0.5);
+    it('fill_keeps_at_most_thirty_percent_hints', 0, () => {
+      // 提示块上限 30%：可发音块里至少 70% 要被挖空
+      const ipa = '/ˌedʒuˈkeɪʃ(ə)n/';
+      const total = fillableCount('education', ipa);
+      const plan = buildPhonemeFillPlan('education', ipa, () => 0.99, 0);
+      expect(plan !== null).assertTrue();
       if (plan === null) {
-        expect(false).assertTrue();
         return;
       }
-      let blanks = 0;
-      for (let i = 0; i < plan.maskedWord.length; i++) {
-        if (plan.maskedWord.charAt(i) === '_') {
-          blanks += 1;
-        }
-      }
-      const distractors = plan.options.length - blanks;
-      expect(distractors >= 1).assertTrue();
-      expect(distractors <= Math.ceil(blanks * 0.5)).assertTrue();
+      const blanks = blankCount(plan.maskedWord);
+      expect(total >= 4).assertTrue();
+      expect(blanks >= total - Math.floor(total * 0.3)).assertTrue();
     });
 
-    it('fill_falls_back_for_short_words', 0, () => {
-      expect(buildFillPlan('I') === null).assertTrue();
-      expect(buildFillPlan('a') === null).assertTrue();
-    });
-
-    it('fill_keeps_spaces_and_punctuation', 0, () => {
-      const word = "teacher's desk";
-      const plan = buildFillPlan(word, () => 0.5);
+    it('fill_distractors_are_at_least_three', 0, () => {
+      const plan = buildPhonemeFillPlan('elephant', '/ˈelɪfənt/', () => 0.5, 0);
+      expect(plan !== null).assertTrue();
       if (plan === null) {
-        expect(false).assertTrue();
         return;
       }
-      expect(plan.maskedWord.length).assertEqual(word.length);
-      expect(plan.maskedWord.charAt(7)).assertEqual("'");
-      expect(plan.maskedWord.charAt(9)).assertEqual(' ');
+      expect(plan.options.length - blankCount(plan.maskedWord) >= 3).assertTrue();
+    });
+
+    it('short_words_offer_at_least_six_tiles', 0, () => {
+      // 2–3 个音标的词：正确块 + 干扰块至少 6 个
+      const cat = buildPhonemeFillPlan('cat', '/kæt/', () => 0.5, 0);
+      expect(cat !== null).assertTrue();
+      if (cat !== null) {
+        expect(cat.options.length >= 6).assertTrue();
+      }
+      const dog = buildPhonemeFillPlan('dog', '/dɒɡ/', () => 0.3, 0);
+      expect(dog !== null).assertTrue();
+      if (dog !== null) {
+        expect(dog.options.length >= 6).assertTrue();
+      }
+    });
+
+    it('silent_letters_are_fixed_not_fillable', 0, () => {
+      // listen 的 t 不发音：显示成固定字母，不进选项池
+      const plan = buildPhonemeFillPlan('listen', '/ˈlɪs(ə)n/', () => 0.5, 0);
+      expect(plan !== null).assertTrue();
+      if (plan === null) {
+        return;
+      }
+      expect(plan.maskedWord.includes('t')).assertTrue();
+      expect(plan.options.includes('t')).assertFalse();
+      let silent = 0;
+      for (const symbol of plan.maskSymbols) {
+        if (symbol === '#') {
+          silent += 1;
+        }
+      }
+      expect(silent > 0).assertTrue();
+    });
+
+    // 练得越熟提示越少：同一个词先易后难
+    it('hints_shrink_as_the_word_is_practised', 0, () => {
+      let easy = 0;
+      let hard = 0;
+      const fresh = buildPhonemeFillPlan('comfortable', '/ˈkʌmftəbl/', () => 0.9, 0);
+      const practised = buildPhonemeFillPlan('comfortable', '/ˈkʌmftəbl/', () => 0.9, 5);
+      if (fresh !== null && practised !== null) {
+        for (let i = 0; i < fresh.maskedWord.length; i++) {
+          if (fresh.maskedWord.charAt(i) !== '_' && fresh.maskSymbols[i] !== '#') {
+            easy += 1;
+          }
+        }
+        for (let i = 0; i < practised.maskedWord.length; i++) {
+          if (practised.maskedWord.charAt(i) !== '_' && practised.maskSymbols[i] !== '#') {
+            hard += 1;
+          }
+        }
+      }
+      expect(easy >= hard).assertTrue();
+      expect(hard).assertEqual(0);
     });
 
     it('spelling_question_uses_fill_tiles', 0, () => {
@@ -394,9 +430,14 @@ export default function schedulerTest() {
       expect(question.type).assertEqual('spelling');
       expect(question.maskedWord !== undefined).assertTrue();
       if (question.maskedWord !== undefined) {
-        expect(question.maskedWord).assertEqual('c__');
+        expect(question.maskedWord).assertEqual('___');
+        expect(question.maskSymbols !== undefined).assertTrue();
+        expect(question.maskSymbols !== undefined && question.maskSymbols.length).assertEqual(3);
       }
-      expect(question.options.length >= 3).assertTrue();
+      expect(question.options.length >= 6).assertTrue();
+      expect(question.optionSymbols !== undefined).assertTrue();
+      expect(question.optionSymbols !== undefined && question.optionSymbols.length)
+        .assertEqual(question.options.length);
     });
 
     it('fill_retry_keeps_mask_and_tile_count', 0, () => {
@@ -445,7 +486,7 @@ export default function schedulerTest() {
     });
 
     it('phoneme_fill_adds_confusable_distractors', 0, () => {
-      const plan = buildPhonemeFillPlan('cat', '/kæt/', () => 0.5);
+      const plan = buildPhonemeFillPlan('cat', '/kæt/', () => 0.5, 0);
       expect(plan !== null).assertTrue();
       if (plan !== null) {
         expect(plan.maskedWord).assertEqual('___');
@@ -460,7 +501,7 @@ export default function schedulerTest() {
           }
         }
         expect(cCount).assertEqual(1);
-        expect(plan.options.length > 3).assertTrue();
+        expect(plan.options.length >= 6).assertTrue();
       }
       // 单音标词不做分块
       expect(buildPhonemeFillPlan('a', '/ə/')).assertEqual(null);
