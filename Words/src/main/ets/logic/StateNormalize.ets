@@ -87,6 +87,10 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.nearingPercent) {
       state.settings.nearingPercent = 85;
     }
+    // 旧存档没有毕业天数：沿用原来的 3 天
+    if (!state.settings.graduateDays) {
+      state.settings.graduateDays = 3;
+    }
     if (!state.settings.uiLanguage) {
       state.settings.uiLanguage = 'en';
     }

@@ -2,6 +2,7 @@ import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
 import { graduatedOf, itemStateOf, requiredTypes } from './Score';
 import { nearingGraduation, nearingThresholdOf } from './TodayPool';
+import { graduateDaysOf } from './Graduation';
 import { frozenKeys } from './SpecMark';
 import {
   SPOT_PER_ROUND,
@@ -361,10 +362,11 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const pendingGraduation: ItemState[] = [];
   const restUntouched: ItemState[] = [];
   const nearingThreshold = nearingThresholdOf(state);
+  const requiredDays = graduateDaysOf(state.settings);
   for (const item of untouched) {
     const wordScores = scoresByKey.get(item.wordKey);
     if (nearingGraduation(item, wordScores === undefined ? [] : wordScores, ctx.disabledTypes,
-      nearingThreshold)) {
+      nearingThreshold, requiredDays)) {
       pendingGraduation.push(item);
     } else {
       restUntouched.push(item);

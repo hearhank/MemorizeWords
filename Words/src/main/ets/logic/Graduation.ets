@@ -1,10 +1,27 @@
-import { AppState, GraduatedWord, ItemState } from '../model/Models';
+import { AppState, GraduatedWord, ItemState, Settings } from '../model/Models';
 import { allRequiredPassed, allTypesNA, emptyRoundScore, ensureItemState, graduatedOf, itemStateOf, roundScoreOf, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 毕业需要 3 个答对日：当天答对 +1，超过 1 天没答对 -1，同一天只算一次
+// 毕业需要的答对天数（默认值）：当天答对 +1，连续断档超过宽容天数 -1，同一天只算一次
 export const GRADUATE_STUDY_DAYS: number = 3;
+export const GRADUATE_DAYS_MIN: number = 1;
+export const GRADUATE_DAYS_MAX: number = 10;
+export const GRADUATE_DAYS_STEP: number = 1;
+
+// 毕业天数由用户在设置里调，越界取边界；旧存档读默认值
+export function graduateDaysOf(settings: Settings): number {
+  const value = settings.graduateDays;
+  if (value === undefined) {
+    return GRADUATE_STUDY_DAYS;
+  }
+  return Math.min(GRADUATE_DAYS_MAX, Math.max(GRADUATE_DAYS_MIN, Math.floor(value)));
+}
+
+// 断档宽容天数 = 毕业天数的 1/3：默认 3 天 → 宽容 1 天，与旧行为一致
+export function graceDaysOf(settings: Settings): number {
+  return Math.round(graduateDaysOf(settings) / 3);
+}
 
 // 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
@@ -82,7 +99,7 @@ export function syncGraduation(
     word.fiveTypesDoneAt = now;
   }
   // 全题型 N/A 只用于放行「题型条件」，天数与轮次优势不能豁免
-  if (passDays >= GRADUATE_STUDY_DAYS && roundAdvantage) {
+  if (passDays >= graduateDaysOf(state.settings) && roundAdvantage) {
     word.graduated = 1;
     word.graduatedAt = now;
     word.pendingRecheck = 0;
@@ -163,11 +180,12 @@ function prevDayKeyOf(day: string): string {
   return `${d.getFullYear()}-${mm}-${ddd}`;
 }
 
-// 学习天数衰减：宽容一天。
-// 只有「连续两个自然日都没答对」才扣 1；单天没回答、单天答错都不扣。
+// 学习天数衰减：宽容天数为毕业天数的 1/3（默认 3 天 → 宽容 1 天）。
+// 只有「连续没答对的天数超过宽容值」才扣 1；宽容天数以内没回答、单天答错都不扣。
 // noPassStreak 记连续没答对的完整天数：今天答对清零，昨天答对置 1，其余累加。
 // lastDecayDay 保证同一自然日只执行一次。
 export function decayStudyDays(state: AppState, userId: string, day: string, prevDay: string): void {
+  const graceDays = graceDaysOf(state.settings);
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
@@ -184,7 +202,7 @@ export function decayStudyDays(state: AppState, userId: string, day: string, pre
     } else {
       const streak = (item.noPassStreak === undefined ? 0 : item.noPassStreak) + 1;
       item.noPassStreak = streak;
-      if (streak >= 2) {
+      if (streak > graceDays) {
         if (item.passDays > 0) {
           item.passDays -= 1;
         } else if (item.lastPassDay !== '') {

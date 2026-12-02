@@ -6,7 +6,8 @@ import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
-import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
+import { GRADUATE_DAYS_MAX, GRADUATE_DAYS_MIN, GRADUATE_DAYS_STEP, SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP,
+  dailySpotQuota, graceDaysOf, graduateDaysOf } from '../logic/Graduation';
 import { NEARING_PERCENT_DEFAULT, NEARING_PERCENT_MAX, NEARING_PERCENT_MIN, NEARING_PERCENT_STEP } from '../logic/TodayPool';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
@@ -60,6 +61,7 @@ export struct SettingsView {
   @State phonemesPerDay: number = 3;
   @State spotRatio: number = 20;
   @State nearingPercent: number = 85;
+  @State graduateDays: number = 3;
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
@@ -275,6 +277,7 @@ export struct SettingsView {
     this.spotRatio = cfg.spotRatio;
     const percent = this.store.state.settings.nearingPercent;
     this.nearingPercent = percent === undefined ? NEARING_PERCENT_DEFAULT : percent;
+    this.graduateDays = graduateDaysOf(this.store.state.settings);
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
@@ -480,6 +483,9 @@ export struct SettingsView {
     if (kind === 'nearing') {
       return `${this.nearingPercent}%`;
     }
+    if (kind === 'graduateDays') {
+      return `${this.graduateDays}`;
+    }
     return `${this.phonemesPerDay}`;
   }
 
@@ -541,6 +547,14 @@ export struct SettingsView {
         this.nearingPercent = value;
         this.saveNearingPercent(value);
       }
+      return;
+    }
+    if (kind === 'graduateDays') {
+      const value = this.graduateDays + delta * GRADUATE_DAYS_STEP;
+      if (value >= GRADUATE_DAYS_MIN && value <= GRADUATE_DAYS_MAX) {
+        this.graduateDays = value;
+        this.saveGraduateDays(value);
+      }
     }
   }
 
@@ -558,6 +572,21 @@ export struct SettingsView {
     const next = this.store.settings();
     next.nearingPercent = value;
     this.saveSettings(next);
+  }
+
+  // 毕业所需答对天数：全局设置，对所有学习者生效
+  private saveGraduateDays(value: number): void {
+    this.graduateDays = value;
+    const next = this.store.settings();
+    next.graduateDays = value;
+    this.saveSettings(next);
+  }
+
+  // 毕业天数与断档宽限直接挂钩：宽限天数取毕业天数的 1/3
+  private graduateHint(): string {
+    const grace = graceDaysOf(this.store.state.settings);
+    return this.t(`${this.graduateDays} correct days to graduate. Missing ${grace} days in a row costs nothing.`,
+      `${this.graduateDays} 个答对日毕业；连续 ${grace} 天没答对不扣天数。`);
   }
 
   // 把比例换算成实际额度：min(2 × 轮数, ceil(比例 × 每轮词 × 轮数))
@@ -1289,7 +1318,13 @@ export struct SettingsView {
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Spot-check ratio', '抽查比例') })
             this.stepper(this.t('Share of cards to check', '抽查占比'), 'spotRatio')
+            this.stepper(this.t('Correct days to graduate', '毕业所需答对天数'), 'graduateDays')
             this.stepper(this.t('Nearly-done threshold', '待毕业阈值'), 'nearing')
+            Text(this.graduateHint())
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
+              .width('100%')
             Text(this.spotQuotaHint())
               .fontSize(11)
               .fontColor(Palette.sub)

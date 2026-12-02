@@ -1,7 +1,7 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
 import { emptyRoundScore, roundScoreOf, requiredTypes, RoundScore } from './Score';
-import { GRADUATE_STUDY_DAYS } from './Graduation';
+import { graduateDaysOf } from './Graduation';
 import { PHONEME_MAX_SCORE } from './PhonemePlan';
 import { userLibraries } from './Scheduler';
 
@@ -70,7 +70,7 @@ export function nearingThresholdOf(state: AppState): number {
 // 而差一天（只有 1 个通过日）只有 83.3%，于是「>90%」恰好等价于「只差最后一天」。
 // scores 由调用方按词分组传入：逐条 filter 全表会让池子大时退化成 O(n²)
 function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled: string[],
-  threshold: number): number {
+  threshold: number, requiredDays: number): number {
   const required = requiredTypes(scores, disabled);
   if (required.length === 0) {
     return 0;
@@ -84,7 +84,7 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
   }
   const days = item && item.passDays > 0 ? item.passDays : 0;
   const typePart = passed / required.length;
-  const dayPart = Math.min(1, days / GRADUATE_STUDY_DAYS);
+  const dayPart = Math.min(1, days / requiredDays);
   const raw = clamp01(TYPE_WEIGHT * typePart + DAY_WEIGHT * dayPart);
   // 成功轮次不占优时封顶到阈值：保证这类词不会误入待满日。
   // 没有失败记录（fail = 0）不算不占优 —— 否则新字段上线后旧数据全部被封顶
@@ -95,8 +95,8 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
 
 // 「将毕业」判定：抽卡与首页指标共用这一个口径，避免两处阈值跑偏
 export function nearingGraduation(item: ItemState, scores: TypeScore[], disabled: string[],
-  threshold: number): boolean {
-  return wordProgress(item, scores, disabled, threshold) > threshold;
+  threshold: number, requiredDays: number): boolean {
+  return wordProgress(item, scores, disabled, threshold, requiredDays) > threshold;
 }
 
 function entryId(kind: ItemKind, key: string): string {
@@ -200,8 +200,9 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       continue;
     }
     const threshold = nearingThresholdOf(state);
+    const requiredDays = graduateDaysOf(state.settings);
     const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled,
-      threshold);
+      threshold, requiredDays);
     push({
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
@@ -255,12 +256,13 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
   const spread = emptyProgressSpread();
   const scoresByKey = groupScoresByWord(state, userId);
   const threshold = nearingThresholdOf(state);
+  const requiredDays = graduateDaysOf(state.settings);
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
     }
     const scores = scoresOfWord(scoresByKey, item.wordKey);
-    const progress = wordProgress(item, scores, disabled, threshold);
+    const progress = wordProgress(item, scores, disabled, threshold, requiredDays);
     spread.buckets[progressBucketIndex(progress)] += 1;
     spread.total += 1;
     if (progress > threshold) {
@@ -288,12 +290,13 @@ export function isWeak(entry: PoolEntry): boolean {
 export function weakCount(state: AppState, userId: string, disabled: string[]): number {
   const scoresByKey = groupScoresByWord(state, userId);
   const threshold = nearingThresholdOf(state);
+  const requiredDays = graduateDaysOf(state.settings);
   let count = 0;
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
     }
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold);
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold, requiredDays);
     if (weakItemOf(item, progress, threshold)) {
       count += 1;
     }
@@ -310,13 +313,14 @@ interface WeakPick {
 export function weakWordKeys(state: AppState, userId: string, disabled: string[], limit: number): string[] {
   const scoresByKey = groupScoresByWord(state, userId);
   const threshold = nearingThresholdOf(state);
+  const requiredDays = graduateDaysOf(state.settings);
   const picked: WeakPick[] = [];
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
     }
     const rounds: RoundScore = roundScoreOf(item);
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold);
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold, requiredDays);
     if (!weakItemOf(item, progress, threshold)) {
       continue;
     }

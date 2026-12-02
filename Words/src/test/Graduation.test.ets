@@ -2,6 +2,8 @@ import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, recordRoundOutcome, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
 import {
+  GRADUATE_DAYS_MAX,
+  GRADUATE_DAYS_MIN,
   GRADUATE_STUDY_DAYS,
   SPOT_INTERVAL_MS,
   applyRecheckResult,
@@ -9,6 +11,8 @@ import {
   checksToday,
   dailySpotQuota,
   decayStudyDays,
+  graduateDaysOf,
+  graceDaysOf,
   settleAndGraduate,
   sortSpotCandidates,
   spotBacklog,
@@ -135,6 +139,44 @@ export default function graduationTest() {
       expect(graduated).assertTrue();
       expect(mustGraduated(state, 'cat').graduated).assertEqual(1);
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    // 毕业天数由设置决定：5 天时第 4 天不毕业、第 5 天毕业
+    it('graduation_days_follow_settings', 0, () => {
+      const state = createEmptyState();
+      state.settings.graduateDays = 5;
+      const item = addItem(state, 'cat', 4);
+      passAllTypes(state, 'cat', DAY);
+      expect(syncGraduation(state, USER, 'cat', [], 1000)).assertFalse();
+      item.passDays = 5;
+      expect(syncGraduation(state, USER, 'cat', [], 2000)).assertTrue();
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    // 越界值一律钳到边界，旧存档读默认值
+    it('clamps_graduation_days_setting', 0, () => {
+      const state = createEmptyState();
+      state.settings.graduateDays = 99;
+      expect(graduateDaysOf(state.settings)).assertEqual(GRADUATE_DAYS_MAX);
+      state.settings.graduateDays = 0;
+      expect(graduateDaysOf(state.settings)).assertEqual(GRADUATE_DAYS_MIN);
+      state.settings.graduateDays = undefined;
+      expect(graduateDaysOf(state.settings)).assertEqual(GRADUATE_STUDY_DAYS);
+    });
+
+    // 断档宽容天数 = 毕业天数的 1/3：6 天 → 宽容 2 天，第 3 天才扣
+    it('grace_days_follow_graduation_days', 0, () => {
+      const state = createEmptyState();
+      state.settings.graduateDays = 6;
+      expect(graceDaysOf(state.settings)).assertEqual(2);
+      const item = addItem(state, 'cat', 3);
+      decayStudyDays(state, USER, '2026-01-02', '2026-01-01');
+      expect(item.passDays).assertEqual(3);
+      decayStudyDays(state, USER, '2026-01-03', '2026-01-02');
+      expect(item.passDays).assertEqual(3);
+      expect(item.noPassStreak === undefined ? -1 : item.noPassStreak).assertEqual(2);
+      decayStudyDays(state, USER, '2026-01-04', '2026-01-03');
+      expect(item.passDays).assertEqual(2);
     });
 
     // 宽容一天：昨天答对、今天还没答对不扣
