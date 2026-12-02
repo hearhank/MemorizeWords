@@ -78,6 +78,8 @@ export struct SettingsView {
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 选中的试听词：默认前三，覆盖辅音、卷舌、元音三类差异
   @State previewPicked: string[] = ['schedule', 'car', 'tomato'];
+  // 设备缺目标口音的语音包时，这里提示实际用哪种语言在读
+  @State accentNote: string = '';
   @State showMeaningCn: boolean = false;
   @State autoSpeak: boolean = true;
   @State resetUserConfirm: boolean = false;
@@ -195,6 +197,36 @@ export struct SettingsView {
     AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user),
       this.ipaAccent === 'us' ? 'en-US' : 'en-GB');
     AudioFacade.speak(this.previewPicked.join(', '));
+    this.scheduleAccentNote();
+  }
+
+  // 引擎是异步创建的，稍等一下再读实际语言
+  private scheduleAccentNote(): void {
+    setTimeout(() => {
+      this.refreshAccentNote();
+    }, 1200);
+  }
+
+  private refreshAccentNote(): void {
+    const actual = AudioFacade.currentLanguage();
+    if (actual.length === 0 || !AudioFacade.accentMismatch()) {
+      this.accentNote = '';
+      return;
+    }
+    const want = this.ipaAccent === 'us' ? this.t('American', '美式') : this.t('British', '英式');
+    this.accentNote = this.t(
+      `No ${want} voice pack on this device; reading with ${actual} instead.`,
+      `本机没有${want}语音包，实际用 ${actual} 朗读。`);
+  }
+
+  private downloadAccentVoice(): void {
+    const language = this.ipaAccent === 'us' ? 'en-US' : 'en-GB';
+    AudioFacade.installVoiceFor(language).then((ok: boolean) => {
+      this.onToast(ok
+        ? this.t('Voice pack ready', '语音包已就绪')
+        : this.t('This device has no voice pack for that accent', '本机没有该口音的语音包'));
+      this.scheduleAccentNote();
+    });
   }
 
   private isPreviewPicked(word: string): boolean {
@@ -239,6 +271,7 @@ export struct SettingsView {
       AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user),
         accent === 'us' ? 'en-US' : 'en-GB');
     }
+    this.scheduleAccentNote();
   }
 
   // 开启后卡片释义优先显示中文；关闭时全部保持英文
@@ -1405,6 +1438,20 @@ export struct SettingsView {
                 .maxLines(3)
             }
             .width('100%')
+            if (this.accentNote.length > 0) {
+              Column({ space: 6 }) {
+                Text(this.accentNote)
+                  .fontSize(11)
+                  .fontColor(Palette.danger)
+                  .width('100%')
+                AppButton({
+                  label: this.t('Download the voice pack', '下载该口音语音包'),
+                  isEnabled: !this.audioBusy,
+                  onTap: () => this.downloadAccentVoice()
+                })
+              }
+              .width('100%')
+            }
             Text(this.t('Words without an American transcription keep the British one.',
               '没有美式音标的单词会继续显示英式音标。'))
               .fontSize(11)

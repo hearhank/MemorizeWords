@@ -40,4 +40,17 @@ export class AudioFacade {
   static englishVoices(): Promise<TtsVoice[]> {
     return TtsService.englishVoices();
   }
+
+  // 设备缺当前口音的语音包时，用实际语言与目标语言不一致来暴露
+  static accentMismatch(): boolean {
+    return TtsService.get().accentMismatch();
+  }
+
+  static currentLanguage(): string {
+    return TtsService.get().currentLanguage();
+  }
+
+  static installVoiceFor(language: string): Promise<boolean> {
+    return TtsService.get().installVoiceFor(language);
+  }
 }

@@ -63,6 +63,8 @@ export class TtsService {
   private activePerson: number = -1;
   // 口音跟随设置：音标是英式体系，发音也优先英式；设备没 en-GB 才回退 en-US
   private requestedLanguage: string = 'en-GB';
+  // 回退重试时实际用于创建的语言；不覆盖 requestedLanguage，否则用户的英式选择会被永久抛掉
+  private createLanguage: string = '';
   private activeLanguage: string = '';
   private rate: number = 1.0;
 
@@ -105,6 +107,8 @@ export class TtsService {
     }
     this.requestedPerson = target;
     this.requestedLanguage = lang;
+    // 用户重新选了口音：清掉之前的回退，重新试一次目标语言
+    this.createLanguage = '';
     const engine = this.engine;
     this.engine = null;
     this.activePerson = -1;
@@ -123,6 +127,19 @@ export class TtsService {
   // 当前引擎实际使用的音色语言；空串表示尚未创建
   currentLanguage(): string {
     return this.activeLanguage;
+  }
+
+  // 用户选的不是这个语言：设备上缺该口音的语音包，引擎拿别的英文音色顶替了
+  accentMismatch(): boolean {
+    if (this.activeLanguage.length === 0 || this.requestedLanguage.length === 0) {
+      return false;
+    }
+    return !this.activeLanguage.toLowerCase().startsWith(this.requestedLanguage.toLowerCase());
+  }
+
+  // 创建设备时优先用的语言：回退期间用回退值，否则用用户选的
+  private effectiveLanguage(): string {
+    return this.createLanguage.length > 0 ? this.createLanguage : this.requestedLanguage;
   }
 
   // 供设置页展示可选音色；只要可用或可下载的英文音色，并按 person 去重
@@ -177,20 +194,20 @@ export class TtsService {
           this.preferredPerson = chosen.person;
           this.createWithPerson(chosen.person, chosen.language, attempt);
         } else {
-          this.createWithPerson(this.preferredPerson, this.requestedLanguage, attempt);
+          this.createWithPerson(this.preferredPerson, this.effectiveLanguage(), attempt);
         }
       })
       .catch((error: BusinessError) => {
         if (attempt !== this.createAttempt) {
           return;
         }
-        this.createWithPerson(this.preferredPerson, this.requestedLanguage, attempt);
+        this.createWithPerson(this.preferredPerson, this.effectiveLanguage(), attempt);
       });
   }
 
   // 口音优先：目标语言已安装 → 目标语言可下载 → 任意英文已安装 → 任意英文
   private pickVoice(voices: textToSpeech.VoiceInfo[]): textToSpeech.VoiceInfo | null {
-    const lang = this.requestedLanguage.toLowerCase();
+    const lang = this.effectiveLanguage().toLowerCase();
     if (this.requestedPerson > 0) {
       for (const voice of voices) {
         if (voice.person === this.requestedPerson &&
@@ -260,6 +277,8 @@ export class TtsService {
         this.activeLanguage = language;
         this.creating = false;
         this.markAvailable();
+        hilog.info(DOMAIN, TAG, 'engine ready lang=%{public}s requested=%{public}s person=%{public}d',
+          language, this.requestedLanguage, person);
         try {
           engine.setListener(listener);
         } catch (error) {
@@ -286,10 +305,11 @@ export class TtsService {
         this.creating = false;
         hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
         reportError('media', 'tts-engine', `${error.code} ${error.message}`);
-        // 英式音色不可用：退回美式再试一次，避免从此没有声音
-        if (this.requestedLanguage !== 'en-US') {
+        // 英式音色不可用：用美式顶替重试，但保留用户选择的 requestedLanguage，
+        // 下次 configure 仍会重试英式；同时把实际语言暴露出去给设置页提示
+        if (this.effectiveLanguage() !== 'en-US') {
           hilog.warn(DOMAIN, TAG, 'requested accent unavailable, falling back to en-US');
-          this.requestedLanguage = 'en-US';
+          this.createLanguage = 'en-US';
           this.requestedPerson = 0;
           this.preferredPerson = 8;
           this.ensure();
@@ -488,9 +508,9 @@ export class TtsService {
       }
       hilog.warn(DOMAIN, TAG, 'create engine timeout');
       this.creating = false;
-      // 超时同样按口音回退，否则英式设备上会一直卡在创建失败
-      if (this.requestedLanguage !== 'en-US') {
-        this.requestedLanguage = 'en-US';
+      // 超时同样按口音回退，但不动 requestedLanguage
+      if (this.effectiveLanguage() !== 'en-US') {
+        this.createLanguage = 'en-US';
         this.requestedPerson = 0;
         this.preferredPerson = 8;
         this.ensure();
@@ -567,57 +587,93 @@ export class TtsService {
         return false;
       }
       this.preferredPerson = target.person;
-      if (target.status === 'INSTALLED') {
-        this.markAvailable();
-        this.ensure();
-        return true;
-      }
-      const voice = target;
-      const installed = await new Promise<boolean>((resolve: (value: boolean) => void) => {
-        let timer: number = -1;
-        let settled: boolean = false;
-        const done = (ok: boolean): void => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          if (timer !== -1) {
-            clearTimeout(timer);
-            timer = -1;
-          }
-          resolve(ok);
-        };
-        // 下载卡住时按失败处理，否则排队请求的锁会一直占着
-        timer = setTimeout(() => {
-          hilog.warn(DOMAIN, TAG, 'voice download timeout');
-          done(false);
-        }, VOICE_INSTALL_TIMEOUT_MS);
-        textToSpeech.downloadVoice({
-          requestId: 'memorize-voice-download',
-          language: voice.language,
-          person: voice.person,
-          style: voice.style
-        }, (err: BusinessError, data: textToSpeech.DownloadResponse) => {
-          if (err) {
-            done(false);
-            return;
-          }
-          data.on('complete', () => {
-            done(true);
-          });
-          data.on('error', () => {
-            done(false);
-          });
-        });
-      });
-      if (installed) {
-        this.markAvailable();
-        this.ensure();
-      }
-      return installed;
+      return this.installPicked(target);
     } catch (error) {
       return false;
     }
+  }
+
+  // 按口音下载语音包：设置页在 accentMismatch() 为真时用它把缺的那套装上
+  async installVoiceFor(language: string): Promise<boolean> {
+    try {
+      const voices = await textToSpeech.listVoices({ requestId: 'memorize-voice-accent', online: 1 });
+      const lang = language.toLowerCase();
+      let target: textToSpeech.VoiceInfo | null = null;
+      for (const voice of voices) {
+        if (voice.language.toLowerCase().startsWith(lang) && voice.status === 'INSTALLED') {
+          target = voice;
+          break;
+        }
+      }
+      if (target === null) {
+        for (const voice of voices) {
+          if (voice.language.toLowerCase().startsWith(lang)) {
+            target = voice;
+            break;
+          }
+        }
+      }
+      if (target === null) {
+        hilog.warn(DOMAIN, TAG, 'no voice for %{public}s', language);
+        return false;
+      }
+      this.preferredPerson = target.person;
+      return this.installPicked(target);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // 已安装则直接重建引擎，否则下载后再重建
+  private async installPicked(target: textToSpeech.VoiceInfo): Promise<boolean> {
+    if (target.status === 'INSTALLED') {
+      this.markAvailable();
+      this.ensure();
+      return true;
+    }
+    const voice = target;
+    const installed = await new Promise<boolean>((resolve: (value: boolean) => void) => {
+      let timer: number = -1;
+      let settled: boolean = false;
+      const done = (ok: boolean): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (timer !== -1) {
+          clearTimeout(timer);
+          timer = -1;
+        }
+        resolve(ok);
+      };
+      // 下载卡住时按失败处理，否则排队请求的锁会一直占着
+      timer = setTimeout(() => {
+        hilog.warn(DOMAIN, TAG, 'voice download timeout');
+        done(false);
+      }, VOICE_INSTALL_TIMEOUT_MS);
+      textToSpeech.downloadVoice({
+        requestId: 'memorize-voice-download',
+        language: voice.language,
+        person: voice.person,
+        style: voice.style
+      }, (err: BusinessError, data: textToSpeech.DownloadResponse) => {
+        if (err) {
+          done(false);
+          return;
+        }
+        data.on('complete', () => {
+          done(true);
+        });
+        data.on('error', () => {
+          done(false);
+        });
+      });
+    });
+    if (installed) {
+      this.markAvailable();
+      this.ensure();
+    }
+    return installed;
   }
 
   // 保留旧入口：自动挑一个英文音色
