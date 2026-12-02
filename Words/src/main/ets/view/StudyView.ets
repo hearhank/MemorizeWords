@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, normWord, recallSecondsOf, todayKey } from '../model/Models';
+import { ItemKind, ipaFor, normWord, recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme } from '../data/PhonemeData';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
@@ -23,6 +23,8 @@ export struct StudyView {
   // 音标打散：展开成独立音标块逐个查看
   @State ipaExpanded: boolean = false;
   @State meaningOverflow: boolean = false;
+  // 设置变更（切口音、改语言）要重建音标：学习卡的 ipa 是开卡时的快照
+  @StorageProp('stateRev') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   @State finished: boolean = false;
   // 学完后先进入闭眼回想的倒计时，再提示进入练习
@@ -49,6 +51,15 @@ export struct StudyView {
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
+  }
+
+  // 音标跟当前口音走：卡片自带的 ipa 是开卡时的快照，切口音后发音变了而音标不变
+  private displayIpa(): string {
+    const entry = findEntry(this.store.state, normWord(this.cardKey));
+    if (entry !== undefined) {
+      return ipaFor(entry, this.store.settings().ipaAccent);
+    }
+    return this.cardIpa;
   }
 
   // 单词配图：只有配了简笔画的单词才显示，音标卡不显示
@@ -366,7 +377,7 @@ export struct StudyView {
                   if (this.isWordCard) {
                     WordLine({
                       word: this.cardWord,
-                      ipa: this.cardIpa,
+                      ipa: this.displayIpa(),
                       expanded: this.ipaExpanded,
                       onToggle: (expanded: boolean) => {
                         this.ipaExpanded = expanded;
@@ -393,9 +404,9 @@ export struct StudyView {
               .width('100%')
 
               // 音标卡没有音标行，固定占位，保证和单词卡的高度、位置一致
-              if (this.cardIpa.length > 0) {
+              if (this.displayIpa().length > 0) {
                 IpaLine({
-                  ipa: this.cardIpa,
+                  ipa: this.displayIpa(),
                   expanded: this.ipaExpanded,
                   onToggle: (expanded: boolean) => {
                     this.ipaExpanded = expanded;

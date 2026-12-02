@@ -40,10 +40,4 @@ export class AudioFacade {
   static englishVoices(): Promise<TtsVoice[]> {
     return TtsService.englishVoices();
   }
-
-  // 设置页试听：先按当前滑杆值配一次音色，再读一句固定文本
-  static previewVoice(rate: number, person: number, text: string): void {
-    TtsService.get().configure(rate, person);
-    TtsService.get().speak(text);
-  }
 }

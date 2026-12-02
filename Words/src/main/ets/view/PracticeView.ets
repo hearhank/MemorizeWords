@@ -486,6 +486,15 @@ export struct PracticeView {
     AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.qPhoneme);
   }
 
+  // 题干里的音标提示跟当前口音走：题目是早先生成的，切口音后 hint 会停在旧写法
+  private displayHint(): string {
+    if (!this.qHint.startsWith('/')) {
+      return this.qHint;
+    }
+    const entry = findEntry(this.store.state, normWord(this.qKey));
+    return entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.qHint;
+  }
+
   private promptPhonemeText(): string {
     return this.qPhoneme.length > 0 ? displayPhoneme(this.qPhoneme) : this.qPrompt;
   }
@@ -860,8 +869,8 @@ export struct PracticeView {
                 .textAlign(TextAlign.Center)
                 .lineHeight(32)
                 .width('100%')
-              if (this.qHint.length > 0) {
-                Text(this.qHint)
+              if (this.displayHint().length > 0) {
+                Text(this.displayHint())
                   .fontSize(16)
                   .fontColor(Palette.sub)
                   .textAlign(TextAlign.Center)
