@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme, phonemeFontSize,
-  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
+  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
@@ -69,10 +69,6 @@ export struct SoundPracticeView {
   private detailDescription(): string {
     const info = this.detailInfo();
     return info ? info.description : '';
-  }
-
-  private detailUsNote(): string {
-    return phonemeUsNote(this.currentSymbol());
   }
 
   private detailSpellings(): string[] {
@@ -375,16 +371,6 @@ export struct SoundPracticeView {
             .fontColor(Palette.sub)
             .textAlign(TextAlign.Center)
             .width('100%')
-
-          if (this.detailUsNote().length > 0) {
-            Text(this.detailUsNote())
-              .fontSize(12)
-              .fontColor(Palette.sub)
-              .textAlign(TextAlign.Center)
-              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-              .backgroundColor(Palette.surface)
-              .borderRadius(8)
-          }
 
           if (this.detailTip().length > 0) {
             Column({ space: 6 }) {

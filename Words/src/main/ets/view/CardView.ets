@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry, letterNameForPhoneme } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayPhoneme, phonemeFontSize,
-  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
+  phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
 import { userLibraries, findEntry } from '../logic/Scheduler';
@@ -293,10 +293,6 @@ export struct CardView {
   private spellings(): string[] {
     const info = this.phoneme();
     return info ? info.spellings : [];
-  }
-
-  private usNote(): string {
-    return this.isSoundCard() ? phonemeUsNote(this.cardKey) : '';
   }
 
   // 该音标恰好是某个字母的读音时（如 /eɪ/ 是 A），在音标卡上显示这个字母
@@ -793,16 +789,6 @@ export struct CardView {
         .fontColor(Palette.sub)
         .textAlign(TextAlign.Center)
         .width('100%')
-
-      if (this.usNote().length > 0) {
-        Text(this.usNote())
-          .fontSize(12)
-          .fontColor(Palette.sub)
-          .textAlign(TextAlign.Center)
-          .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-          .backgroundColor(Palette.bg)
-          .borderRadius(8)
-      }
 
       if (this.spellings().length > 0) {
         Column({ space: 6 }) {

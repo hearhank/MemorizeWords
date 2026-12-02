@@ -132,11 +132,8 @@ export function phonemeTip(symbol: string, zh: boolean): string {
 }
 
 export function displayPhoneme(symbol: string): string {
-  const us = symbolUsOf(symbol);
-  if (us !== symbol) {
-    return `/${symbol}·${us}/`;
-  }
-  return `/${symbol}/`;
+  // 统一美式写法：əʊ→oʊ、ɒ→ɑː、ɜː→ɝ 等，不再并列显示
+  return `/${symbolUsOf(symbol)}/`;
 }
 
 // 对应的美式符号；没有差异时返回英式本身
@@ -592,38 +589,6 @@ export function ipaNeedsNotationReview(ipa: string, word: string = ''): boolean 
   return /oʊ|ɝ|ɚ/.test(ipa);
 }
 
-// 美式音标写法备注；与英式写法相同的音标返回空串
-export function phonemeUsNote(symbol: string): string {
-  if (symbol === 'e') {
-    return 'US: /ɛ/';
-  }
-  if (symbol === 'ɒ') {
-    return 'US: /ɑː/';
-  }
-  if (symbol === 'ɔː') {
-    return 'US: /ɔː/ (often /ɑː/)';
-  }
-  if (symbol === 'ɜː') {
-    return 'US: /ɝ/ (or /ɜr/)';
-  }
-  if (symbol === 'ə') {
-    return 'US: /ə/; stressed /ɚ/';
-  }
-  if (symbol === 'əʊ') {
-    return 'US: /oʊ/';
-  }
-  if (symbol === 'ɪə') {
-    return 'US: /ɪr/';
-  }
-  if (symbol === 'eə') {
-    return 'US: /er/';
-  }
-  if (symbol === 'ʊə') {
-    return 'US: /ʊr/';
-  }
-  return '';
-}
-
 function normalizeIpa(ipa: string): string {
   // 保留 ˈ ˌ 和空格：它们是音节 / 词与词之间的边界，不能让双字符音标跨过去匹配。
   // 例如 outside /ˌaʊtˈsaɪd/ 去掉重音后会变成 aʊtsaɪd，t + s 会被误判成 /ts/。
@@ -683,7 +648,12 @@ export function ipaSegments(ipa: string): IpaSegment[] {
       }
     }
     if (matched.length > 0) {
-      segments.push({ text: text.substring(i, i + matched.length), symbol: matched });
+      // 界面统一美式写法：əʊ→oʊ、ɒ→ɑː、ɜː→ɝ
+      const us = symbolUsOf(matched);
+      segments.push({
+        text: us !== matched ? us : text.substring(i, i + matched.length),
+        symbol: matched
+      });
       i += matched.length;
     } else {
       const ch = text.charAt(i);

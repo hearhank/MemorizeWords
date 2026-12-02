@@ -13,8 +13,7 @@ import {
   phonemeGroupColor,
   phonemeBgFor,
   phonemeSampleWord,
-  phonemeTip,
-  phonemeUsNote
+  phonemeTip
 } from '../main/ets/data/PhonemeData';
 
 export default function phonemeTest() {
@@ -232,13 +231,6 @@ export default function phonemeTest() {
       expect(phonemeTip('not-a-symbol', true)).assertEqual('');
     });
 
-    it('notes_us_notation_only_when_it_differs', 0, () => {
-      expect(phonemeUsNote('əʊ')).assertEqual('US: /oʊ/');
-      expect(phonemeUsNote('e')).assertEqual('US: /ɛ/');
-      expect(phonemeUsNote('ɪə')).assertEqual('US: /ɪr/');
-      expect(phonemeUsNote('iː')).assertEqual('');
-    });
-
     it('keeps_ipa_punctuation_in_segments', 0, () => {
       const segments = ipaSegments('/kæt/');
       expect(segments.length).assertLarger(0);
@@ -264,8 +256,10 @@ export default function phonemeTest() {
     });
 
     it('display_phoneme_has_slashes', 0, () => {
-      expect(displayPhoneme('iː').startsWith('/')).assertTrue();
-      expect(displayPhoneme('iː').endsWith('/')).assertTrue();
+      expect(displayPhoneme('iː')).assertEqual('/i/');
+      expect(displayPhoneme('əʊ')).assertEqual('/oʊ/');
+      expect(displayPhoneme('ɒ')).assertEqual('/ɑː/');
+      expect(displayPhoneme('k')).assertEqual('/k/');
     });
 
     it('every_phoneme_has_type_and_spellings', 0, () => {
