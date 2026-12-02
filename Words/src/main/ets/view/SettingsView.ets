@@ -1,9 +1,9 @@
 import { AppStore } from '../data/AppStore';
-import { UserProfile, Library, Settings, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { UserProfile, Library, Settings, ipaFor, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
-import { dailySettings, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
+import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
 import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
@@ -64,6 +64,7 @@ export struct SettingsView {
   @State disabledTypes: string[] = [];
   @State studyMode: string = 'mixed';
   @State ipaAccent: string = 'uk';
+  @StorageProp('audioBusy') audioBusy: boolean = false;
   @State showMeaningCn: boolean = false;
   @State autoSpeak: boolean = true;
   @State resetUserConfirm: boolean = false;
@@ -170,6 +171,29 @@ export struct SettingsView {
     const next = this.store.settings();
     next.studyMode = mode;
     this.saveSettings(next);
+  }
+
+  // 试听：切完口音立刻用新口音读一遍，确认音标和发音一起变了
+  private previewAccent(): void {
+    const user = this.store.activeUser();
+    if (!user) {
+      return;
+    }
+    AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user),
+      this.ipaAccent === 'us' ? 'en-US' : 'en-GB');
+    AudioFacade.speak('schedule, water, tomato');
+  }
+
+  // 试听文本旁边标出当前口音的音标，方便对着听
+  private accentSample(): string {
+    const words: string[] = ['schedule', 'water', 'tomato'];
+    const parts: string[] = [];
+    for (const word of words) {
+      const entry = findEntry(this.store.state, word);
+      const ipa = entry !== undefined ? ipaFor(entry, this.ipaAccent) : '';
+      parts.push(ipa.length > 0 ? `${word} ${ipa}` : word);
+    }
+    return parts.join('  ·  ');
   }
 
   private changeIpaAccent(accent: string): void {
@@ -1320,6 +1344,20 @@ export struct SettingsView {
                 active: this.ipaAccent === 'us',
                 onTap: () => this.changeIpaAccent('us')
               })
+            }
+            .width('100%')
+            // 试听：这三个词的英美读法差异最大，一耳朵能分辨
+            Row({ space: 10 }) {
+              AppButton({
+                label: this.t('Try it', '试听'),
+                isEnabled: !this.audioBusy,
+                onTap: () => this.previewAccent()
+              })
+              Text(this.accentSample())
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .layoutWeight(1)
+                .maxLines(2)
             }
             .width('100%')
             Text(this.t('Words without an American transcription keep the British one.',
