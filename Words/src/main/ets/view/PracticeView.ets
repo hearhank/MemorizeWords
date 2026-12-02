@@ -4,7 +4,7 @@ import { AudioFacade } from '../service/AudioFacade';
 import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
   phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
-import { findEntry } from '../logic/Scheduler';
+import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
@@ -253,40 +253,37 @@ export struct PracticeView {
     if (this.typed.length === 0) {
       this.typed = typed;
     }
-    if (this.fillSlots.length > 0 && this.assembledWord().length === 0) {
+    if (this.fillSlots.length > 0 && !this.hasFilledSlot()) {
       this.restoreFillAnswer(typed);
     }
   }
 
-  // 按已提交的答案把字母重新摆回空位；池子里凑不齐就保持空白，不造假
+  private hasFilledSlot(): boolean {
+    for (const tile of this.fillSlotTile) {
+      if (tile >= 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 按已提交的答案把字母块重新摆回空位；池子里凑不齐就保持空白，不造假
   private restoreFillAnswer(answer: string): void {
-    if (answer.length !== this.fillSlots.length) {
+    const tiles = restoreFillTiles(this.qMasked, this.qOptions, answer);
+    if (tiles === null || tiles.length !== this.fillSlots.length) {
       return;
     }
     const used: boolean[] = [];
     for (let i = 0; i < this.qOptions.length; i++) {
       used.push(false);
     }
-    const slots: string[] = [];
-    const slotTiles: number[] = [];
-    for (let i = 0; i < answer.length; i++) {
-      const ch = answer.charAt(i);
-      let tile = -1;
-      for (let t = 0; t < this.qOptions.length; t++) {
-        if (!used[t] && this.qOptions[t] === ch) {
-          used[t] = true;
-          tile = t;
-          break;
-        }
-      }
-      if (tile < 0) {
-        return;
-      }
-      slots.push(ch);
-      slotTiles.push(tile);
+    const texts: string[] = [];
+    for (const tile of tiles) {
+      used[tile] = true;
+      texts.push(this.qOptions[tile]);
     }
-    this.fillSlots = slots;
-    this.fillSlotTile = slotTiles;
+    this.fillSlots = texts;
+    this.fillSlotTile = tiles;
     this.fillUsed = used;
   }
 

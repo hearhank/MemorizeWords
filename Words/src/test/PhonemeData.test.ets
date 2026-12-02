@@ -92,6 +92,23 @@ export default function phonemeTest() {
       expect(containsPhoneme('/ˈtɛː/', 'eə')).assertTrue();
     });
 
+    // 美式词典写法的裸 u 就是 /uː/：不归一会被当成未知字符，音标块里飘着不归位
+    it('bare_u_becomes_long_u', 0, () => {
+      expect(ipaPhonemes('/kəmˈpjutə/').join(' ')).assertEqual('k ə m p j uː t ə');
+      expect(containsPhoneme('/kəmˈpjutə/', 'uː')).assertTrue();
+      expect(containsPhoneme('/ˈæbsəlutli/', 'uː')).assertTrue();
+      // ou 仍要先归成 aʊ，audio /ˈɔːdiou/ 不能被 u 规则抢走
+      expect(containsPhoneme('/ˈɔːdiou/', 'aʊ')).assertTrue();
+      // 双元音里的 u 不受影响
+      expect(containsPhoneme('/ˈbəut/', 'əʊ')).assertTrue();
+      // 落不到音标上的只能是斜杠 / 重音 / 空格，不能留游离字符
+      for (const segment of ipaSegments('/kəmˈpjutə/')) {
+        if (segment.symbol.length === 0) {
+          expect(segment.text.replace(/[\/ˈˌ\s]/g, '').length).assertEqual(0);
+        }
+      }
+    });
+
     it('normalizes_diphthong_notation_variants', 0, () => {
       expect(containsPhoneme('/ˈaisskeit/', 'eɪ')).assertTrue();
       expect(containsPhoneme('/rɪˈplai/', 'aɪ')).assertTrue();

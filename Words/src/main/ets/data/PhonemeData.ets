@@ -418,6 +418,9 @@ function normalizeNotation(ipa: string): string {
     .replace(/ɔr/g, 'ɔːr')
     .replace(/ɑr/g, 'ɑːr')
     .replace(/ou/g, 'aʊ')
+    // 美式词典写法的裸 u 就是 /uː/（computer /kəmˈpjutə/、absolutely /ˈæbsəlutli/）；
+    // 必须在 ou→aʊ 之后，否则音标 audio /ˈɔːdiou/ 会被拆成 aʊ + uː
+    .replace(/u(?![:ː])/g, 'uː')
     .replace(/o(?![uʊː])/g, 'əʊ')
     .replace(/ɛ/g, 'e')
     .replace(/ɚ/g, 'ə')

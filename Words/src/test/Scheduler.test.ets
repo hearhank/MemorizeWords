@@ -38,6 +38,7 @@ import {
   rebuildQuestion,
   reminderDaysOfWeek,
   resolveChainDay,
+  restoreFillTiles,
   roundsFinishedToday,
   serializeBackup
 } from '../main/ets/logic/Scheduler';
@@ -378,6 +379,27 @@ export default function schedulerTest() {
       if (dog !== null) {
         expect(dog.options.length >= 6).assertTrue();
       }
+    });
+
+    // 从卡片返回时题卡会重建：得能把已提交的字母块重新摆回空位
+    it('restores_fill_tiles_from_submitted_answer', 0, () => {
+      const plan = buildPhonemeFillPlan('listen', '/ˈlɪs(ə)n/', () => 0.5, 0);
+      expect(plan !== null).assertTrue();
+      if (plan === null) {
+        return;
+      }
+      expect(plan.maskedWord).assertEqual('___t__');
+      const tiles = restoreFillTiles(plan.maskedWord, plan.options, 'listen');
+      expect(tiles !== null).assertTrue();
+      if (tiles === null) {
+        return;
+      }
+      expect(tiles.length).assertEqual(5);
+      expect(plan.options[tiles[0]]).assertEqual('l');
+      expect(plan.options[tiles[4]]).assertEqual('n');
+      // 对不上的答案不造假，返回 null 让界面空着
+      expect(restoreFillTiles(plan.maskedWord, plan.options, 'xxxxxxx') === null).assertTrue();
+      expect(restoreFillTiles(plan.maskedWord, plan.options, '') === null).assertTrue();
     });
 
     it('silent_letters_are_fixed_not_fillable', 0, () => {

@@ -664,6 +664,52 @@ function collectSpellings(symbol: string, used: Set<string>, seen: Set<string>, 
   }
 }
 
+// 从已提交的答案反推每个空位用了哪个选项；对不上时返回 null，界面上保持空白
+// 选项文本在出题时已去重，所以按文本匹配不会摇摆
+export function restoreFillTiles(maskedWord: string, options: string[], answer: string): number[] | null {
+  if (maskedWord.length === 0 || answer.length === 0) {
+    return null;
+  }
+  const order = optionIndexes(options.length);
+  order.sort((a: number, b: number) => options[b].length - options[a].length);
+  const picked: number[] = [];
+  if (matchFillFrom(maskedWord, options, answer, 0, 0, order, picked)) {
+    return picked;
+  }
+  return null;
+}
+
+function matchFillFrom(maskedWord: string, options: string[], answer: string,
+  mi: number, ai: number, order: number[], picked: number[]): boolean {
+  if (mi >= maskedWord.length) {
+    return ai === answer.length;
+  }
+  if (maskedWord.charAt(mi) !== '_') {
+    if (ai >= answer.length || answer.charAt(ai) !== maskedWord.charAt(mi)) {
+      return false;
+    }
+    return matchFillFrom(maskedWord, options, answer, mi + 1, ai + 1, order, picked);
+  }
+  for (const tile of order) {
+    if (picked.includes(tile)) {
+      continue;
+    }
+    const text = options[tile];
+    if (text.length === 0 || ai + text.length > answer.length) {
+      continue;
+    }
+    if (answer.substring(ai, ai + text.length) !== text) {
+      continue;
+    }
+    picked.push(tile);
+    if (matchFillFrom(maskedWord, options, answer, mi + 1, ai + text.length, order, picked)) {
+      return true;
+    }
+    picked.pop();
+  }
+  return false;
+}
+
 function optionIndexes(count: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < count; i++) {
