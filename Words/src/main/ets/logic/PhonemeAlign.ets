@@ -1,0 +1,202 @@
+import { PHONEMES, ipaPhonemes } from '../data/PhonemeData';
+
+// 一个字母块：symbol 为空串表示这串字母不发音
+export interface WordPiece {
+  text: string;
+  symbol: string;
+  silent: boolean;
+}
+
+// 展示用的补充拼写，只影响卡片上的字母着色，不改练习题的切分规则
+const EXTRA_SPELLINGS: string[][] = [
+  ['ɔː', 'oar'],
+  ['eɪ', 'ei'],
+  ['uː', 'eu']
+];
+
+const NEG_SCORE: number = -1000000;
+const MAX_SYMBOLS: number = 24;
+
+function isLowerLetters(text: string): boolean {
+  if (text.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 97 || code > 122) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function appendUnique(list: string[], value: string): void {
+  if (!list.includes(value)) {
+    list.push(value);
+  }
+}
+
+function lookupSpellings(symbol: string): string[] {
+  for (const info of PHONEMES) {
+    if (info.symbol === symbol) {
+      return info.spellings;
+    }
+  }
+  return [];
+}
+
+// 音标 → 可对齐的字母拼写，长的优先；单字母额外接受双写形式（accurate 的 cc = /k/）
+function alignSpellings(symbol: string): string[] {
+  const out: string[] = [];
+  for (const raw of lookupSpellings(symbol)) {
+    if (!isLowerLetters(raw)) {
+      continue;
+    }
+    appendUnique(out, raw);
+    if (raw.length === 1) {
+      appendUnique(out, raw + raw);
+    }
+  }
+  for (const extra of EXTRA_SPELLINGS) {
+    if (extra[0] === symbol) {
+      appendUnique(out, extra[1]);
+    }
+  }
+  out.sort((a: string, b: string) => b.length - a.length);
+  return out;
+}
+
+function allSilent(pieces: WordPiece[]): boolean {
+  for (const piece of pieces) {
+    if (!piece.silent) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// 把单词切成「音标 ↔ 字母块」，按音标顺序对齐；对不上的字母单独成块并标记不发音。
+// 短语、带标点的词、音标过多时返回空数组，调用方退回整词显示。
+export function wordPieces(word: string, ipa: string): WordPiece[] {
+  const symbols: string[] = ipaPhonemes(ipa);
+  const lower: string = word.toLowerCase();
+  if (!isLowerLetters(lower) || symbols.length === 0 || symbols.length > MAX_SYMBOLS) {
+    return [];
+  }
+  const letters: number = lower.length;
+  const count: number = symbols.length;
+  const width: number = count + 1;
+  const size: number = (letters + 1) * width;
+  const score: number[] = [];
+  const fromI: number[] = [];
+  const fromJ: number[] = [];
+  const fromSymbol: number[] = [];
+  for (let i = 0; i < size; i++) {
+    score.push(NEG_SCORE);
+    fromI.push(-1);
+    fromJ.push(-1);
+    fromSymbol.push(-1);
+  }
+  const tables: string[][] = [];
+  for (const symbol of symbols) {
+    tables.push(alignSpellings(symbol));
+  }
+  score[0] = 0;
+  for (let i = 0; i <= letters; i++) {
+    for (let j = 0; j <= count; j++) {
+      const current: number = i * width + j;
+      const base: number = score[current];
+      if (base === NEG_SCORE) {
+        continue;
+      }
+      // 这个字母不发音
+      if (i < letters) {
+        const target: number = (i + 1) * width + j;
+        if (base > score[target]) {
+          score[target] = base;
+          fromI[target] = i;
+          fromJ[target] = j;
+          fromSymbol[target] = -1;
+        }
+      }
+      if (j >= count) {
+        continue;
+      }
+      // 这个音标没有对应字母（词典里 (ə) 这类可选音被去掉后常见）
+      const silentTarget: number = i * width + j + 1;
+      if (base > score[silentTarget]) {
+        score[silentTarget] = base;
+        fromI[silentTarget] = i;
+        fromJ[silentTarget] = j;
+        fromSymbol[silentTarget] = -1;
+      }
+      // 音标吃字母
+      for (const spelling of tables[j]) {
+        if (!lower.startsWith(spelling, i)) {
+          continue;
+        }
+        const target: number = (i + spelling.length) * width + j + 1;
+        const value: number = base + spelling.length * 2 + 3;
+        if (value > score[target]) {
+          score[target] = value;
+          fromI[target] = i;
+          fromJ[target] = j;
+          fromSymbol[target] = j;
+        }
+      }
+      // x 一个字母对应 /ks/、/gz/ 两个音标，颜色跟第一个音标走
+      if (i < letters && lower.charAt(i) === 'x' && j + 1 < count &&
+        (symbols[j] === 'k' || symbols[j] === 'ɡ') && (symbols[j + 1] === 's' || symbols[j + 1] === 'z')) {
+        const target: number = (i + 1) * width + j + 2;
+        const value: number = base + 5;
+        if (value > score[target]) {
+          score[target] = value;
+          fromI[target] = i;
+          fromJ[target] = j;
+          fromSymbol[target] = j;
+        }
+      }
+    }
+  }
+  if (score[letters * width + count] === NEG_SCORE) {
+    return [];
+  }
+  const owner: number[] = [];
+  for (let i = 0; i < letters; i++) {
+    owner.push(-1);
+  }
+  let i = letters;
+  let j = count;
+  while (i > 0 || j > 0) {
+    const state: number = i * width + j;
+    const prevI: number = fromI[state];
+    if (prevI < 0) {
+      break;
+    }
+    const symbol: number = fromSymbol[state];
+    if (symbol >= 0) {
+      for (let k = prevI; k < i; k++) {
+        owner[k] = symbol;
+      }
+    }
+    j = fromJ[state];
+    i = prevI;
+  }
+  const pieces: WordPiece[] = [];
+  let start: number = 0;
+  for (let k = 1; k <= letters; k++) {
+    if (k === letters || owner[k] !== owner[start]) {
+      const symbol: number = owner[start];
+      pieces.push({
+        text: word.substring(start, k),
+        symbol: symbol >= 0 ? symbols[symbol] : '',
+        silent: symbol < 0
+      });
+      start = k;
+    }
+  }
+  if (pieces.length === 0 || allSilent(pieces)) {
+    return [];
+  }
+  return pieces;
+}

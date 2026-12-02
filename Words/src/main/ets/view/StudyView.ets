@@ -11,6 +11,7 @@ import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
 import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
+import { WordLine } from './WordLine';
 import { findEntry } from '../logic/Scheduler';
 
 @Component
@@ -362,24 +363,31 @@ export struct StudyView {
 
                 // 单词和音标的字形高度不同，标题行按最高字形固定高度
                 Row() {
-                  Text(this.cardWord)
-                    .fontSize(42)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(Palette.ink)
-                    .height(60)
-                    .lineHeight(60)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    .constraintSize({ maxWidth: '100%' })
-                    .decoration(this.isWordCard ? { type: TextDecorationType.None } :
-                      { type: TextDecorationType.Underline, color: Palette.primary })
-                    .onClick(() => {
-                      if (!this.isWordCard) {
-                        this.onOpenPhoneme(this.cardKey);
+                  if (this.isWordCard) {
+                    WordLine({
+                      word: this.cardWord,
+                      ipa: this.cardIpa,
+                      expanded: this.ipaExpanded,
+                      onToggle: (expanded: boolean) => {
+                        this.ipaExpanded = expanded;
                       }
                     })
+                  } else {
+                    Text(this.cardWord)
+                      .fontSize(42)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(Palette.ink)
+                      .height(60)
+                      .lineHeight(60)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .constraintSize({ maxWidth: '100%' })
+                      .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                      .onClick(() => this.onOpenPhoneme(this.cardKey))
+                  }
                 }
                 .width('100%')
+                .constraintSize({ minHeight: 60 })
                 .justifyContent(FlexAlign.Center)
               }
               .width('100%')

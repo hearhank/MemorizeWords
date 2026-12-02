@@ -15,6 +15,7 @@ import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
 import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
+import { WordLine } from './WordLine';
 
 // 音标卡的示例单词最多展示几个
 const EXAMPLE_LIMIT: number = 4;
@@ -569,12 +570,24 @@ export struct CardView {
         .margin({ top: -6, bottom: -6 })
         .justifyContent(FlexAlign.Center)
 
-        Text(this.wordTitle())
-          .fontSize(42)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.ink)
-          .textAlign(TextAlign.Center)
-          .width('100%')
+        if (this.isWord()) {
+          WordLine({
+            word: this.wordTitle(),
+            ipa: this.wordIpa(),
+            expanded: this.ipaExpanded,
+            lines: 2,
+            onToggle: (expanded: boolean) => {
+              this.ipaExpanded = expanded;
+            }
+          })
+        } else {
+          Text(this.wordTitle())
+            .fontSize(42)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.ink)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+        }
       }
       .width('100%')
 

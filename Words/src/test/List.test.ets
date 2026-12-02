@@ -43,6 +43,7 @@ import pinGateTest from './PinGate.test';
 import cardStackTest from './CardStack.test';
 import importNameTest from './ImportName.test';
 import ipaDisplayTest from './IpaDisplay.test';
+import phonemeAlignTest from './PhonemeAlign.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -90,4 +91,5 @@ export default function testsuite() {
   cardStackTest();
   importNameTest();
   ipaDisplayTest();
+  phonemeAlignTest();
 }
