@@ -200,11 +200,15 @@ const MANUAL_US = {
 function fixExisting(list) {
   let us = 0;
   let br = 0;
+  let shortU = 0;
   for (const e of list) {
     if (MANUAL_US[e.word] !== undefined) {
       e.ipaUs = MANUAL_US[e.word];
       us += 1;
       continue;
+    }
+    if (fixShortU(e)) {
+      shortU += 1;
     }
     const u = cleanIpa(e.ipaUs);
     if (u) {
@@ -223,7 +227,24 @@ function fixExisting(list) {
       }
     }
   }
-  return { us, br };
+  return { us, br, shortU };
+}
+
+// 美式字段把 uː 简写成 ʊ（cute /kjʊt/、approve /əˈprʊv/）：
+// 英式明确标了长音 uː、并且整条英式音标里没有任何 ʊ 时，
+// 美式那个 ʊ 只能是长音丢了记号，改回 uː
+function fixShortU(e) {
+  const uk = cleanIpa(e.ipa);
+  const us = cleanIpa(e.ipaUs);
+  if (!uk || !us) return false;
+  if (!uk.includes('uː') && !uk.includes('u:')) return false;
+  if (uk.includes('ʊ')) return false;
+  const usTokens = tokenizeIpa(us);
+  if (usTokens.includes('ʊ') && !usTokens.includes('uː')) {
+    e.ipaUs = wrapIpa(us.split('ʊ').join('uː'));
+    return true;
+  }
+  return false;
 }
 
 function fillMissingUs(list, cmu) {
