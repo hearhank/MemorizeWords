@@ -434,12 +434,19 @@ function normalizeNotation(ipa: string): string {
     .replace(/[\u200B-\u200D\uFEFF]/g, '');
 }
 
-// 词典里还有少量未纳入自动归一化的写法：裸 ɔ（不带 ː、不是 ɔɪ，也不是 ɔr），
-// 如 Boston /ˈbɔstən/、Hong Kong /hɔŋ/、washed /wɔʃt/。
-// 它既可能是英式短音 /ɒ/，也可能是美式长音 /ɔː/，自动映射容易改错，因此保持原样；
+// 词典里还有少量未纳入自动归一化的写法：裸 ɔ（不带 ː、不是 ɔɪ），
+// 如 Boston /ˈbɔstən/、Hong Kong /hɔŋ/、washed /wɔʃt/、Florida /ˈflɔridə/。
+// 它既可能是英式短音 /ɒ/，也可能是英式长音 /ɔː/，自动映射容易改错，因此保持原样；
 // 词典页的「音标待规范」过滤会列出这些词条，供人工修订。
+// ɔr 混了美式卷舌 r（英式应为 ɔː），美式符号 oʊ / ɝ / ɚ 混进英式，同样无法自动判定，一并列出。
 export function ipaNeedsNotationReview(ipa: string): boolean {
-  return /ɔ(?!ː|ɪ|r)/.test(ipa);
+  if (ipa.trim().length === 0) {
+    return false;
+  }
+  if (/ɔ(?!ː|ɪ)/.test(ipa)) {
+    return true;
+  }
+  return /oʊ|ɝ|ɚ/.test(ipa);
 }
 
 // 美式音标写法备注；与英式写法相同的音标返回空串

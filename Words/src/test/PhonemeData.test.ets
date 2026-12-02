@@ -117,9 +117,15 @@ export default function phonemeTest() {
       // 裸 ɔ 无法安全归一，交给词典页的「音标待规范」过滤人工处理
       expect(ipaNeedsNotationReview('/ˈbɔstən/')).assertTrue();
       expect(ipaNeedsNotationReview('/hɔŋ/')).assertTrue();
+      // ɔr 混了美式的 r：英式应为 ɔː 或 ɒ，同样无法自动判定
+      expect(ipaNeedsNotationReview('/ˈʃɔrtər/')).assertTrue();
       expect(ipaNeedsNotationReview('/hɔːs/')).assertFalse();
       expect(ipaNeedsNotationReview('/bɔɪ/')).assertFalse();
-      expect(ipaNeedsNotationReview('/ˈʃɔrtər/')).assertFalse();
+      // 美式专属符号混进英式
+      expect(ipaNeedsNotationReview('/noʊt/')).assertTrue();
+      expect(ipaNeedsNotationReview('/bɝd/')).assertTrue();
+      expect(ipaNeedsNotationReview('/ˈbɚdi/')).assertTrue();
+      expect(ipaNeedsNotationReview('')).assertFalse();
     });
 
     it('does_not_join_sounds_across_syllable_boundaries', 0, () => {
