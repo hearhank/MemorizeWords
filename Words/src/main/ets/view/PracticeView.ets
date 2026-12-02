@@ -486,6 +486,12 @@ export struct PracticeView {
     AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.qPhoneme);
   }
 
+  // 回顾层的音标也跟当前口音走；音标题没有词典条目，回退当时的快照
+  private reviewIpaText(): string {
+    const entry = findEntry(this.store.state, normWord(this.reviewKey));
+    return entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.reviewIpa;
+  }
+
   // 题干里的音标提示跟当前口音走：题目是早先生成的，切口音后 hint 会停在旧写法
   private displayHint(): string {
     if (!this.qHint.startsWith('/')) {
@@ -1227,8 +1233,8 @@ export struct PracticeView {
                 .width('100%')
             }
 
-            if (this.reviewIpa.length > 0) {
-              Text(this.reviewIpa)
+            if (this.reviewIpaText().length > 0) {
+              Text(this.reviewIpaText())
                 .fontSize(20)
                 .fontColor(Palette.sub)
                 .textAlign(TextAlign.Center)
