@@ -139,11 +139,57 @@ export function displayPhoneme(symbol: string): string {
 // 把词典里的任意音标写法归一成 48 音标，再按美式写法输出。
 // 界面直接打印原始 ipa 会出现 /kloz/、/o/ 这类与音标表不一致的写法
 export function displayIpa(ipa: string): string {
+  return segmentsText(ipa);
+}
+
+// 分词结果拼回字符串，顺手消掉卷舌音叠出来的重复 r：
+// aeroplane 的 eə+r、assurance 的 ʊə+r、deterrent 的 ɜː+r
+function segmentsText(ipa: string): string {
   let text = '';
   for (const segment of ipaSegments(ipa)) {
     text += segment.text;
   }
-  return text;
+  return text.replace(/rr/g, 'r').replace(/ɝr/g, 'ɝ');
+}
+
+// 词典的美式字段是英式字段的简写产物（name /nem/、see /si/），
+// 裸 e / 裸 i 必须借英式字段判断该不该展开；逗号是次重音符。
+export function canonicalUsIpa(ipaUs: string, ipaUk: string): string {
+  const us = ipaUs.trim();
+  const useUs = us.length > 0;
+  let text = useUs ? us : ipaUk;
+  if (useUs) {
+    const ukTokens = ipaPhonemes(ipaUk);
+    if (ukTokens.includes('eɪ') && !ukTokens.includes('e')) {
+      text = text.replace(/e(?!ɪ)/g, 'eɪ');
+    }
+    if (ukTokens.includes('iː') && !ukTokens.includes('ɪ')) {
+      text = text.replace(/i(?![:ː])/g, 'iː');
+    }
+  }
+  return text.replace(/,(?!\s)/g, 'ˌ');
+}
+
+// 例词的音标展示：用归一后的美式串，与音标卡标题的符号体系一致
+export function displayUsIpa(ipaUs: string, ipaUk: string): string {
+  return segmentsText(canonicalUsIpa(ipaUs, ipaUk));
+}
+
+// 音标卡的例词判定，两条都要满足：
+// 英式字段确认这个词真的有这个音（音素身份），美式展示串里也真的看得到标题上的那个符号。
+// 只查英式字段会出现标题 /ʊr/ 而例词 usually /ˈjuːʒʊəlɪ/ 的情况；
+// 只查美式会出现 actual /ˈæktʃʊəl/ 被当成卷舌音。
+export function exampleFitsSymbol(ipaUk: string, ipaUs: string, symbol: string): boolean {
+  if (!ipaPhonemes(ipaUk).includes(symbol)) {
+    return false;
+  }
+  const us = symbolUsOf(symbol);
+  const needsR = symbol === 'ʊə' || symbol === 'ɪə' || symbol === 'eə';
+  const rawUs = ipaUs.trim();
+  if (needsR && rawUs.length > 0 && !rawUs.includes(us)) {
+    return false;
+  }
+  return displayUsIpa(ipaUs, ipaUk).includes(us);
 }
 
 // 对应的美式符号；没有差异时返回英式本身
@@ -491,7 +537,8 @@ function normalizeNotation(ipa: string): string {
     .replace(/u(?![:ː])/g, 'uː')
     .replace(/o(?![uʊː])/g, 'əʊ')
     .replace(/ɛ/g, 'e')
-    .replace(/ɚ/g, 'ə')
+    // 美式的 ɚ 是带卷舌的 schwa，直接归成 ə 会丢掉那个 r
+    .replace(/ɚ/g, 'ər')
     .replace(/ɝ/g, 'ɜː')
     .replace(/ɜ(?!ː)/g, 'ɜː')
     .replace(/y/g, 'j')
@@ -658,12 +705,8 @@ export function ipaSegments(ipa: string): IpaSegment[] {
       }
     }
     if (matched.length > 0) {
-      // 界面统一美式写法：əʊ→oʊ、ɒ→ɑː、ɜː→ɝ
-      const us = symbolUsOf(matched);
-      segments.push({
-        text: us !== matched ? us : text.substring(i, i + matched.length),
-        symbol: matched
-      });
+      // 界面统一美式写法：əʊ→oʊ、ɒ→ɑː、ɜː→ɝ，字形也归一（g→ɡ）
+      segments.push({ text: symbolUsOf(matched), symbol: matched });
       i += matched.length;
     } else {
       const ch = text.charAt(i);

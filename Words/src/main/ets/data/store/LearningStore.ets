@@ -22,8 +22,7 @@ import {
   normWord,
   todayKey
 } from '../../model/Models';
-import { PHONEMES, PhonemeInfo, ipaPhonemes, symbolUsOf } from '../../data/PhonemeData';
-import { IpaSource, wordHasPhoneme } from '../../logic/PhonemeSplit';
+import { PHONEMES, PhonemeInfo, displayUsIpa, exampleFitsSymbol } from '../../data/PhonemeData';
 import { weakWordKeys } from '../../logic/TodayPool';
 import { buildMixedQuiz } from '../../logic/Records';
 import {
@@ -38,7 +37,6 @@ import {
   dayKeyOf,
   findEntry,
   getDayState,
-  ipaSourceOf,
   newWordCandidates,
   nextRoundIndex,
   phonemeCard,
@@ -118,6 +116,24 @@ function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
     copy[j] = tmp;
   }
   return copy;
+}
+
+// 例词只取小写普通单词：跳过 "(be) bound to (do)"、"Alan Turing"
+// 这类说明性短语与专有名词，它们在字母序里永远排在最前面
+function isExampleWord(word: string): boolean {
+  if (word.length < 2 || word.length > 20) {
+    return false;
+  }
+  for (let i = 0; i < word.length; i++) {
+    const code = word.charCodeAt(i);
+    if (code === 45 || code === 39) {
+      continue;
+    }
+    if (code < 97 || code > 122) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // 学习与练习域：会话/题目状态机、快照恢复、结算
@@ -1558,18 +1574,9 @@ export class LearningStore {
       }
     }
     const result: SessionCard[] = [];
-    const source: IpaSource = ipaSourceOf(this.host.state);
-    // 音标卡按「英·美」显示，例词也要接受任一口音命中
-    const usSymbol = symbolUsOf(symbol);
-    const hasSymbol = (entry: DictEntry): boolean => {
-      if (wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
-        return true;
-      }
-      if (usSymbol !== symbol && entry.ipaUs.length > 0) {
-        return ipaPhonemes(entry.ipaUs).includes(usSymbol);
-      }
-      return false;
-    };
+    // 标题显示的是美式符号，例词必须真的含这个音、且展示串里看得到这个符号，
+    // 判定逻辑见 exampleFitsSymbol
+    const hasSymbol = (entry: DictEntry): boolean => exampleFitsSymbol(entry.ipa, entry.ipaUs, symbol);
     for (const key of libraryKeys) {
       const entry = findEntry(this.host.state, key);
       if (entry && hasSymbol(entry)) {
@@ -1579,6 +1586,9 @@ export class LearningStore {
     for (const entry of this.host.state.dictionary) {
       if (result.length >= 5) {
         break;
+      }
+      if (!isExampleWord(entry.word)) {
+        continue;
       }
       if (hasSymbol(entry)) {
         let exists = false;
@@ -1623,7 +1633,7 @@ export class LearningStore {
       kind: ItemKind.WORD,
       key: normWord(entry.word),
       word: entry.word,
-      ipa: ipaFor(entry, this.host.state.settings.ipaAccent),
+      ipa: displayUsIpa(entry.ipaUs, entry.ipa),
       pos: entry.pos,
       meaning: meaningFor(entry, cardShowsChinese(this.host.state.settings.showMeaningCn,
         this.host.state.settings.uiLanguage))
