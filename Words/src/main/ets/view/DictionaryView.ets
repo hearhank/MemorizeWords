@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
+import { DictEntry, ipaBothFor, meaningText, normWord } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
@@ -70,7 +70,6 @@ export struct DictionaryView {
   @State specTotal: number = 0;
   @State missingItems: string[] = [];
   @State missingTotal: number = 0;
-  @State accent: string = 'uk';
   // 搜索提示只按防抖后的查询计算一次，渲染时直接读，避免每次 build 全量扫描
   @State hintQuery: string = '';
   @State matchHint: boolean = true;
@@ -81,8 +80,6 @@ export struct DictionaryView {
   private lookupDialog: CustomDialogController | null = null;
 
   aboutToAppear(): void {
-    const user = this.store.activeUser();
-    this.accent = user ? this.store.settingsFor(user.id).ipaAccent : this.store.settings().ipaAccent;
     this.specMode = this.startSpec;
     this.specKind = SPEC_KIND_ALL;
     this.reloadAll();
@@ -844,8 +841,8 @@ export struct DictionaryView {
               }
               .width('100%')
               Row({ space: 8 }) {
-                if (ipaFor(entry, this.accent).length > 0) {
-                  Text(ipaFor(entry, this.accent))
+                if (ipaBothFor(entry).length > 0) {
+                  Text(ipaBothFor(entry))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                     .maxLines(1)

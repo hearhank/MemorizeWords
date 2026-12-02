@@ -42,6 +42,7 @@ import routesTest from './Routes.test';
 import pinGateTest from './PinGate.test';
 import cardStackTest from './CardStack.test';
 import importNameTest from './ImportName.test';
+import ipaDisplayTest from './IpaDisplay.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -88,4 +89,5 @@ export default function testsuite() {
   pinGateTest();
   cardStackTest();
   importNameTest();
+  ipaDisplayTest();
 }
