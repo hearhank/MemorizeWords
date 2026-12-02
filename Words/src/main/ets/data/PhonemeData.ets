@@ -136,6 +136,16 @@ export function displayPhoneme(symbol: string): string {
   return `/${symbolUsOf(symbol)}/`;
 }
 
+// 把词典里的任意音标写法归一成 48 音标，再按美式写法输出。
+// 界面直接打印原始 ipa 会出现 /kloz/、/o/ 这类与音标表不一致的写法
+export function displayIpa(ipa: string): string {
+  let text = '';
+  for (const segment of ipaSegments(ipa)) {
+    text += segment.text;
+  }
+  return text;
+}
+
 // 对应的美式符号；没有差异时返回英式本身
 export function symbolUsOf(symbol: string): string {
   const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);

@@ -5,6 +5,10 @@ import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayPhoneme, phonemeGroupBg,
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
+// 音标瓦片尺寸：四列布局的高度按行数算
+const TILE_HEIGHT: number = 64;
+const TILE_GAP: number = 8;
+
 @Component
 export struct SoundsView {
   store: AppStore = AppStore.get();
@@ -48,6 +52,13 @@ export struct SoundsView {
 
   private groupItems(group: string): PhonemeInfo[] {
     return PHONEMES.filter((p: PhonemeInfo) => p.group === group);
+  }
+
+  // Grid 在 Scroll 里必须给定高度，否则不会撑开；行数按四列向上取整
+  private groupGridHeight(group: string): number {
+    const count = this.groupItems(group).length;
+    const rows = Math.max(1, Math.ceil(count / 4));
+    return rows * TILE_HEIGHT + (rows - 1) * TILE_GAP;
   }
 
   private letterIpaText(letter: string): string {
@@ -98,31 +109,38 @@ export struct SoundsView {
         ForEach(PHONEME_GROUPS, (group: string) => {
           Column({ space: 10 }) {
             SectionTitle({ title: this.groupLabel(group) })
-            Flex({ wrap: FlexWrap.Wrap }) {
+            // 四列等宽、行列间距相同，左右边距由页面 padding 对称给出
+            Grid() {
               ForEach(this.groupItems(group), (info: PhonemeInfo) => {
-                Column({ space: 2 }) {
-                  Text(displayPhoneme(info.symbol))
-                    .fontSize(17)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(this.groupColor(info.group))
-                    .textAlign(TextAlign.Center)
-                    .maxLines(2)
-                    .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
-                  Text(this.statusText(info.symbol))
-                    .fontSize(10)
-                    .fontColor(this.statusColor(info.symbol))
+                GridItem() {
+                  Column({ space: 2 }) {
+                    Text(displayPhoneme(info.symbol))
+                      .fontSize(17)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.groupColor(info.group))
+                      .textAlign(TextAlign.Center)
+                      .maxLines(2)
+                      .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
+                    Text(this.statusText(info.symbol))
+                      .fontSize(10)
+                      .fontColor(this.statusColor(info.symbol))
+                  }
+                  .width('100%')
+                  .height(64)
+                  .justifyContent(FlexAlign.Center)
+                  .backgroundColor(this.groupBg(info.group))
+                  .borderRadius(14)
+                  .border({ width: this.isMastered(info.symbol) ? 1.5 : 0, color: Palette.success })
+                  .onClick(() => this.onOpenSound(info.symbol))
                 }
-                .width('23%')
-                .height(64)
-                .justifyContent(FlexAlign.Center)
-                .backgroundColor(this.groupBg(info.group))
-                .borderRadius(14)
-                .border({ width: this.isMastered(info.symbol) ? 1.5 : 0, color: Palette.success })
-                .margin({ right: 4, bottom: 4 })
-                .onClick(() => this.onOpenSound(info.symbol))
               }, (info: PhonemeInfo) => info.symbol)
             }
+            .columnsTemplate('1fr 1fr 1fr 1fr')
+            .columnsGap(8)
+            .rowsGap(8)
+            .height(this.groupGridHeight(group))
             .width('100%')
+            .scrollBar(BarState.Off)
           }
           .width('100%')
         })

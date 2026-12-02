@@ -9,7 +9,7 @@ import { resolveBaseForm } from '../logic/WordForms';
 import { findEntry } from '../logic/Scheduler';
 import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
-import { ipaNeedsNotationReview } from '../data/PhonemeData';
+import { ipaNeedsNotationReview, displayIpa } from '../data/PhonemeData';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
   from '../logic/SpecMark';
 import {
@@ -857,7 +857,7 @@ export struct DictionaryView {
               .width('100%')
               Row({ space: 8 }) {
                 if (ipaFor(entry, 'us').length > 0) {
-                  Text(ipaFor(entry, 'us'))
+                  Text(displayIpa(ipaFor(entry, 'us')))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                     .maxLines(1)

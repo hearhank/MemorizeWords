@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
 import { CardTarget, DayState, DictEntry, ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
-import { canPlayPhoneme, displayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
+import { canPlayPhoneme, displayIpa, displayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
 import { canPin } from '../logic/Pins';
@@ -348,7 +348,7 @@ export struct RecordsView {
       return '';
     }
     const entry = this.entryOf(item.key);
-    return entry ? ipaFor(entry, this.accent()) : '';
+    return entry ? displayIpa(ipaFor(entry, this.accent())) : '';
   }
 
   // 音标卡给两个例词，帮助区分相近音

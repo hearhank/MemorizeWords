@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
-import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
+import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
   phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
@@ -489,7 +489,8 @@ export struct PracticeView {
   // 回顾层的音标也跟当前口音走；音标题没有词典条目，回退当时的快照
   private reviewIpaText(): string {
     const entry = findEntry(this.store.state, normWord(this.reviewKey));
-    return entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.reviewIpa;
+    const raw = entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.reviewIpa;
+    return displayIpa(raw);
   }
 
   // 题干里的音标提示跟当前口音走：题目是早先生成的，切口音后 hint 会停在旧写法
@@ -498,7 +499,8 @@ export struct PracticeView {
       return this.qHint;
     }
     const entry = findEntry(this.store.state, normWord(this.qKey));
-    return entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.qHint;
+    const raw = entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.qHint;
+    return displayIpa(raw);
   }
 
   private promptPhonemeText(): string {
@@ -979,7 +981,7 @@ export struct PracticeView {
 
   private optionIpa(word: string): string {
     const entry = findEntry(this.store.state, normWord(word));
-    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
   }
 
   // 填写题答错时展示正确单词与音标
@@ -1629,6 +1631,6 @@ export struct PracticeView {
       return '';
     }
     const entry = findEntry(this.store.state, normWord(word));
-    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
   }
 }
