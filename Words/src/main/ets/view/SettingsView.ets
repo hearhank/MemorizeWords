@@ -11,6 +11,7 @@ import { NEARING_PERCENT_DEFAULT, NEARING_PERCENT_MAX, NEARING_PERCENT_MIN, NEAR
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
+import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
@@ -80,6 +81,9 @@ export struct SettingsView {
   @State previewPicked: string[] = ['schedule', 'car', 'tomato'];
   // 设备缺目标口音的语音包时，这里提示实际用哪种语言在读
   @State accentNote: string = '';
+  // 朗读声音：只列系统已装的音色
+  @State ttsVoices: TtsVoice[] = [];
+  @State ttsPersonValue: number = 0;
   @State showMeaningCn: boolean = false;
   @State autoSpeak: boolean = true;
   @State resetUserConfirm: boolean = false;
@@ -154,6 +158,7 @@ export struct SettingsView {
     this.lookupHosts = settings.lookupHosts;
     this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
     this.refreshLists();
+    this.loadVoices();
   }
 
   // 系统返回键在二级页时只回到设置列表，不直接退出设置
@@ -167,6 +172,7 @@ export struct SettingsView {
   // 数据版本变化时重新同步本地显示，避免设置改完仍显示旧值
   onRevisionChanged(): void {
     this.refreshLists();
+    this.refreshAccentNote();
   }
 
   private refreshLists(): void {
@@ -179,6 +185,45 @@ export struct SettingsView {
     this.showMeaningCn = this.store.settings().showMeaningCn;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.syncRoundSettings();
+    this.ttsPersonValue = ttsPersonOf(this.store.activeUser());
+  }
+
+  // listVoices 是 IPC，只在本页出现时拉一次
+  private loadVoices(): void {
+    AudioFacade.englishVoices().then((voices: TtsVoice[]) => {
+      this.ttsVoices = sortVoices(voices);
+    }).catch((): void => {});
+  }
+
+  // 只列已安装的音色：本页不负责下载，列出没装的只会点出失败
+  private installedVoices(): TtsVoice[] {
+    return this.ttsVoices.filter((voice: TtsVoice) => voice.installed);
+  }
+
+  private voiceLabel(voice: TtsVoice): string {
+    const n = `${voice.person}`;
+    const gender = voice.gender.toLowerCase();
+    if (gender === 'female') {
+      return this.t(`Female · ${n}`, `女声 · ${n}`);
+    }
+    if (gender === 'male') {
+      return this.t(`Male · ${n}`, `男声 · ${n}`);
+    }
+    return this.t(`Voice · ${n}`, `音色 · ${n}`);
+  }
+
+  private setTtsVoice(person: number): void {
+    const user = this.store.activeUser();
+    if (!user) {
+      return;
+    }
+    this.ttsPersonValue = person;
+    const rate = ttsRateOf(user);
+    this.store.updateTtsSettings(user.id, rate, person).then(() => {
+      AudioFacade.configure(rate, person, this.ipaAccent === 'us' ? 'en-US' : 'en-GB');
+      this.onChange();
+      this.scheduleAccentNote();
+    });
   }
 
   private changeStudyMode(mode: string): void {
@@ -1456,6 +1501,48 @@ export struct SettingsView {
               '没有美式音标的单词会继续显示英式音标。'))
               .fontSize(11)
               .fontColor(Palette.sub)
+              .width('100%')
+
+            Row() {
+              Text(this.t('Reading voice', '朗读声音'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+              Blank()
+              Text(this.t('Used for words and examples', '用于单词和例句'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+            }
+            .width('100%')
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              Column() {
+                Chip({
+                  label: this.t('Auto', '自动'),
+                  active: this.ttsPersonValue === 0,
+                  onTap: () => this.setTtsVoice(0)
+                })
+              }
+              .margin({ right: 8, bottom: 6 })
+
+              ForEach(this.installedVoices(), (voice: TtsVoice) => {
+                Column() {
+                  Chip({
+                    label: this.voiceLabel(voice),
+                    note: voice.description.length > 0 ? voice.description : this.t('Installed', '已安装'),
+                    active: this.ttsPersonValue === voice.person,
+                    onTap: () => this.setTtsVoice(voice.person)
+                  })
+                }
+                .margin({ right: 8, bottom: 6 })
+              }, (voice: TtsVoice) => `svoice_${this.ttsPersonValue}_${voice.person}`)
+            }
+            .width('100%')
+
+            Text(this.t('Only voices already installed in the system are listed. Reading speed stays in the profile page.',
+              '这里只列出系统已安装的音色。朗读速度仍在「我的」页调整。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
               .width('100%')
           }
           .width('100%')

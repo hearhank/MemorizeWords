@@ -1,8 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { Library, MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
-import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
 import { AudioFacade } from '../service/AudioFacade';
-import { Chip, Palette, SpeakerButton } from '../common/Ui';
+import { Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
@@ -19,10 +18,9 @@ export struct UserView {
   onOpenBackup: () => void = () => {};
   onChange: () => void = () => {};
   @State recallValue: number = 30;
-  // 朗读：速度 + 音色（只在本机已装的音色里选，不提供安装/下载）
+  // 朗读：速度 + 音色（音色选择已移到设置 › 显示与发音）
   @State ttsRateValue: number = 1;
   @State ttsPersonValue: number = 0;
-  @State ttsVoices: TtsVoice[] = [];
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 切换用户后强制重建本页内容（收藏夹、词库、设置值都依赖当前用户）
   @State userTick: number = 0;
@@ -30,10 +28,6 @@ export struct UserView {
   aboutToAppear(): void {
     this.recallValue = recallSecondsOf(this.user());
     this.syncVoiceValues();
-    // listVoices 是 IPC，只在本页出现时拉一次
-    AudioFacade.englishVoices().then((voices: TtsVoice[]) => {
-      this.ttsVoices = sortVoices(voices);
-    }).catch((): void => {});
   }
 
   private t(en: string, zh: string): string {
@@ -63,36 +57,6 @@ export struct UserView {
     const user = this.user();
     this.ttsRateValue = ttsRateOf(user);
     this.ttsPersonValue = ttsPersonOf(user);
-  }
-
-  // 只列已安装的音色：本页不负责下载，列出没装的只会点出失败
-  private installedVoices(): TtsVoice[] {
-    return this.ttsVoices.filter((voice: TtsVoice) => voice.installed);
-  }
-
-  private voiceLabel(voice: TtsVoice): string {
-    const n = `${voice.person}`;
-    const gender = voice.gender.toLowerCase();
-    if (gender === 'female') {
-      return this.t(`Female · ${n}`, `女声 · ${n}`);
-    }
-    if (gender === 'male') {
-      return this.t(`Male · ${n}`, `男声 · ${n}`);
-    }
-    return this.t(`Voice · ${n}`, `音色 · ${n}`);
-  }
-
-  private setTtsVoice(person: number): void {
-    const user = this.user();
-    if (!user) {
-      return;
-    }
-    this.ttsPersonValue = person;
-    const rate = this.ttsRateValue;
-    this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      AudioFacade.configure(rate, person, this.ttsLanguage());
-      this.onChange();
-    });
   }
 
   private setTtsRate(rate: number): void {
@@ -126,11 +90,6 @@ export struct UserView {
     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
       this.setTtsRate(rate);
     }
-  }
-
-  private previewVoice(): void {
-    AudioFacade.configure(this.ttsRateValue, this.ttsPersonValue, this.ttsLanguage());
-    AudioFacade.speak('Hello, this is your reading voice.');
   }
 
   private userOptions(): SelectOption[] {
@@ -367,59 +326,6 @@ export struct UserView {
               .fontColor(Palette.sub)
               .lineHeight(16)
               .width('100%')
-          }
-          .width('100%')
-
-          Column({ space: 10 }) {
-            Row() {
-              Text(this.t('Reading voice', '朗读声音'))
-                .fontSize(13)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
-
-            Flex({ wrap: FlexWrap.Wrap }) {
-              Column() {
-                Chip({
-                  label: this.t('Auto', '自动'),
-                  active: this.ttsPersonValue === 0,
-                  onTap: () => this.setTtsVoice(0)
-                })
-              }
-              .margin({ right: 8, bottom: 6 })
-
-              ForEach(this.installedVoices(), (voice: TtsVoice) => {
-                Column() {
-                  Chip({
-                    label: this.voiceLabel(voice),
-                    note: voice.description.length > 0 ? voice.description : this.t('Installed', '已安装'),
-                    active: this.ttsPersonValue === voice.person,
-                    onTap: () => this.setTtsVoice(voice.person)
-                  })
-                }
-                .margin({ right: 8, bottom: 6 })
-              }, (voice: TtsVoice) => `uvoice_${this.ttsPersonValue}_${voice.person}`)
-            }
-            .width('100%')
-
-            Text(this.t('Only voices already installed in the system are listed. To add more English voices, open system Settings › Accessibility › Text to speech.',
-              '这里只列出系统已安装的音色。如需更多英文音色，请在系统设置 › 无障碍 › 文字转语音中添加。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .lineHeight(16)
-              .width('100%')
-
-            Row({ space: 12 }) {
-              SpeakerButton({
-                canPlay: !this.audioBusy,
-                diameter: 38,
-                onTap: () => this.previewVoice()
-              })
-              Text(this.t('Preview', '试听'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
           }
           .width('100%')
         }
