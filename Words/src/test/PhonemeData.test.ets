@@ -126,8 +126,9 @@ export default function phonemeTest() {
       // widespread /ˈwʌɪdsprɛd/
       expect(containsPhoneme('/ˈwʌɪdsprɛd/', 'aɪ')).assertTrue();
       expect(containsPhoneme('/ˈwʌɪdsprɛd/', 'ʌ')).assertFalse();
-      // actually /ˈæktʃuəli/ 的 uə 写法
-      expect(containsPhoneme('/ˈæktʃuəli/', 'ʊə')).assertTrue();
+      // actually /ˈæktʃuəli/ 的 uə 是 u + ə，不是卷舌双元音；合并会凭空造出 /ʊr/
+      expect(containsPhoneme('/ˈæktʃuəli/', 'ʊə')).assertFalse();
+      expect(containsPhoneme('/ˈæktʃuəli/', 'uː')).assertTrue();
     });
 
     it('flags_unhandled_bare_ɔ_notation', 0, () => {

@@ -50,6 +50,13 @@ export default function ipaDisplayTest() {
       expect(exampleFitsSymbol('/ˈdʒænjʊ(ə)rɪ/', '/ˈdʒænjʊˈeri/', 'ʊə')).assertFalse();
       expect(exampleFitsSymbol('/ˌtʊəˈpɑːn/', '/tʊrˈpɑːn/', 'ʊə')).assertTrue();
       expect(exampleFitsSymbol('/tʊə/', '/tʊr/', 'ʊə')).assertTrue();
+      // 英式把 sure / poor / your 记成 ɔː，美式才是 ʊr，身份校验交给美式那一侧
+      expect(exampleFitsSymbol('/ʃɔː(r)/', '/ʃʊrr/', 'ʊə')).assertTrue();
+      expect(exampleFitsSymbol('/pɔː(r)/', '/pʊrr/', 'ʊə')).assertTrue();
+      expect(exampleFitsSymbol('/jɔː(r)/', '/jʊrr/', 'ʊə')).assertTrue();
+      // aʊr 是 /aʊ/ + r，不是卷舌双元音
+      expect(exampleFitsSymbol('/ˈflaʊə/', '/ˈflaʊr/', 'ʊə')).assertFalse();
+      expect(exampleFitsSymbol('/ˈaʊə/', '/ˈaʊr/', 'ʊə')).assertFalse();
       expect(exampleFitsSymbol('/nɪə/', '/nɪr/', 'ɪə')).assertTrue();
       expect(exampleFitsSymbol('/aɪˈdɪə/', '/aɪˈdiə/', 'ɪə')).assertFalse();
       expect(exampleFitsSymbol('/tʃeə/', '/tʃer/', 'eə')).assertTrue();

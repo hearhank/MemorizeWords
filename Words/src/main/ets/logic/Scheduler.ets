@@ -24,7 +24,7 @@ import {
   meaningFor,
   normWord
 } from '../model/Models';
-import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, displayUsIpa, ipaPhonemes, symbolUsOf } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, usDisplayHasSymbol, ipaPhonemes } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { frozenKeys } from './SpecMark';
 import { wordPieces } from './PhonemeAlign';
@@ -1058,18 +1058,13 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
   const source: IpaSource = ipaSourceOf(state);
   // 音标卡统一按美式显示，判定也要落在同一串上：
   // 英式字段只用来确认音素身份，美式展示串里必须真的看得到标题上的那个符号，
-  // 否则会把 usually /ˈjuːʒʊəlɪ/ 当成 /ʊr/ 的正确答案（卷舌双元音要求美式真有 r）。
-  const usSymbol = symbolUsOf(symbol);
-  const needsR = symbol === 'ʊə' || symbol === 'ɪə' || symbol === 'eə';
+  // 否则会把 usually /ˈjuːʒʊəlɪ/ 当成 /ʊr/ 的正确答案。
+  // ʊə 例外：英式把 sure /ˈʃɔː(r)/ 记成 ɔː，身份校验交给美式那一侧。
   const hasSymbol = (entry: DictEntry): boolean => {
-    if (!wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+    if (symbol !== 'ʊə' && !wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
       return false;
     }
-    const rawUs = entry.ipaUs.trim();
-    if (needsR && rawUs.length > 0 && !rawUs.includes(usSymbol)) {
-      return false;
-    }
-    return displayUsIpa(entry.ipaUs, entry.ipa).includes(usSymbol);
+    return usDisplayHasSymbol(entry.ipa, entry.ipaUs, symbol);
   };
   for (const library of userLibraries(state, userId)) {
     for (const unit of library.units) {

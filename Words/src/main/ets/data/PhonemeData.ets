@@ -175,21 +175,28 @@ export function displayUsIpa(ipaUs: string, ipaUk: string): string {
   return segmentsText(canonicalUsIpa(ipaUs, ipaUk));
 }
 
-// 音标卡的例词判定，两条都要满足：
-// 英式字段确认这个词真的有这个音（音素身份），美式展示串里也真的看得到标题上的那个符号。
-// 只查英式字段会出现标题 /ʊr/ 而例词 usually /ˈjuːʒʊəlɪ/ 的情况；
-// 只查美式会出现 actual /ˈæktʃʊəl/ 被当成卷舌音。
-export function exampleFitsSymbol(ipaUk: string, ipaUs: string, symbol: string): boolean {
-  if (!ipaPhonemes(ipaUk).includes(symbol)) {
-    return false;
-  }
+// 美式展示串里真的看得到这个符号吗。卷舌双元音额外要求美式字段里真有那个 r：
+// 英式的 uə（actual /ˈæktʃuəl/）不是卷舌音，只有 ʊə / ɪə / eə 才是；
+// aʊr 是 /aʊ/ + r（flour /ˈflaʊr/），同样不算。
+export function usDisplayHasSymbol(ipaUk: string, ipaUs: string, symbol: string): boolean {
   const us = symbolUsOf(symbol);
-  const needsR = symbol === 'ʊə' || symbol === 'ɪə' || symbol === 'eə';
   const rawUs = ipaUs.trim();
-  if (needsR && rawUs.length > 0 && !rawUs.includes(us)) {
+  const needsR = symbol === 'ʊə' || symbol === 'ɪə' || symbol === 'eə';
+  if (needsR && rawUs.length > 0 && !rawUs.replace(/aʊr/g, '').includes(us)) {
     return false;
   }
   return displayUsIpa(ipaUs, ipaUk).includes(us);
+}
+
+// 音标卡的例词判定：英式字段确认音素身份，展示串里再确认符号，两条都要满足。
+// 只查英式字段会出现标题 /ʊr/ 而例词 usually /ˈjuːʒʊəlɪ/ 的情况；
+// 只查美式会出现 actual /ˈæktʃuəl/ 被当成卷舌音。
+// ʊə 例外：英式把 sure /ˈʃɔː(r)/、poor /ˈpɔː(r)/ 记成 ɔː，身份校验交给美式那一侧。
+export function exampleFitsSymbol(ipaUk: string, ipaUs: string, symbol: string): boolean {
+  if (symbol !== 'ʊə' && !ipaPhonemes(ipaUk).includes(symbol)) {
+    return false;
+  }
+  return usDisplayHasSymbol(ipaUk, ipaUs, symbol);
 }
 
 // 对应的美式符号；没有差异时返回英式本身
@@ -520,7 +527,8 @@ function normalizeNotation(ipa: string): string {
     // 词典里的 boy /bɒɪ/ 系列写法，不归一会拆成 ɒ + ɪ，导致 /ɔɪ/ 漏词、loyal 误算进 /ɪə/
     .replace(/ɒɪ/g, 'ɔɪ')
     .replace(/iə/g, 'ɪə')
-    .replace(/uə/g, 'ʊə')
+    // uə 是 u + ə（actual /ˈæktʃuəl/、annual /ˈænjuəl/），卷舌双元音在本词典一律写作 ʊə，
+    // 合并会凭空造出 ʊr：actual 就会显示成 /ˈæktʃʊrl/
     // 词典里大量 -ing / -ed / -ly 与词尾 happy 元音把 /ɪ/ 写成裸 i；
     // 不归一会在分词时被当成未知字符丢掉，导致该词匹配不到任何音标。
     // 守卫要同时排除 : 与 ː：normalizeNotation 跑在冒号转长音符之前。
