@@ -90,7 +90,7 @@ export struct UserView {
     this.ttsPersonValue = person;
     const rate = this.ttsRateValue;
     this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      AudioFacade.configure(rate, person);
+      AudioFacade.configure(rate, person, this.ttsLanguage());
       this.onChange();
     });
   }
@@ -103,9 +103,18 @@ export struct UserView {
     this.ttsRateValue = rate;
     const person = this.ttsPersonValue;
     this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      AudioFacade.configure(rate, person);
+      AudioFacade.configure(rate, person, this.ttsLanguage());
       this.onChange();
     });
+  }
+
+  // 口音决定 TTS 语言；音标体系是英式，默认也读英式
+  private ttsLanguage(): string {
+    const user = this.user();
+    if (!user) {
+      return 'en-GB';
+    }
+    return this.store.settingsFor(user.id).ipaAccent === 'us' ? 'en-US' : 'en-GB';
   }
 
   // 拖动只改本地显示，松手或点轨道后才写入
@@ -120,7 +129,7 @@ export struct UserView {
   }
 
   private previewVoice(): void {
-    AudioFacade.configure(this.ttsRateValue, this.ttsPersonValue);
+    AudioFacade.configure(this.ttsRateValue, this.ttsPersonValue, this.ttsLanguage());
     AudioFacade.speak('Hello, this is your reading voice.');
   }
 

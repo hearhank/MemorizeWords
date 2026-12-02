@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme, phonemeTypeBgFor,
-  phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme, phonemeFontSize,
+  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
 import { SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
@@ -353,7 +353,7 @@ export struct SoundPracticeView {
       Scroll() {
         Column({ space: 14 }) {
           Text(displayPhoneme(this.currentSymbol()))
-            .fontSize(64)
+            .fontSize(phonemeFontSize(this.currentSymbol(), 64))
             .fontWeight(FontWeight.Bold)
             .fontColor(this.detailColor())
             .textAlign(TextAlign.Center)
@@ -456,7 +456,7 @@ export struct SoundPracticeView {
         Column({ space: 8 }) {
           Row({ space: 10 }) {
             Text(displayPhoneme(this.currentSymbol()))
-              .fontSize(48)
+              .fontSize(phonemeFontSize(this.currentSymbol(), 48))
               .fontWeight(FontWeight.Bold)
               .fontColor(this.detailColor())
               .decoration({

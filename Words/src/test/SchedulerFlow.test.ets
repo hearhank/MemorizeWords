@@ -103,18 +103,22 @@ export default function schedulerFlowTest() {
       expect(dailySettings(state, USER).phonemesPerDay).assertEqual(6);
     });
 
-    it('round_plan_adds_new_words_in_first_round_only', 0, () => {
+    // 新词定额按「今天已引入数」推进，不看轮次：第一次是复习轮也能在第 2 轮补上新词
+    it('round_plan_adds_new_words_until_daily_quota', 0, () => {
       const state = createEmptyState();
       const user = addUser(state);
       user.newWordsPerDay = 2;
       user.phonemesPerDay = 0;
       const now = Date.now();
-      const first = buildRoundPlan(state, USER, now, 1, ['a', 'b', 'c']);
-      // 第一轮按每天新词定额只登记 2 个
+      // 当天第一轮是复习（无候选），已引入 0 个
+      const review = buildRoundPlan(state, USER, now, 1, []);
+      expect(review.newWords.length).assertEqual(0);
+      // 第二轮才开始学习：定额还剩 2 个，照样引入
+      const first = buildRoundPlan(state, USER, now, 2, ['a', 'b', 'c']);
       expect(first.newWords.length).assertEqual(2);
       expect(first.newWords[0]).assertEqual('a');
-      // 后续轮次不再引入新词
-      const second = buildRoundPlan(state, USER, now, 2, ['a', 'b', 'c']);
+      // 当天已引入 2 个：后续轮次不再引入
+      const second = buildRoundPlan(state, USER, now, 3, ['a', 'b', 'c'], [], [], undefined, 2);
       expect(second.newWords.length).assertEqual(0);
     });
 

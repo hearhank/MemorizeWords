@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { UserProfile, Library, Settings } from '../model/Models';
+import { UserProfile, Library, Settings, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { AudioFacade } from '../service/AudioFacade';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
@@ -176,6 +177,12 @@ export struct SettingsView {
     const next = this.store.settings();
     next.ipaAccent = accent;
     this.saveSettings(next);
+    // 口音同时决定发音：改完立即重建 TTS 引擎，不用等重启
+    const user = this.store.activeUser();
+    if (user) {
+      AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user),
+        accent === 'us' ? 'en-US' : 'en-GB');
+    }
   }
 
   // 开启后卡片释义优先显示中文；关闭时全部保持英文

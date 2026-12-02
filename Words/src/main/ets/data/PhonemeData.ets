@@ -1,5 +1,7 @@
 export interface PhonemeInfo {
   symbol: string;
+  // 美式符号；与英式相同时留空。音标卡统一按「英·美」显示
+  symbolUs?: string;
   group: string;
   // 具体发音类型：短元音、爆破音、摩擦音等
   type: string;
@@ -17,24 +19,24 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'e', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'short e, as in pen', fallback: ['pen', 'red', 'desk'] },
   { symbol: 'æ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['a'], description: 'short a, as in cat', fallback: ['cat', 'bag', 'hand'] },
   { symbol: 'ʌ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'short u, as in sun', fallback: ['sun', 'bus', 'run'] },
-  { symbol: 'ɒ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['o', 'a', 'ou'], description: 'short o, as in dog', fallback: ['dog', 'hot', 'orange'] },
+  { symbol: 'ɒ', symbolUs: 'ɑː', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['o', 'a', 'ou'], description: 'short o, as in dog', fallback: ['dog', 'hot', 'orange'] },
   { symbol: 'ʊ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['oo', 'u', 'ou', 'o'], description: 'short oo, as in book', fallback: ['book', 'foot', 'good'] },
   { symbol: 'ə', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['a', 'e', 'o', 'u', 'i'], description: 'schwa, as in teacher', fallback: ['teacher', 'water', 'banana'] },
 
-  { symbol: 'iː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ee', 'ea', 'e', 'ie', 'y'], description: 'long ee, as in green', fallback: ['green', 'three', 'teacher'] },
+  { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ee', 'ea', 'e', 'ie', 'y'], description: 'long ee, as in green', fallback: ['green', 'three', 'teacher'] },
   { symbol: 'ɑː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ar', 'a', 'al', 'ear'], description: 'long a, as in car', fallback: ['car', 'arm', 'father'] },
   { symbol: 'ɔː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['or', 'aw', 'ough', 'oor', 'al', 'ore'], description: 'long aw, as in horse', fallback: ['horse', 'door', 'tall'] },
-  { symbol: 'uː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou'], description: 'long oo, as in moon', fallback: ['moon', 'school', 'room'] },
-  { symbol: 'ɜː', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ir', 'er', 'ur', 'or', 'ear'], description: 'long er, as in bird', fallback: ['bird', 'girl', 'nurse'] },
+  { symbol: 'uː', symbolUs: 'u', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou'], description: 'long oo, as in moon', fallback: ['moon', 'school', 'room'] },
+  { symbol: 'ɜː', symbolUs: 'ɝ', group: 'Long Vowels', type: 'Long vowel', typeCn: '长元音', spellings: ['ir', 'er', 'ur', 'or', 'ear'], description: 'long er, as in bird', fallback: ['bird', 'girl', 'nurse'] },
 
   { symbol: 'eɪ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['a', 'ai', 'ay', 'ea', 'ey'], description: 'as in cake', fallback: ['cake', 'train', 'play'] },
   { symbol: 'aɪ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['i', 'igh', 'y', 'ie', 'i-e'], description: 'as in bike', fallback: ['five', 'bike', 'tiger'] },
   { symbol: 'ɔɪ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['oi', 'oy'], description: 'as in boy', fallback: ['boy', 'toy', 'coin'] },
-  { symbol: 'əʊ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou'], description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
+  { symbol: 'əʊ', symbolUs: 'oʊ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou'], description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
   { symbol: 'aʊ', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ou', 'ow'], description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
-  { symbol: 'ɪə', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ear', 'eer', 'ere', 'ier'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
-  { symbol: 'eə', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['air', 'are', 'ear', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
-  { symbol: 'ʊə', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ure', 'our', 'oor'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
+  { symbol: 'ɪə', symbolUs: 'ɪr', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ear', 'eer', 'ere', 'ier'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
+  { symbol: 'eə', symbolUs: 'er', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['air', 'are', 'ear', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
+  { symbol: 'ʊə', symbolUs: 'ʊr', group: 'Diphthongs', type: 'Diphthong', typeCn: '双元音', spellings: ['ure', 'our', 'oor'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
 
   { symbol: 'p', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['p', 'pp'], description: 'as in pen', fallback: ['pen', 'apple', 'panda'] },
   { symbol: 'b', group: 'Consonants', type: 'Plosive', typeCn: '爆破音', spellings: ['b', 'bb'], description: 'as in book', fallback: ['book', 'bag', 'big'] },
@@ -69,7 +71,26 @@ export const PHONEMES: PhonemeInfo[] = [
 const SORTED_SYMBOLS: string[] = PHONEMES.map((p: PhonemeInfo) => p.symbol).sort((a: string, b: string) => b.length - a.length);
 
 export function displayPhoneme(symbol: string): string {
+  const us = symbolUsOf(symbol);
+  if (us !== symbol) {
+    return `/${symbol}·${us}/`;
+  }
   return `/${symbol}/`;
+}
+
+// 对应的美式符号；没有差异时返回英式本身
+export function symbolUsOf(symbol: string): string {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  if (info && info.symbolUs !== undefined && info.symbolUs.length > 0) {
+    return info.symbolUs;
+  }
+  return symbol;
+}
+
+// 双音标文本比单音标长很多，大字展示时按长度缩一档，避免溢出
+// 只用于英·美不同的那几个符号
+export function phonemeFontSize(symbol: string, base: number): number {
+  return symbolUsOf(symbol) !== symbol ? Math.floor(base * 0.62) : base;
 }
 
 // TTS 无法朗读音标字符，用该音标的代表例词来代替发音

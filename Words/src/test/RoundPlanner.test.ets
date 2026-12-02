@@ -30,6 +30,7 @@ function makeCtx(state: AppState, roundIndex: number): RoundContext {
     wordsPerSession: 12,
     maxSessionsPerDay: 3,
     newWordsPerDay: 0,
+    newIntroducedToday: 0,
     phonemesPerDay: 0,
     phonemeEnabled: false,
     spotRatio: 20,
@@ -180,6 +181,24 @@ export default function queueTest() {
       }
       // 池子里只有这一个词：卡位不足时必须回来补位
       expect(buildRound(makeCtx(state, 2)).words.includes('a')).assertTrue();
+    });
+
+    // 没有抽查候选时，预留卡位要还给复习词，不能白扣
+    it('no_spot_candidates_releases_reserved_slots', 0, () => {
+      const state = createEmptyState();
+      const keys: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const key = `w${i}`;
+        keys.push(key);
+        addItem(state, key);
+        seedTypes(state, key, 1, 0);
+      }
+      // 刚毕业的词不满足 7 天闸门，进不了抽查候选
+      addGraduated(state, 'old', 1, NOW - 1000);
+      const plan = buildRound(makeCtx(state, 2));
+      for (const key of keys) {
+        expect(plan.words.includes(key)).assertTrue();
+      }
     });
 
     it('missing_word_keeps_show_count', 0, () => {

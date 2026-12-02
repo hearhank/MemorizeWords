@@ -22,7 +22,7 @@ import {
   normWord,
   todayKey
 } from '../../model/Models';
-import { PHONEMES, PhonemeInfo } from '../../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, ipaPhonemes, symbolUsOf } from '../../data/PhonemeData';
 import { IpaSource, wordHasPhoneme } from '../../logic/PhonemeSplit';
 import { weakWordKeys } from '../../logic/TodayPool';
 import { buildMixedQuiz } from '../../logic/Records';
@@ -580,7 +580,9 @@ export class LearningStore {
     const roundIndex = nextRoundIndex(state, userId, day);
     const candidates: string[] = includeNew ? newWordCandidates(state, userId) : [];
     const plan = buildRoundPlan(state, userId, now, roundIndex, candidates, this.disabledTypes(),
-      dayState.phonemes);
+      dayState.phonemes, undefined, dayState.newIntroduced);
+    // 新词定额按已引入数推进：不累加的话下一轮会把同一批新词再引一次
+    dayState.newIntroduced += plan.newWords.length;
     if (plan.words.length === 0 && plan.phonemes.length === 0) {
       return { cards: [], reason: allUnitsGraduated(state, userId) ? REASON_ALL_DONE : REASON_NO_CARDS };
     }
@@ -1550,9 +1552,20 @@ export class LearningStore {
     }
     const result: SessionCard[] = [];
     const source: IpaSource = ipaSourceOf(this.host.state);
+    // 音标卡按「英·美」显示，例词也要接受任一口音命中
+    const usSymbol = symbolUsOf(symbol);
+    const hasSymbol = (entry: DictEntry): boolean => {
+      if (wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+        return true;
+      }
+      if (usSymbol !== symbol && entry.ipaUs.length > 0) {
+        return ipaPhonemes(entry.ipaUs).includes(usSymbol);
+      }
+      return false;
+    };
     for (const key of libraryKeys) {
       const entry = findEntry(this.host.state, key);
-      if (entry && wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+      if (entry && hasSymbol(entry)) {
         result.push(this.toExample(entry));
       }
     }
@@ -1560,7 +1573,7 @@ export class LearningStore {
       if (result.length >= 5) {
         break;
       }
-      if (wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+      if (hasSymbol(entry)) {
         let exists = false;
         for (const item of result) {
           if (item.key === normWord(entry.word)) {

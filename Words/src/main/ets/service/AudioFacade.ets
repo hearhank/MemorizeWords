@@ -12,8 +12,8 @@ export class AudioFacade {
     TtsService.get().ensure();
   }
 
-  static configure(rate: number, person: number): void {
-    TtsService.get().configure(rate, person);
+  static configure(rate: number, person: number, language: string): void {
+    TtsService.get().configure(rate, person, language);
   }
 
   // 空白文本不发声：拼写题的题干在少数题型里可能是空串

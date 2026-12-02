@@ -1,8 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
-import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeTypeBgFor,
-  phonemeTypeColorFor } from '../data/PhonemeData';
+import { IpaSegment, canPlayPhoneme, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
+  phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { graduatedOf, itemStateOf } from '../logic/Score';
@@ -689,7 +689,7 @@ export struct PracticeView {
             if (this.qKind === 'phoneme') {
               Row({ space: 12 }) {
                 Text(displayPhoneme(this.qKey))
-                  .fontSize(48)
+                  .fontSize(phonemeFontSize(this.qKey, 48))
                   .fontWeight(FontWeight.Bold)
                   .fontColor(phonemeTypeColorFor(this.qKey))
                   .textAlign(TextAlign.Center)
@@ -786,7 +786,7 @@ export struct PracticeView {
             } else if (this.qType === 'sound') {
               Row({ space: 12 }) {
                 Text(this.promptPhonemeText())
-                  .fontSize(44)
+                  .fontSize(this.qPhoneme.length > 0 ? phonemeFontSize(this.qPhoneme, 44) : 44)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.promptPhonemeColor())
                   .textAlign(TextAlign.Center)
@@ -1275,7 +1275,7 @@ export struct PracticeView {
         if (this.resultPhoneme().length > 0) {
           Column({ space: 4 }) {
             Text(displayPhoneme(this.resultPhoneme()))
-              .fontSize(30)
+              .fontSize(phonemeFontSize(this.resultPhoneme(), 30))
               .fontWeight(FontWeight.Bold)
               .fontColor(this.resultPhonemeColor())
               .padding({ left: 18, right: 18, top: 6, bottom: 6 })

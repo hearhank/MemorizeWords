@@ -102,16 +102,18 @@ export struct SoundsView {
               ForEach(this.groupItems(group), (info: PhonemeInfo) => {
                 Column({ space: 3 }) {
                   Text(displayPhoneme(info.symbol))
-                    .fontSize(21)
+                    .fontSize(14)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.groupColor(info.group))
+                    .textAlign(TextAlign.Center)
+                    .maxLines(2)
                     .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
                   Text(this.statusText(info.symbol))
                     .fontSize(9)
                     .fontColor(this.statusColor(info.symbol))
                 }
-                .width(70)
-                .height(62)
+                .width(78)
+                .height(66)
                 .justifyContent(FlexAlign.Center)
                 .backgroundColor(this.groupBg(info.group))
                 .borderRadius(16)

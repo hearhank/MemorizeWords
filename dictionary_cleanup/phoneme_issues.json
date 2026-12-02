@@ -1,0 +1,3056 @@
+{
+  "usPolluted": [
+    {
+      "word": "absurd",
+      "ipa": "/əbˈsɜːd/",
+      "ipaUs": "/əbˈsɜː​d/"
+    },
+    {
+      "word": "agro-scientific",
+      "ipa": "/ˈæɡroʊ ˌsaɪənˈtɪfɪk/",
+      "ipaUs": "/ˈæɡroʊ ˌsaɪənˈtɪfɪk/"
+    },
+    {
+      "word": "allergic",
+      "ipa": "/əˈlɜːdʒɪk/",
+      "ipaUs": "/əˈlɜːdʒɪk/"
+    },
+    {
+      "word": "allowance",
+      "ipa": "/əˈlaʊəns/",
+      "ipaUs": "/əˈlaʊəns/"
+    },
+    {
+      "word": "alternative",
+      "ipa": "/ɔːlˈtɜːnətɪv/",
+      "ipaUs": "/ɔːlˈtɜːnətɪv/"
+    },
+    {
+      "word": "aluminium",
+      "ipa": "/æl(j)ʊˈmɪnɪəm/",
+      "ipaUs": "/,æljəˈmɪnɪəm/"
+    },
+    {
+      "word": "amphibian",
+      "ipa": "/æmˈfɪbɪən/",
+      "ipaUs": "/æmˈfɪbɪən/"
+    },
+    {
+      "word": "amphibious",
+      "ipa": "/æmˈfɪbɪəs/",
+      "ipaUs": "/æmˈfɪbɪəs/"
+    },
+    {
+      "word": "anniversary",
+      "ipa": "/ænɪˈvɜːs(ə)rɪ/",
+      "ipaUs": "/,ænɪˈvɜːsəri/"
+    },
+    {
+      "word": "annoyance",
+      "ipa": "/əˈnɒɪəns/",
+      "ipaUs": "/əˈnɔːɪəns/"
+    },
+    {
+      "word": "anxiety",
+      "ipa": "/æŋˈzaɪətɪ/",
+      "ipaUs": "/æŋˈzaɪəti/"
+    },
+    {
+      "word": "appliance",
+      "ipa": "/əˈplaɪəns/",
+      "ipaUs": "/əˈplaɪəns/"
+    },
+    {
+      "word": "appropriate",
+      "ipa": "/əˈprəʊprɪət/",
+      "ipaUs": "/əˈproprɪət/"
+    },
+    {
+      "word": "aquarium",
+      "ipa": "/əˈkweərɪəm/",
+      "ipaUs": "/əˈkwerɪəm/"
+    },
+    {
+      "word": "area",
+      "ipa": "/ˈeərɪə/",
+      "ipaUs": "/ˈerɪə/"
+    },
+    {
+      "word": "around the world",
+      "ipa": "/əˈraʊnd ðə wɜːld/",
+      "ipaUs": "/əˈraʊnd ðə wɜːld/"
+    },
+    {
+      "word": "artwork",
+      "ipa": "/ˈɑːtwɜːk/",
+      "ipaUs": "/ˈɑːrtˈwɜːk/"
+    },
+    {
+      "word": "at birth",
+      "ipa": "/æt bɜːθ/",
+      "ipaUs": "/æt bɜːθ/"
+    },
+    {
+      "word": "at first",
+      "ipa": "/æt fɜːst/",
+      "ipaUs": "/æt fɜːst/"
+    },
+    {
+      "word": "at the mercy of",
+      "ipa": "/æt ðə ˈmɜːsɪ ɒv/",
+      "ipaUs": "/æt ðə ˈmɜːsi ʌv/"
+    },
+    {
+      "word": "audience",
+      "ipa": "/ˈɔːdɪəns/",
+      "ipaUs": "/ˈɔːdɪəns/"
+    },
+    {
+      "word": "Australian",
+      "ipa": "/ɑːˈstrelɪən/",
+      "ipaUs": "/ɑːˈstrelɪən/"
+    },
+    {
+      "word": "bacteria",
+      "ipa": "/bækˈtɪərɪə/",
+      "ipaUs": "/bækˈtɪrɪə/"
+    },
+    {
+      "word": "balanced diet",
+      "ipa": "/ˈbælənst daɪət/",
+      "ipaUs": "/ˈbælənst daɪət/"
+    },
+    {
+      "word": "barrier",
+      "ipa": "/ˈbærɪə/",
+      "ipaUs": "/ˈbærɪə/"
+    },
+    {
+      "word": "be sure about",
+      "ipa": "/biː ʃɔː(r) əˈbaʊt/",
+      "ipaUs": "/bi ʃʊər əˈbaʊt/"
+    },
+    {
+      "word": "Berlin",
+      "ipa": "/bəːˈlin/",
+      "ipaUs": "/bɜːˈlɪn/"
+    },
+    {
+      "word": "bird",
+      "ipa": "/bɜːd/",
+      "ipaUs": "/bɜːd/"
+    },
+    {
+      "word": "birth",
+      "ipa": "/bɜːθ/",
+      "ipaUs": "/bɜːθ/"
+    },
+    {
+      "word": "birthday",
+      "ipa": "/ˈbɜːθdeɪ/",
+      "ipaUs": "/ˈbɜːθde/"
+    },
+    {
+      "word": "birthplace",
+      "ipa": "/ˈbɜːθpleɪs/",
+      "ipaUs": "/ˈbɜːθˈples/"
+    },
+    {
+      "word": "Brian",
+      "ipa": "/ˈbraɪən/",
+      "ipaUs": "/ˈbraɪən/"
+    },
+    {
+      "word": "burden",
+      "ipa": "/ˈbɜːd(ə)n/",
+      "ipaUs": "/ˈbɜːdn/"
+    },
+    {
+      "word": "burglar",
+      "ipa": "/ˈbɜːglə/",
+      "ipaUs": "/ˈbɜːɡlə/"
+    },
+    {
+      "word": "Burgundy",
+      "ipa": "/ˈbɜːgəndɪ/",
+      "ipaUs": "/ˈbɜːɡəndi/"
+    },
+    {
+      "word": "burial",
+      "ipa": "/ˈberɪəl/",
+      "ipaUs": "/ˈberɪəl/"
+    },
+    {
+      "word": "burn",
+      "ipa": "/bɜːn/",
+      "ipaUs": "/bɜːn/"
+    },
+    {
+      "word": "burn to the ground",
+      "ipa": "/bɜːn tə ðə graʊnd/",
+      "ipaUs": "/bɜːn tə ðə ɡraʊnd/"
+    },
+    {
+      "word": "burst",
+      "ipa": "/bɜːst/",
+      "ipaUs": "/bɜːst/"
+    },
+    {
+      "word": "burst into laughter",
+      "ipa": "/bɜːst ˈɪntʊ ˈlɑːftə/",
+      "ipaUs": "/bɜːst ˈɪntu ˈlæftə/"
+    },
+    {
+      "word": "cafeteria",
+      "ipa": "/kæfɪˈtɪərɪə/",
+      "ipaUs": "/,kæfəˈtɪrɪə/"
+    },
+    {
+      "word": "Californian",
+      "ipa": "/,kæliˈfɔːnjən/",
+      "ipaUs": "/ˌkælɪˈfɔːnɪən/"
+    },
+    {
+      "word": "Canadian",
+      "ipa": "/kəˈneɪdɪən/",
+      "ipaUs": "/kəˈnedɪən/"
+    },
+    {
+      "word": "carrier",
+      "ipa": "/ˈkærɪə/",
+      "ipaUs": "/ˈkærɪə/"
+    },
+    {
+      "word": "casual",
+      "ipa": "/ˈkæʒjʊəl/",
+      "ipaUs": "/ˈkæʒʊəl/"
+    },
+    {
+      "word": "Celsius",
+      "ipa": "/ˈselsɪəs/",
+      "ipaUs": "/ˈselsɪəs/"
+    },
+    {
+      "word": "certain",
+      "ipa": "/ˈsɜːt(ə)n/",
+      "ipaUs": "/ˈsɜːtn/"
+    },
+    {
+      "word": "certainly",
+      "ipa": "/ˈsəːt(ə)nli/",
+      "ipaUs": "/ˈsɜːtnli/"
+    },
+    {
+      "word": "certainty",
+      "ipa": "/ˈsɜːt(ə)ntɪ/",
+      "ipaUs": "/ˈsɜːtnti/"
+    },
+    {
+      "word": "champion",
+      "ipa": "/ˈtʃæmpɪən/",
+      "ipaUs": "/ˈtʃæmpɪən/"
+    },
+    {
+      "word": "championship",
+      "ipa": "/ˈtʃæmpɪənʃɪp/",
+      "ipaUs": "/ˈtʃæmpɪənʃɪp/"
+    },
+    {
+      "word": "choir",
+      "ipa": "/ˈkwaɪə/",
+      "ipaUs": "/ˈkwaɪə/"
+    },
+    {
+      "word": "circle",
+      "ipa": "/ˈsɜːk(ə)l/",
+      "ipaUs": "/ˈsɜːkl/"
+    },
+    {
+      "word": "circuit",
+      "ipa": "/ˈsɜːkɪt/",
+      "ipaUs": "/ˈsɜːkɪt/"
+    },
+    {
+      "word": "circular",
+      "ipa": "/ˈsɜːkjʊlə/",
+      "ipaUs": "/ˈsɜːkjələ/"
+    },
+    {
+      "word": "circulate",
+      "ipa": "/ˈsɜːkjʊleɪt/",
+      "ipaUs": "/ˈsɜːkjəlet/"
+    },
+    {
+      "word": "circumstance",
+      "ipa": "/ˈsɜːkəmstəns/",
+      "ipaUs": "/ˈsɜː​kəmˌstəns/"
+    },
+    {
+      "word": "circus",
+      "ipa": "/ˈsɜːkəs/",
+      "ipaUs": "/ˈsɜːkəs/"
+    },
+    {
+      "word": "civilian",
+      "ipa": "/sɪˈvɪlj(ə)n/",
+      "ipaUs": "/səˈvɪlɪən/"
+    },
+    {
+      "word": "clerk",
+      "ipa": "/klɑːk/",
+      "ipaUs": "/klɜːk/"
+    },
+    {
+      "word": "colonel",
+      "ipa": "/ˈkɜːn(ə)l/",
+      "ipaUs": "/ˈkɜːnl/"
+    },
+    {
+      "word": "come to power",
+      "ipa": "/kʌm tə ˈpaʊə/",
+      "ipaUs": "/kʌm tə ˈpaʊə/"
+    },
+    {
+      "word": "commercial",
+      "ipa": "/kəˈmɜːʃ(ə)l/",
+      "ipaUs": "/kəˈmɜːʃəl/"
+    },
+    {
+      "word": "companion",
+      "ipa": "/kəmˈpænjən/",
+      "ipaUs": "/kəmˈpænɪən/"
+    },
+    {
+      "word": "concern",
+      "ipa": "/kənˈsɜːn/",
+      "ipaUs": "/kənˈsɜːn/"
+    },
+    {
+      "word": "confirm",
+      "ipa": "/kənˈfɜːm/",
+      "ipaUs": "/kənˈfɜːm/"
+    },
+    {
+      "word": "conservative",
+      "ipa": "/kənˈsɜːvətɪv/",
+      "ipaUs": "/kənˈsɜːvətɪv/"
+    },
+    {
+      "word": "controversial",
+      "ipa": "/kɒntrəˈvɜːʃ(ə)l/",
+      "ipaUs": "/,kɑːntrəˈvɜːʃl/"
+    },
+    {
+      "word": "convenience",
+      "ipa": "/kənˈviːnɪəns/",
+      "ipaUs": "/kənˈvinɪəns/"
+    },
+    {
+      "word": "courage",
+      "ipa": "/ˈkʌrɪdʒ/",
+      "ipaUs": "/ˈkɜːrɪdʒ/"
+    },
+    {
+      "word": "crayon",
+      "ipa": "/ˈkreɪən/",
+      "ipaUs": "/kreən/"
+    },
+    {
+      "word": "cruelty",
+      "ipa": "/ˈkrʊəltɪ/",
+      "ipaUs": "/ˈkrʊəlti/"
+    },
+    {
+      "word": "curious",
+      "ipa": "/ˈkjʊərɪəs/",
+      "ipaUs": "/ˈkjʊrɪəs/"
+    },
+    {
+      "word": "curiously",
+      "ipa": "/ˈkjʊərɪəslɪ/",
+      "ipaUs": "/ˈkjʊrɪəsli/"
+    },
+    {
+      "word": "curly",
+      "ipa": "/ˈkɜːlɪ/",
+      "ipaUs": "/ˈkɜːli/"
+    },
+    {
+      "word": "current",
+      "ipa": "/ˈkʌr(ə)nt/",
+      "ipaUs": "/kɜː​ənt/"
+    },
+    {
+      "word": "curtain",
+      "ipa": "/ˈkɜːt(ə)n/",
+      "ipaUs": "/ˈkɜːtn/"
+    },
+    {
+      "word": "curtsy",
+      "ipa": "/ˈkɜːtsɪ/",
+      "ipaUs": "/ˈkɜːtsi/"
+    },
+    {
+      "word": "dead to the world",
+      "ipa": "/ded tə ðə wɜːld/",
+      "ipaUs": "/ded tə ðə wɜːld/"
+    },
+    {
+      "word": "desert",
+      "ipa": "/(for v.) dɪˈzɜːt/",
+      "ipaUs": "/(for v.) dɪˈzɜː​t/"
+    },
+    {
+      "word": "deserve",
+      "ipa": "/dɪˈzɜːv/",
+      "ipaUs": "/dɪˈzɜːv/"
+    },
+    {
+      "word": "desire",
+      "ipa": "/dɪˈzaɪə/",
+      "ipaUs": "/dɪˈzaɪə/"
+    },
+    {
+      "word": "dessert",
+      "ipa": "/dɪˈzɜːt/",
+      "ipaUs": "/dɪˈzɜːt/"
+    },
+    {
+      "word": "determination",
+      "ipa": "/dɪ,tɜːmɪˈneɪʃ(ə)n/",
+      "ipaUs": "/dɪˌtɜːrmɪˈneɪʃn/"
+    },
+    {
+      "word": "determine",
+      "ipa": "/dɪˈtɜːmɪn/",
+      "ipaUs": "/dɪˈtɜːmɪn/"
+    },
+    {
+      "word": "determined",
+      "ipa": "/dɪˈtɜːmɪnd/",
+      "ipaUs": "/dɪˈtɜːmɪnd/"
+    },
+    {
+      "word": "diagram",
+      "ipa": "/ˈdaɪəgræm/",
+      "ipaUs": "/ˈdaɪəɡræm/"
+    },
+    {
+      "word": "dial",
+      "ipa": "/ˈdaɪəl/",
+      "ipaUs": "/ˈdaɪəl/"
+    },
+    {
+      "word": "dialect",
+      "ipa": "/ˈdaɪəlekt/",
+      "ipaUs": "/ˈdaɪəˈlekt/"
+    },
+    {
+      "word": "dialogue",
+      "ipa": "/ˈdaɪəlɒg/",
+      "ipaUs": "/ˈdaɪəˌlɔːɡ/"
+    },
+    {
+      "word": "diamond",
+      "ipa": "/ˈdaɪəmənd/",
+      "ipaUs": "/ˈdaɪəmənd/"
+    },
+    {
+      "word": "diary",
+      "ipa": "/ˈdaɪərɪ/",
+      "ipaUs": "/ˈdaɪəri/"
+    },
+    {
+      "word": "Diet",
+      "ipa": "/ˈdaɪət/",
+      "ipaUs": "/ˈdaɪət/"
+    },
+    {
+      "word": "dirt",
+      "ipa": "/dɜːt/",
+      "ipaUs": "/dɜːt/"
+    },
+    {
+      "word": "dirty",
+      "ipa": "/ˈdɜːtɪ/",
+      "ipaUs": "/ˈdɜː​tɪ/"
+    },
+    {
+      "word": "discourage",
+      "ipa": "/dɪsˈkʌrɪdʒ/",
+      "ipaUs": "/dɪsˈkɜːɪdʒ/"
+    },
+    {
+      "word": "disturbing",
+      "ipa": "/dɪˈstɜːbɪŋ/",
+      "ipaUs": "/dɪˈstɜːbɪŋ/"
+    },
+    {
+      "word": "diverse",
+      "ipa": "/daɪˈvɜːs/",
+      "ipaUs": "/daɪˈvɜːs/"
+    },
+    {
+      "word": "do (one’s) homework",
+      "ipa": "/duː ˈhəʊmwɜːk/",
+      "ipaUs": "/du ˈhomˈwɜːk/"
+    },
+    {
+      "word": "do a good job",
+      "ipa": "/duː ə gʊd dʒɒb/",
+      "ipaUs": "/du ə ɡʊd dʒɒb/"
+    },
+    {
+      "word": "do everything in one’s power to",
+      "ipa": "/du ˈɛvriˌθɪŋ ɪn wənz paʊər tɪ/",
+      "ipaUs": "/du ˈɛvriˌθɪŋ ɪn wənz paʊər tɪ/"
+    },
+    {
+      "word": "early",
+      "ipa": "/ˈɜːlɪ/",
+      "ipaUs": "/ˈɜːli/"
+    },
+    {
+      "word": "earn",
+      "ipa": "/ɜːn/",
+      "ipaUs": "/ɜːn/"
+    },
+    {
+      "word": "earth",
+      "ipa": "/ɜːθ/",
+      "ipaUs": "/ɜːθ/"
+    },
+    {
+      "word": "earthquake",
+      "ipa": "/ˈɜːθkweɪk/",
+      "ipaUs": "/ˈɜːθˈkwek/"
+    },
+    {
+      "word": "Elias",
+      "ipa": "/ɪˈlaɪəs/",
+      "ipaUs": "/ɪˈlaɪəs/"
+    },
+    {
+      "word": "emergency",
+      "ipa": "/ɪˈmɜːdʒ(ə)nsɪ/",
+      "ipaUs": "/ɪˈmɜːdʒənsi/"
+    },
+    {
+      "word": "employer",
+      "ipa": "/ɪmˈplɒɪə/",
+      "ipaUs": "/ɪmˈplɔːɪə/"
+    },
+    {
+      "word": "encourage",
+      "ipa": "/ɪnˈkʌrɪdʒ/",
+      "ipaUs": "/ɪnˈkɜːrɪdʒ/"
+    },
+    {
+      "word": "encouragement",
+      "ipa": "/ɪnˈkʌrɪdʒm(ə)nt/",
+      "ipaUs": "/ɪnˈkɜːɪdʒmənt/"
+    },
+    {
+      "word": "enjoyable",
+      "ipa": "/ɪnˈdʒɒɪəb(ə)l/",
+      "ipaUs": "/ɪnˈdʒɔːɪəbl/"
+    },
+    {
+      "word": "entire",
+      "ipa": "/ɪnˈtaɪə/",
+      "ipaUs": "/ɪnˈtaɪə/"
+    },
+    {
+      "word": "entirely",
+      "ipa": "/ɪnˈtaɪəlɪ/",
+      "ipaUs": "/ɪnˈtaɪəli/"
+    },
+    {
+      "word": "envelope",
+      "ipa": "/ˈenvələʊp/",
+      "ipaUs": "/ˈenvələʊp/"
+    },
+    {
+      "word": "experience",
+      "ipa": "/ɪkˈspɪərɪəns/",
+      "ipaUs": "/ɪkˈspɪrɪəns/"
+    },
+    {
+      "word": "expert",
+      "ipa": "/ˈekspɜːt/",
+      "ipaUs": "/ˈekspɜːt/"
+    },
+    {
+      "word": "expertise",
+      "ipa": "/,ekspɜːˈtiːz/",
+      "ipaUs": "/ˈekspɜːˈtiz/"
+    },
+    {
+      "word": "fern",
+      "ipa": "/fɜːn/",
+      "ipaUs": "/fɜːn/"
+    },
+    {
+      "word": "fertile",
+      "ipa": "/ˈfɜːtaɪl/",
+      "ipaUs": "/ˈfɜːtəl/"
+    },
+    {
+      "word": "fertilizer",
+      "ipa": "/ˈfɜːtɪlaɪzə/",
+      "ipaUs": "/ˈfɜːtəlaɪzə/"
+    },
+    {
+      "word": "firework",
+      "ipa": "/ˈfaɪəwɜːk/",
+      "ipaUs": "/ˈfaɪəwɜːk/"
+    },
+    {
+      "word": "firm",
+      "ipa": "/fɜːm/",
+      "ipaUs": "/fɜːm/"
+    },
+    {
+      "word": "firmly",
+      "ipa": "/fɜːmli/",
+      "ipaUs": "/ˈfɜːmli/"
+    },
+    {
+      "word": "first",
+      "ipa": "/fɜːst/",
+      "ipaUs": "/fɜːst/"
+    },
+    {
+      "word": "first aid",
+      "ipa": "/fɜːst eɪd/",
+      "ipaUs": "/fɜːst ed/"
+    },
+    {
+      "word": "first floor",
+      "ipa": "/fɜːst flɔː/",
+      "ipaUs": "/fɜːst flɔːr/"
+    },
+    {
+      "word": "first name",
+      "ipa": "/fɜːst neɪm/",
+      "ipaUs": "/fɜːst nem/"
+    },
+    {
+      "word": "flower",
+      "ipa": "/ˈflaʊə/",
+      "ipaUs": "/ˈflaʊə/"
+    },
+    {
+      "word": "football player",
+      "ipa": "/ˈfʊtbɔːl ˈpleɪə/",
+      "ipaUs": "/ˈfʊtbɔːl ˈpleə/"
+    },
+    {
+      "word": "for sure",
+      "ipa": "/fə(r) ʃɔː(r)/",
+      "ipaUs": "/fə ʃʊər/"
+    },
+    {
+      "word": "framework",
+      "ipa": "/ˈfreɪmwɜːk/",
+      "ipaUs": "/ˈfremwɜːk/"
+    },
+    {
+      "word": "fur",
+      "ipa": "/fɜː/",
+      "ipaUs": "/fɜː/"
+    },
+    {
+      "word": "furnish",
+      "ipa": "/ˈfɜːnɪʃ/",
+      "ipaUs": "/ˈfɜːnɪʃ/"
+    },
+    {
+      "word": "geographical",
+      "ipa": "/dʒɪəˈgræfɪk(ə)l/",
+      "ipaUs": "/dʒɪəˈgræfɪkl/"
+    },
+    {
+      "word": "geological",
+      "ipa": "/dʒɪəˈlɒdʒɪkl/",
+      "ipaUs": "/dʒɪəˈlɑːdʒɪkl/"
+    },
+    {
+      "word": "germ",
+      "ipa": "/dʒɜːm/",
+      "ipaUs": "/dʒɜːm/"
+    },
+    {
+      "word": "German",
+      "ipa": "/ˈdʒɜːmən/",
+      "ipaUs": "/ˈdʒɜːmən/"
+    },
+    {
+      "word": "Germany",
+      "ipa": "/ˈdʒɜːməni/",
+      "ipaUs": "/ˈdʒɜːrməni/"
+    },
+    {
+      "word": "giant",
+      "ipa": "/ˈdʒaɪənt/",
+      "ipaUs": "/ˈdʒaɪənt/"
+    },
+    {
+      "word": "girl",
+      "ipa": "/gɜːl/",
+      "ipaUs": "/ɡɜːl/"
+    },
+    {
+      "word": "girlfriend",
+      "ipa": "/ˈgɜːlfrend/",
+      "ipaUs": "/ˈɡɜːlfrend/"
+    },
+    {
+      "word": "give birth to",
+      "ipa": "/gɪv bɜːθ tə/",
+      "ipaUs": "/ɡɪv bɜːθ tə/"
+    },
+    {
+      "word": "go on circuit",
+      "ipa": "/gəʊ ɒn ˈsɜːkɪt/",
+      "ipaUs": "/go ɑːn ˈsɜːkɪt/"
+    },
+    {
+      "word": "good job",
+      "ipa": "/gʊd dʒɒb/",
+      "ipaUs": "/ɡʊd dʒɒb/"
+    },
+    {
+      "word": "gradually",
+      "ipa": "/ˈgrædʒʊlɪ/",
+      "ipaUs": "/ˈgrædʒʊəli/"
+    },
+    {
+      "word": "gymnasium",
+      "ipa": "/dʒɪmˈneɪzɪəm/",
+      "ipaUs": "/dʒɪmˈnezɪəm/"
+    },
+    {
+      "word": "hamburger",
+      "ipa": "/ˈhæmbɜːgə/",
+      "ipaUs": "/hæmbɜː​ɡə/"
+    },
+    {
+      "word": "Happy birthday!",
+      "ipa": "/ˈhæpɪ ˈbɜːθdeɪ/",
+      "ipaUs": "/ˈhæpɪ ˈbɜːθde/"
+    },
+    {
+      "word": "hard-working",
+      "ipa": "/ˈhɑːdˈwɜːkɪŋ/",
+      "ipaUs": "/ˈhɑːdˈwɜːkɪŋ/"
+    },
+    {
+      "word": "heavier",
+      "ipa": "/ˈhevɪə/",
+      "ipaUs": "/ˈhevɪəðənˈer/"
+    },
+    {
+      "word": "herd",
+      "ipa": "/hɜːd/",
+      "ipaUs": "/hɜːd/"
+    },
+    {
+      "word": "heroine",
+      "ipa": "/ˈhɛroʊən/",
+      "ipaUs": "/ˈhɛroʊən/"
+    },
+    {
+      "word": "hers",
+      "ipa": "/hɜːz/",
+      "ipaUs": "/hɜːz/"
+    },
+    {
+      "word": "herself",
+      "ipa": "/hɜːˈself/",
+      "ipaUs": "/hɜːˈself/"
+    },
+    {
+      "word": "hire",
+      "ipa": "/ˈhaɪə/",
+      "ipaUs": "/ˈhaɪə/"
+    },
+    {
+      "word": "homework",
+      "ipa": "/ˈhəʊmwɜːk/",
+      "ipaUs": "/ˈhomˈwɜːk/"
+    },
+    {
+      "word": "housework",
+      "ipa": "/ˈhaʊswɜːk/",
+      "ipaUs": "/ˈhaʊsˈwɜːk/"
+    },
+    {
+      "word": "hurry",
+      "ipa": "/ˈhʌrɪ/",
+      "ipaUs": "/ˈhɜːrɪ/"
+    },
+    {
+      "word": "hurry up",
+      "ipa": "/ˈhʌrɪ ʌp/",
+      "ipaUs": "/ˈhɜːrɪ ʌp/"
+    },
+    {
+      "word": "hurt",
+      "ipa": "/hɜːt/",
+      "ipaUs": "/hɜː​t/"
+    },
+    {
+      "word": "iceberg",
+      "ipa": "/ˈaɪsbɜːg/",
+      "ipaUs": "/ˈaɪsˈbɜːg/"
+    },
+    {
+      "word": "idiom",
+      "ipa": "/ˈɪdɪəm/",
+      "ipaUs": "/ˈɪdɪəm/"
+    },
+    {
+      "word": "idiomatic",
+      "ipa": "/,ɪdɪəˈmætɪk/",
+      "ipaUs": "/,ɪdɪəˈmætɪk/"
+    },
+    {
+      "word": "in person",
+      "ipa": "/ɪn ˈpɜːs(ə)n/",
+      "ipaUs": "/ɪn ˈpɜːsn/"
+    },
+    {
+      "word": "in poor condition",
+      "ipa": "/ɪn pɔː(r) kənˈdɪʃ(ə)n/",
+      "ipaUs": "/ɪn pʊər kənˈdɪʃən/"
+    },
+    {
+      "word": "in return",
+      "ipa": "/ɪn rɪˈtɜːn/",
+      "ipaUs": "/ɪn rɪˈtɜːn/"
+    },
+    {
+      "word": "in search of",
+      "ipa": "/ɪn sɜːtʃ ɒv/",
+      "ipaUs": "/ɪn sɜːtʃ ʌv/"
+    },
+    {
+      "word": "India",
+      "ipa": "/ˈɪndɪə/",
+      "ipaUs": "/ˈɪndɪə/"
+    },
+    {
+      "word": "Indian",
+      "ipa": "/ˈɪndɪən/",
+      "ipaUs": "/ˈɪndɪən/"
+    },
+    {
+      "word": "individual",
+      "ipa": "/ˌɪndɪˈvɪdʒʊəl/",
+      "ipaUs": "/ˌɪndəˈvɪdʒʊəl/"
+    },
+    {
+      "word": "industrial",
+      "ipa": "/ɪnˈdʌstrɪəl/",
+      "ipaUs": "/ɪnˈdʌstrɪəl/"
+    },
+    {
+      "word": "ingredient",
+      "ipa": "/ɪnˈgriːdɪənt/",
+      "ipaUs": "/ɪnˈɡridɪənt/"
+    },
+    {
+      "word": "insert",
+      "ipa": "/ɪnˈsɜːt/",
+      "ipaUs": "/ˈɪnsɜːt/"
+    },
+    {
+      "word": "inspire",
+      "ipa": "/ɪnˈspaɪə/",
+      "ipaUs": "/ɪnˈspaɪə/"
+    },
+    {
+      "word": "interpersonal",
+      "ipa": "/ɪntəˈpɜːs(ə)n(ə)l/",
+      "ipaUs": "/ˈɪntəˈpɜːsnl/"
+    },
+    {
+      "word": "interpreter",
+      "ipa": "/ɪnˈtɜːprɪtə/",
+      "ipaUs": "/ɪnˈtɜːprɪtə/"
+    },
+    {
+      "word": "invaluable",
+      "ipa": "/ɪnˈvæljʊ(ə)b(ə)l/",
+      "ipaUs": "/ɪnˈvæljʊəbl/"
+    },
+    {
+      "word": "job",
+      "ipa": "/dʒɒb/",
+      "ipaUs": "/dʒɒb/"
+    },
+    {
+      "word": "journal",
+      "ipa": "/ˈdʒɜːn(ə)l/",
+      "ipaUs": "/ˈdʒɜːnl/"
+    },
+    {
+      "word": "journalist",
+      "ipa": "/ˈdʒɜːnəlɪst/",
+      "ipaUs": "/ˈdʒɜː​nlɪst/"
+    },
+    {
+      "word": "journey",
+      "ipa": "/ˈdʒɜːnɪ/",
+      "ipaUs": "/ˈdʒɜː​nɪ/"
+    },
+    {
+      "word": "junior",
+      "ipa": "/ˈdʒuːnɪə/",
+      "ipaUs": "/ˈdʒunɪə/"
+    },
+    {
+      "word": "junior high school",
+      "ipa": "/ˈdʒuːnɪə haɪ skuːl/",
+      "ipaUs": "/ˈdʒunɪə haɪ skul/"
+    },
+    {
+      "word": "Lake Superior",
+      "ipa": "/leɪk suːˈpɪərɪə/",
+      "ipaUs": "/lek sʊˈpɪrɪə/"
+    },
+    {
+      "word": "learn",
+      "ipa": "/lɜːn/",
+      "ipaUs": "/lɜːn/"
+    },
+    {
+      "word": "librarian",
+      "ipa": "/laɪˈbreərɪən/",
+      "ipaUs": "/laɪˈbrerɪən/"
+    },
+    {
+      "word": "lion",
+      "ipa": "/ˈlaɪən/",
+      "ipaUs": "/ˈlaɪən/"
+    },
+    {
+      "word": "Lionel Greenstreet",
+      "ipa": "/ˈlaɪənəl ˈɡrinˌstrit/",
+      "ipaUs": "/ˈlaɪənəl ˈɡrinˌstrit/"
+    },
+    {
+      "word": "Los Angeles",
+      "ipa": "/lɒs ˈændʒɪˌliːz/",
+      "ipaUs": "/lɒs ˈændʒɪˌliːz/"
+    },
+    {
+      "word": "low",
+      "ipa": "/ləʊ/",
+      "ipaUs": "/ləʊ/"
+    },
+    {
+      "word": "loyal",
+      "ipa": "/ˈlɒɪəl/",
+      "ipaUs": "/ˈlɔːɪəl/"
+    },
+    {
+      "word": "make sure",
+      "ipa": "/mek ʃʊər/",
+      "ipaUs": "/mek ʃʊər/"
+    },
+    {
+      "word": "Maria",
+      "ipa": "/ˈmærɪə/",
+      "ipaUs": "/ˈmeərɪr/"
+    },
+    {
+      "word": "material",
+      "ipa": "/məˈtɪərɪəl/",
+      "ipaUs": "/məˈtɪrɪəl/"
+    },
+    {
+      "word": "medium",
+      "ipa": "/ˈmiːdɪəm/",
+      "ipaUs": "/ˈmidɪəm/"
+    },
+    {
+      "word": "memorial",
+      "ipa": "/məˈmɔːrɪəl/",
+      "ipaUs": "/məˈmɔːrɪəl/"
+    },
+    {
+      "word": "merchant",
+      "ipa": "/ˈmɜːtʃ(ə)nt/",
+      "ipaUs": "/ˈmɜːtʃənt/"
+    },
+    {
+      "word": "merciful",
+      "ipa": "/ˈmɜːsɪfʊl/",
+      "ipaUs": "/ˈmɜːsɪfl/"
+    },
+    {
+      "word": "mercy",
+      "ipa": "/ˈmɜːsɪ/",
+      "ipaUs": "/ˈmɜːsi/"
+    },
+    {
+      "word": "mobile",
+      "ipa": "/ˈməʊbaɪl/",
+      "ipaUs": "/ˈməʊbl/"
+    },
+    {
+      "word": "mockingbird",
+      "ipa": "/ˈmɒkɪŋbɜːd/",
+      "ipaUs": "/ˈmɑːkɪŋbɜːd/"
+    },
+    {
+      "word": "murder",
+      "ipa": "/ˈmɜːdə/",
+      "ipaUs": "/ˈmɜːdə/"
+    },
+    {
+      "word": "museum",
+      "ipa": "/mjuːˈzɪəm/",
+      "ipaUs": "/mjuˈzɪəm/"
+    },
+    {
+      "word": "nerve",
+      "ipa": "/nɜːv/",
+      "ipaUs": "/nɜːv/"
+    },
+    {
+      "word": "nervous",
+      "ipa": "/ˈnɜːvəs/",
+      "ipaUs": "/ˈnɜːvəs/"
+    },
+    {
+      "word": "network",
+      "ipa": "/ˈnetwɜːk/",
+      "ipaUs": "/ˈnetwɜːk/"
+    },
+    {
+      "word": "Noah Webster",
+      "ipa": "/noʊə ˈwɛbstər/",
+      "ipaUs": "/noʊə ˈwɛbstər/"
+    },
+    {
+      "word": "nonverbal",
+      "ipa": "/nɒnˈvɜːbəl/",
+      "ipaUs": "/,nɑːnˈvɜːbl/"
+    },
+    {
+      "word": "Northern Ireland",
+      "ipa": "/ˈnɔrðərn ˈaɪərlənd/",
+      "ipaUs": "/ˈnɔrðərn ˈaɪərlənd/"
+    },
+    {
+      "word": "nowadays",
+      "ipa": "/ˈnaʊədeɪz/",
+      "ipaUs": "/ˈnaʊədez/"
+    },
+    {
+      "word": "nuclear",
+      "ipa": "/ˈnjuːklɪə/",
+      "ipaUs": "/ˈnuklɪə/"
+    },
+    {
+      "word": "nucleus",
+      "ipa": "/ˈnjuːklɪəs/",
+      "ipaUs": "/ˈnuklɪəs/"
+    },
+    {
+      "word": "nurse",
+      "ipa": "/nɜːs/",
+      "ipaUs": "/nɜːs/"
+    },
+    {
+      "word": "nursery",
+      "ipa": "/ˈnɜːs(ə)rɪ/",
+      "ipaUs": "/ˈnɜːsəri/"
+    },
+    {
+      "word": "nursery rhyme",
+      "ipa": "/ˈnɜːs(ə)rɪ raɪm/",
+      "ipaUs": "/ˈnɜːsəri raɪm/"
+    },
+    {
+      "word": "observatory",
+      "ipa": "/əbˈzɜːvət(ə)rɪ/",
+      "ipaUs": "/əbˈzɜːvətɔːri/"
+    },
+    {
+      "word": "observe",
+      "ipa": "/əbˈzɜːv/",
+      "ipaUs": "/əbˈzɜːv/"
+    },
+    {
+      "word": "obvious",
+      "ipa": "/ˈɒbvɪəs/",
+      "ipaUs": "/ˈɑːbvɪəs/"
+    },
+    {
+      "word": "occur",
+      "ipa": "/əˈkɜː/",
+      "ipaUs": "/əˈkɜː/"
+    },
+    {
+      "word": "Oceania",
+      "ipa": "/,əʊsɪˈɑːnɪə/",
+      "ipaUs": "/,oʃɪˈænɪə/"
+    },
+    {
+      "word": "of medium build",
+      "ipa": "/ɒv ˈmiːdɪəm bɪld/",
+      "ipaUs": "/ʌv ˈmidɪəm bɪld/"
+    },
+    {
+      "word": "of medium height",
+      "ipa": "/ɒv ˈmiːdɪəm haɪt/",
+      "ipaUs": "/ʌv ˈmidɪəm haɪt/"
+    },
+    {
+      "word": "on purpose",
+      "ipa": "/ɒn ˈpɜːpəs/",
+      "ipaUs": "/ɑːn ˈpɜːpəs/"
+    },
+    {
+      "word": "out of work",
+      "ipa": "/aʊt ɒv wɜːk/",
+      "ipaUs": "/aʊt ʌv wɜːk/"
+    },
+    {
+      "word": "paperwork",
+      "ipa": "/ˈpeɪpəwɜːk/",
+      "ipaUs": "/ˈpepəˈwɜːk/"
+    },
+    {
+      "word": "pearl",
+      "ipa": "/pɜːl/",
+      "ipaUs": "/pɜːl/"
+    },
+    {
+      "word": "peculiar",
+      "ipa": "/pɪˈkjuːlɪə/",
+      "ipaUs": "/pɪˈkjulɪə/"
+    },
+    {
+      "word": "pedestrian",
+      "ipa": "/pɪˈdestrɪən/",
+      "ipaUs": "/pəˈdestrɪən/"
+    },
+    {
+      "word": "perfect",
+      "ipa": "/ˈpɜːfɪkt/",
+      "ipaUs": "/ˈpɜːfɪkt/"
+    },
+    {
+      "word": "period",
+      "ipa": "/ˈpɪərɪəd/",
+      "ipaUs": "/ˈpɪrɪəd/"
+    },
+    {
+      "word": "permanent",
+      "ipa": "/ˈpɜːm(ə)nənt/",
+      "ipaUs": "/ˈpɜːmənənt/"
+    },
+    {
+      "word": "perseverance",
+      "ipa": "/pɜːsɪˈvɪər(ə)ns/",
+      "ipaUs": "/,pɜːsəˈvɪrəns/"
+    },
+    {
+      "word": "persevere",
+      "ipa": "/pɜːsɪˈvɪə/",
+      "ipaUs": "/,pɜːsəˈvɪr/"
+    },
+    {
+      "word": "person",
+      "ipa": "/ˈpɜːs(ə)n/",
+      "ipaUs": "/ˈpɜːsn/"
+    },
+    {
+      "word": "personal",
+      "ipa": "/ˈpɜːs(ə)n(ə)l/",
+      "ipaUs": "/ˈpɜːsənl/"
+    },
+    {
+      "word": "personality",
+      "ipa": "/pɜːsəˈnælɪtɪ/",
+      "ipaUs": "/,pɜːsəˈnæləti/"
+    },
+    {
+      "word": "personnel",
+      "ipa": "/pɜːsəˈnel/",
+      "ipaUs": "/,pɜːsəˈnel/"
+    },
+    {
+      "word": "pianist",
+      "ipa": "/ˈpɪənɪst/",
+      "ipaUs": "/ˈpɪənɪst/"
+    },
+    {
+      "word": "pioneer",
+      "ipa": "/paɪəˈnɪə/",
+      "ipaUs": "/,paɪəˈnɪr/"
+    },
+    {
+      "word": "play the violin",
+      "ipa": "/pleɪ ðə ˌvaɪəˈlɪn/",
+      "ipaUs": "/ple ðə ,vaɪəˈlɪn/"
+    },
+    {
+      "word": "player",
+      "ipa": "/ˈpleɪə/",
+      "ipaUs": "/ˈpleə/"
+    },
+    {
+      "word": "poor",
+      "ipa": "/pɔː(r)/",
+      "ipaUs": "/pʊər/"
+    },
+    {
+      "word": "power",
+      "ipa": "/ˈpaʊə/",
+      "ipaUs": "/ˈpaʊə/"
+    },
+    {
+      "word": "powerful",
+      "ipa": "/ˈpaʊəfʊl/",
+      "ipaUs": "/ˈpaʊəfl/"
+    },
+    {
+      "word": "prefer",
+      "ipa": "/prɪˈfɜː/",
+      "ipaUs": "/prɪˈfɜː/"
+    },
+    {
+      "word": "preserve",
+      "ipa": "/prɪˈzɜːv/",
+      "ipaUs": "/prɪˈzɜːv/"
+    },
+    {
+      "word": "previous",
+      "ipa": "/ˈpriːvɪəs/",
+      "ipaUs": "/ˈprivɪəs/"
+    },
+    {
+      "word": "proverb",
+      "ipa": "/ˈprɒvɜːb/",
+      "ipaUs": "/ˈprɑːvɜːb/"
+    },
+    {
+      "word": "punctual",
+      "ipa": "/ˈpʌŋ(k)tʃʊəl/",
+      "ipaUs": "/ˈpʌŋtʃʊəl/"
+    },
+    {
+      "word": "purchase",
+      "ipa": "/ˈpɜːtʃəs/",
+      "ipaUs": "/ˈpɜːtʃəs/"
+    },
+    {
+      "word": "purple",
+      "ipa": "/ˈpɜːp(ə)l/",
+      "ipaUs": "/ˈpɜːpl/"
+    },
+    {
+      "word": "purpose",
+      "ipa": "/ˈpɜːpəs/",
+      "ipaUs": "/ˈpɜːpəs/"
+    },
+    {
+      "word": "quiet",
+      "ipa": "/ˈkwaɪət/",
+      "ipaUs": "/ˈkwaɪət/"
+    },
+    {
+      "word": "quietly",
+      "ipa": "/ˈkwaɪətli/",
+      "ipaUs": "/ˈkwaɪətli/"
+    },
+    {
+      "word": "radium",
+      "ipa": "/ˈreɪdɪəm/",
+      "ipaUs": "/ˈredɪəm/"
+    },
+    {
+      "word": "refer",
+      "ipa": "/rɪˈfɜː/",
+      "ipaUs": "/rɪˈfɜː/"
+    },
+    {
+      "word": "refer to",
+      "ipa": "/rɪˈfɜː tə/",
+      "ipaUs": "/rɪˈfɜː tə/"
+    },
+    {
+      "word": "reliable",
+      "ipa": "/rɪˈlaɪəb(ə)l/",
+      "ipaUs": "/rɪˈlaɪəbl/"
+    },
+    {
+      "word": "requirement",
+      "ipa": "/rɪˈkwaɪəm(ə)nt/",
+      "ipaUs": "/rɪˈkwaɪəmənt/"
+    },
+    {
+      "word": "research",
+      "ipa": "/rɪˈsɜːtʃ/",
+      "ipaUs": "/ˈrisɜːtʃ/"
+    },
+    {
+      "word": "reserve",
+      "ipa": "/rɪˈzɜːv/",
+      "ipaUs": "/rɪˈzɜːv/"
+    },
+    {
+      "word": "retire",
+      "ipa": "/rɪˈtaɪə/",
+      "ipaUs": "/rɪˈtaɪə/"
+    },
+    {
+      "word": "return",
+      "ipa": "/rɪˈtɜːn/",
+      "ipaUs": "/rɪˈtɜːn/"
+    },
+    {
+      "word": "royal",
+      "ipa": "/ˈrɒɪəl/",
+      "ipaUs": "/ˈrɔːɪəl/"
+    },
+    {
+      "word": "school work",
+      "ipa": "/skuːl wɜːk/",
+      "ipaUs": "/skul wɜːk/"
+    },
+    {
+      "word": "science",
+      "ipa": "/ˈsaɪəns/",
+      "ipaUs": "/ˈsaɪəns/"
+    },
+    {
+      "word": "science fiction",
+      "ipa": "/ˈsaɪəns ˈfɪkʃ(ə)n/",
+      "ipaUs": "/ˈsaɪəns ˈfɪkʃən/"
+    },
+    {
+      "word": "scientific",
+      "ipa": "/saɪənˈtɪfɪk/",
+      "ipaUs": "/,saɪənˈtɪfɪk/"
+    },
+    {
+      "word": "scientist",
+      "ipa": "/ˈsaɪəntɪst/",
+      "ipaUs": "/ˈsaɪəntɪst/"
+    },
+    {
+      "word": "scurvy",
+      "ipa": "/ˈskɜːvɪ/",
+      "ipaUs": "/ˈskɜːvi/"
+    },
+    {
+      "word": "search",
+      "ipa": "/sɜːtʃ/",
+      "ipaUs": "/sɜːtʃ/"
+    },
+    {
+      "word": "semicircle",
+      "ipa": "/ˈsemɪsɜːkl/",
+      "ipaUs": "/ˈsemɪsɜːkl/"
+    },
+    {
+      "word": "senior",
+      "ipa": "/ˈsiːnɪə/",
+      "ipaUs": "/ˈsinɪə/"
+    },
+    {
+      "word": "senior high (school)",
+      "ipa": "/ˈsiːnɪə haɪ/",
+      "ipaUs": "/ˈsinɪə haɪ/"
+    },
+    {
+      "word": "serious",
+      "ipa": "/ˈsɪərɪəs/",
+      "ipaUs": "/ˈsɪrɪəs/"
+    },
+    {
+      "word": "seriously",
+      "ipa": "/ˈsɪərɪəslɪ/",
+      "ipaUs": "/ˈsɪrɪəsli/"
+    },
+    {
+      "word": "servant",
+      "ipa": "/ˈsɜːv(ə)nt/",
+      "ipaUs": "/ˈsɜːvənt/"
+    },
+    {
+      "word": "serve",
+      "ipa": "/sɜːv/",
+      "ipaUs": "/sɜːv/"
+    },
+    {
+      "word": "service",
+      "ipa": "/ˈsɜːvɪs/",
+      "ipaUs": "/ˈsɜːvɪs/"
+    },
+    {
+      "word": "sexual",
+      "ipa": "/ˈsekʃʊəl/",
+      "ipaUs": "/sekʃʊəl/"
+    },
+    {
+      "word": "shirt",
+      "ipa": "/ʃɜːt/",
+      "ipaUs": "/ʃɜːt/"
+    },
+    {
+      "word": "shower",
+      "ipa": "/ˈʃaʊə/",
+      "ipaUs": "/ˈʃaʊə/"
+    },
+    {
+      "word": "sir",
+      "ipa": "/sɜː/",
+      "ipaUs": "/sɜː/"
+    },
+    {
+      "word": "skirt",
+      "ipa": "/skɜːt/",
+      "ipaUs": "/skɜːt/"
+    },
+    {
+      "word": "society",
+      "ipa": "/səˈsaɪətɪ/",
+      "ipaUs": "/səˈsaɪətɪ/"
+    },
+    {
+      "word": "sour",
+      "ipa": "/saʊə/",
+      "ipaUs": "/ˈsaʊə/"
+    },
+    {
+      "word": "squirrel",
+      "ipa": "/ˈskwɪr(ə)l/",
+      "ipaUs": "/ˈskwɜːrəl/"
+    },
+    {
+      "word": "Stadium",
+      "ipa": "/ˈsteɪdɪəm/",
+      "ipaUs": "/ˈstedɪəm/"
+    },
+    {
+      "word": "stir",
+      "ipa": "/stɜː/",
+      "ipaUs": "/stɜː/"
+    },
+    {
+      "word": "sunburnt",
+      "ipa": "/ˈsʌnbɜːnt/",
+      "ipaUs": "/ˈsʌn,bɜːnt/"
+    },
+    {
+      "word": "superb",
+      "ipa": "/suːˈpɜːb/",
+      "ipaUs": "/suːˈpɜːrb/"
+    },
+    {
+      "word": "superior",
+      "ipa": "/suːˈpɪərɪə/",
+      "ipaUs": "/sʊˈpɪrɪə/"
+    },
+    {
+      "word": "sure",
+      "ipa": "/ʃɔː(r)/",
+      "ipaUs": "/ʃʊər/"
+    },
+    {
+      "word": "surface",
+      "ipa": "/ˈsɜːfɪs/",
+      "ipaUs": "/ˈsɜːfɪs/"
+    },
+    {
+      "word": "surgeon",
+      "ipa": "/ˈsɜːdʒ(ə)n/",
+      "ipaUs": "/ˈsɜːdʒən/"
+    },
+    {
+      "word": "surplus",
+      "ipa": "/ˈsɜːpləs/",
+      "ipaUs": "/ˈsɜːpləs/"
+    },
+    {
+      "word": "Survey",
+      "ipa": "/ˈsəːveɪ/",
+      "ipaUs": "/ˈsɜːˌve/"
+    },
+    {
+      "word": "swerve",
+      "ipa": "/swɜːv/",
+      "ipaUs": "/swɜːv/"
+    },
+    {
+      "word": "T-shirt",
+      "ipa": "/ˈti, ʃɜːt/",
+      "ipaUs": "/ˈti,ʃɜːt/"
+    },
+    {
+      "word": "take a shower",
+      "ipa": "/teɪk ə ˈʃaʊə/",
+      "ipaUs": "/tek ə ˈʃaʊə/"
+    },
+    {
+      "word": "talk quietly",
+      "ipa": "/tɔːk ˈkwaɪətli/",
+      "ipaUs": "/tɔk ˈkwaɪətli/"
+    },
+    {
+      "word": "tape player",
+      "ipa": "/teɪp ˈpleɪə/",
+      "ipaUs": "/tep ˈpleə/"
+    },
+    {
+      "word": "teamwork",
+      "ipa": "/ˈtiːmwɜːk/",
+      "ipaUs": "/ˈtimwɜːk/"
+    },
+    {
+      "word": "temperature",
+      "ipa": "/temprətʃə(r)/",
+      "ipaUs": "/ˈtempərtʃʊər/"
+    },
+    {
+      "word": "term",
+      "ipa": "/tɜːm/",
+      "ipaUs": "/tɜːm/"
+    },
+    {
+      "word": "terminal",
+      "ipa": "/ˈtɜːmɪn(ə)l/",
+      "ipaUs": "/tɜː​mənl/"
+    },
+    {
+      "word": "the Palace Museum",
+      "ipa": "/ðə ˈpælɪs mjuːˈzɪəm/",
+      "ipaUs": "/ðə ˈpælɪs mjuˈzɪəm/"
+    },
+    {
+      "word": "third",
+      "ipa": "/θɜːd/",
+      "ipaUs": "/θɜːd/"
+    },
+    {
+      "word": "thirst",
+      "ipa": "/θɜːst/",
+      "ipaUs": "/θɜːst/"
+    },
+    {
+      "word": "thirsty",
+      "ipa": "/ˈθɜːstɪ/",
+      "ipaUs": "/ˈθɜːsti/"
+    },
+    {
+      "word": "thirteen",
+      "ipa": "/θɜːˈtiːn/",
+      "ipaUs": "/ˈθɜːˈtin/"
+    },
+    {
+      "word": "thirtieth",
+      "ipa": "/ˈθɜːtɪɪθ/",
+      "ipaUs": "/ˈθɜːtɪɪθ/"
+    },
+    {
+      "word": "thirty",
+      "ipa": "/ˈθɜːtɪ/",
+      "ipaUs": "/ˈθɜːti/"
+    },
+    {
+      "word": "thorough",
+      "ipa": "/ˈθʌrə/",
+      "ipaUs": "/ˈθʌrəʊ/"
+    },
+    {
+      "word": "Thursday",
+      "ipa": "/ˈθɜːzdeɪ/",
+      "ipaUs": "/ˈθɜːzde/"
+    },
+    {
+      "word": "tiresome",
+      "ipa": "/ˈtaɪəs(ə)m/",
+      "ipaUs": "/ˈtaɪəsəm/"
+    },
+    {
+      "word": "tournament",
+      "ipa": "/ˈtɔːnəmənt/",
+      "ipaUs": "/ˈtɜː​nəmənt/"
+    },
+    {
+      "word": "tower",
+      "ipa": "/ˈtaʊə/",
+      "ipaUs": "/ˈtaʊə/"
+    },
+    {
+      "word": "trial",
+      "ipa": "/ˈtraɪəl/",
+      "ipaUs": "/ˈtraɪəl/"
+    },
+    {
+      "word": "trustworthy",
+      "ipa": "/ˈtrʌs(t)wɜːðɪ/",
+      "ipaUs": "/ˈtrʌstwɜːði/"
+    },
+    {
+      "word": "turkey",
+      "ipa": "/ˈtɜːkɪ/",
+      "ipaUs": "/ˈtɜːki/"
+    },
+    {
+      "word": "turn",
+      "ipa": "/tɜːn/",
+      "ipaUs": "/tɜːn/"
+    },
+    {
+      "word": "turn around",
+      "ipa": "/tɜːn əˈraʊnd/",
+      "ipaUs": "/tɜːn əˈraʊnd/"
+    },
+    {
+      "word": "turn down",
+      "ipa": "/tɜːn daʊn/",
+      "ipaUs": "/tɜːn daʊn/"
+    },
+    {
+      "word": "turn into",
+      "ipa": "/tɜːn ˈɪntʊ/",
+      "ipaUs": "/tɜːn ˈɪntu/"
+    },
+    {
+      "word": "turn on",
+      "ipa": "/tɜːn ɒn/",
+      "ipaUs": "/tɜː​n ɑːn/"
+    },
+    {
+      "word": "turn to",
+      "ipa": "/tɜːn tə/",
+      "ipaUs": "/tɜːn tə/"
+    },
+    {
+      "word": "turn up",
+      "ipa": "/tɜːn ʌp/",
+      "ipaUs": "/tɜːn ʌp/"
+    },
+    {
+      "word": "turn… into",
+      "ipa": "/tɜːn ˈɪntʊ/",
+      "ipaUs": "/tɜːn ˈɪntu/"
+    },
+    {
+      "word": "turtle",
+      "ipa": "/ˈtɜːt(ə)l/",
+      "ipaUs": "/ˈtɜːtl/"
+    },
+    {
+      "word": "uncertain",
+      "ipa": "/ʌnˈsɜːt(ə)n/",
+      "ipaUs": "/ʌnˈsɜːtn/"
+    },
+    {
+      "word": "union",
+      "ipa": "/ˈjuːnjən/",
+      "ipaUs": "/ˈjunɪən/"
+    },
+    {
+      "word": "universal",
+      "ipa": "/juːnɪˈvɜːs(ə)l/",
+      "ipaUs": "/ˈjʊnəˈvɜːsl/"
+    },
+    {
+      "word": "universe",
+      "ipa": "/ˈjuːnɪvɜːs/",
+      "ipaUs": "/ˈjunɪvɜːs/"
+    },
+    {
+      "word": "university",
+      "ipa": "/ˌjuːnɪˈvɜːsəti/",
+      "ipaUs": "/ˌjuːnɪˈvɜːrsəti/"
+    },
+    {
+      "word": "urban",
+      "ipa": "/ˈɜːb(ə)n/",
+      "ipaUs": "/ˈɜːbən/"
+    },
+    {
+      "word": "urge",
+      "ipa": "/ˈɜːdʒ/",
+      "ipaUs": "/ɜːdʒ/"
+    },
+    {
+      "word": "urgent",
+      "ipa": "/ˈɜːdʒənt/",
+      "ipaUs": "/ˈɜːdʒənt/"
+    },
+    {
+      "word": "variety",
+      "ipa": "/vəˈraɪətɪ/",
+      "ipaUs": "/vəˈraɪəti/"
+    },
+    {
+      "word": "various",
+      "ipa": "/ˈveərɪəs/",
+      "ipaUs": "/ˈverɪəs/"
+    },
+    {
+      "word": "verbal",
+      "ipa": "/ˈvɜːb(ə)l/",
+      "ipaUs": "/ˈvɜːbl/"
+    },
+    {
+      "word": "version",
+      "ipa": "/ˈvɜːʃ(ə)n/",
+      "ipaUs": "/ˈvɜːʒn/"
+    },
+    {
+      "word": "vertical",
+      "ipa": "/ˈvɜːtɪk(ə)l/",
+      "ipaUs": "/ˈvɜːtɪkl/"
+    },
+    {
+      "word": "via",
+      "ipa": "/ˈvaɪə/",
+      "ipaUs": "/ˈvaɪə, ˈviə/"
+    },
+    {
+      "word": "violate",
+      "ipa": "/ˈvaɪəleɪt/",
+      "ipaUs": "/ˈvaɪəlet/"
+    },
+    {
+      "word": "violence",
+      "ipa": "/ˈvaɪəl(ə)ns/",
+      "ipaUs": "/ˈvaɪələns/"
+    },
+    {
+      "word": "violent",
+      "ipa": "/ˈvaɪəl(ə)nt/",
+      "ipaUs": "/ˈvaɪələnt/"
+    },
+    {
+      "word": "violin",
+      "ipa": "/ˌvaɪəˈlɪn/",
+      "ipaUs": "/,vaɪəˈlɪn/"
+    },
+    {
+      "word": "violinist",
+      "ipa": "/,vaɪəˈlɪnɪst/",
+      "ipaUs": "/,vaɪəˈlɪnɪst/"
+    },
+    {
+      "word": "virtue",
+      "ipa": "/ˈvɜːtjuː/",
+      "ipaUs": "/ˈvɜːtʃʊ/"
+    },
+    {
+      "word": "visual",
+      "ipa": "/ˈvɪʒjʊəl/",
+      "ipaUs": "/ˈvɪʒʊəl/"
+    },
+    {
+      "word": "vowel",
+      "ipa": "/ˈvaʊəl/",
+      "ipaUs": "/ˈvaʊəl/"
+    },
+    {
+      "word": "what",
+      "ipa": "/wɒt/",
+      "ipaUs": "/hwɒt/"
+    },
+    {
+      "word": "What about...?",
+      "ipa": "/wɒt əˈbaʊt/",
+      "ipaUs": "/hwɒt əˈbaʊt/"
+    },
+    {
+      "word": "where",
+      "ipa": "/weə/",
+      "ipaUs": "/hweə(r)/"
+    },
+    {
+      "word": "wire",
+      "ipa": "/waɪə/",
+      "ipaUs": "/ˈwaɪə/"
+    },
+    {
+      "word": "word",
+      "ipa": "/wɜːd/",
+      "ipaUs": "/wɜːd/"
+    },
+    {
+      "word": "word book",
+      "ipa": "/ˈwɜːdbʊk/",
+      "ipaUs": "/ˈwɜːkˈbʊk/"
+    },
+    {
+      "word": "work",
+      "ipa": "/wɜːk/",
+      "ipaUs": "/wɜːk/"
+    },
+    {
+      "word": "work out",
+      "ipa": "/wɜːk aʊt/",
+      "ipaUs": "/wɜːk aʊt/"
+    },
+    {
+      "word": "worker",
+      "ipa": "/ˈwɜːkə/",
+      "ipaUs": "/ˈwɜːkə/"
+    },
+    {
+      "word": "workplace",
+      "ipa": "/ˈwɜːkpleɪs/",
+      "ipaUs": "/ˈwɜːkples/"
+    },
+    {
+      "word": "world",
+      "ipa": "/wɜːld/",
+      "ipaUs": "/wɜːld/"
+    },
+    {
+      "word": "worldwide",
+      "ipa": "/ˈwɜːl(d)waɪd/",
+      "ipaUs": "/ˈwɜːldwaɪd/"
+    },
+    {
+      "word": "worried",
+      "ipa": "/ˈwʌrɪd/",
+      "ipaUs": "/ˈwɜːrɪd/"
+    },
+    {
+      "word": "worship",
+      "ipa": "/ˈwəːʃip/",
+      "ipaUs": "/ˈwɜːʃɪp/"
+    },
+    {
+      "word": "worst",
+      "ipa": "/wəːst/",
+      "ipaUs": "/wɜːst/"
+    },
+    {
+      "word": "worth",
+      "ipa": "/wɜːθ/",
+      "ipaUs": "/wɜːθ/"
+    },
+    {
+      "word": "worthwhile",
+      "ipa": "/wɜːθˈwaɪl/",
+      "ipaUs": "/ˈwɜːθˈwaɪl/"
+    },
+    {
+      "word": "yeah",
+      "ipa": "/jeə/",
+      "ipaUs": "/jeə/"
+    },
+    {
+      "word": "your",
+      "ipa": "/jɔː(r)/",
+      "ipaUs": "/jʊər/"
+    }
+  ],
+  "brPolluted": [
+    {
+      "word": "a wolf in sheep’s clothing",
+      "ipa": "/ə wʊlf ɪn ʃips ˈkloʊðɪŋ/",
+      "ipaUs": "/ə wʊlf ɪn ʃips ˈkloʊðɪŋ/"
+    },
+    {
+      "word": "agro-scientific",
+      "ipa": "/ˈæɡroʊ ˌsaɪənˈtɪfɪk/",
+      "ipaUs": "/ˈæɡroʊ ˌsaɪənˈtɪfɪk/"
+    },
+    {
+      "word": "Arthur Conan Doyle",
+      "ipa": "/ˈɑrθər ˈkoʊnən dɔɪl/",
+      "ipaUs": "/ˈɑrθər ˈkoʊnən dɔɪl/"
+    },
+    {
+      "word": "Barry Minto",
+      "ipa": "/ˈbɛri ˈmɪntoʊ/",
+      "ipaUs": "/ˈbɛri ˈmɪntoʊ/"
+    },
+    {
+      "word": "billy-goat",
+      "ipa": "/ˈbɪli ɡoʊt/",
+      "ipaUs": "/ˈbɪli ɡoʊt/"
+    },
+    {
+      "word": "blow-hole",
+      "ipa": "/bloʊ hoʊl/",
+      "ipaUs": "/bloʊ hoʊl/"
+    },
+    {
+      "word": "expose…to",
+      "ipa": "/ɪkˈspoʊz tɪ/",
+      "ipaUs": "/ɪkˈspoʊz tɪ/"
+    },
+    {
+      "word": "follow the rules",
+      "ipa": "/ˈfɑloʊ ðə rulz/",
+      "ipaUs": "/ˈfɑloʊ ðə rulz/"
+    },
+    {
+      "word": "for one’s own sake",
+      "ipa": "/fər wənz oʊn seɪk/",
+      "ipaUs": "/fər wənz oʊn seɪk/"
+    },
+    {
+      "word": "go out of one’s way",
+      "ipa": "/ɡoʊ aʊt əv wənz weɪ/",
+      "ipaUs": "/ɡoʊ aʊt əv wənz weɪ/"
+    },
+    {
+      "word": "go to movies",
+      "ipa": "/ɡoʊ tɪ ˈmuviz/",
+      "ipaUs": "/ɡoʊ tɪ ˈmuviz/"
+    },
+    {
+      "word": "heroine",
+      "ipa": "/ˈhɛroʊən/",
+      "ipaUs": "/ˈhɛroʊən/"
+    },
+    {
+      "word": "hold one’s breath",
+      "ipa": "/hoʊld wənz brɛθ/",
+      "ipaUs": "/hoʊld wənz brɛθ/"
+    },
+    {
+      "word": "Joan of Arc",
+      "ipa": "/dʒoʊn əv ɑrk/",
+      "ipaUs": "/dʒoʊn əv ɑrk/"
+    },
+    {
+      "word": "Jody Williams",
+      "ipa": "/ˈdʒoʊdi ˈwɪljəmz/",
+      "ipaUs": "/ˈdʒoʊdi ˈwɪljəmz/"
+    },
+    {
+      "word": "Johann Webber",
+      "ipa": "/ˈjoʊhɑn ˈwɛbər/",
+      "ipaUs": "/ˈjoʊhɑn ˈwɛbər/"
+    },
+    {
+      "word": "kilometer",
+      "ipa": "/ˈkɪlə,mitɚ/",
+      "ipaUs": "/ˈkɪləˌmitə/"
+    },
+    {
+      "word": "leave…alone",
+      "ipa": "/liv əˈloʊn/",
+      "ipaUs": "/liv əˈloʊn/"
+    },
+    {
+      "word": "Leonardo da Vinci",
+      "ipa": "/ˌliəˈnɑrdoʊ ˈdiˈeɪ ˈvɪntʃi/",
+      "ipaUs": "/ˌliəˈnɑrdoʊ ˈdiˈeɪ ˈvɪntʃi/"
+    },
+    {
+      "word": "London Heathrow Airport",
+      "ipa": "/ˈləndən ˈhiθroʊ ˈɛrˌpɔrt/",
+      "ipaUs": "/ˈləndən ˈhiθroʊ ˈɛrˌpɔrt/"
+    },
+    {
+      "word": "make one’s own decision",
+      "ipa": "/meɪk wənz oʊn dɪˈsɪʒən/",
+      "ipaUs": "/meɪk wənz oʊn dɪˈsɪʒən/"
+    },
+    {
+      "word": "Marco Polo",
+      "ipa": "/ˈmɑrkoʊ ˈpoʊloʊ/",
+      "ipaUs": "/ˈmɑrkoʊ ˈpoʊloʊ/"
+    },
+    {
+      "word": "Mona Lisa",
+      "ipa": "/ˈmoʊnə ˈlisə/",
+      "ipaUs": "/ˈmoʊnə ˈlisə/"
+    },
+    {
+      "word": "Monet",
+      "ipa": "/moʊˈneɪ/",
+      "ipaUs": "/moʊˈneɪ/"
+    },
+    {
+      "word": "motive",
+      "ipa": "/ˈmoʊtɪv/",
+      "ipaUs": "/ˈmoʊtɪv/"
+    },
+    {
+      "word": "Mount Kilimanjaro",
+      "ipa": "/maʊnt ˌkɪləmənˈdʒɑroʊ/",
+      "ipaUs": "/maʊnt ˌkɪləmənˈdʒɑroʊ/"
+    },
+    {
+      "word": "Noah Webster",
+      "ipa": "/noʊə ˈwɛbstər/",
+      "ipaUs": "/noʊə ˈwɛbstər/"
+    },
+    {
+      "word": "Nobel Peace Prize",
+      "ipa": "/noʊˈbɛl pis praɪz/",
+      "ipaUs": "/noʊˈbɛl pis praɪz/"
+    },
+    {
+      "word": "Obon",
+      "ipa": "/ˈoʊbən/",
+      "ipaUs": "/ˈoʊbən/"
+    },
+    {
+      "word": "OK",
+      "ipa": "/ˈoʊˈkeɪ/",
+      "ipaUs": "/ˈoʊˈkeɪ/"
+    },
+    {
+      "word": "ownership",
+      "ipa": "/ˈoʊnərˌʃɪp/",
+      "ipaUs": "/ˈoʊnərˌʃɪp/"
+    },
+    {
+      "word": "Paul Stoker",
+      "ipa": "/pɔl ˈstoʊkər/",
+      "ipaUs": "/pɔl ˈstoʊkər/"
+    },
+    {
+      "word": "play jokes on",
+      "ipa": "/pleɪ dʒoʊks ɔn/",
+      "ipaUs": "/pleɪ dʒoʊks ɔn/"
+    },
+    {
+      "word": "pogo stick jumping",
+      "ipa": "/ˈpoʊˌɡoʊ stɪk ˈdʒəmpɪŋ/",
+      "ipaUs": "/ˈpoʊˌɡoʊ stɪk ˈdʒəmpɪŋ/"
+    },
+    {
+      "word": "post-graduate",
+      "ipa": "/poʊst ˈɡrædʒəˌweɪt/",
+      "ipaUs": "/poʊst ˈɡrædʒəˌweɪt/"
+    },
+    {
+      "word": "post-impressionist",
+      "ipa": "/poʊst ˌɪmˈprɛʃənɪst/",
+      "ipaUs": "/poʊst ˌɪmˈprɛʃənɪst/"
+    },
+    {
+      "word": "potato chips",
+      "ipa": "/pəˈteɪˌtoʊ tʃɪps/",
+      "ipaUs": "/pəˈteɪˌtoʊ tʃɪps/"
+    },
+    {
+      "word": "rock’n’roll",
+      "ipa": "/ˈrɑkənˈroʊl/",
+      "ipaUs": "/ˈrɑkənˈroʊl/"
+    },
+    {
+      "word": "roller coaster",
+      "ipa": "/ˈroʊlər ˈkoʊstər/",
+      "ipaUs": "/ˈroʊlər ˈkoʊstər/"
+    },
+    {
+      "word": "San Francisco",
+      "ipa": "/sæn frænˈsɪskoʊ/",
+      "ipaUs": "/sæn frænˈsɪskoʊ/"
+    },
+    {
+      "word": "Sato",
+      "ipa": "/ˈsɑtoʊ/",
+      "ipaUs": "/ˈsɑtoʊ/"
+    },
+    {
+      "word": "sewing machine",
+      "ipa": "/soʊɪŋ məˈʃin/",
+      "ipaUs": "/soʊɪŋ məˈʃin/"
+    },
+    {
+      "word": "Sherlock Holmes",
+      "ipa": "/ˈʃərˌlɑk hoʊmz/",
+      "ipaUs": "/ˈʃərˌlɑk hoʊmz/"
+    },
+    {
+      "word": "show…in",
+      "ipa": "/ʃoʊ ɪn/",
+      "ipaUs": "/ʃoʊ ɪn/"
+    },
+    {
+      "word": "Sophie",
+      "ipa": "/ˈsoʊfi/",
+      "ipaUs": "/ˈsoʊfi/"
+    },
+    {
+      "word": "so…that…",
+      "ipa": "/soʊ ðət/",
+      "ipaUs": "/soʊ ðət/"
+    },
+    {
+      "word": "spokesman",
+      "ipa": "/ˈspoʊksmən/",
+      "ipaUs": "/ˈspoʊksmən/"
+    },
+    {
+      "word": "stereo",
+      "ipa": "/ˈstɛriˌoʊ/",
+      "ipaUs": "/ˈstɛriˌoʊ/"
+    },
+    {
+      "word": "the Olympics",
+      "ipa": "/ðə oʊˈlɪmpɪks/",
+      "ipaUs": "/ðə oʊˈlɪmpɪks/"
+    },
+    {
+      "word": "the Pacific Ocean",
+      "ipa": "/ðə pəˈsɪfɪk ˈoʊʃən/",
+      "ipaUs": "/ðə pəˈsɪfɪk ˈoʊʃən/"
+    },
+    {
+      "word": "Trojan",
+      "ipa": "/ˈtroʊdʒən/",
+      "ipaUs": "/ˈtroʊdʒən/"
+    },
+    {
+      "word": "unspoken",
+      "ipa": "/ənˈspoʊkən/",
+      "ipaUs": "/ənˈspoʊkən/"
+    },
+    {
+      "word": "Victor Hugo",
+      "ipa": "/ˈvɪktər ˈjuɡoʊ/",
+      "ipaUs": "/ˈvɪktər ˈjuɡoʊ/"
+    }
+  ],
+  "usMissingSample": [
+    {
+      "word": "a.m.",
+      "ipa": ""
+    },
+    {
+      "word": "abandoned",
+      "ipa": "/əˈbændənd/"
+    },
+    {
+      "word": "abide",
+      "ipa": "/əˈbaɪd/"
+    },
+    {
+      "word": "abound",
+      "ipa": "/əˈbaʊnd/"
+    },
+    {
+      "word": "absorption",
+      "ipa": "/əbˈsɔːpʃən/"
+    },
+    {
+      "word": "abstraction",
+      "ipa": "/æbˈstrækʃən/"
+    },
+    {
+      "word": "abundance",
+      "ipa": "/əˈbʌndəns/"
+    },
+    {
+      "word": "acceleration",
+      "ipa": "/əkseləˈreɪʃən/"
+    },
+    {
+      "word": "accentuate",
+      "ipa": "/ækˈsentjueɪt/"
+    },
+    {
+      "word": "acceptable",
+      "ipa": "/əkˈseptəbl/"
+    },
+    {
+      "word": "acceptance",
+      "ipa": "/əkˈseptəns/"
+    },
+    {
+      "word": "accepted",
+      "ipa": "/əkˈseptid/"
+    },
+    {
+      "word": "accessory",
+      "ipa": "/əkˈsesəri/"
+    },
+    {
+      "word": "accidental",
+      "ipa": "/æksiˈdentl/"
+    },
+    {
+      "word": "accidentally",
+      "ipa": "/æksiˈdentli/"
+    },
+    {
+      "word": "acclaim",
+      "ipa": "/əˈkleɪm/"
+    },
+    {
+      "word": "accommodate",
+      "ipa": "/əˈkɒmədeɪt/"
+    },
+    {
+      "word": "accomplished",
+      "ipa": "/əˈkʌmpliʃt/"
+    },
+    {
+      "word": "accomplishment",
+      "ipa": "/əˈkʌmpliʃmənt/"
+    },
+    {
+      "word": "accord",
+      "ipa": "/əˈkɔːd/"
+    },
+    {
+      "word": "accordance",
+      "ipa": "/əˈkɔːdəns/"
+    },
+    {
+      "word": "accordingly",
+      "ipa": "/əˈkɔːdiŋli/"
+    },
+    {
+      "word": "accountability",
+      "ipa": "/əkaʊntəˈbiliti/"
+    },
+    {
+      "word": "accountable",
+      "ipa": "/əˈkaʊntəbl/"
+    },
+    {
+      "word": "accounting",
+      "ipa": "/əˈkaʊntiŋ/"
+    },
+    {
+      "word": "accumulation",
+      "ipa": "/əkjuːmjuˈleɪʃən/"
+    },
+    {
+      "word": "accurately",
+      "ipa": "/ˈækjurətli/"
+    },
+    {
+      "word": "ache",
+      "ipa": "/eɪk/"
+    },
+    {
+      "word": "acquaint",
+      "ipa": "/əˈkweɪnt/"
+    },
+    {
+      "word": "acquit",
+      "ipa": "/əˈkwit/"
+    },
+    {
+      "word": "acting",
+      "ipa": "/ˈæktiŋ/"
+    },
+    {
+      "word": "activate",
+      "ipa": "/ˈæktiveɪt/"
+    },
+    {
+      "word": "actively",
+      "ipa": "/ˈæktivli/"
+    },
+    {
+      "word": "activist",
+      "ipa": "/ˈæktivist/"
+    },
+    {
+      "word": "adamant",
+      "ipa": "/ˈædəmənt/"
+    },
+    {
+      "word": "added",
+      "ipa": "/ˈædid/"
+    },
+    {
+      "word": "addict",
+      "ipa": "/əˈdikt/"
+    },
+    {
+      "word": "addiction",
+      "ipa": "/əˈdikʃən/"
+    },
+    {
+      "word": "additional",
+      "ipa": "/əˈdiʃənəl/"
+    },
+    {
+      "word": "adept",
+      "ipa": "/əˈdept/"
+    },
+    {
+      "word": "adequately",
+      "ipa": "/ˈædikwətli/"
+    },
+    {
+      "word": "adhere",
+      "ipa": "/ədˈhɪə/"
+    },
+    {
+      "word": "adjacent",
+      "ipa": "/əˈdʒeɪsənt/"
+    },
+    {
+      "word": "adjective",
+      "ipa": "/ˈædʒiktiv/"
+    },
+    {
+      "word": "adjoin",
+      "ipa": "/əˈdʒɒin/"
+    },
+    {
+      "word": "adjourn",
+      "ipa": "/əˈdʒɜːn/"
+    },
+    {
+      "word": "administer",
+      "ipa": "/ədˈministə/"
+    },
+    {
+      "word": "administrative",
+      "ipa": "/ədˈministrətiv/"
+    },
+    {
+      "word": "administrator",
+      "ipa": "/ədˈministreɪtə/"
+    },
+    {
+      "word": "admiration",
+      "ipa": "/ædməˈreɪʃən/"
+    },
+    {
+      "word": "admittedly",
+      "ipa": "/ədˈmitidli/"
+    },
+    {
+      "word": "adoption",
+      "ipa": "/əˈdɒpʃən/"
+    },
+    {
+      "word": "adorn",
+      "ipa": "/əˈdɔːn/"
+    },
+    {
+      "word": "advancement",
+      "ipa": "/ədˈvɑːnsmənt/"
+    },
+    {
+      "word": "advent",
+      "ipa": "/ˈædvənt/"
+    },
+    {
+      "word": "adverse",
+      "ipa": "/ˈædvɜːs/"
+    },
+    {
+      "word": "advertisement",
+      "ipa": "/ædvəˈtaɪzmənt/"
+    },
+    {
+      "word": "advertising",
+      "ipa": "/ˈædvətaɪziŋ/"
+    },
+    {
+      "word": "advisable",
+      "ipa": "/ədˈvaɪzəbl/"
+    },
+    {
+      "word": "adviser",
+      "ipa": "/ədˈvaɪzə/"
+    }
+  ],
+  "brMissing": [
+    {
+      "word": "a.m.",
+      "ipaUs": ""
+    },
+    {
+      "word": "affordable",
+      "ipaUs": ""
+    },
+    {
+      "word": "all right",
+      "ipaUs": ""
+    },
+    {
+      "word": "ANC",
+      "ipaUs": ""
+    },
+    {
+      "word": "Andrew Hallidie",
+      "ipaUs": ""
+    },
+    {
+      "word": "Anna Petrov",
+      "ipaUs": ""
+    },
+    {
+      "word": "Ashrita Furman",
+      "ipaUs": ""
+    },
+    {
+      "word": "associated",
+      "ipaUs": ""
+    },
+    {
+      "word": "attempted",
+      "ipaUs": ""
+    },
+    {
+      "word": "awkwardly",
+      "ipaUs": ""
+    },
+    {
+      "word": "Bahmad",
+      "ipaUs": ""
+    },
+    {
+      "word": "BC",
+      "ipaUs": ""
+    },
+    {
+      "word": "Betsy Trotwood",
+      "ipaUs": ""
+    },
+    {
+      "word": "Caius",
+      "ipaUs": ""
+    },
+    {
+      "word": "call(sb)back",
+      "ipaUs": ""
+    },
+    {
+      "word": "cater for sb",
+      "ipaUs": ""
+    },
+    {
+      "word": "cater for sth",
+      "ipaUs": ""
+    },
+    {
+      "word": "CBA",
+      "ipaUs": ""
+    },
+    {
+      "word": "CD",
+      "ipaUs": ""
+    },
+    {
+      "word": "Chelsea Lanmon",
+      "ipaUs": ""
+    },
+    {
+      "word": "cm",
+      "ipaUs": ""
+    },
+    {
+      "word": "Colobus monkey",
+      "ipaUs": ""
+    },
+    {
+      "word": "Colombia VmbI",
+      "ipaUs": ""
+    },
+    {
+      "word": "committed",
+      "ipaUs": ""
+    },
+    {
+      "word": "competing",
+      "ipaUs": ""
+    },
+    {
+      "word": "confidently",
+      "ipaUs": ""
+    },
+    {
+      "word": "confusing",
+      "ipaUs": ""
+    },
+    {
+      "word": "congratulations",
+      "ipaUs": ""
+    },
+    {
+      "word": "consistently",
+      "ipaUs": ""
+    },
+    {
+      "word": "credentials",
+      "ipaUs": ""
+    },
+    {
+      "word": "CT",
+      "ipaUs": ""
+    },
+    {
+      "word": "curved",
+      "ipaUs": ""
+    },
+    {
+      "word": "distil",
+      "ipaUs": ""
+    },
+    {
+      "word": "divorced",
+      "ipaUs": ""
+    },
+    {
+      "word": "Dollywood",
+      "ipaUs": ""
+    },
+    {
+      "word": "Dr",
+      "ipaUs": ""
+    },
+    {
+      "word": "dvd",
+      "ipaUs": ""
+    },
+    {
+      "word": "d’Incaville",
+      "ipaUs": ""
+    },
+    {
+      "word": "emerging",
+      "ipaUs": ""
+    },
+    {
+      "word": "exceptionally",
+      "ipaUs": ""
+    },
+    {
+      "word": "excluding",
+      "ipaUs": ""
+    },
+    {
+      "word": "expectantly",
+      "ipaUs": ""
+    },
+    {
+      "word": "expected",
+      "ipaUs": ""
+    },
+    {
+      "word": "Father Farges",
+      "ipaUs": ""
+    },
+    {
+      "word": "fleeting",
+      "ipaUs": ""
+    },
+    {
+      "word": "funnelweb spider",
+      "ipaUs": ""
+    },
+    {
+      "word": "furnished",
+      "ipaUs": ""
+    },
+    {
+      "word": "Futuroscope",
+      "ipaUs": ""
+    },
+    {
+      "word": "generously",
+      "ipaUs": ""
+    },
+    {
+      "word": "genuinely",
+      "ipaUs": ""
+    },
+    {
+      "word": "Giotto di Bondone",
+      "ipaUs": ""
+    },
+    {
+      "word": "Gladys Claffern",
+      "ipaUs": ""
+    },
+    {
+      "word": "GM",
+      "ipaUs": ""
+    },
+    {
+      "word": "Gombe National Park",
+      "ipaUs": ""
+    },
+    {
+      "word": "great auk",
+      "ipaUs": ""
+    },
+    {
+      "word": "greengrocer’s",
+      "ipaUs": ""
+    },
+    {
+      "word": "gymnastically",
+      "ipaUs": ""
+    },
+    {
+      "word": "help (sb) with sth",
+      "ipaUs": ""
+    },
+    {
+      "word": "Highgate Cemetery",
+      "ipaUs": ""
+    },
+    {
+      "word": "HIV",
+      "ipaUs": ""
+    },
+    {
+      "word": "Huangguoshu waterfall",
+      "ipaUs": ""
+    },
+    {
+      "word": "hula hooping",
+      "ipaUs": ""
+    },
+    {
+      "word": "IELTS",
+      "ipaUs": ""
+    },
+    {
+      "word": "illegally",
+      "ipaUs": ""
+    },
+    {
+      "word": "impatiently",
+      "ipaUs": ""
+    },
+    {
+      "word": "importantly",
+      "ipaUs": ""
+    },
+    {
+      "word": "impressed",
+      "ipaUs": ""
+    },
+    {
+      "word": "including",
+      "ipaUs": ""
+    },
+    {
+      "word": "indefinitely",
+      "ipaUs": ""
+    },
+    {
+      "word": "indirectly",
+      "ipaUs": ""
+    },
+    {
+      "word": "instinctively",
+      "ipaUs": ""
+    },
+    {
+      "word": "ironically",
+      "ipaUs": ""
+    },
+    {
+      "word": "J. K. Rowling",
+      "ipaUs": ""
+    },
+    {
+      "word": "Jaez Wilson",
+      "ipaUs": ""
+    },
+    {
+      "word": "Jayce Coziar",
+      "ipaUs": ""
+    },
+    {
+      "word": "justified",
+      "ipaUs": ""
+    },
+    {
+      "word": "kg",
+      "ipaUs": ""
+    },
+    {
+      "word": "km",
+      "ipaUs": ""
+    },
+    {
+      "word": "knitted",
+      "ipaUs": ""
+    },
+    {
+      "word": "Konigsberg",
+      "ipaUs": ""
+    },
+    {
+      "word": "Kosciuszko",
+      "ipaUs": ""
+    },
+    {
+      "word": "Lake Taupo",
+      "ipaUs": ""
+    },
+    {
+      "word": "Lake Titicaca",
+      "ipaUs": ""
+    },
+    {
+      "word": "Machu Picchu",
+      "ipaUs": ""
+    },
+    {
+      "word": "make of sb",
+      "ipaUs": ""
+    },
+    {
+      "word": "make of sth",
+      "ipaUs": ""
+    },
+    {
+      "word": "Martin Luther King Jr",
+      "ipaUs": ""
+    },
+    {
+      "word": "Mayella",
+      "ipaUs": ""
+    },
+    {
+      "word": "MG",
+      "ipaUs": ""
+    },
+    {
+      "word": "Milu deer",
+      "ipaUs": ""
+    },
+    {
+      "word": "mm",
+      "ipaUs": ""
+    },
+    {
+      "word": "Mohandas Gandhi",
+      "ipaUs": ""
+    },
+    {
+      "word": "Mount Kilauea",
+      "ipaUs": ""
+    },
+    {
+      "word": "muted",
+      "ipaUs": ""
+    },
+    {
+      "word": "nervously",
+      "ipaUs": ""
+    },
+    {
+      "word": "obsessed",
+      "ipaUs": ""
+    },
+    {
+      "word": "occupied",
+      "ipaUs": ""
+    },
+    {
+      "word": "on(a)vacation",
+      "ipaUs": ""
+    },
+    {
+      "word": "p.m.",
+      "ipaUs": ""
+    },
+    {
+      "word": "packed",
+      "ipaUs": ""
+    },
+    {
+      "word": "paragliding",
+      "ipaUs": ""
+    },
+    {
+      "word": "PDA",
+      "ipaUs": ""
+    },
+    {
+      "word": "Perce Blackborrow",
+      "ipaUs": ""
+    },
+    {
+      "word": "PhD=Doctor of Philosophy",
+      "ipaUs": ""
+    },
+    {
+      "word": "pioneering",
+      "ipaUs": ""
+    },
+    {
+      "word": "planning",
+      "ipaUs": ""
+    },
+    {
+      "word": "pleasantly",
+      "ipaUs": ""
+    },
+    {
+      "word": "PM",
+      "ipaUs": ""
+    },
+    {
+      "word": "politically",
+      "ipaUs": ""
+    },
+    {
+      "word": "positively",
+      "ipaUs": ""
+    },
+    {
+      "word": "predominantly",
+      "ipaUs": ""
+    },
+    {
+      "word": "proposed",
+      "ipaUs": ""
+    },
+    {
+      "word": "PT",
+      "ipaUs": ""
+    },
+    {
+      "word": "Puno",
+      "ipaUs": ""
+    },
+    {
+      "word": "puzzled",
+      "ipaUs": ""
+    },
+    {
+      "word": "Qomolangma",
+      "ipaUs": ""
+    },
+    {
+      "word": "Raffesia arnoldii",
+      "ipaUs": ""
+    },
+    {
+      "word": "recycling",
+      "ipaUs": ""
+    },
+    {
+      "word": "rented",
+      "ipaUs": ""
+    },
+    {
+      "word": "sales",
+      "ipaUs": ""
+    },
+    {
+      "word": "sexually",
+      "ipaUs": ""
+    },
+    {
+      "word": "significantly",
+      "ipaUs": ""
+    },
+    {
+      "word": "Sinis",
+      "ipaUs": ""
+    },
+    {
+      "word": "skilfully",
+      "ipaUs": ""
+    },
+    {
+      "word": "Southerton",
+      "ipaUs": ""
+    },
+    {
+      "word": "specialized",
+      "ipaUs": ""
+    },
+    {
+      "word": "Sri chinmoy",
+      "ipaUs": ""
+    },
+    {
+      "word": "St Lawrence River",
+      "ipaUs": ""
+    },
+    {
+      "word": "St Paul’s Cathedral",
+      "ipaUs": ""
+    },
+    {
+      "word": "St Petersburg",
+      "ipaUs": ""
+    },
+    {
+      "word": "staight away",
+      "ipaUs": ""
+    },
+    {
+      "word": "stairs",
+      "ipaUs": ""
+    },
+    {
+      "word": "stand sb in good stead",
+      "ipaUs": ""
+    },
+    {
+      "word": "stressed",
+      "ipaUs": ""
+    },
+    {
+      "word": "surprisingly",
+      "ipaUs": ""
+    },
+    {
+      "word": "swearing",
+      "ipaUs": ""
+    },
+    {
+      "word": "take sb.’s place",
+      "ipaUs": ""
+    },
+    {
+      "word": "takeover",
+      "ipaUs": ""
+    },
+    {
+      "word": "tend to do sth",
+      "ipaUs": ""
+    },
+    {
+      "word": "Teresa Lopez Upez",
+      "ipaUs": ""
+    },
+    {
+      "word": "Tess of d’Urbevilles",
+      "ipaUs": ""
+    },
+    {
+      "word": "the Faroe Islands",
+      "ipaUs": ""
+    },
+    {
+      "word": "the UK",
+      "ipaUs": ""
+    },
+    {
+      "word": "theatre",
+      "ipaUs": ""
+    },
+    {
+      "word": "thickly",
+      "ipaUs": ""
+    },
+    {
+      "word": "tian'anmen square",
+      "ipaUs": ""
+    },
+    {
+      "word": "Tom Orde-Lees",
+      "ipaUs": ""
+    },
+    {
+      "word": "traditionally",
+      "ipaUs": ""
+    },
+    {
+      "word": "trolleybus",
+      "ipaUs": ""
+    },
+    {
+      "word": "turn right/left",
+      "ipaUs": ""
+    },
+    {
+      "word": "unexpectedly",
+      "ipaUs": ""
+    },
+    {
+      "word": "unfairly",
+      "ipaUs": ""
+    },
+    {
+      "word": "unhappiness",
+      "ipaUs": ""
+    },
+    {
+      "word": "videotape",
+      "ipaUs": ""
+    },
+    {
+      "word": "vividly",
+      "ipaUs": ""
+    },
+    {
+      "word": "vs",
+      "ipaUs": ""
+    },
+    {
+      "word": "walkman",
+      "ipaUs": ""
+    },
+    {
+      "word": "Wardian case",
+      "ipaUs": ""
+    },
+    {
+      "word": "weightlessly",
+      "ipaUs": ""
+    },
+    {
+      "word": "westerner",
+      "ipaUs": ""
+    },
+    {
+      "word": "WildAid",
+      "ipaUs": ""
+    },
+    {
+      "word": "wildly",
+      "ipaUs": ""
+    },
+    {
+      "word": "William Tyndale",
+      "ipaUs": ""
+    },
+    {
+      "word": "willingness",
+      "ipaUs": ""
+    },
+    {
+      "word": "workforce",
+      "ipaUs": ""
+    },
+    {
+      "word": "works",
+      "ipaUs": ""
+    },
+    {
+      "word": "World War II",
+      "ipaUs": ""
+    },
+    {
+      "word": "wounded",
+      "ipaUs": ""
+    },
+    {
+      "word": "wrongly",
+      "ipaUs": ""
+    },
+    {
+      "word": "WWF",
+      "ipaUs": ""
+    }
+  ],
+  "counts": {
+    "usPolluted": 371,
+    "brPolluted": 53,
+    "usMissing": 4426,
+    "brMissing": 170
+  }
+}

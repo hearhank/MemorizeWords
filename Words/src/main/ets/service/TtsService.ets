@@ -61,6 +61,9 @@ export class TtsService {
   // requestedPerson 为 0 表示自动选择；activePerson 是当前引擎实际使用的音色
   private requestedPerson: number = 0;
   private activePerson: number = -1;
+  // 口音跟随设置：音标是英式体系，发音也优先英式；设备没 en-GB 才回退 en-US
+  private requestedLanguage: string = 'en-GB';
+  private activeLanguage: string = '';
   private rate: number = 1.0;
 
   isReady(): boolean {
@@ -88,11 +91,12 @@ export class TtsService {
     this.armWatchdog();
   }
 
-  // 切换用户或修改设置后调用：语速立即生效，音色变化时重建引擎
-  configure(rate: number, person: number): void {
+  // 切换用户或修改设置后调用：语速立即生效，音色或口音变化时重建引擎
+  configure(rate: number, person: number, language: string = 'en-GB'): void {
     this.rate = clampTtsRate(rate);
     const target = person > 0 ? person : 0;
-    if (target === this.requestedPerson) {
+    const lang = language.length > 0 ? language : 'en-GB';
+    if (target === this.requestedPerson && lang === this.requestedLanguage) {
       if (this.engine === null && !this.creating) {
         this.markAvailable();
         this.ensure();
@@ -100,9 +104,11 @@ export class TtsService {
       return;
     }
     this.requestedPerson = target;
+    this.requestedLanguage = lang;
     const engine = this.engine;
     this.engine = null;
     this.activePerson = -1;
+    this.activeLanguage = '';
     this.creating = false;
     this.markAvailable();
     // 换音色会打断旧引擎的朗读，旧请求收不到回调，直接放弃并解锁
@@ -112,6 +118,11 @@ export class TtsService {
       this.stopEngine(engine);
     }
     this.ensure();
+  }
+
+  // 当前引擎实际使用的音色语言；空串表示尚未创建
+  currentLanguage(): string {
+    return this.activeLanguage;
   }
 
   // 供设置页展示可选音色；只要可用或可下载的英文音色，并按 person 去重
@@ -154,46 +165,66 @@ export class TtsService {
     this.createAttempt += 1;
     const attempt = this.createAttempt;
     this.armCreateTimer(attempt);
-    if (this.requestedPerson > 0) {
-      this.createWithPerson(this.requestedPerson, attempt);
-      return;
-    }
+    // 统一先列音色：只有拿到音色才知道口音对应的 language，
+    // 否则创建时只能写死 en-US，选了英式也白选
     textToSpeech.listVoices({ requestId: 'memorize-voices', online: 1 })
       .then((voices: textToSpeech.VoiceInfo[]) => {
         if (attempt !== this.createAttempt) {
           return;
         }
-        let chosen: textToSpeech.VoiceInfo | null = null;
-        for (const voice of voices) {
-          if (voice.language.toLowerCase().startsWith('en') && voice.status === 'INSTALLED') {
-            chosen = voice;
-            break;
-          }
-        }
-        if (chosen === null) {
-          for (const voice of voices) {
-            if (voice.language.toLowerCase().startsWith('en')) {
-              chosen = voice;
-              break;
-            }
-          }
-        }
+        const chosen = this.pickVoice(voices);
         if (chosen !== null) {
           this.preferredPerson = chosen.person;
+          this.createWithPerson(chosen.person, chosen.language, attempt);
+        } else {
+          this.createWithPerson(this.preferredPerson, this.requestedLanguage, attempt);
         }
-        this.createWithPerson(this.preferredPerson, attempt);
       })
       .catch((error: BusinessError) => {
         if (attempt !== this.createAttempt) {
           return;
         }
-        this.createWithPerson(this.preferredPerson, attempt);
+        this.createWithPerson(this.preferredPerson, this.requestedLanguage, attempt);
       });
   }
 
-  private createWithPerson(person: number, attempt: number): void {
+  // 口音优先：目标语言已安装 → 目标语言可下载 → 任意英文已安装 → 任意英文
+  private pickVoice(voices: textToSpeech.VoiceInfo[]): textToSpeech.VoiceInfo | null {
+    const lang = this.requestedLanguage.toLowerCase();
+    if (this.requestedPerson > 0) {
+      for (const voice of voices) {
+        if (voice.person === this.requestedPerson &&
+          voice.language.toLowerCase().startsWith(lang)) {
+          return voice;
+        }
+      }
+    }
+    for (const voice of voices) {
+      if (voice.language.toLowerCase().startsWith(lang) && voice.status === 'INSTALLED') {
+        return voice;
+      }
+    }
+    for (const voice of voices) {
+      if (voice.language.toLowerCase().startsWith(lang)) {
+        return voice;
+      }
+    }
+    for (const voice of voices) {
+      if (voice.language.toLowerCase().startsWith('en') && voice.status === 'INSTALLED') {
+        return voice;
+      }
+    }
+    for (const voice of voices) {
+      if (voice.language.toLowerCase().startsWith('en')) {
+        return voice;
+      }
+    }
+    return null;
+  }
+
+  private createWithPerson(person: number, language: string, attempt: number): void {
     const params: textToSpeech.CreateEngineParams = {
-      language: 'en-US',
+      language: language,
       person: person,
       online: 1
     };
@@ -226,6 +257,7 @@ export class TtsService {
         this.engine = engine;
         this.engineGen += 1;
         this.activePerson = person;
+        this.activeLanguage = language;
         this.creating = false;
         this.markAvailable();
         try {
@@ -254,6 +286,15 @@ export class TtsService {
         this.creating = false;
         hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
         reportError('media', 'tts-engine', `${error.code} ${error.message}`);
+        // 英式音色不可用：退回美式再试一次，避免从此没有声音
+        if (this.requestedLanguage !== 'en-US') {
+          hilog.warn(DOMAIN, TAG, 'requested accent unavailable, falling back to en-US');
+          this.requestedLanguage = 'en-US';
+          this.requestedPerson = 0;
+          this.preferredPerson = 8;
+          this.ensure();
+          return;
+        }
         if (this.requestedPerson > 0) {
           // 指定的音色不可用时退回自动选择，避免从此没有声音
           hilog.warn(DOMAIN, TAG, 'selected voice unavailable, falling back to auto');
@@ -447,6 +488,14 @@ export class TtsService {
       }
       hilog.warn(DOMAIN, TAG, 'create engine timeout');
       this.creating = false;
+      // 超时同样按口音回退，否则英式设备上会一直卡在创建失败
+      if (this.requestedLanguage !== 'en-US') {
+        this.requestedLanguage = 'en-US';
+        this.requestedPerson = 0;
+        this.preferredPerson = 8;
+        this.ensure();
+        return;
+      }
       if (this.requestedPerson > 0) {
         // 指定音色创建超时：退回自动选择再试一次
         this.requestedPerson = 0;

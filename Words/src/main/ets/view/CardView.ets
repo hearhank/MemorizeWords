@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry, letterNameForPhoneme } from '../data/AlphabetData';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayPhoneme,
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayPhoneme, phonemeFontSize,
   phonemeTypeBgFor, phonemeTypeColorFor, phonemeUsNote } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
@@ -756,7 +756,7 @@ export struct CardView {
       Stack({ alignContent: Alignment.TopEnd }) {
         Row({ space: 8 }) {
           Text(displayPhoneme(this.cardKey))
-            .fontSize(64)
+            .fontSize(phonemeFontSize(this.cardKey, 64))
             .fontWeight(FontWeight.Bold)
             .fontColor(this.typeColor())
             .onClick(() => this.listenSound())

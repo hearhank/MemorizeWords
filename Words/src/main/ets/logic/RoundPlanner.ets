@@ -1,6 +1,6 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
-import { graduatedOf, itemStateOf, requiredTypes, typeScoresOf } from './Score';
+import { graduatedOf, itemStateOf, requiredTypes } from './Score';
 import { nearingGraduation, nearingThresholdOf } from './TodayPool';
 import {
   SPOT_PER_ROUND,
@@ -59,6 +59,8 @@ export interface RoundContext {
   wordsPerSession: number;
   maxSessionsPerDay: number;
   newWordsPerDay: number;
+  // 今天已经引入过的新词数：决定本轮还能补多少，不按轮次硬编码
+  newIntroducedToday: number;
   phonemesPerDay: number;
   phonemeEnabled: boolean;
   disabledTypes: string[];
@@ -193,19 +195,9 @@ function pendingProfile(scores: TypeScore[], disabled: string[]): PendingProfile
 
 // ADR 0005 §2：未通过题型数降序 → 最低分升序 → show_count 升序 → last_at 升序。
 // 不再用随机：只按展现次数排会让遗忘词被反复推迟，完全随机则难度信号全丢。
-function orderUnfinished(state: AppState, ctx: RoundContext, items: ItemState[]): ItemState[] {
-  const scoresByKey = new Map<string, TypeScore[]>();
-  for (const score of state.typeScores) {
-    if (score.userId !== ctx.userId) {
-      continue;
-    }
-    const bucket = scoresByKey.get(score.wordKey);
-    if (bucket === undefined) {
-      scoresByKey.set(score.wordKey, [score]);
-    } else {
-      bucket.push(score);
-    }
-  }
+// scoresByKey 由调用方建一次传入：每次重扫全部 typeScores 会让池子大时退化成 O(词数 × 题型数)
+function orderUnfinished(ctx: RoundContext, items: ItemState[],
+  scoresByKey: Map<string, TypeScore[]>): ItemState[] {
   const profiles = new Map<string, PendingProfile>();
   for (const item of items) {
     const scores = scoresByKey.get(item.wordKey);
@@ -297,11 +289,13 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 2. 第一轮：补当天学习池（新词优先），补进来的新词全部入场；之后轮次不再引入新词
+  // 2. 当天新词定额没用完就补：不能按「第 1 轮」硬编码，
+  // 否则当天第一次是复习轮时它占掉 roundIndex = 1，新词一整天都进不来
   const wordCap = wordPoolCap(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
   let newAllowance = Math.max(0, wordCap - items.length);
-  if (ctx.roundIndex === 1) {
-    let preferred = Math.max(0, Math.floor(ctx.newWordsPerDay));
+  const remainingNew = Math.max(0, Math.floor(ctx.newWordsPerDay) - ctx.newIntroducedToday);
+  if (remainingNew > 0) {
+    let preferred = remainingNew;
     for (const key of ctx.newCandidates) {
       if (preferred <= 0 || newAllowance <= 0) {
         break;
@@ -326,16 +320,16 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const minCap = minWordPoolSize(ctx.wordsPerSession, ctx.phonemesPerDay, ctx.phonemeEnabled);
   const thinPool = items.length < minCap;
   const spotLimit = roundSpotLimit(items.length, minCap, wordSlots);
-  // 当天剩余抽查额度：额度为 0 时不预留卡位，否则空位会被毕业词补位占掉
-  let spotRemaining = thinPool
-    ? spotLimit
-    : Math.max(
-      0,
-      dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay, ctx.spotRatio) -
-        checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) -
-        spotBacklog(state, ctx.userId)
-    );
-  const spotReserve = Math.min(spotLimit, spotRemaining, wordSlots);
+  // 候选先算：没有候选时预留卡位要还给复习词，否则复习词被挤到补位段之后
+  const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now));
+  // 薄池放宽单轮名额，但仍然受当天总额约束：否则一天可能抽它几十次
+  const dailyQuota = dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay, ctx.spotRatio);
+  const quota = thinPool ? Math.max(dailyQuota, spotLimit * ctx.maxSessionsPerDay) : dailyQuota;
+  let spotRemaining = Math.max(
+    0,
+    quota - checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) - spotBacklog(state, ctx.userId)
+  );
+  const spotReserve = Math.min(spotLimit, spotRemaining, candidates.length, wordSlots);
   const reviewSlots = Math.max(0, wordSlots - spotReserve);
   const untouched: ItemState[] = [];
   const touchedToday: ItemState[] = [];
@@ -361,7 +355,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const restUntouched: ItemState[] = [];
   const nearingThreshold = nearingThresholdOf(state);
   for (const item of untouched) {
-    if (nearingGraduation(item, typeScoresOf(state, ctx.userId, item.wordKey), ctx.disabledTypes,
+    const wordScores = scoresByKey.get(item.wordKey);
+    if (nearingGraduation(item, wordScores === undefined ? [] : wordScores, ctx.disabledTypes,
       nearingThreshold)) {
       pendingGraduation.push(item);
     } else {
@@ -390,7 +385,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   }
   // missedPool 为空时不要调 orderUnfinished：它每次都要重新扫 typeScores
   if (missedPool.length > 0) {
-    const missedFirst = orderUnfinished(state, ctx, missedPool).slice(0, MISSED_FIRST_PER_ROUND);
+    const missedFirst = orderUnfinished(ctx, missedPool, scoresByKey).slice(0, MISSED_FIRST_PER_ROUND);
     for (const item of missedFirst) {
       if (words.length >= reviewSlots) {
         break;
@@ -398,13 +393,13 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       pushUnique(words, item.wordKey, reviewSlots);
     }
   }
-  for (const item of orderUnfinished(state, ctx, restUntouched)) {
+  for (const item of orderUnfinished(ctx, restUntouched, scoresByKey)) {
     if (words.length >= reviewSlots) {
       break;
     }
     pushUnique(words, item.wordKey, reviewSlots);
   }
-  for (const item of orderUnfinished(state, ctx, touchedToday)) {
+  for (const item of orderUnfinished(ctx, touchedToday, scoresByKey)) {
     if (words.length >= reviewSlots) {
       break;
     }
@@ -413,7 +408,6 @@ export function buildRound(ctx: RoundContext): RoundPlan {
 
   // 4. 抽查：单轮最多 2 个，且受当天额度约束
   let spotCount = 0;
-  const candidates = sortSpotCandidates(spotCandidates(state, ctx.userId, ctx.now));
   for (const word of candidates) {
     if (words.length >= wordSlots || spotCount >= spotLimit || spotRemaining <= 0) {
       break;
@@ -457,14 +451,17 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 7. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容
+  // 7. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容。
+  // 先重复本轮还没出现的词，提高单轮覆盖面
   if (words.length < wordSlots) {
     const pool: string[] = [];
     for (const item of shuffled(items, ctx.random)) {
-      pool.push(item.wordKey);
+      if (!words.includes(item.wordKey)) {
+        pool.push(item.wordKey);
+      }
     }
     for (const word of shuffled(state.graduatedWords, ctx.random)) {
-      if (word.userId === ctx.userId && word.graduated === 1) {
+      if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey)) {
         pool.push(word.wordKey);
       }
     }
@@ -498,7 +495,8 @@ export function buildRoundPlan(
   newCandidates: string[],
   disabledTypes: string[] = [],
   dailyPhonemes: string[] = [],
-  random?: () => number
+  random?: () => number,
+  newIntroducedToday: number = 0
 ): RoundPlan {
   const cfg = dailySettings(state, userId);
   const ctx: RoundContext = {
@@ -511,6 +509,7 @@ export function buildRoundPlan(
     wordsPerSession: cfg.wordsPerSession,
     maxSessionsPerDay: cfg.maxSessionsPerDay,
     newWordsPerDay: cfg.newWordsPerDay,
+    newIntroducedToday: newIntroducedToday,
     phonemesPerDay: cfg.phonemesPerDay,
     phonemeEnabled: cfg.phonemeEnabled,
     spotRatio: cfg.spotRatio,

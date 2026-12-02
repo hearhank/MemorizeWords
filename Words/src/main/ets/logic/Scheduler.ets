@@ -24,7 +24,7 @@ import {
   meaningFor,
   normWord
 } from '../model/Models';
-import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, ipaPhonemes, symbolUsOf } from '../data/PhonemeData';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
@@ -780,7 +780,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     };
   }
   if (type === 'sound') {
-    const symbols = ipaPhonemes(ipaFor(entry, state.settings.ipaAccent));
+    // 音标表是英式体系：符号统一取英式，显示时由 displayPhoneme 补出美式
+    const symbols = ipaPhonemes(entry.ipa);
     if (symbols.length > 0) {
       const others = sampleWordDistractors(state.dictionary, key, 3, symbols[0]);
       if (others.length >= 3) {
@@ -923,6 +924,17 @@ export function ipaSourceOf(state: AppState): IpaSource {
 export function buildSoundQuestion(state: AppState, userId: string, symbol: string): QuizQuestion | null {
   const candidates: string[] = [];
   const source: IpaSource = ipaSourceOf(state);
+  // 音标卡统一按「英·美」显示，判定也要接受任一口音命中，否则设了美式会选不中
+  const usSymbol = symbolUsOf(symbol);
+  const hasSymbol = (entry: DictEntry): boolean => {
+    if (wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+      return true;
+    }
+    if (usSymbol !== symbol && entry.ipaUs.length > 0) {
+      return ipaPhonemes(entry.ipaUs).includes(usSymbol);
+    }
+    return false;
+  };
   for (const library of userLibraries(state, userId)) {
     for (const unit of library.units) {
       for (const spelling of unit.words) {
@@ -931,7 +943,7 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
           continue;
         }
         const entry = findEntry(state, key);
-        if (entry && wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+        if (entry && hasSymbol(entry)) {
           candidates.push(key);
         }
       }
@@ -942,7 +954,7 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
       if (candidates.length >= 5) {
         break;
       }
-      if (wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+      if (hasSymbol(entry)) {
         const key = normWord(entry.word);
         if (!candidates.includes(key)) {
           candidates.push(key);
@@ -975,7 +987,7 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
       break;
     }
     const key = normWord(entry.word);
-    if (key === correctKey || wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
+    if (key === correctKey || hasSymbol(entry)) {
       continue;
     }
     if (!distractors.includes(entry.word)) {
