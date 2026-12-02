@@ -190,6 +190,7 @@ export class TtsService {
           return;
         }
         const chosen = this.pickVoice(voices);
+        this.logVoiceInventory(voices);
         if (chosen !== null) {
           this.preferredPerson = chosen.person;
           this.createWithPerson(chosen.person, chosen.language, attempt);
@@ -206,6 +207,18 @@ export class TtsService {
   }
 
   // 口音优先：目标语言已安装 → 目标语言可下载 → 任意英文已安装 → 任意英文
+  // 设备上到底有哪些英文音色：缺口音时靠这条日志判断是「可以下载」还是「根本没有」
+  private logVoiceInventory(voices: textToSpeech.VoiceInfo[]): void {
+    for (const voice of voices) {
+      const language = typeof voice.language === 'string' ? voice.language : '';
+      if (!language.toLowerCase().startsWith('en')) {
+        continue;
+      }
+      hilog.info(DOMAIN, TAG, 'voice person=%{public}d lang=%{public}s status=%{public}s',
+        voice.person, language, voice.status);
+    }
+  }
+
   private pickVoice(voices: textToSpeech.VoiceInfo[]): textToSpeech.VoiceInfo | null {
     const lang = this.effectiveLanguage().toLowerCase();
     if (this.requestedPerson > 0) {
