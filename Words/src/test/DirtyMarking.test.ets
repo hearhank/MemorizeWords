@@ -18,6 +18,8 @@ import {
 } from '../main/ets/model/Models';
 import { StoreHost } from '../main/ets/data/store/StoreHost';
 import { LearningStore } from '../main/ets/data/store/LearningStore';
+import { ensureGraduated } from '../main/ets/logic/Graduation';
+import { parseStudySnapshot } from '../main/ets/logic/SessionResume';
 import { DictionaryStore } from '../main/ets/data/store/DictionaryStore';
 import { LibraryStore } from '../main/ets/data/store/LibraryStore';
 import { UserStore } from '../main/ets/data/store/UserStore';
@@ -450,6 +452,27 @@ export default function dirtyMarkingTest() {
       expect(rows.length > 0).assertTrue();
       for (const row of rows) {
         expect(row.day).assertEqual('2026-03-01');
+      }
+    });
+
+    // 补考词的题型必须沿用挂补考时冻结的那一种，不参与轮换
+    it('recheck_word_keeps_frozen_type', 0, () => {
+      const state = makeLearningState();
+      const probe = new DomainProbe(state);
+      const store = new LearningStore(probe);
+      const row = ensureGraduated(state, USER, 'w0');
+      row.graduated = 1;
+      row.pendingRecheck = 1;
+      row.lastCheckType = 'spelling';
+      store.startStudy(USER, false);
+      const snap = parseStudySnapshot(state.sessionSnapshot);
+      expect(snap === null).assertFalse();
+      if (snap !== null) {
+        expect(snap.content.words[0]).assertEqual('w0');
+        expect(snap.content.wordTypes !== undefined).assertTrue();
+        if (snap.content.wordTypes !== undefined) {
+          expect(snap.content.wordTypes[0]).assertEqual('spelling');
+        }
       }
     });
 

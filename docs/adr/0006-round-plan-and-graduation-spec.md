@@ -402,7 +402,10 @@ flowchart TD
 未实施（复核后撤销）：
 
 - **复习轮独立 `roundIndex`**：复核后确认 `noRound` 的快捷复习/混合练习在 `finalizeQuiz` 直接 return，不写 `day_scores`；复习轮本身走 `nextRoundIndex`，与普通轮同口径。原审查结论为误报。
-- **补考题型冻结（`recheckWords` 零消费）**：属于规格对齐批，待单独实施。
+
+已实施（规格对齐批）：
+
+- **补考题型冻结**：`startRound` 生成题型时先查 `recheckTypeOf`，补考词沿用挂补考时的 `last_check_type`；题型被禁用时回退轮换。`recheckWords` 不再是死字段。
 
 ### 第二批（同日，Han 追加规则）
 

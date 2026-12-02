@@ -63,7 +63,7 @@ import {
   typeScoreOf
 } from '../../logic/Score';
 import { buildRoundPlan, markWordShown } from '../../logic/RoundPlanner';
-import { applyRecheckResult, applySpotResult, settleAndGraduate } from '../../logic/Graduation';
+import { applyRecheckResult, applySpotResult, recheckTypeOf, settleAndGraduate } from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
   SECOND_PROMPT_DELAY_MS,
@@ -586,8 +586,10 @@ export class LearningStore {
     if (plan.words.length === 0 && plan.phonemes.length === 0) {
       return { cards: [], reason: allUnitsGraduated(state, userId) ? REASON_ALL_DONE : REASON_NO_CARDS };
     }
-    // 同一轮内按可用题型轮换，避免整轮都是同一种题型；跨轮次继续轮换
+    // 同一轮内按可用题型轮换，避免整轮都是同一种题型；跨轮次继续轮换。
+    // 补考词例外：沿用挂补考时的题型，换题型会让用户重新猜��试规则。
     const allowed = enabledTypes(this.disabledTypes());
+    const disabled = this.disabledTypes();
     const types: string[] = [];
     for (let i = 0; i < plan.words.length; i++) {
       const key = plan.words[i];
@@ -596,6 +598,11 @@ export class LearningStore {
           ensureTypeScore(state, userId, key, type);
           this.host.markTypeScoresDirty();
         }
+      }
+      const frozen = recheckTypeOf(state, userId, key);
+      if (frozen.length > 0 && !disabled.includes(frozen)) {
+        types.push(frozen);
+        continue;
       }
       if (allowed.length === 0) {
         types.push('audio');
