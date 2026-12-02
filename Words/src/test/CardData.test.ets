@@ -142,6 +142,22 @@ export default function cardDataTest() {
       expect(snapshot.status).assertEqual('missing');
     });
 
+    // 卡片快照的音标跟着口音设置走：切口音后重新推送就能换写法
+    it('follows the accent chosen in settings', 0, () => {
+      const state = stateWithWord();
+      state.dictionary[0].ipa = '/ˈæpəl/';
+      state.dictionary[0].ipaUs = '/ˈæpɚl/';
+      state.settings.ipaAccent = 'uk';
+      const uk = buildCardSnapshot(state, 0);
+      expect(uk.ipa).assertEqual('/ˈæpəl/');
+      state.settings.ipaAccent = 'us';
+      const us = buildCardSnapshot(state, 0);
+      expect(us.ipa).assertEqual('/ˈæpɚl/');
+      // 轮播用的词表也一起换，否则卡片轮一圈又变回旧口音
+      expect(us.wordsJson.includes('/ˈæpɚl/')).assertTrue();
+      expect(us.wordsJson.includes('/ˈæpəl/')).assertFalse();
+    });
+
     it('carries the UI language so cards can localize their text', 0, () => {
       const state = stateWithWord();
       state.settings.uiLanguage = 'zh';
