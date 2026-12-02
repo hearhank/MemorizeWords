@@ -167,6 +167,13 @@ export default function phonemeTest() {
       expect(ipaNeedsNotationReview('/,æbəˈlɪʃən/', 'abolition')).assertFalse();
     });
 
+    // 音素数量远超字母数量：串了别人的音标或堆了多份读音
+    it('flags_overlong_transcription', 0, () => {
+      expect(ipaNeedsNotationReview('/ˈstefənjsjəjˈhænisˈpɔːlj/', 'kruger')).assertTrue();
+      expect(ipaNeedsNotationReview('/ˈkʌmpjuːtə/', 'computer')).assertFalse();
+      expect(ipaNeedsNotationReview('/ˈkæt/', 'cat')).assertFalse();
+    });
+
     it('does_not_join_sounds_across_syllable_boundaries', 0, () => {
       // 重音符号和空格是边界，多字符音标不能跨过去拼出来
       expect(containsPhoneme('/ˌaʊtˈsaɪd/', 'ts')).assertFalse();

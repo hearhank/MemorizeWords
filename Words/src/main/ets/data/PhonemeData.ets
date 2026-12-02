@@ -550,11 +550,40 @@ function hasConcatenatedReadings(ipa: string, word: string): boolean {
   return true;
 }
 
+// 音素数量远超字母数量：要么拼了多份读音，要么是别人家词的音标（kruger /ˈstefənjsjəj.../）
+// 先用字符数做便宜的前置闸门，避免 6 万词每次过滤都跑一遍分词
+function hasOverlongTranscription(ipa: string, word: string): boolean {
+  if (word.length < 3) {
+    return false;
+  }
+  for (let i = 0; i < word.length; i++) {
+    const code = word.charCodeAt(i);
+    if (code < 97 || code > 122) {
+      return false;
+    }
+  }
+  let marks = 0;
+  for (let i = 0; i < ipa.length; i++) {
+    const ch = ipa.charAt(i);
+    if (ch === '/' || ch === 'ˈ' || ch === 'ˌ' || ch === ' ' || ch === '(' || ch === ')') {
+      continue;
+    }
+    marks += 1;
+  }
+  if (marks < word.length * 2) {
+    return false;
+  }
+  return ipaPhonemes(ipa).length >= word.length * 2.2;
+}
+
 export function ipaNeedsNotationReview(ipa: string, word: string = ''): boolean {
   if (ipa.trim().length === 0) {
     return false;
   }
   if (hasConcatenatedReadings(ipa, word)) {
+    return true;
+  }
+  if (hasOverlongTranscription(ipa, word)) {
     return true;
   }
   if (/ɔ(?!ː|ɪ)/.test(ipa)) {
