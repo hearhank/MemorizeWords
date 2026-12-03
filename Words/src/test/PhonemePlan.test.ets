@@ -9,7 +9,9 @@ import {
   applyPhonemeResult,
   displayModeFor,
   ensurePhonemeState,
+  countPhonemePractice,
   markPhonemeShown,
+  phonemePracticeCountToday,
   phonemeStateOf,
   pickPhonemes
 } from '../main/ets/logic/PhonemePlan';
@@ -92,6 +94,22 @@ export default function phonemePlanTest() {
       if (again) {
         expect(again.showCount).assertEqual(1);
       }
+    });
+
+    // 卡片上的「今天练了几次」：同一次练习只算一次，跨天归零
+    it('counts_daily_practice_once_per_session', 0, () => {
+      const state = createEmptyState();
+      const current = ensurePhonemeState(state, USER, 'æ');
+      expect(phonemePracticeCountToday(current, '2026-01-01')).assertEqual(0);
+      countPhonemePractice(current, '2026-01-01', 7);
+      countPhonemePractice(current, '2026-01-01', 7);
+      expect(phonemePracticeCountToday(current, '2026-01-01')).assertEqual(1);
+      countPhonemePractice(current, '2026-01-01', 8);
+      expect(phonemePracticeCountToday(current, '2026-01-01')).assertEqual(2);
+      // 换天从零开始
+      expect(phonemePracticeCountToday(current, '2026-01-02')).assertEqual(0);
+      countPhonemePractice(current, '2026-01-02', 9);
+      expect(phonemePracticeCountToday(current, '2026-01-02')).assertEqual(1);
     });
   });
 }

@@ -132,7 +132,8 @@ export function typeScoreRow(s: TypeScore): Record<string, string | number> {
 
 export const PHONEME_STATE_COLUMNS: string[] = [
   'user_id', 'symbol', 'score', 'show_count', 'last_at', 'last_result', 'error_count',
-  'correct_streak', 'correct_count', 'wrong_streak', 'study_days', 'day_round_day', 'day_round_count'
+  'correct_streak', 'correct_count', 'wrong_streak', 'study_days', 'day_round_day', 'day_round_count',
+  'day_practice_day', 'day_practice_count', 'day_practice_mark'
 ];
 
 export function phonemeStateRow(s: PhonemeState): Record<string, string | number> {
@@ -149,7 +150,10 @@ export function phonemeStateRow(s: PhonemeState): Record<string, string | number
     'wrong_streak': s.wrongStreak === undefined ? 0 : s.wrongStreak,
     'study_days': s.studyDays === undefined ? 0 : s.studyDays,
     'day_round_day': s.dayRoundDay === undefined ? '' : s.dayRoundDay,
-    'day_round_count': s.dayRoundCount === undefined ? 0 : s.dayRoundCount
+    'day_round_count': s.dayRoundCount === undefined ? 0 : s.dayRoundCount,
+    'day_practice_day': s.dayPracticeDay === undefined ? '' : s.dayPracticeDay,
+    'day_practice_count': s.dayPracticeCount === undefined ? 0 : s.dayPracticeCount,
+    'day_practice_mark': s.dayPracticeMark === undefined ? -1 : s.dayPracticeMark
   };
 }
 

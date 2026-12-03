@@ -204,6 +204,29 @@ export function markPhonemeShown(state: AppState, userId: string, symbols: strin
   }
 }
 
+// 音标当天练了几次；跨天视为 0
+export function phonemePracticeCountToday(current: PhonemeState | undefined, day: string): number {
+  if (current === undefined || current.dayPracticeDay !== day) {
+    return 0;
+  }
+  return current.dayPracticeCount === undefined ? 0 : current.dayPracticeCount;
+}
+
+// 记一次音标练习：同一天里同一次练习只算一次（与词的 countDailyPractice 同口径）
+export function countPhonemePractice(current: PhonemeState, day: string, mark: number): void {
+  if (current.dayPracticeDay !== day) {
+    current.dayPracticeDay = day;
+    current.dayPracticeCount = 0;
+    current.dayPracticeMark = -1;
+  }
+  const last = current.dayPracticeMark === undefined ? -1 : current.dayPracticeMark;
+  if (mark === last) {
+    return;
+  }
+  current.dayPracticeMark = mark;
+  current.dayPracticeCount = (current.dayPracticeCount === undefined ? 0 : current.dayPracticeCount) + 1;
+}
+
 // 音标即时计分：答对 +1、答错 −1，夹在 [0,5]，不进日终结算
 export function applyPhonemeResult(
   state: AppState,

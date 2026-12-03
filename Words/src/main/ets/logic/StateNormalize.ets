@@ -323,6 +323,15 @@ export function normalizeState(raw: AppState): AppState {
     if (phoneme.dayRoundCount === undefined) {
       phoneme.dayRoundCount = 0;
     }
+    if (phoneme.dayPracticeDay === undefined) {
+      phoneme.dayPracticeDay = '';
+    }
+    if (phoneme.dayPracticeCount === undefined) {
+      phoneme.dayPracticeCount = 0;
+    }
+    if (phoneme.dayPracticeMark === undefined) {
+      phoneme.dayPracticeMark = -1;
+    }
   }
   return state;
 }

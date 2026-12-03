@@ -270,6 +270,19 @@ export struct CardView {
     return this.cardKind === 'letter';
   }
 
+  // 当前卡今天练了几次：学习卡与练习卡共用，0 次时不展示
+  private practiceCount(): number {
+    if (this.demo || this.cardKey.length === 0) {
+      return 0;
+    }
+    const kind = this.isSoundCard() ? ItemKind.PHONEME : ItemKind.WORD;
+    return this.store.practiceCountOf(kind, this.cardKey);
+  }
+
+  private practiceLabel(): string {
+    return this.t(`Today ×${this.practiceCount()}`, `今天 ${this.practiceCount()} 次`);
+  }
+
   private phoneme(): PhonemeInfo | undefined {
     return PHONEMES.find((p: PhonemeInfo) => p.symbol === this.cardKey);
   }
@@ -558,6 +571,9 @@ export struct CardView {
         if (this.inLibrary()) {
           Tag({ label: this.t('In your library', '已在词库中') })
         }
+        if (this.practiceCount() > 0) {
+          Tag({ label: this.practiceLabel() })
+        }
         Blank()
         SpeakerButton({
           canPlay: !this.audioBusy,
@@ -770,6 +786,9 @@ export struct CardView {
           .backgroundColor(Palette.surface)
           .borderRadius(8)
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
+        if (this.practiceCount() > 0) {
+          Tag({ label: this.practiceLabel() })
+        }
         Blank()
         SpeakerButton({
           canPlay: this.soundPlayable() && !this.audioBusy,

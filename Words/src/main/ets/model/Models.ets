@@ -241,6 +241,11 @@ export interface PhonemeState {
   // 当日轮计数：今天被排进几轮普通轮，用于「同一音标一天最多两轮」与真实进度
   dayRoundDay?: string;
   dayRoundCount?: number;
+  // 当日练次：今天在练习里出现过几次（与词同一口径）
+  dayPracticeDay?: string;
+  dayPracticeCount?: number;
+  // 当天已经计过的那一次练习，同一次练习里多次作答只算一次
+  dayPracticeMark?: number;
 }
 
 // 当日逐次作答暂记；日终结算后 settled 置 1

@@ -66,7 +66,8 @@ import {
   ungraduatedCount
 } from '../logic/Scheduler';
 import { ProgressSpread, RealProgress, pendingProgressSpread, realProgressOf, weakCount } from '../logic/TodayPool';
-import { allPhonemesMastered, phonemeStateOf } from '../logic/PhonemePlan';
+import { allPhonemesMastered, phonemePracticeCountToday, phonemeStateOf } from '../logic/PhonemePlan';
+import { itemStateOf, practiceCountToday } from '../logic/Score';
 
 export type ImportReport = LibraryImportReport;
 
@@ -577,6 +578,20 @@ export class AppStore implements StoreHost, ReminderContext {
   // 首页「真实进度」：今天练过的项目 / 当天固定池的总项数
   realProgress(userId: string): RealProgress {
     return realProgressOf(this.state, userId, todayKey());
+  }
+
+  // 当前卡今天练了几次：词看 item_state，音标看 phoneme_state
+  practiceCountOf(kind: ItemKind, key: string): number {
+    const user = this.activeUser();
+    if (!user) {
+      return 0;
+    }
+    const day = todayKey();
+    if (kind === ItemKind.PHONEME) {
+      return phonemePracticeCountToday(phonemeStateOf(this.state, user.id, key), day);
+    }
+    const item = itemStateOf(this.state, user.id, key);
+    return item === undefined ? 0 : practiceCountToday(item, day);
   }
 
   // 薄弱项：整轮做砸过且毕业进度不到 50% 的词

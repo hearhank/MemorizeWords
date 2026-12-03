@@ -67,6 +67,8 @@ export const PHONEME_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS phoneme_sta
   correct_streak INTEGER NOT NULL DEFAULT 0, correct_count INTEGER NOT NULL DEFAULT 0,
   wrong_streak INTEGER NOT NULL DEFAULT 0, study_days INTEGER NOT NULL DEFAULT 0,
   day_round_day TEXT NOT NULL DEFAULT '', day_round_count INTEGER NOT NULL DEFAULT 0,
+  day_practice_day TEXT NOT NULL DEFAULT '', day_practice_count INTEGER NOT NULL DEFAULT 0,
+  day_practice_mark INTEGER NOT NULL DEFAULT -1,
   PRIMARY KEY (user_id, symbol))`;
 
 export const DAY_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS day_score (

@@ -25,7 +25,7 @@ const USER_WORD_TABLE: string = 'user_word';
 // 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
 const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
-const DB_VERSION: number = 9;
+const DB_VERSION: number = 10;
 
 // 用户设置新增列；-1 表示未设置，0 是合法值
 const USER_EXTRA_COLUMNS: string[] = [
@@ -67,7 +67,10 @@ const PHONEME_STATE_EXTRA_COLUMNS: string[] = [
   'wrong_streak INTEGER NOT NULL DEFAULT 0',
   'study_days INTEGER NOT NULL DEFAULT 0',
   'day_round_day TEXT NOT NULL DEFAULT \'\'',
-  'day_round_count INTEGER NOT NULL DEFAULT 0'
+  'day_round_count INTEGER NOT NULL DEFAULT 0',
+  'day_practice_day TEXT NOT NULL DEFAULT \'\'',
+  'day_practice_count INTEGER NOT NULL DEFAULT 0',
+  'day_practice_mark INTEGER NOT NULL DEFAULT -1'
 ];
 
 const GRADUATED_WORD_EXTRA_COLUMNS: string[] = [
@@ -1808,6 +1811,9 @@ export class AppDatabase {
       const iDays = rs.getColumnIndex('study_days');
       const iRoundDay = rs.getColumnIndex('day_round_day');
       const iRoundCount = rs.getColumnIndex('day_round_count');
+      const iPracticeDay = rs.getColumnIndex('day_practice_day');
+      const iPracticeCount = rs.getColumnIndex('day_practice_count');
+      const iPracticeMark = rs.getColumnIndex('day_practice_mark');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1822,7 +1828,10 @@ export class AppDatabase {
           wrongStreak: rs.getLong(iWrongStreak),
           studyDays: rs.getLong(iDays),
           dayRoundDay: iRoundDay >= 0 ? rs.getString(iRoundDay) : '',
-          dayRoundCount: iRoundCount >= 0 ? rs.getLong(iRoundCount) : 0
+          dayRoundCount: iRoundCount >= 0 ? rs.getLong(iRoundCount) : 0,
+          dayPracticeDay: iPracticeDay >= 0 ? rs.getString(iPracticeDay) : '',
+          dayPracticeCount: iPracticeCount >= 0 ? rs.getLong(iPracticeCount) : 0,
+          dayPracticeMark: iPracticeMark >= 0 ? rs.getLong(iPracticeMark) : -1
         });
       }
     } finally {

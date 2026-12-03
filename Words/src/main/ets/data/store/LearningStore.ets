@@ -83,6 +83,7 @@ import {
 import { applyToGraduatedWord, applyToItemState, applyToPhonemeState } from '../../logic/ErrorStats';
 import {
   applyPhonemeResult,
+  countPhonemePractice,
   ensureDailyPhonemes,
   ensurePhonemeState,
   markPhonemeShown,
@@ -952,9 +953,17 @@ export class LearningStore {
   }
 
   // 每天每词最多练 DAILY_PRACTICE_LIMIT 次：按会话记一次出场，抽卡时据此过滤。
-  // 不计轮次的练习（记录页、弱项）不走日结算，但同样占这个额度
-  private countWordPractice(userId: string, item: QuizItem): void {
-    if (item.question.kind !== ItemKind.WORD) {
+  // 不计轮次的练习（记录页、弱项）不走日结算，但同样占这个额度；音标也算一份
+  private countPractice(userId: string, item: QuizItem): void {
+    const quiz = this.host.quiz;
+    const day = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
+    const mark = quiz !== null && quiz.practiceMark !== undefined ? quiz.practiceMark : 0;
+    if (item.question.kind === ItemKind.PHONEME) {
+      const current = phonemeStateOf(this.host.state, userId, item.question.key);
+      if (current !== undefined) {
+        countPhonemePractice(current, day, mark);
+        this.host.markPhonemeStatesDirty();
+      }
       return;
     }
     const state = this.host.state;
@@ -967,9 +976,7 @@ export class LearningStore {
     if (wordItem === undefined) {
       return;
     }
-    const quiz = this.host.quiz;
-    const day = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
-    countDailyPractice(wordItem, day, quiz !== null && quiz.practiceMark !== undefined ? quiz.practiceMark : 0);
+    countDailyPractice(wordItem, day, mark);
     this.host.markItemStatesDirty();
   }
 
@@ -1058,7 +1065,7 @@ export class LearningStore {
     }
     if (!this.host.demo) {
       this.applyStatCount(quiz.userId, item, correct, item.attempts === 1);
-      this.countWordPractice(quiz.userId, item);
+      this.countPractice(quiz.userId, item);
       if (!quiz.noRound) {
         this.tallyDayScore(quiz.userId, item, correct, now);
       }
