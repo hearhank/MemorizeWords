@@ -376,12 +376,12 @@ export default function phonemeTest() {
       expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-38.mp3');
     });
 
-    // 站点音标表没有 tr / dr / ts / dz，这四个音保留但无录音
-    it('dropped_sounds_have_no_audio', 0, () => {
-      expect(phonemeAudioFile('tr')).assertEqual('');
-      expect(phonemeAudioFile('dr')).assertEqual('');
-      expect(phonemeAudioFile('ts')).assertEqual('');
-      expect(phonemeAudioFile('dz')).assertEqual('');
+    // tr / dr / ts / dz 没有单音示范，改播它们的固定例词录音
+    it('dropped_sounds_fall_back_to_their_example_word', 0, () => {
+      expect(phonemeAudioFile('tr')).assertEqual('words/tree-us.mp3');
+      expect(phonemeAudioFile('dr')).assertEqual('words/draw-us.mp3');
+      expect(phonemeAudioFile('ts')).assertEqual('words/cats-us.mp3');
+      expect(phonemeAudioFile('dz')).assertEqual('words/beds-us.mp3');
     });
 
     it('covers_every_sound_with_audio', 0, () => {
@@ -392,7 +392,7 @@ export default function phonemeTest() {
           withAudio += 1;
         }
       }
-      expect(withAudio).assertEqual(44);
+      expect(withAudio).assertEqual(48);
       expect(PHONEMES.length).assertEqual(48);
     });
 
@@ -403,13 +403,12 @@ export default function phonemeTest() {
         if (file.length === 0) {
           continue;
         }
-        expect(file.startsWith('audio/')).assertTrue();
         expect(file.endsWith('.mp3')).assertTrue();
         if (!files.includes(file)) {
           files.push(file);
         }
       }
-      expect(files.length).assertEqual(44);
+      expect(files.length).assertEqual(48);
     });
 
     it('unknown_symbol_has_no_audio', 0, () => {
@@ -420,8 +419,8 @@ export default function phonemeTest() {
     it('can_play_only_when_audio_exists', 0, () => {
       expect(canPlayPhoneme('ɪ')).assertTrue();
       expect(canPlayPhoneme('tʃ')).assertTrue();
-      expect(canPlayPhoneme('tr')).assertFalse();
-      expect(canPlayPhoneme('dz')).assertFalse();
+      expect(canPlayPhoneme('tr')).assertTrue();
+      expect(canPlayPhoneme('dz')).assertTrue();
       expect(canPlayPhoneme('xyz')).assertFalse();
     });
   });

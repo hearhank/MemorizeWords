@@ -314,7 +314,20 @@ const PHONEME_AUDIO: PhonemeAudioItem[] = [
   { symbol: 'j', file: 'phoneme-45' }, { symbol: 'l', file: 'phoneme-46' }
 ];
 
+// 站点音标表没有 tr / dr / ts / dz 的单音示范（它的 api/audio 要登录令牌），
+// 这四个音改用它们的固定例词录音，录音里就含这个音，且与「as in X」一致
+const PHONEME_CLIP_FALLBACK: Map<string, string> = new Map<string, string>([
+  ['tr', 'words/tree-us.mp3'],
+  ['dr', 'words/draw-us.mp3'],
+  ['ts', 'words/cats-us.mp3'],
+  ['dz', 'words/beds-us.mp3']
+]);
+
 export function phonemeAudioFile(symbol: string): string {
+  const fallback = PHONEME_CLIP_FALLBACK.get(symbol);
+  if (fallback !== undefined) {
+    return fallback;
+  }
   const item = PHONEME_AUDIO.find((p: PhonemeAudioItem) => p.symbol === symbol);
   return item ? `audio/${item.file}.mp3` : '';
 }
