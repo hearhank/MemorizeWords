@@ -61,7 +61,7 @@ export default function ipaDisplayTest() {
       expect(exampleFitsSymbol('/aɪˈdɪə/', '/aɪˈdiə/', 'ɪə')).assertFalse();
       expect(exampleFitsSymbol('/tʃeə/', '/tʃer/', 'eə')).assertTrue();
       expect(exampleFitsSymbol('/ˈtiːtʃə/', '/ˈtitʃə/', 'eə')).assertFalse();
-      // ɒ 在美式写成 ɑː，标题就是 /ɑː/
+      // ɒ 在美式读短音 /ɑ/（标题就是 /ɑ/），上面那个 ɑː 是 father 的长音
       expect(exampleFitsSymbol('/hɒt/', '/hɑːt/', 'ɒ')).assertTrue();
       expect(exampleFitsSymbol('/dɒg/', '/dɔːɡ/', 'ɒ')).assertFalse();
       // eɪ 卡不收只有 /e/ 的词

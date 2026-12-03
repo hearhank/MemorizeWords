@@ -259,7 +259,7 @@ export default function phonemeTest() {
     it('display_phoneme_has_slashes', 0, () => {
       expect(displayPhoneme('iː')).assertEqual('/i/');
       expect(displayPhoneme('əʊ')).assertEqual('/oʊ/');
-      expect(displayPhoneme('ɒ')).assertEqual('/ɑː/');
+      expect(displayPhoneme('ɒ')).assertEqual('/ɑ/');
       expect(displayPhoneme('k')).assertEqual('/k/');
     });
 

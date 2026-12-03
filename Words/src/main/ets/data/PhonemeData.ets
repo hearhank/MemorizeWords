@@ -19,7 +19,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'e', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'short e, as in pen', fallback: ['pen', 'red', 'desk'] },
   { symbol: 'æ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['a'], description: 'short a, as in cat', fallback: ['cat', 'bag', 'hand'] },
   { symbol: 'ʌ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'short u, as in sun', fallback: ['sun', 'bus', 'run'] },
-  { symbol: 'ɒ', symbolUs: 'ɑː', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['o', 'a', 'ou'], description: 'short o, as in dog', fallback: ['dog', 'hot', 'orange'] },
+  { symbol: 'ɒ', symbolUs: 'ɑ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['o', 'a', 'ou'], description: 'short o, as in dog', fallback: ['dog', 'hot', 'orange'] },
   { symbol: 'ʊ', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['oo', 'u', 'o', 'ou'], description: 'short oo, as in book', fallback: ['book', 'foot', 'good'] },
   { symbol: 'ə', group: 'Short Vowels', type: 'Short vowel', typeCn: '短元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], description: 'schwa, as in teacher', fallback: ['teacher', 'water', 'banana'] },
 
@@ -76,7 +76,7 @@ const PHONEME_TIPS: string[][] = [
   ['e', '短促「哎」：上下齿间约一根手指，舌前部半抬，别滑成双元音。', 'Short "e": jaw half open, tongue front mid-high, keep it a pure vowel.'],
   ['æ', '张大嘴的「啊」：下巴放低、嘴角向两边拉，比 /e/ 更开（cat 不是 ket）。', 'Wide "a": drop the jaw and spread the lips; much more open than /e/.'],
   ['ʌ', '短促「阿」：嘴唇放松、舌位居中，既不圆唇也不拉长。', 'Short central "u": relaxed lips, tongue in the middle, unrounded and brief.'],
-  ['ɒ', '圆唇短「奥」：嘴唇收圆但放松，舌后部压低，美式多读 /ɑː/。', 'Short rounded "o": loosely rounded lips, tongue low and back; US usually uses /ɑː/.'],
+  ['ɒ', '圆唇短「奥」：嘴唇收圆但放松，舌后部压低，美式读短音 /ɑ/（长音 /ɑː/ 是 father 的元音）。', 'Short rounded "o": loosely rounded lips, tongue low and back; US uses the short /ɑ/, the long /ɑː/ belongs to father.'],
   ['ʊ', '短促「乌」：圆唇但不前突，舌后部抬起，比 /uː/ 低而松（book 不是 boo）。', 'Short "oo": loosely rounded lips, tongue back and high but slacker than /uː/.'],
   ['ə', '弱读的「呃」：唇舌完全放松、又轻又短，只在非重读音节出现。', 'The schwa: completely relaxed lips and tongue, light and short, only in unstressed syllables.'],
   ['iː', '长「衣」：嘴角向两边拉开，舌前部抬高，音要长而稳（seat）。', 'Long "ee": lips spread, front of the tongue high, hold it long and steady.'],
@@ -132,7 +132,7 @@ export function phonemeTip(symbol: string, zh: boolean): string {
 }
 
 export function displayPhoneme(symbol: string): string {
-  // 统一美式写法：əʊ→oʊ、ɒ→ɑː、ɜː→ɝ 等，不再并列显示
+  // 统一美式写法：əʊ→oʊ、ɒ→ɑ、ɜː→ɝ 等，不再并列显示
   return `/${symbolUsOf(symbol)}/`;
 }
 
@@ -713,7 +713,7 @@ export function ipaSegments(ipa: string): IpaSegment[] {
       }
     }
     if (matched.length > 0) {
-      // 界面统一美式写法：əʊ→oʊ、ɒ→ɑː、ɜː→ɝ，字形也归一（g→ɡ）
+      // 界面统一美式写法：əʊ→oʊ、ɒ→ɑ、ɜː→ɝ，字形也归一（g→ɡ）
       segments.push({ text: symbolUsOf(matched), symbol: matched });
       i += matched.length;
     } else {
