@@ -51,7 +51,22 @@ pass_days >= 要求天数 且 当天已净胜  →  当场毕业
 
 2 轮的日子里 1 胜 1 负是平局，不算成功天；不放宽成 `>=`，否则两轮各错一次也算一天。
 
-## 四、毕业进度
+## 四、首页「真实进度」（可选开关）
+
+设置里勾选后，首页状态框中央的「未开始 / 已完成」换成圆环 + 百分比：
+
+```
+分母 = 今天要学完的项目池（去重）=
+       未毕业词 + 待补考/今天该抽查的毕业词 + 今天还没引入的新词名额 + 今日音标集合
+分子 = 池子里今天在练习里出现过的项目
+```
+
+- 分子只看「练没练过」，不看成败、不看是否毕业；普通轮、巩固、记录页一键练习、弱项练习都算（共用 `day_practice_*`）。
+- 一个词跨多轮只算一项，音标同理。
+- 新词名额只按剩余个数计入，不预设是哪几个词。
+- 分母随当天进程收缩（词毕业、名额用完后离开池子），所以百分比可以在进度不变的情况下小幅上升。
+
+## 五、毕业进度
 
 ```
 typePart = 已通过题型 / 必修题型
@@ -64,7 +79,7 @@ progress = floor(min(typePart, dayPart) × 100) / 100
 - 向下取整到整百分点：2/3 显示 66%，不允许四舍五入成 67%。
 - 记录页在条子右侧补「x/N 天」，题型没齐时再补「题型 k/m」。
 
-## 五、退化为新词
+## 六、退化为新词
 
 两条触发条件，命中任一即回炉：
 
@@ -75,13 +90,13 @@ progress = floor(min(typePart, dayPart) × 100) / 100
 - `learn_start_day` 是新列：`materializeWord` 写入首日，退化时清空，由下次练习重新起算。**不能直接用 `created_day` 算年龄**，否则回炉后的词天天都会被判「已学满 15 天」，永远学不动。
 - `created_day` 保留：它承担「是否占用当天新词定额」的记账。
 
-## 六、数据迁移
+## 七、数据迁移
 
 `item_state` 新增 `day_practice_day/count/mark`、`learn_start_day`、`day_round_day/count`、`day_rounds_won/lost`、`day_last_round_failed`；
 `DB_VERSION` 7 → 8。旧库按 `addMissingColumns` 补列，`StateNormalize` 对内存旧存档补齐同样的默认值。
 `learn_start_day` 为空表示「本轮学习起点未知」，此时只按断档 5 天退化；`day_round_day` 为空表示当天还没有轮记录。
 
-## 七、测试
+## 八、测试
 
 - `Score.test.ets`：题型通过 = 累计对>错（`wrong_then_correct_is_not_enough`）、轮胜负推天数、`tied_day_does_not_count`。
 - `Graduation.test.ets`：`day_counts_only_when_won_rounds_beat_lost_rounds`、退化三条（断档 5 天 / 学满 15 天 / 回炉后重新起算）。
@@ -91,7 +106,7 @@ progress = floor(min(typePart, dayPart) × 100) / 100
 - `Consolidation.test.ets`：巩固作答进结算、影响题型，但不推天数。
 - `DirtyMarking.test.ets`：`mixed_practice_counts_toward_daily_limit`、补结算历史日期带轮胜局。
 
-## 八、已知副作用
+## 九、已知副作用
 
 - **节奏变慢**：2 轮/天 + 当天净胜才 +1 天，N=3 实际要 3 个净胜天，中间任何一天 1 负就白练一天；15 天攒不够会退化。
 - **题型门槛变严**：累计对>错，反复错的题型可能永远过不了，只能等 15 天退化回收。

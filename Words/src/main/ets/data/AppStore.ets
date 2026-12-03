@@ -574,9 +574,9 @@ export class AppStore implements StoreHost, ReminderContext {
     return spotDueCount(this.state, userId, Date.now());
   }
 
-  // 首页「真实进度」：今天排进轮次的词里有几个已经练过
+  // 首页「真实进度」：今天练过的项目 / 今天要学完的项目
   realProgress(userId: string): RealProgress {
-    return realProgressOf(this.state, userId, todayKey());
+    return realProgressOf(this.state, userId, todayKey(), Date.now());
   }
 
   // 薄弱项：整轮做砸过且毕业进度不到 50% 的词

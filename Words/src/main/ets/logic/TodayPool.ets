@@ -1,9 +1,9 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { allRequiredPassed, dayWonOf, requiredTypes, roundScoreOf, RoundScore } from './Score';
-import { graduateDaysOf } from './Graduation';
-import { PHONEME_MAX_SCORE } from './PhonemePlan';
-import { dayKeyOf, userLibraries } from './Scheduler';
+import { allRequiredPassed, dayWonOf, practiceCountToday, requiredTypes, roundScoreOf, RoundScore } from './Score';
+import { graduateDaysOf, spotCandidates } from './Graduation';
+import { PHONEME_MAX_SCORE, phonemeStateOf } from './PhonemePlan';
+import { dayKeyOf, dailySettings, getDayState, newWordCandidates, userLibraries } from './Scheduler';
 
 // 池内条目的来源，用于行内标识与排查
 export const POOL_SOURCE_UNFINISHED: string = 'unfinished';
@@ -269,8 +269,11 @@ export function progressBucketIndex(progress: number): number {
   return 3;
 }
 
-// 首页状态框的「真实进度」：今天排进过普通轮的词为分母，其中今天作答过的为分子。
-// 开新轮会扩充分母，所以百分比可能回落——它衡量的是「今天还剩多少」。
+// 首页状态框的「真实进度」。
+// 分母 = 当天要学完的项目池：未毕业词 + 待补考/今天该抽查的毕业词
+//        + 今天还没引入的新词名额 + 今天要学的音标。
+// 分子 = 池子里今天在练习里出现过的项目：普通轮、巩固、记录页、弱项都算，
+//        只看练没练过，不看成败与是否毕业——所以一个词跨多轮也只算一次。
 export interface RealProgress {
   covered: number;
   total: number;
@@ -281,51 +284,70 @@ export function emptyRealProgress(): RealProgress {
   return { covered: 0, total: 0, percent: 0 };
 }
 
-export function realProgressOf(state: AppState, userId: string, day: string): RealProgress {
-  const planned: Set<string> = new Set<string>();
+function wordId(key: string): string {
+  return `w|${key}`;
+}
+
+function phonemeId(symbol: string): string {
+  return `p|${symbol}`;
+}
+
+export function realProgressOf(state: AppState, userId: string, day: string, now: number): RealProgress {
+  const pool: Set<string> = new Set<string>();
   for (const item of state.itemStates) {
-    if (item.userId !== userId) {
-      continue;
-    }
-    // 组卡与答错都会刷 last_at：落在今天就是今天排进过轮次的词
-    if (item.lastAt > 0 && dayKeyOf(item.lastAt) === day) {
-      planned.add(item.wordKey);
+    if (item.userId === userId) {
+      pool.add(wordId(item.wordKey));
     }
   }
-  // 毕业与抽查的词当天已经不在 item_state 里，靠毕业行的当天时间补上
   for (const word of state.graduatedWords) {
-    if (word.userId !== userId) {
-      continue;
-    }
-    if (word.graduatedAt > 0 && dayKeyOf(word.graduatedAt) === day) {
-      planned.add(word.wordKey);
-    }
-    if (word.lastCheckAt > 0 && dayKeyOf(word.lastCheckAt) === day) {
-      planned.add(word.wordKey);
+    if (word.userId === userId && word.graduated === 1 && word.pendingRecheck === 1) {
+      pool.add(wordId(word.wordKey));
     }
   }
-  // 分子：当天真的作答过的词（含抽查作答题、 graduating 当天保留的日结算行）
+  for (const candidate of spotCandidates(state, userId, now)) {
+    pool.add(wordId(candidate.wordKey));
+  }
+  const dayState = getDayState(state, userId, day);
+  for (const symbol of dayState.phonemes) {
+    if (symbol.length > 0) {
+      pool.add(phonemeId(symbol));
+    }
+  }
+  // 今天还没引入的新词只按剩余名额计数：不预设具体是哪几个词
+  const cfg = dailySettings(state, userId);
+  const remainingNew = Math.max(0, Math.floor(cfg.newWordsPerDay) - dayState.newIntroduced);
+  const quota = Math.min(remainingNew, newWordCandidates(state, userId).length);
+
   const counted: Set<string> = new Set<string>();
   let covered = 0;
-  const addCovered = (key: string): void => {
-    if (!planned.has(key) || counted.has(key)) {
+  const add = (id: string): void => {
+    if (!pool.has(id) || counted.has(id)) {
       return;
     }
-    counted.add(key);
+    counted.add(id);
     covered += 1;
   };
-  for (const row of state.dayScores) {
-    if (row.userId !== userId || row.day !== day || row.kind !== 'word') {
+  // 词：每日练次计数是所有练习（含不计轮次的）都写的一份账
+  for (const item of state.itemStates) {
+    if (item.userId !== userId || practiceCountToday(item, day) <= 0) {
       continue;
     }
-    addCovered(row.itemKey);
+    add(wordId(item.wordKey));
   }
+  // 毕业/补考的词已经不在 item_state 里，用毕业行的当天时间补
   for (const word of state.graduatedWords) {
     if (word.userId === userId && word.lastCheckAt > 0 && dayKeyOf(word.lastCheckAt) === day) {
-      addCovered(word.wordKey);
+      add(wordId(word.wordKey));
     }
   }
-  const total = planned.size;
+  // 音标：练过就刷 last_at，没有日结算行
+  for (const symbol of dayState.phonemes) {
+    const current = phonemeStateOf(state, userId, symbol);
+    if (current && current.lastAt > 0 && dayKeyOf(current.lastAt) === day) {
+      add(phonemeId(symbol));
+    }
+  }
+  const total = pool.size + quota;
   return { covered: covered, total: total, percent: total === 0 ? 0 : Math.round((covered / total) * 100) };
 }
 

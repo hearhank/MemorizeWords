@@ -980,8 +980,8 @@ export struct SettingsView {
                 Text(this.t('Real progress', '真实进度'))
                   .fontSize(14)
                   .fontColor(Palette.ink)
-                Text(this.t('Replaces the status text on the home card with a ring: words practised today ÷ words scheduled today.',
-                  '首页状态框改用圆环显示：今天练过的词 ÷ 今天排进轮次的词。'))
+                Text(this.t('Replaces the home status text with a ring: items practised today ÷ items to learn today (unfinished words, due checks, new words and phonemes).',
+                  '首页状态框改用圆环显示：今天练过的项目 ÷ 今天要学的项目（未毕业词、待抽查、新词与音标）。'))
                   .fontSize(11)
                   .fontColor(Palette.sub)
               }
