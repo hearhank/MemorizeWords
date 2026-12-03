@@ -1056,6 +1056,15 @@ export function ipaSourceOf(state: AppState): IpaSource {
 }
 
 // 音标练习：播放音标，从选项中选出含有该音标的单词
+// 找满这么多个候选就停
+const SOUND_CANDIDATES: number = 8;
+// 音标判定要拆整条音标串（约 35 条正则 + 词素切分），扫完整本词典（6 万词）
+// 在主线程上会卡 6 秒以上（appfreeze THREAD_BLOCK_6S）。
+// 库内随机抽这么多个词，够凑选项就够用
+const SOUND_SCAN_LIMIT: number = 300;
+// 库里凑不出候选时才抽样整本词典，抽样次数同样必须封顶
+const SOUND_SAMPLE_TRIES: number = 400;
+
 export function buildSoundQuestion(state: AppState, userId: string, symbol: string): QuizQuestion | null {
   const candidates: string[] = [];
   const source: IpaSource = ipaSourceOf(state);
@@ -1073,30 +1082,54 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
     }
     return usDisplayHasSymbol(entry.ipa, entry.ipaUs, symbol);
   };
-  for (const library of userLibraries(state, userId)) {
-    for (const unit of library.units) {
-      for (const spelling of unit.words) {
-        const key = normWord(spelling);
-        if (candidates.includes(key)) {
-          continue;
-        }
-        const entry = findEntry(state, key);
-        if (entry && hasSymbol(entry)) {
-          candidates.push(key);
+  // 优先从用户自己的词库取选项：随机抽样而不是从头扫，避免选项永远来自第一个单元
+  const collect = (): void => {
+    const spellings: string[] = [];
+    for (const library of userLibraries(state, userId)) {
+      for (const unit of library.units) {
+        for (const spelling of unit.words) {
+          spellings.push(spelling);
         }
       }
     }
-  }
+    if (spellings.length === 0) {
+      return;
+    }
+    const seen = new Set<string>();
+    const tries = Math.min(spellings.length, SOUND_SCAN_LIMIT);
+    for (let i = 0; i < tries; i++) {
+      if (candidates.length >= SOUND_CANDIDATES) {
+        return;
+      }
+      const key = normWord(spellings[Math.floor(Math.random() * spellings.length)]);
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const entry = findEntry(state, key);
+      if (entry && hasSymbol(entry)) {
+        candidates.push(key);
+      }
+    }
+  };
+  collect();
   if (candidates.length === 0) {
-    for (const entry of state.dictionary) {
-      if (candidates.length >= 5) {
+    const total = state.dictionary.length;
+    for (let tries = 0; tries < SOUND_SAMPLE_TRIES && total > 0; tries++) {
+      if (candidates.length >= SOUND_CANDIDATES) {
         break;
       }
+      const index = Math.floor(Math.random() * total);
+      if (index >= total) {
+        continue;
+      }
+      const entry: DictEntry = state.dictionary[index];
+      const key = normWord(entry.word);
+      if (candidates.includes(key)) {
+        continue;
+      }
       if (hasSymbol(entry)) {
-        const key = normWord(entry.word);
-        if (!candidates.includes(key)) {
-          candidates.push(key);
-        }
+        candidates.push(key);
       }
     }
   }

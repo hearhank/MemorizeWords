@@ -40,8 +40,11 @@ import {
   resolveChainDay,
   restoreFillTiles,
   roundsFinishedToday,
-  serializeBackup
+  serializeBackup,
+  findEntry,
+  ipaSourceOf
 } from '../main/ets/logic/Scheduler';
+import { wordHasPhoneme } from '../main/ets/logic/PhonemeSplit';
 import { wordPieces } from '../main/ets/logic/PhonemeAlign';
 
 function blankCount(masked: string): number {
@@ -166,6 +169,71 @@ export default function schedulerTest() {
         expect(question.options.includes('cat')).assertTrue();
         expect(question.options[question.correctIndex]).assertEqual('cat');
       }
+    });
+
+    // 词典兜底抽样必须有上限：整本词典都不含目标音标时只能退回固定例词，
+    // 不能像以前那样逐条扫（6 万词扫一遍在主线程上会卡死）
+    it('sound_question_falls_back_on_large_dictionary', 0, () => {
+      const state = baseState();
+      const entries: DictEntry[] = [];
+      for (let i = 0; i < 2000; i++) {
+        const filler: DictEntry = {
+          word: `w${i}`, ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: `m${i}`,
+          meaningCn: '', example: '', builtin: true
+        };
+        entries.push(filler);
+      }
+      const target: DictEntry = {
+        word: 'measure', ipa: '/ˈmeʒə/', ipaUs: '/ˈmeʒər/', pos: 'v.', meaning: 'to gauge',
+        meaningCn: '', example: '', builtin: true
+      };
+      entries.push(target);
+      state.dictionary = entries;
+      const question = buildSoundQuestion(state, 'c1', 'ʒ');
+      expect(question === null).assertFalse();
+      if (question) {
+        expect(question.options.length).assertEqual(4);
+        expect(question.options[question.correctIndex]).assertEqual('measure');
+      }
+    });
+
+    // 越接近真实词典规模，越能卡住“又改回全量扫描”的回归。
+    // 用相对断言而不只看绝对毫秒数：模拟器快慢不同，但“不该扫整本词典”这件事不变。
+    it('sound_question_never_scans_the_whole_dictionary', 0, () => {
+      const state = baseState();
+      const entries: DictEntry[] = [];
+      for (let i = 0; i < 60000; i++) {
+        // 每条的 ipa 都不同，否则会命中 ipaPhonemes 缓存，测不出真实开销
+        const ipa = `/kənˌɡrætʃuˈleɪʃən/${i}/`;
+        const filler: DictEntry = {
+          word: `w${i}`, ipa: ipa, ipaUs: ipa, pos: 'n.', meaning: `m${i}`,
+          meaningCn: '', example: '', builtin: true
+        };
+        entries.push(filler);
+      }
+      const target: DictEntry = {
+        word: 'measure', ipa: '/ˈmeʒə/', ipaUs: '/ˈmeʒər/', pos: 'v.', meaning: 'to gauge',
+        meaningCn: '', example: '', builtin: true
+      };
+      entries.push(target);
+      state.dictionary = entries;
+      findEntry(state, 'measure');
+      const started = Date.now();
+      const question = buildSoundQuestion(state, 'c1', 'ʒ');
+      const elapsed = Date.now() - started;
+      expect(question === null).assertFalse();
+      expect(elapsed).assertLess(500);
+      const source = ipaSourceOf(state);
+      const scanStarted = Date.now();
+      let hits = 0;
+      for (const entry of state.dictionary) {
+        if (wordHasPhoneme(entry.word, entry.ipa, 'ʒ', source)) {
+          hits += 1;
+        }
+      }
+      const scanMs = Date.now() - scanStarted;
+      expect(hits).assertEqual(1);
+      expect(elapsed * 5).assertLess(scanMs);
     });
 
     it('complete_round_marks_today_done', 0, () => {

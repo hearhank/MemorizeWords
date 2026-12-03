@@ -655,7 +655,16 @@ function normalizeIpa(ipa: string): string {
     .replace(/g/g, 'ɡ');
 }
 
+// ipaPhonemes 的结果缓存：同一个音标串会被反复解析（分词、音标题构建、卡片展示），
+// 每次都要跑 ~35 条正则；按原始串缓存，超过上限整体清空。
+const IPA_CACHE_LIMIT: number = 4000;
+const ipaTokenCache: Map<string, string[]> = new Map<string, string[]>();
+
 export function ipaPhonemes(ipa: string): string[] {
+  const cached = ipaTokenCache.get(ipa);
+  if (cached !== undefined) {
+    return cached.slice();
+  }
   const text = normalizeIpa(ipa);
   const result: string[] = [];
   let i = 0;
@@ -674,7 +683,11 @@ export function ipaPhonemes(ipa: string): string[] {
       i += matched.length;
     }
   }
-  return result;
+  if (ipaTokenCache.size >= IPA_CACHE_LIMIT) {
+    ipaTokenCache.clear();
+  }
+  ipaTokenCache.set(ipa, result);
+  return result.slice();
 }
 
 export function containsPhoneme(ipa: string, symbol: string): boolean {

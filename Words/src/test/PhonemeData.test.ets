@@ -27,6 +27,16 @@ export default function phonemeTest() {
       expect(symbols.includes('t')).assertTrue();
     });
 
+    // 解析结果有进程内缓存，但必须返回副本：调用方会就地加工这个数组
+    it('ipa_phonemes_cache_returns_copies', 0, () => {
+      const first = ipaPhonemes('/kæt/');
+      first.push('x');
+      expect(ipaPhonemes('/kæt/').join(' ')).assertEqual('k æ t');
+      const second = ipaPhonemes('/kæt/');
+      second.splice(0, second.length);
+      expect(ipaPhonemes('/kæt/').join(' ')).assertEqual('k æ t');
+    });
+
     // 词典把 -ing / -ed / -ly 与词尾 happy 元音写成裸 i，不归一会被整段丢掉
     it('bare_i_becomes_short_i', 0, () => {
       expect(ipaPhonemes('/ˈhæpi/').join(' ')).assertEqual('h æ p ɪ');
