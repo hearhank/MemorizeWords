@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
-  phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { DictEntry, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { indexExampleWords, indexWordPool, isExampleWord } from '../logic/PhonemeIndex';
@@ -96,20 +96,14 @@ export struct SoundPracticeView {
     return canPlayPhoneme(this.currentSymbol()) && !this.audioBusy;
   }
 
-  // 详情卡里的喇叭读例词：音标本身没有独立录音
+  // 详情卡里的喇叭放音标录音
   private canListenExample(): boolean {
-    return this.sampleWord().length > 0 && !this.audioBusy;
-  }
-
-  // 详情卡的喇叭读固定例词（「as in X」里的那个），不放音标录音
-  private sampleWord(): string {
-    return phonemeSampleWord(this.currentSymbol());
+    return canPlayPhoneme(this.currentSymbol()) && !this.audioBusy;
   }
 
   private speakExample(): void {
-    const word = this.sampleWord();
-    if (word.length > 0) {
-      AudioFacade.speak(word);
+    if (canPlayPhoneme(this.currentSymbol())) {
+      AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.currentSymbol());
     }
   }
 

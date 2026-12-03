@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry } from '../data/AlphabetData';
-import { PHONEMES, PhonemeInfo, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
   phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
@@ -8,6 +8,7 @@ import { userLibraries, findEntry } from '../logic/Scheduler';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
+import { common } from '@kit.AbilityKit';
 import { LookupService } from '../service/LookupService';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
@@ -104,12 +105,7 @@ export struct CardView {
   }
 
   private soundPlayable(): boolean {
-    return this.sampleWord().length > 0;
-  }
-
-  // 音标不放录音，读固定例词（卡片上「as in X」的那个词）
-  private sampleWord(): string {
-    return phonemeSampleWord(this.cardKey);
+    return canPlayPhoneme(this.cardKey);
   }
 
   aboutToAppear(): void {
@@ -237,13 +233,12 @@ export struct CardView {
     this.onChanged();
   }
 
-  // 播放音标：读例词，不再调音标录音
+  // 播放音标录音
   private playSound(): void {
-    const word = this.sampleWord();
-    if (word.length === 0) {
+    if (!canPlayPhoneme(this.cardKey)) {
       return;
     }
-    AudioFacade.speak(word);
+    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.cardKey);
   }
 
   // 用户点击 Listen：播放中不接受重复点击

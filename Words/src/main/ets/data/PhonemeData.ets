@@ -21,14 +21,12 @@ export const PHONEMES: PhonemeInfo[] = [
   // ── 前元音 6 ──
   { symbol: 'iː', symbolUs: 'i', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
   { symbol: 'ɪ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['i', 'y', 'e', 'u', 'o', 'ui'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
-  { symbol: 'e', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
-  { symbol: 'ɛ', symbolUs: 'ɛ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['e', 'ea', 'a'], description: 'as in bed', fallback: ['bed', 'head', 'said'] },
+  { symbol: 'e', symbolUs: 'ɛ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
   { symbol: 'æ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
   { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
 
   // ── 后元音 6 ──
   { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'oor', 'our', 'oar', 'ore', 'ough'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
-  { symbol: 'o', symbolUs: 'o', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou', 'ough'], description: 'as in go', fallback: ['go', 'no', 'boat'] },
   { symbol: 'ʊ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'o', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
   { symbol: 'uː', symbolUs: 'u', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
   { symbol: 'ʌ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
@@ -70,10 +68,6 @@ export const PHONEMES: PhonemeInfo[] = [
   // ── 破擦音 6 ──
   { symbol: 'tʃ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ch', 'tch', 't'], description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
   { symbol: 'dʒ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['j', 'g', 'ge', 'dge'], description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
-  { symbol: 'tr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['tr'], description: 'as in tree', fallback: ['tree', 'train', 'try'] },
-  { symbol: 'dr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['dr'], description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
-  { symbol: 'ts', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ts', 'tes'], description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
-  { symbol: 'dz', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ds'], description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
 
   // ── 鼻音 3 ──
   { symbol: 'm', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['m', 'mm', 'mb'], description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },
@@ -271,35 +265,33 @@ interface PhonemeAudioItem {
   file: string;
 }
 
-// 音标录音来自 symboldb.org，存放在 rawfile/audio 下。
-// KK 里同一个音有两种写法（e/ɛ、o/oʊ、ɚ/ɝ），新增的三项复用同音录音
+// 音标录音来自 pronounceonline.com/usa-pronounce 的美式音标表，
+// 文件以站点表的序号命名（phoneme-01 … phoneme-46），由
+// scripts/fetch-phoneme-audio.py 下载。站点没有 tr / dr / ts / dz，这四个音已删除。
+// 同一段录音服务多个内部键的情形只剩两种写法归一（见 matchSymbolOf）。
 const PHONEME_AUDIO: PhonemeAudioItem[] = [
-  { symbol: 'iː', file: 'vowel-i-long' }, { symbol: 'ɪ', file: 'vowel-i-short' },
-  { symbol: 'e', file: 'vowel-e-short' }, { symbol: 'ɛ', file: 'vowel-e-short' },
-  { symbol: 'æ', file: 'vowel-ae-short' }, { symbol: 'ɑː', file: 'vowel-a-long' },
-  { symbol: 'ɔː', file: 'vowel-aw-long' }, { symbol: 'o', file: 'diphthong-ou' },
-  { symbol: 'ʊ', file: 'vowel-u-short' },
-  { symbol: 'uː', file: 'vowel-u-long' }, { symbol: 'ʌ', file: 'vowel-uh-short' },
-  { symbol: 'ɚ', file: 'vowel-er-long' }, { symbol: 'ɜː', file: 'vowel-er-long' },
-  { symbol: 'ə', file: 'vowel-schwa-short' },
-  { symbol: 'eɪ', file: 'diphthong-ei' }, { symbol: 'aɪ', file: 'diphthong-ai' },
-  { symbol: 'ɔɪ', file: 'diphthong-oi' }, { symbol: 'əʊ', file: 'diphthong-ou' },
-  { symbol: 'aʊ', file: 'diphthong-au' }, { symbol: 'ɪə', file: 'diphthong-ear' },
-  { symbol: 'eə', file: 'diphthong-air' }, { symbol: 'ʊə', file: 'diphthong-ure' },
-  { symbol: 'p', file: 'consonant-p' }, { symbol: 'b', file: 'consonant-b' },
-  { symbol: 't', file: 'consonant-t' }, { symbol: 'd', file: 'consonant-d' },
-  { symbol: 'k', file: 'consonant-k' }, { symbol: 'ɡ', file: 'consonant-g' },
-  { symbol: 'f', file: 'consonant-f' }, { symbol: 'v', file: 'consonant-v' },
-  { symbol: 'θ', file: 'consonant-th-soft' }, { symbol: 'ð', file: 'consonant-th-voice' },
-  { symbol: 's', file: 'consonant-s' }, { symbol: 'z', file: 'consonant-z' },
-  { symbol: 'ʃ', file: 'consonant-sh' }, { symbol: 'ʒ', file: 'consonant-zh' },
-  { symbol: 'h', file: 'consonant-h' }, { symbol: 'tʃ', file: 'consonant-ch' },
-  { symbol: 'dʒ', file: 'consonant-j' }, { symbol: 'tr', file: 'consonant-tr' },
-  { symbol: 'dr', file: 'consonant-dr' }, { symbol: 'ts', file: 'consonant-ts' },
-  { symbol: 'dz', file: 'consonant-dz' }, { symbol: 'm', file: 'consonant-m' },
-  { symbol: 'n', file: 'consonant-n' }, { symbol: 'ŋ', file: 'consonant-ng' },
-  { symbol: 'l', file: 'consonant-l' }, { symbol: 'r', file: 'consonant-r' },
-  { symbol: 'j', file: 'consonant-y' }, { symbol: 'w', file: 'consonant-w' }
+  { symbol: 'iː', file: 'phoneme-01' }, { symbol: 'ɪ', file: 'phoneme-02' },
+  { symbol: 'ə', file: 'phoneme-03' }, { symbol: 'e', file: 'phoneme-04' },
+  { symbol: 'æ', file: 'phoneme-05' }, { symbol: 'ɑː', file: 'phoneme-06' },
+  { symbol: 'ɔː', file: 'phoneme-07' }, { symbol: 'uː', file: 'phoneme-08' },
+  { symbol: 'ʊ', file: 'phoneme-09' }, { symbol: 'ʌ', file: 'phoneme-10' },
+  { symbol: 'ɜː', file: 'phoneme-11' }, { symbol: 'ɚ', file: 'phoneme-12' },
+  { symbol: 'eɪ', file: 'phoneme-13' }, { symbol: 'əʊ', file: 'phoneme-14' },
+  { symbol: 'aɪ', file: 'phoneme-15' }, { symbol: 'aʊ', file: 'phoneme-16' },
+  { symbol: 'ɔɪ', file: 'phoneme-17' }, { symbol: 'ɪə', file: 'phoneme-18' },
+  { symbol: 'ʊə', file: 'phoneme-19' }, { symbol: 'eə', file: 'phoneme-20' },
+  { symbol: 'p', file: 'phoneme-23' }, { symbol: 't', file: 'phoneme-24' },
+  { symbol: 'k', file: 'phoneme-25' }, { symbol: 'f', file: 'phoneme-26' },
+  { symbol: 's', file: 'phoneme-27' }, { symbol: 'θ', file: 'phoneme-28' },
+  { symbol: 'ʃ', file: 'phoneme-29' }, { symbol: 'h', file: 'phoneme-30' },
+  { symbol: 'tʃ', file: 'phoneme-31' }, { symbol: 'b', file: 'phoneme-32' },
+  { symbol: 'd', file: 'phoneme-33' }, { symbol: 'ɡ', file: 'phoneme-34' },
+  { symbol: 'v', file: 'phoneme-35' }, { symbol: 'z', file: 'phoneme-36' },
+  { symbol: 'ð', file: 'phoneme-37' }, { symbol: 'ʒ', file: 'phoneme-38' },
+  { symbol: 'r', file: 'phoneme-39' }, { symbol: 'dʒ', file: 'phoneme-40' },
+  { symbol: 'm', file: 'phoneme-41' }, { symbol: 'n', file: 'phoneme-42' },
+  { symbol: 'ŋ', file: 'phoneme-43' }, { symbol: 'w', file: 'phoneme-44' },
+  { symbol: 'j', file: 'phoneme-45' }, { symbol: 'l', file: 'phoneme-46' }
 ];
 
 export function phonemeAudioFile(symbol: string): string {
@@ -503,7 +495,7 @@ function isPhonemeSequence(text: string): boolean {
   return true;
 }
 
-// 词典里混用了美式和简写音标，统一成应用的 48 音标写法，避免双字符音标被拆开
+// 词典里混用了美式和简写音标，统一成应用的音标写法，避免双字符音标被拆开
 function normalizeNotation(ipa: string): string {
   return unwrapOptionalSounds(ipa)
     // 双元音的简写 / 美式写法

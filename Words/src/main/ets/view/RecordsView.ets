@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { CardTarget, DayState, DictEntry, ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
-import { displayIpa, displayPhoneme, phonemeSampleWord, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
+import { displayIpa, displayPhoneme, canPlayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
 import { canPin } from '../logic/Pins';
@@ -22,6 +22,7 @@ import {
   sortEntries
 } from '../logic/TodayPool';
 import { Palette, SpeakerButton } from '../common/Ui';
+import { common } from '@kit.AbilityKit';
 import { WordSearchDialog } from './WordSearchDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 import { tr } from '../common/I18n';
@@ -364,7 +365,7 @@ export struct RecordsView {
     if (this.audioBusy) {
       return false;
     }
-    return item.kind !== ItemKind.PHONEME || phonemeSampleWord(item.key).length > 0;
+    return item.kind !== ItemKind.PHONEME || canPlayPhoneme(item.key);
   }
 
   private speak(item: CardTarget): void {
@@ -372,7 +373,7 @@ export struct RecordsView {
       return;
     }
     if (item.kind === ItemKind.PHONEME) {
-      AudioFacade.speak(phonemeSampleWord(item.key));
+      AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, item.key);
       return;
     }
     AudioFacade.speak(item.key);

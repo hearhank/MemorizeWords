@@ -47,7 +47,7 @@ export function ensurePhonemeState(state: AppState, userId: string, symbol: stri
   return created;
 }
 
-// 48 个音标全池，按已计入的学习天数升序（学得少的优先），同值随机
+// 全部音标全池，按已计入的学习天数升序（学得少的优先），同值随机
 // showCount 仍由 markPhonemeShown 累加，但只作统计，不再参与选题
 export function pickPhonemes(
   state: AppState,
@@ -243,7 +243,7 @@ export function applyPhonemeResult(
   return current;
 }
 
-// 48 个音标全部 5 分
+// 全部音标 5 分
 export function allPhonemesMastered(state: AppState, userId: string): boolean {
   for (const info of PHONEMES) {
     const current = phonemeStateOf(state, userId, info.symbol);
