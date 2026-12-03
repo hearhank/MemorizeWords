@@ -373,6 +373,8 @@ export function parsePhonemeIndexAsset(raw: string): PhonemeIndex | null {
   return index;
 }
 
+// 构建期索引本体：与词典数组解耦，词典增删改后用它重新挂载，避免索引永久失效
+let parsedIndex: PhonemeIndex | null = null;
 // 进程内共享索引，按词典数组的引用与长度失效
 let sharedIndex: PhonemeIndex | null = null;
 let sharedEntries: DictEntry[] | null = null;
@@ -383,6 +385,7 @@ let validatedBySymbol: Map<string, string[]> = new Map<string, string[]>();
 let poolCache: string[] | null = null;
 
 export function installPhonemeIndex(entries: DictEntry[], index: PhonemeIndex): void {
+  parsedIndex = index;
   sharedIndex = index;
   sharedEntries = entries;
   sharedLength = entries.length;
@@ -391,6 +394,7 @@ export function installPhonemeIndex(entries: DictEntry[], index: PhonemeIndex): 
 }
 
 export function clearPhonemeIndex(): void {
+  parsedIndex = null;
   sharedIndex = null;
   sharedEntries = null;
   sharedLength = -1;
@@ -403,7 +407,15 @@ export function phonemeIndexFor(entries: DictEntry[]): PhonemeIndex | null {
     return null;
   }
   if (entries !== sharedEntries || entries.length !== sharedLength) {
-    return null;
+    // 词典被替换或增删：用同一份构建期索引重新挂载，
+    // wordsForSymbol 的精确校验会排掉已改动的词，不会给出过期例词
+    if (parsedIndex === null) {
+      return null;
+    }
+    sharedEntries = entries;
+    sharedLength = entries.length;
+    validatedBySymbol = new Map<string, string[]>();
+    poolCache = null;
   }
   return sharedIndex;
 }

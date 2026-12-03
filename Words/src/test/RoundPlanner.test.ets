@@ -135,9 +135,9 @@ export default function queueTest() {
       addItem(state, 'b');
       addItem(state, 'c');
       // a：4 个题型未通过，最低分 -3；b：1 个未通过，最低分 10；c：4 个未通过，最低分 0
-      seedTypes(state, 'a', 2, -3);
-      seedTypes(state, 'b', 5, 10);
-      seedTypes(state, 'c', 2, 0);
+      seedTypes(state, 'a', 1, -3);
+      seedTypes(state, 'b', 4, 10);
+      seedTypes(state, 'c', 1, 0);
       const plan = buildRound(makeCtx(state, 1));
       // 未通过多的排前面；同为 4 个时最低分低的在前
       expect(plan.words[0]).assertEqual('a');

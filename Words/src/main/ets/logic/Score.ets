@@ -1,7 +1,8 @@
 import { AppState, DayScore, GraduatedWord, ItemState, TypeScore } from '../model/Models';
 
-// 五个词题型及其固定顺序，分数并列时按此顺序取舍
-export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'sound', 'listen-spell', 'listen-word'];
+// 五个词题型及其固定顺序，分数并列时按此顺序取舍。
+// 音标辩词（sound）只用于音标卡，不进单词的题型与毕业判定
+export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'listen-spell', 'listen-word'];
 
 // 六种词题型的显示名：设置页与报表页共用，避免两处英文文案各自漂移
 export function quizTypeLabelEn(type: string): string {

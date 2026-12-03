@@ -64,10 +64,33 @@ function allSilent(pieces: WordPiece[]): boolean {
 }
 
 // 把单词切成「音标 ↔ 字母块」，按音标顺序对齐；对不上的字母单独成块并标记不发音。
-// 短语、带标点的词、音标过多时返回空数组，调用方退回整词显示。
+// 多词短语按空格拆开逐词对齐，词间插入一个空格块；音标分段数量对不上或带标点的词
+// 返回空数组，调用方退回整词显示。
 export function wordPieces(word: string, ipa: string): WordPiece[] {
+  const source: string = word.trim();
+  const parts: string[] = source.split(/\s+/);
+  if (parts.length > 1) {
+    const ipaParts: string[] = ipa.split(/\s+/).filter((part: string) => part.length > 0);
+    if (ipaParts.length !== parts.length) {
+      return [];
+    }
+    const merged: WordPiece[] = [];
+    for (let k = 0; k < parts.length; k++) {
+      const sub: WordPiece[] = wordPieces(parts[k], ipaParts[k]);
+      if (sub.length === 0) {
+        return [];
+      }
+      if (k > 0) {
+        merged.push({ text: ' ', symbol: '', silent: false });
+      }
+      for (const piece of sub) {
+        merged.push(piece);
+      }
+    }
+    return merged;
+  }
   const symbols: string[] = ipaPhonemes(ipa);
-  const lower: string = word.toLowerCase();
+  const lower: string = source.toLowerCase();
   if (!isLowerLetters(lower) || symbols.length === 0 || symbols.length > MAX_SYMBOLS) {
     return [];
   }
@@ -176,7 +199,7 @@ export function wordPieces(word: string, ipa: string): WordPiece[] {
     if (k === letters || owner[k] !== owner[start]) {
       const symbol: number = owner[start];
       pieces.push({
-        text: word.substring(start, k),
+        text: source.substring(start, k),
         symbol: symbol >= 0 ? symbols[symbol] : '',
         silent: symbol < 0
       });

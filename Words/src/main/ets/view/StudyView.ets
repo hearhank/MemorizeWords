@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { ItemKind, ipaFor, normWord, recallSecondsOf, todayKey } from '../model/Models';
-import { canPlayPhoneme, phonemeUkText } from '../data/PhonemeData';
+import { canPlayPhoneme, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
@@ -22,8 +22,8 @@ export struct StudyView {
   @State revealed: boolean = false;
   // 释义默认最多三行；只有点 more... 才展开并允许卡片变高
   @State meaningExpanded: boolean = false;
-  // 音标打散：展开成独立音标块逐个查看
-  @State ipaExpanded: boolean = false;
+  // 打散：音标与单词（含短语）一起拆成色块着色；默认值由设置决定
+  @State expanded: boolean = false;
   @State meaningOverflow: boolean = false;
   // 设置变更（切口音、改语言）要重建音标：学习卡的 ipa 是开卡时的快照
   @StorageProp('stateRev') revision: number = 0;
@@ -89,6 +89,19 @@ export struct StudyView {
       return this.t('IPA checked · frozen', '已规范 · 冻结');
     }
     return '';
+  }
+
+  // 当前卡今天练了几次：词看 item_state，音标看 phoneme_state
+  private practiceCount(): number {
+    if (this.cardKey.length === 0) {
+      return 0;
+    }
+    const kind = this.isWordCard ? ItemKind.WORD : ItemKind.PHONEME;
+    return this.store.practiceCountOf(kind, this.cardKey);
+  }
+
+  private practiceLabel(): string {
+    return this.t(`Today ×${this.practiceCount()}`, `今天 ${this.practiceCount()} 次`);
   }
 
   // 点标记直接改词条：手动编辑或在线查询回填，保存后标记转为已规范
@@ -213,7 +226,7 @@ export struct StudyView {
   private syncFromStore(): void {
     this.meaningExpanded = false;
     this.meaningOverflow = false;
-    this.ipaExpanded = false;
+    this.expanded = this.store.settings().studyIpaExpanded === true;
     const session = this.store.session;
     if (!session) {
       this.finished = true;
@@ -401,6 +414,14 @@ export struct StudyView {
                     .borderRadius(6)
                     .margin({ left: this.cardPos.length > 0 ? 6 : 0 })
                 }
+                Text(this.practiceLabel())
+                  .fontSize(10)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(6)
+                  .margin({ left: 6 })
                 Blank()
                 SpeakerButton({
                   canPlay: this.canListen(),
@@ -431,9 +452,9 @@ export struct StudyView {
                     WordLine({
                       word: this.cardWord,
                       ipa: this.displayIpa(),
-                      expanded: this.ipaExpanded,
-                      onToggle: (expanded: boolean) => {
-                        this.ipaExpanded = expanded;
+                      expanded: this.expanded,
+                      onToggle: (open: boolean) => {
+                        this.expanded = open;
                       }
                     })
                   } else {
@@ -441,7 +462,7 @@ export struct StudyView {
                       Text(this.cardWord)
                         .fontSize(42)
                         .fontWeight(FontWeight.Bold)
-                        .fontColor(Palette.ink)
+                        .fontColor(phonemeTypeColorFor(this.cardKey))
                         .height(60)
                         .lineHeight(60)
                         .maxLines(1)
@@ -463,13 +484,13 @@ export struct StudyView {
               }
               .width('100%')
 
-              // 音标卡没有音标行，固定占位，保证和单词卡的高度、位置一致
-              if (this.displayIpa().length > 0) {
+              // 音标卡的标题本身就是音标，不再重复一行；固定占位保持高度一致
+              if (this.isWordCard && this.displayIpa().length > 0) {
                 IpaLine({
                   ipa: this.displayIpa(),
-                  expanded: this.ipaExpanded,
-                  onToggle: (expanded: boolean) => {
-                    this.ipaExpanded = expanded;
+                  expanded: this.expanded,
+                  onToggle: (open: boolean) => {
+                    this.expanded = open;
                   },
                   onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol)
                 })

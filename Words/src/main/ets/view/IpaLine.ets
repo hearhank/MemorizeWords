@@ -1,7 +1,7 @@
 import { IpaSegment, ipaSegments, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { Palette } from '../common/Ui';
 
-// 音标行：默认整段纯文本，点击后拆成独立音标块，点块进入音标信息卡；点空白处收回
+// 音标行：默认整行按音标着色，点击后拆成独立音标块，点块进入音标信息卡；点空白处收回
 @Component
 export struct IpaLine {
   @Prop ipa: string = '';
@@ -11,14 +11,6 @@ export struct IpaLine {
 
   private segments(): IpaSegment[] {
     return ipaSegments(this.ipa);
-  }
-
-  private plainText(): string {
-    let text = '';
-    for (const segment of this.segments()) {
-      text += segment.text;
-    }
-    return text;
   }
 
   // 固定高度 + 双向居中：不靠基线对齐，长短音标块才能齐平
@@ -69,14 +61,18 @@ export struct IpaLine {
         .width('100%')
         .onClick(() => this.onToggle(false))
       } else {
-        Text(this.plainText())
-          .fontSize(20)
-          .fontColor(Palette.sub)
-          .textAlign(TextAlign.Center)
-          .width('100%')
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .onClick(() => this.onToggle(true))
+        Text() {
+          ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+            Span(segment.text)
+              .fontColor(segment.symbol.length > 0 ? phonemeTypeColorFor(segment.symbol) : Palette.sub)
+          }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+        }
+        .fontSize(20)
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .onClick(() => this.onToggle(true))
       }
     }
     .width('100%')

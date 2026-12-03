@@ -171,12 +171,12 @@ export default function phonemeIndexTest() {
       expect(parsePhonemeIndexAsset('{"version":1,"rows":[]}') === null).assertTrue();
     });
 
-    it('installed_index_feeds_examples_only_for_same_dictionary', 0, () => {
+    it('installed_index_survives_dictionary_changes', 0, () => {
       installPhonemeIndex(FIXTURE, buildPhonemeIndex(FIXTURE));
       expect(indexExampleWords(FIXTURE, 'ʃ', 5).length).assertEqual(4);
-      // 词典数组换了就不再复用，交回调用方走降级路径
+      // 词典数组换了：重挂同一份构建期索引，只保留新词典里仍然存在且音标对得上的词
       const other: DictEntry[] = [entry('ship', '/ʃɪp/')];
-      expect(indexExampleWords(other, 'ʃ', 5).length).assertEqual(0);
+      expect(indexExampleWords(other, 'ʃ', 5).join(',')).assertEqual('ship');
       clearPhonemeIndex();
       expect(indexExampleWords(FIXTURE, 'ʃ', 5).length).assertEqual(0);
     });

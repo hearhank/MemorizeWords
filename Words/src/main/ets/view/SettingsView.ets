@@ -73,6 +73,7 @@ export struct SettingsView {
   @State ttsPersonValue: number = 0;
   @State showMeaningCn: boolean = false;
   @State realProgress: boolean = false;
+  @State studyIpaExpanded: boolean = false;
   @State autoSpeak: boolean = true;
   @State resetUserConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
@@ -145,6 +146,7 @@ export struct SettingsView {
     this.lookupUrl = settings.lookupUrl;
     this.lookupHosts = settings.lookupHosts;
     this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
+    this.studyIpaExpanded = settings.studyIpaExpanded === true;
     this.refreshLists();
     this.loadVoices();
   }
@@ -254,6 +256,14 @@ export struct SettingsView {
     this.realProgress = enabled;
     const next = this.store.settings();
     next.realProgress = enabled;
+    this.saveSettings(next);
+  }
+
+  // 学习卡打开时音标是否默认拆成独立色块
+  private setStudyIpaExpanded(enabled: boolean): void {
+    this.studyIpaExpanded = enabled;
+    const next = this.store.settings();
+    next.studyIpaExpanded = enabled;
     this.saveSettings(next);
   }
 
@@ -990,6 +1000,32 @@ export struct SettingsView {
               Toggle({ type: ToggleType.Switch, isOn: this.realProgress })
                 .onChange((isOn: boolean) => {
                   this.setRealProgress(isOn);
+                })
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+          }
+          .width('100%')
+          .visibility(this.shown('general'))
+
+          Column({ space: 10 }) {
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Expand by default', '学习卡默认打散'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('On: cards open with the IPA and the word split into coloured blocks. Off: they stay whole until tapped.',
+                  '开启后学习卡一打开就把音标和单词（含短语）拆成色块；关闭时保持整行，点击才打散。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.studyIpaExpanded })
+                .onChange((isOn: boolean) => {
+                  this.setStudyIpaExpanded(isOn);
                 })
             }
             .width('100%')

@@ -548,6 +548,10 @@ export function alignPhonemeChunks(word: string, symbols: string[]): string[] | 
 // practiceCount 越大提示越少，实现同一个词「先易后难」
 export function buildPhonemeFillPlan(word: string, ipa: string,
   random: () => number = Math.random, practiceCount: number = 0): FillPlan | null {
+  // 短语只做展示打散，不参与音标填空出题
+  if (word.trim().split(/\s+/).length > 1) {
+    return null;
+  }
   const pieces = wordPieces(word, ipa);
   if (pieces.length === 0) {
     return null;

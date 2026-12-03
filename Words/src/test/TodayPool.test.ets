@@ -197,7 +197,7 @@ export default function todayPoolTest() {
       }
     });
 
-    // 进度取两个条件的短板：2/6 题型与 1/3 天 → 33%
+    // 进度取两个条件的短板：2/5 题型与 1/3 天 → 33%
     it('word_progress_counts_passed_types_and_days', 0, () => {
       const state = createEmptyState();
       const row = item('apple', DAY_START, 0);
@@ -219,7 +219,7 @@ export default function todayPoolTest() {
         expect(apple.days).assertEqual(1);
         expect(apple.requiredDays).assertEqual(3);
         expect(apple.typesPassed).assertEqual(2);
-        expect(apple.typesRequired).assertEqual(6);
+        expect(apple.typesRequired).assertEqual(5);
       }
     });
 

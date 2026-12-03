@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { wordPieces } from '../main/ets/logic/PhonemeAlign';
+import { WordPiece, wordPieces } from '../main/ets/logic/PhonemeAlign';
 
 // 把切块结果压成一行便于比对：t:t 表示字母 t 对应音标 /t/，[r] 表示 r 不发音
 function render(word: string, ipa: string): string {
@@ -39,9 +39,18 @@ export default function phonemeAlignTest() {
       expect(render('box', '/bɒks/')).assertEqual('b:b o:ɑː x:k');
     });
 
-    // 短语和缺少音标的词不拆，调用方退回整词显示
-    it('skips_phrases_and_missing_ipa', 0, () => {
-      expect(wordPieces('give up', '/ɡɪv ʌp/').length).assertEqual(0);
+    // 短语按空格逐词打散，词间保留一个空格块；音标分段对不上时不拆
+    it('splits_phrases_word_by_word', 0, () => {
+      const pieces: WordPiece[] = wordPieces('give up', '/ɡɪv ʌp/');
+      expect(pieces.length > 0).assertTrue();
+      let hasSpace = false;
+      for (const piece of pieces) {
+        if (piece.text === ' ') {
+          hasSpace = true;
+        }
+      }
+      expect(hasSpace).assertTrue();
+      expect(wordPieces('give up', '/ɡɪv/').length).assertEqual(0);
       expect(wordPieces('', '/kæt/').length).assertEqual(0);
       expect(wordPieces('cat', '').length).assertEqual(0);
     });
