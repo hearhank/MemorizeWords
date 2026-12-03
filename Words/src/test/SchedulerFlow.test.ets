@@ -280,6 +280,31 @@ export default function schedulerFlowTest() {
       expect(candidates[0]).assertEqual('c');
     });
 
+    // 新词从选中单元往下取，选中单元上面的单元一律忽略
+    it('new_word_candidates_start_from_selected_unit', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      state.libraries.push({
+        id: 'lib',
+        userId: USER,
+        name: 'L',
+        units: [
+          { id: 'u1', title: 'U1', words: ['a'] },
+          { id: 'u2', title: 'U2', words: ['b'] },
+          { id: 'u3', title: 'U3', words: ['c'] }
+        ]
+      });
+      state.cursors.push({ userId: USER, libraryId: 'lib', unitId: 'u2', updatedAt: 0 });
+      addEntry(state, 'a');
+      addEntry(state, 'b');
+      addEntry(state, 'c');
+      const candidates = newWordCandidates(state, USER);
+      expect(candidates.length).assertEqual(2);
+      expect(candidates[0]).assertEqual('b');
+      expect(candidates[1]).assertEqual('c');
+      expect(candidates.includes('a')).assertFalse();
+    });
+
     it('new_word_candidates_stay_in_current_library', 0, () => {
       const state = createEmptyState();
       addUser(state);

@@ -1322,8 +1322,9 @@ export function nextRoundIndex(state: AppState, userId: string, day: string): nu
   return getDayState(state, userId, day).studyRounds + 1;
 }
 
-// 尚未学过的词：只在用户当前选中的词库内，当前单元优先，用完后按词库内单元顺序补
-// 不跳词库：用户选了哪个词库就只学哪个，跨库会让人以为在学别的书
+// 尚未学过的词：只在用户当前选中的词库里，从选中单元往下取，
+// 选中单元上面的单元一律忽略（用户往回翻不代表要从头再学）。
+// 不跳词库：用户选了哪个词库就只学哪个，跨库会让人以为在学别的书。
 export function newWordCandidates(state: AppState, userId: string): string[] {
   const keys: string[] = [];
   const collect = (unit: Unit | undefined): void => {
@@ -1344,8 +1345,6 @@ export function newWordCandidates(state: AppState, userId: string): string[] {
       keys.push(key);
     }
   };
-  const current = currentUnit(state, userId);
-  collect(current);
   // 没有游标时退到用户的第一个词库，避免完全取不到新词
   let library = currentLibrary(state, userId);
   if (!library) {
@@ -1353,13 +1352,19 @@ export function newWordCandidates(state: AppState, userId: string): string[] {
     library = libraries.length > 0 ? libraries[0] : undefined;
   }
   if (!library) {
+    collect(currentUnit(state, userId));
     return keys;
   }
-  for (const unit of library.units) {
-    if (current && unit.id === current.id) {
-      continue;
+  const current = currentUnit(state, userId);
+  let start = 0;
+  if (current !== undefined) {
+    const index = library.units.findIndex((unit: Unit) => unit.id === current.id);
+    if (index >= 0) {
+      start = index;
     }
-    collect(unit);
+  }
+  for (let i = start; i < library.units.length; i++) {
+    collect(library.units[i]);
   }
   return keys;
 }
