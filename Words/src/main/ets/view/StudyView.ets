@@ -1,10 +1,9 @@
 import { AppStore } from '../data/AppStore';
 import { ItemKind, ipaFor, normWord, recallSecondsOf, todayKey } from '../model/Models';
-import { canPlayPhoneme } from '../data/PhonemeData';
+import { phonemeSampleWord } from '../data/PhonemeData';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
-import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
@@ -153,7 +152,7 @@ export struct StudyView {
     this.stopTimer();
   }
 
-  // 单词卡读单词，音标卡播放音标录音
+  // 单词卡读单词；音标卡没有独立录音，读它的代表例词
   private speakCard(): void {
     if (this.empty || this.finished) {
       return;
@@ -162,15 +161,15 @@ export struct StudyView {
       AudioFacade.speak(this.cardWord);
       return;
     }
-    if (!canPlayPhoneme(this.cardKey)) {
-      return;
+    const sample = phonemeSampleWord(this.cardKey);
+    if (sample.length > 0) {
+      AudioFacade.speak(sample);
     }
-    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.cardKey);
   }
 
-  // 没有录音的音标或播放中，Listen 置灰
+  // 没有例词或播放中，Listen 置灰
   private canListen(): boolean {
-    return (this.isWordCard || canPlayPhoneme(this.cardKey)) && !this.audioBusy;
+    return (this.isWordCard || phonemeSampleWord(this.cardKey).length > 0) && !this.audioBusy;
   }
 
   // 判断释义是否超过三行，超过才显示 more...

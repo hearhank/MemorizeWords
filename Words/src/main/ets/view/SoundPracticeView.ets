@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
-  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
@@ -90,6 +90,23 @@ export struct SoundPracticeView {
 
   private canListen(): boolean {
     return canPlayPhoneme(this.currentSymbol()) && !this.audioBusy;
+  }
+
+  // 详情卡里的喇叭读例词：音标本身没有独立录音
+  private canListenExample(): boolean {
+    return this.sampleWord().length > 0 && !this.audioBusy;
+  }
+
+  // 详情卡的喇叭读固定例词（「as in X」里的那个），不放音标录音
+  private sampleWord(): string {
+    return phonemeSampleWord(this.currentSymbol());
+  }
+
+  private speakExample(): void {
+    const word = this.sampleWord();
+    if (word.length > 0) {
+      AudioFacade.speak(word);
+    }
   }
 
   private isUsed(word: string): boolean {
@@ -427,20 +444,33 @@ export struct SoundPracticeView {
               .width('100%')
           } else {
             ForEach(this.examples(), (card: SessionCard) => {
-              Text(card.word)
-                .fontSize(15)
-                .fontColor(Palette.ink)
-                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                .backgroundColor(Palette.bg)
-                .borderRadius(10)
-                .width('100%')
+              Column({ space: 2 }) {
+                Text(card.word)
+                  .fontSize(15)
+                  .fontColor(Palette.ink)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                if (card.ipa.length > 0) {
+                  Text(card.ipa)
+                    .fontSize(12)
+                    .fontColor(Palette.sub)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+              }
+              .alignItems(HorizontalAlign.Start)
+              .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+              .backgroundColor(Palette.bg)
+              .borderRadius(10)
+              .width('100%')
+              .onClick(() => AudioFacade.speak(card.word))
             }, (card: SessionCard) => card.key)
           }
 
           Column() {
             SpeakerButton({
-              canPlay: this.canListen(),
-              onTap: () => this.speakQuestion()
+              canPlay: this.canListenExample(),
+              onTap: () => this.speakExample()
             })
           }
           .width('100%')

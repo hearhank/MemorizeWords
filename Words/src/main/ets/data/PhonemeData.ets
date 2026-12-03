@@ -19,28 +19,28 @@ export const PHONEME_GROUPS: string[] = ['Front Vowels', 'Back Vowels', 'R-color
 
 export const PHONEMES: PhonemeInfo[] = [
   // ── 前元音 6 ──
-  { symbol: 'iː', symbolUs: 'i', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y'], description: 'long ee, as in green', fallback: ['green', 'three', 'teacher'] },
-  { symbol: 'ɪ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['i', 'y', 'e', 'u', 'o', 'ui'], description: 'short i, as in fish', fallback: ['fish', 'milk', 'big'] },
-  { symbol: 'e', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'short e, as in pen', fallback: ['pen', 'red', 'desk'] },
-  { symbol: 'ɛ', symbolUs: 'ɛ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['e', 'ea', 'a'], description: 'epsilon e, as in bed', fallback: ['bed', 'head', 'said'] },
-  { symbol: 'æ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['a'], description: 'short a, as in cat', fallback: ['cat', 'bag', 'hand'] },
-  { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], description: 'open a, as in car', fallback: ['car', 'hot', 'father'] },
+  { symbol: 'iː', symbolUs: 'i', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
+  { symbol: 'ɪ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['i', 'y', 'e', 'u', 'o', 'ui'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
+  { symbol: 'e', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
+  { symbol: 'ɛ', symbolUs: 'ɛ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['e', 'ea', 'a'], description: 'as in bed', fallback: ['bed', 'head', 'said'] },
+  { symbol: 'æ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
+  { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
 
   // ── 后元音 6 ──
-  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'oor', 'our', 'oar', 'ore', 'ough'], description: 'long aw, as in horse', fallback: ['horse', 'door', 'tall'] },
+  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'oor', 'our', 'oar', 'ore', 'ough'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
   { symbol: 'o', symbolUs: 'o', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou', 'ough'], description: 'as in go', fallback: ['go', 'no', 'boat'] },
-  { symbol: 'ʊ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'o', 'ou'], description: 'short oo, as in book', fallback: ['book', 'foot', 'good'] },
-  { symbol: 'uː', symbolUs: 'u', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], description: 'long oo, as in moon', fallback: ['moon', 'school', 'room'] },
-  { symbol: 'ʌ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'short u, as in sun', fallback: ['sun', 'bus', 'run'] },
-  { symbol: 'ə', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], description: 'schwa, as in teacher', fallback: ['teacher', 'water', 'banana'] },
+  { symbol: 'ʊ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'o', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
+  { symbol: 'uː', symbolUs: 'u', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
+  { symbol: 'ʌ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
+  { symbol: 'ə', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
 
   // ── 卷舌元音 2 ──
-  { symbol: 'ɚ', symbolUs: 'ɚ', group: 'R-colored Vowels', type: 'R-colored Vowels', typeCn: '卷舌元音', spellings: ['er', 'or', 'ar', 'ure'], description: 'r-colored schwa, as in teacher', fallback: ['teacher', 'better', 'water'] },
-  { symbol: 'ɜː', symbolUs: 'ɝ', group: 'R-colored Vowels', type: 'R-colored Vowels', typeCn: '卷舌元音', spellings: ['er', 'ir', 'ur', 'ear', 'or', 'our'], description: 'stressed r-colored, as in bird', fallback: ['bird', 'girl', 'nurse'] },
+  { symbol: 'ɚ', symbolUs: 'ɚ', group: 'R-colored Vowels', type: 'R-colored Vowels', typeCn: '卷舌元音', spellings: ['er', 'or', 'ar', 'ure'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
+  { symbol: 'ɜː', symbolUs: 'ɝ', group: 'R-colored Vowels', type: 'R-colored Vowels', typeCn: '卷舌元音', spellings: ['er', 'ir', 'ur', 'ear', 'or', 'our'], description: 'as in bird', fallback: ['bird', 'girl', 'nurse'] },
 
   // ── 双元音 8 ──
   { symbol: 'eɪ', group: 'Diphthongs', type: 'Diphthongs', typeCn: '双元音', spellings: ['a', 'ai', 'ay', 'ei', 'ey', 'eigh', 'ea'], description: 'as in cake', fallback: ['cake', 'train', 'play'] },
-  { symbol: 'aɪ', group: 'Diphthongs', type: 'Diphthongs', typeCn: '双元音', spellings: ['i', 'y', 'igh', 'ie', 'uy', 'i-e'], description: 'as in bike', fallback: ['five', 'bike', 'tiger'] },
+  { symbol: 'aɪ', group: 'Diphthongs', type: 'Diphthongs', typeCn: '双元音', spellings: ['i', 'y', 'igh', 'ie', 'uy', 'i-e'], description: 'as in five', fallback: ['five', 'bike', 'tiger'] },
   { symbol: 'ɔɪ', group: 'Diphthongs', type: 'Diphthongs', typeCn: '双元音', spellings: ['oi', 'oy'], description: 'as in boy', fallback: ['boy', 'toy', 'coin'] },
   { symbol: 'aʊ', group: 'Diphthongs', type: 'Diphthongs', typeCn: '双元音', spellings: ['ou', 'ow'], description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
   { symbol: 'əʊ', symbolUs: 'oʊ', group: 'Diphthongs', type: 'Diphthongs', typeCn: '双元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou', 'ough'], description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
@@ -60,10 +60,10 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'f', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['f', 'ff', 'ph', 'gh', 'lf'], description: 'as in fish', fallback: ['fish', 'five', 'foot'] },
   { symbol: 'v', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['v', 've'], description: 'as in five', fallback: ['five', 'river', 'love'] },
   { symbol: 's', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['s', 'ss', 'c', 'sc', 'ps', 'ce'], description: 'as in sun', fallback: ['sun', 'school', 'bus'] },
-  { symbol: 'z', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['z', 's', 'zz', 'se', 'x'], description: 'as in zoo', fallback: ['nose', 'zoo', 'zero'] },
+  { symbol: 'z', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['z', 's', 'zz', 'se', 'x'], description: 'as in nose', fallback: ['nose', 'zoo', 'zero'] },
   { symbol: 'θ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th'], description: 'as in three', fallback: ['three', 'mouth', 'thank you'] },
   { symbol: 'ð', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th', 'the'], description: 'as in father', fallback: ['father', 'mother', 'brother'] },
-  { symbol: 'ʃ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['sh', 'ti', 'ci', 'ch', 's', 'ssi', 'ss'], description: 'as in ship', fallback: ['fish', 'ship', 'she'] },
+  { symbol: 'ʃ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['sh', 'ti', 'ci', 'ch', 's', 'ssi', 'ss'], description: 'as in fish', fallback: ['fish', 'ship', 'she'] },
   { symbol: 'ʒ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['si', 's', 'ge', 'gi'], description: 'as in measure', fallback: ['measure', 'television', 'usually'] },
   { symbol: 'h', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['h', 'wh'], description: 'as in hand', fallback: ['hand', 'happy', 'horse'] },
 

@@ -296,6 +296,14 @@ export default function phonemeTest() {
         expect(info.spellings.length).assertLarger(0);
       }
     });
+
+    // 每张音标卡都要有「as in 固定例词」，且发音读的是同一个词
+    it('describes_every_sound_with_its_fixed_example', 0, () => {
+      for (const info of PHONEMES) {
+        expect(info.description).assertEqual(`as in ${info.fallback[0]}`);
+        expect(phonemeSampleWord(info.symbol)).assertEqual(info.fallback[0]);
+      }
+    });
   });
 
   describe('phonemeAudio', () => {

@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
-  phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeSampleWord, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, itemStateOf } from '../logic/Score';
@@ -459,14 +459,15 @@ export struct PracticeView {
     this.showAnswerLayer();
   }
 
-  // 单词题读单词，音标题播放音标录音
+  // 单词题读单词；音标卡没有独立录音，读它的代表例词
   private speakPrompt(): void {
     if (this.qDone || this.reviewing) {
       return;
     }
     if (this.qKind === 'phoneme') {
-      if (canPlayPhoneme(this.qKey)) {
-        AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.qKey);
+      const sample = phonemeSampleWord(this.qKey);
+      if (sample.length > 0) {
+        AudioFacade.speak(sample);
       }
       return;
     }
@@ -516,7 +517,7 @@ export struct PracticeView {
   }
 
   private canListenReview(): boolean {
-    if (this.reviewIsSound && !canPlayPhoneme(this.reviewKey)) {
+    if (this.reviewIsSound && phonemeSampleWord(this.reviewKey).length === 0) {
       return false;
     }
     return !this.audioBusy;
@@ -524,8 +525,9 @@ export struct PracticeView {
 
   private speakReview(): void {
     if (this.reviewIsSound) {
-      if (canPlayPhoneme(this.reviewKey)) {
-        AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.reviewKey);
+      const sample = phonemeSampleWord(this.reviewKey);
+      if (sample.length > 0) {
+        AudioFacade.speak(sample);
       }
       return;
     }
@@ -758,7 +760,7 @@ export struct PracticeView {
                     }
                   })
                 SpeakerButton({
-                  canPlay: canPlayPhoneme(this.qKey) && !this.audioBusy,
+                  canPlay: phonemeSampleWord(this.qKey).length > 0 && !this.audioBusy,
                   onTap: () => this.speakPrompt()
                 })
               }
