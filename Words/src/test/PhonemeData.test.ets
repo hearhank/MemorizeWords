@@ -187,16 +187,24 @@ export default function phonemeTest() {
 
     it('does_not_join_sounds_across_syllable_boundaries', 0, () => {
       // 重音符号和空格是边界，多字符音标不能跨过去拼出来
+      expect(containsPhoneme('/ˌaʊtˈsaɪd/', 'ts')).assertFalse();
+      expect(containsPhoneme('/ɪtˈself/', 'ts')).assertFalse();
+      expect(containsPhoneme('/ɑːt ruːm/', 'tr')).assertFalse();
+      expect(containsPhoneme('/wʊd ˈrɑːðə/', 'dr')).assertFalse();
       expect(containsPhoneme('/ˈtɪt ʃə/', 'tʃ')).assertFalse();
       expect(containsPhoneme('/ˌkærɪˈəʊkɪ/', 'ɪə')).assertFalse();
       // 真正相邻的仍能识别
+      expect(containsPhoneme('/kæts/', 'ts')).assertTrue();
+      expect(containsPhoneme('/tsuːˈnɑːmɪ/', 'ts')).assertTrue();
+      expect(containsPhoneme('/triː/', 'tr')).assertTrue();
       expect(containsPhoneme('/ˈtiːtʃə/', 'tʃ')).assertTrue();
-      expect(containsPhoneme('/ˈdʒʌmp/', 'dʒ')).assertTrue();
     });
 
     it('normalizes_two_character_consonant_ligatures', 0, () => {
       expect(containsPhoneme('/ˈʧainə/', 'tʃ')).assertTrue();
       expect(containsPhoneme('/ˈʤuːs/', 'dʒ')).assertTrue();
+      expect(containsPhoneme('/kæʦ/', 'ts')).assertTrue();
+      expect(containsPhoneme('/beʣ/', 'dz')).assertTrue();
     });
 
     // 常见拼写按文章口径补齐：漏一个就会在填空中把整个字母块当成不发音
@@ -261,10 +269,10 @@ export default function phonemeTest() {
       expect(phonemeBgFor('uː')).assertEqual('#E9F1FF');
     });
 
-    // 音标 Tab 的瓦片要与美式音标表对齐：九组、44 个、展示串不重复
+    // 音标 Tab 的瓦片要与美式音标表对齐：九组、48 个、展示串不重复
     it('matches_the_kk_american_chart', 0, () => {
       expect(PHONEME_GROUPS.length).assertEqual(9);
-      expect(PHONEMES.length).assertEqual(44);
+      expect(PHONEMES.length).assertEqual(48);
       const counts: Map<string, number> = new Map<string, number>();
       for (const info of PHONEMES) {
         const current = counts.get(info.group);
@@ -276,7 +284,7 @@ export default function phonemeTest() {
       expect(counts.get('Diphthongs')).assertEqual(8);
       expect(counts.get('Plosives')).assertEqual(6);
       expect(counts.get('Fricatives')).assertEqual(9);
-      expect(counts.get('Affricates')).assertEqual(2);
+      expect(counts.get('Affricates')).assertEqual(6);
       expect(counts.get('Nasals')).assertEqual(3);
       expect(counts.get('Liquids & Glides')).assertEqual(4);
       let sounds = 0;
@@ -290,7 +298,7 @@ export default function phonemeTest() {
         expect(inGroup).assertLarger(0);
         sounds += inGroup;
       }
-      expect(sounds).assertEqual(44);
+      expect(sounds).assertEqual(48);
       const shown: string[] = [];
       for (const info of PHONEMES) {
         expect(shown.includes(displayPhoneme(info.symbol))).assertFalse();
@@ -339,7 +347,7 @@ export default function phonemeTest() {
       expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-38.mp3');
     });
 
-    // 站点音标表没有 tr / dr / ts / dz，这四个音连同录音一起删了
+    // 站点音标表没有 tr / dr / ts / dz，这四个音保留但无录音
     it('dropped_sounds_have_no_audio', 0, () => {
       expect(phonemeAudioFile('tr')).assertEqual('');
       expect(phonemeAudioFile('dr')).assertEqual('');
@@ -347,21 +355,25 @@ export default function phonemeTest() {
       expect(phonemeAudioFile('dz')).assertEqual('');
     });
 
-    it('covers_every_phoneme_exactly_once', 0, () => {
+    it('covers_every_sound_with_audio', 0, () => {
       let withAudio = 0;
       for (const info of PHONEMES) {
         const file = phonemeAudioFile(info.symbol);
-        expect(file.length).assertLarger(0);
-        withAudio += 1;
+        if (file.length > 0) {
+          withAudio += 1;
+        }
       }
       expect(withAudio).assertEqual(44);
-      expect(PHONEMES.length).assertEqual(44);
+      expect(PHONEMES.length).assertEqual(48);
     });
 
     it('audio_paths_are_rawfile_based', 0, () => {
       const files: string[] = [];
       for (const info of PHONEMES) {
         const file = phonemeAudioFile(info.symbol);
+        if (file.length === 0) {
+          continue;
+        }
         expect(file.startsWith('audio/')).assertTrue();
         expect(file.endsWith('.mp3')).assertTrue();
         if (!files.includes(file)) {
@@ -398,6 +410,9 @@ export default function phonemeTest() {
       expect(phonemeSampleWord('dʒ')).assertEqual('juice');
       expect(phonemeSampleWord('e')).assertEqual('pen');
       expect(phonemeSampleWord('əʊ')).assertEqual('nose');
+      // 没有录音的音标也要有例词：详情页的「as in X」靠它
+      expect(phonemeSampleWord('tr')).assertEqual('tree');
+      expect(phonemeSampleWord('dz')).assertEqual('beds');
     });
   });
 }

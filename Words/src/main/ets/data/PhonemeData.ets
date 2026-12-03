@@ -68,6 +68,11 @@ export const PHONEMES: PhonemeInfo[] = [
   // ── 破擦音 6 ──
   { symbol: 'tʃ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ch', 'tch', 't'], description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
   { symbol: 'dʒ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['j', 'g', 'ge', 'dge'], description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
+  // 站点音标表没有这四个塞擦音，因此没有录音；练习与示例词照旧，只是 Listen 不可点
+  { symbol: 'tr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['tr'], description: 'as in tree', fallback: ['tree', 'train', 'try'] },
+  { symbol: 'dr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['dr'], description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
+  { symbol: 'ts', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ts', 'tes'], description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
+  { symbol: 'dz', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ds'], description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
 
   // ── 鼻音 3 ──
   { symbol: 'm', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['m', 'mm', 'mb'], description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },
@@ -267,8 +272,8 @@ interface PhonemeAudioItem {
 
 // 音标录音来自 pronounceonline.com/usa-pronounce 的美式音标表，
 // 文件以站点表的序号命名（phoneme-01 … phoneme-46），由
-// scripts/fetch-phoneme-audio.py 下载。站点没有 tr / dr / ts / dz，这四个音已删除。
-// 同一段录音服务多个内部键的情形只剩两种写法归一（见 matchSymbolOf）。
+// scripts/fetch-phoneme-audio.py 下载。站点没有 tr / dr / ts / dz，
+// 这四个音保留在音标表里但没有录音（canPlayPhoneme 返回 false，Listen 置灰）。
 const PHONEME_AUDIO: PhonemeAudioItem[] = [
   { symbol: 'iː', file: 'phoneme-01' }, { symbol: 'ɪ', file: 'phoneme-02' },
   { symbol: 'ə', file: 'phoneme-03' }, { symbol: 'e', file: 'phoneme-04' },
