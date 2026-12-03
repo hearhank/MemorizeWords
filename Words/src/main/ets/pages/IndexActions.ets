@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from '../data/AppStore';
-import { CardTarget, PlanResult, REASON_ALL_DONE, REASON_DAILY_LIMIT, REASON_NO_CARDS, REASON_NO_LEARNED, REASON_NO_LIBRARY, REASON_NO_USER } from '../model/Models';
+import { CardTarget, PlanResult, REASON_ALL_DONE, REASON_DAY_DONE, REASON_NO_CARDS, REASON_NO_LEARNED, REASON_NO_LIBRARY, REASON_NO_USER } from '../model/Models';
 import { FileService, SaveResult } from '../service/FileService';
 import { serializeBackup } from '../logic/Scheduler';
 import { pastedLibraryName } from '../logic/ImportName';
@@ -215,8 +215,8 @@ export class IndexActions {
     if (reason === REASON_ALL_DONE) {
       return this.t('No more words to learn', '没有更多单词了');
     }
-    if (reason === REASON_DAILY_LIMIT) {
-      return this.t('Daily rounds finished. Come back tomorrow', '今天的学习轮次已用完，明天再来');
+    if (reason === REASON_DAY_DONE) {
+      return this.t("Today's words are all done. Come back tomorrow", '今天的词都练完了，明天再来');
     }
     if (reason === REASON_NO_LEARNED) {
       return this.t('Learn a few words before practising', '先学几个词再练习');

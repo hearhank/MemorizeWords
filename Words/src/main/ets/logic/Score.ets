@@ -260,12 +260,9 @@ export function resetFallback(score: TypeScore): boolean {
   return true;
 }
 
+// 净分：答对 +1、答错 −1。题型累计 > 0 即「成功次数多于失败次数」
 export function netOf(row: DayScore): number {
-  return 2 * row.correct - row.wrong;
-}
-
-export function isPassRow(row: DayScore): boolean {
-  return netOf(row) >= 1;
+  return row.correct - row.wrong;
 }
 
 // 逐次作答暂记；跨轮与巩固继续累计到同一行。
@@ -309,10 +306,58 @@ export function tallyAttempt(
   return row;
 }
 
+// 一轮 = 一次考查：每词每天常态两轮，用完不再进新轮（只做兑底回填）
+export const ROUNDS_PER_WORD_PER_DAY: number = 2;
+
+export interface DayRounds {
+  count: number;
+  won: number;
+  lost: number;
+  lastFailed: boolean;
+}
+
+// 当日轮计数；跨天视为零
+export function dayRoundsOf(item: ItemState, day: string): DayRounds {
+  if (item.dayRoundDay !== day) {
+    return { count: 0, won: 0, lost: 0, lastFailed: false };
+  }
+  return {
+    count: item.dayRoundCount === undefined ? 0 : item.dayRoundCount,
+    won: item.dayRoundsWon === undefined ? 0 : item.dayRoundsWon,
+    lost: item.dayRoundsLost === undefined ? 0 : item.dayRoundsLost,
+    lastFailed: item.dayLastRoundFailed === 1
+  };
+}
+
+// 当天是否已经净胜：成功轮多于失败轮
+export function dayWonOf(item: ItemState, day: string): boolean {
+  const info = dayRoundsOf(item, day);
+  return info.count > 0 && info.won > info.lost;
+}
+
+// 记一轮考查结果；轮末调用，同一自然日累加
+export function recordDayRound(item: ItemState, day: string, success: boolean): void {
+  if (item.dayRoundDay !== day) {
+    item.dayRoundDay = day;
+    item.dayRoundCount = 0;
+    item.dayRoundsWon = 0;
+    item.dayRoundsLost = 0;
+    item.dayLastRoundFailed = 0;
+  }
+  item.dayRoundCount = (item.dayRoundCount === undefined ? 0 : item.dayRoundCount) + 1;
+  if (success) {
+    item.dayRoundsWon = (item.dayRoundsWon === undefined ? 0 : item.dayRoundsWon) + 1;
+    item.dayLastRoundFailed = 0;
+  } else {
+    item.dayRoundsLost = (item.dayRoundsLost === undefined ? 0 : item.dayRoundsLost) + 1;
+    item.dayLastRoundFailed = 1;
+  }
+}
+
 // 日终结算：以 day_score.settled 为唯一依据，重复调用不会重复计分
 export interface DaySettleResult {
   rows: number;
-  // 当天练成功的词：当天答对次数 > 答错次数
+  // 当天练成功的词：当天成功轮多于失败轮
   passedWords: string[];
   // 当天有任何作答的词
   answeredWords: string[];
@@ -326,42 +371,38 @@ export function settleDay(state: AppState, userId: string, day: string): DaySett
     return { rows: 0, passedWords: [], answeredWords: [] };
   }
   const answeredWords: string[] = [];
-  const correctByWord = new Map<string, number>();
-  const wrongByWord = new Map<string, number>();
+  const answered: string[] = [];
   for (const row of rows) {
     if (row.kind === 'word') {
       const score = ensureTypeScore(state, userId, row.itemKey, row.type);
+      // 题型通过 = 累计答对多于答错；一旦拿到就保留（只由退化清零）
       score.score += netOf(row);
-      if (!answeredWords.includes(row.itemKey)) {
-        answeredWords.push(row.itemKey);
-      }
-      if (isPassRow(row)) {
+      if (score.score > 0) {
         if (score.passDay === '') {
           score.passDay = day;
         }
         score.passCount += 1;
-        // 题型级最近答对日：组卡据此判断「今天所有题型是否都答对」，跨轮累计
         score.lastPassDay = day;
       }
-      const correct = correctByWord.get(row.itemKey);
-      correctByWord.set(row.itemKey, (correct === undefined ? 0 : correct) + row.correct);
-      const wrong = wrongByWord.get(row.itemKey);
-      wrongByWord.set(row.itemKey, (wrong === undefined ? 0 : wrong) + row.wrong);
+      if (!answeredWords.includes(row.itemKey)) {
+        answeredWords.push(row.itemKey);
+      }
+      if (!answered.includes(row.itemKey)) {
+        answered.push(row.itemKey);
+      }
     }
     row.settled = 1;
     // 结算后清零计数：同一天下一轮再次作答时重新累计，避免重复计分
     row.correct = 0;
     row.wrong = 0;
   }
-  // 学习天数按全天口径：当天答对次数多于答错次数才算练成功一天
+  // 学习天数按轮口径：当天成功轮多于失败轮才算练成功一天，一天只记一次
   const passedWords: string[] = [];
-  for (const wordKey of correctByWord.keys()) {
-    const correct = correctByWord.get(wordKey);
-    const wrong = wrongByWord.get(wordKey);
-    if (correct === undefined || wrong === undefined || correct <= wrong) {
+  for (const wordKey of answered) {
+    const item = ensureItemState(state, userId, wordKey);
+    if (!dayWonOf(item, day)) {
       continue;
     }
-    const item = ensureItemState(state, userId, wordKey);
     if (item.lastPassDay !== day) {
       item.passDays += 1;
       item.lastPassDay = day;
@@ -449,6 +490,8 @@ export function recordRoundOutcome(
     } else {
       item.roundFail = (item.roundFail === undefined ? 0 : item.roundFail) + 1;
     }
+    // 当日轮计数：失败轮决定下一轮是否补考，胜负决定当天算不算成功一天
+    recordDayRound(item, day, net > 0);
   });
 }
 

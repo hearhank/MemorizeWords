@@ -233,6 +233,7 @@ export default function consolidationTest() {
       }
     });
 
+    // 巩固的作答进日结算、影响题型，但不算轮、不推天数
     it('consolidation_answers_join_daily_settlement', 0, () => {
       const state = createEmptyState();
       tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true);
@@ -240,12 +241,12 @@ export default function consolidationTest() {
       const row = typeScoreOf(state, USER, 'cat', 'meaning');
       expect(row === undefined).assertFalse();
       if (row) {
-        expect(row.score).assertEqual(2);
+        expect(row.score).assertEqual(1);
         expect(row.passDay).assertEqual(DAY);
       }
       const item = itemStateOf(state, USER, 'cat');
       if (item) {
-        expect(item.passDays).assertEqual(1);
+        expect(item.passDays).assertEqual(0);
       }
     });
 

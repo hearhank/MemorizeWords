@@ -9,7 +9,8 @@ import {
   startConsolidationAfterRound
 } from '../main/ets/logic/Scheduler';
 import { buildRoundPlan } from '../main/ets/logic/RoundPlanner';
-import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord, tallyAttempt } from '../main/ets/logic/Score';
+import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord, recordRoundOutcome,
+  tallyAttempt } from '../main/ets/logic/Score';
 import { applyRecheckResult, applySpotResult, ensureGraduated, settleAndGraduate } from '../main/ets/logic/Graduation';
 import { CONSOLIDATION_SAMPLE, chainsOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
 import { claimRoundCount } from '../main/ets/logic/Scheduler';
@@ -156,6 +157,7 @@ export default function schedulerFlowTest() {
       });
       passAll(state, 'cat', '2026-01-01');
       tallyAttempt(state, USER, day, 'word', 'cat', 'meaning', true);
+      recordRoundOutcome(state, USER, day, 0);
       const outcome = settleAndGraduate(state, USER, day, now);
       expect(outcome.settled).assertEqual(1);
       expect(outcome.graduated.includes('cat')).assertTrue();
@@ -341,10 +343,11 @@ export default function schedulerFlowTest() {
       expect(itemStateOf(state, USER, word) === undefined).assertFalse();
       expect(state.typeScores.length).assertEqual(WORD_QUIZ_TYPES.length);
 
-      // 2. 练习：全部题型答对
+      // 2. 练习：全部题型答对，轮末记一轮胜局
       for (const type of WORD_QUIZ_TYPES) {
         tallyAttempt(state, USER, day, 'word', word, type, true);
       }
+      recordRoundOutcome(state, USER, day, 0);
 
       // 3. 结算：首日通过，pass_days = 1
       settleAndGraduate(state, USER, day, now);
@@ -363,6 +366,7 @@ export default function schedulerFlowTest() {
       for (const type of WORD_QUIZ_TYPES) {
         tallyAttempt(state, USER, day, 'word', word, type, true);
       }
+      recordRoundOutcome(state, USER, day, 0);
       const outcome = settleAndGraduate(state, USER, day, now);
       expect(outcome.graduated.includes(word)).assertTrue();
       const grad = graduatedOf(state, USER, word);

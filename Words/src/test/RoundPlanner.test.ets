@@ -1,10 +1,9 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, typeScoresOf } from '../main/ets/logic/Score';
+import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
 import { dailySpotQuota } from '../main/ets/logic/Graduation';
 import {
   RoundContext,
-  allTypesPassedToday,
   buildRound,
   markWordMissed,
   minWordPoolSize,
@@ -182,28 +181,51 @@ export default function queueTest() {
       expect(buildRound(ctx).words.includes('cat')).assertTrue();
     });
 
-    // 当天所有启用题型都答对才算全对；差一个就不算
-    it('all_types_passed_today_detects_full_pass', 0, () => {
+    // 上一轮失败的词在下一轮优先补考
+    it('failed_round_word_gets_priority', 0, () => {
       const state = createEmptyState();
-      for (const type of WORD_QUIZ_TYPES) {
-        addScore(state, 'a', type, 10, DAY).lastPassDay = DAY;
-      }
-      expect(allTypesPassedToday(typeScoresOf(state, USER, 'a'), [], DAY)).assertTrue();
-      const first = state.typeScores.find((row: TypeScore) => row.wordKey === 'a');
-      if (first) {
-        first.lastPassDay = '';
-      }
-      expect(allTypesPassedToday(typeScoresOf(state, USER, 'a'), [], DAY)).assertFalse();
+      const failed = addItem(state, 'failed');
+      addItem(state, 'fresh');
+      seedTypes(state, 'failed', 0, 0);
+      seedTypes(state, 'fresh', 0, 0);
+      recordDayRound(failed, DAY, false);
+      const plan = buildRound(makeCtx(state, 2));
+      expect(plan.words.indexOf('failed')).assertEqual(0);
+      expect(plan.words.includes('fresh')).assertTrue();
     });
 
-    it('all_correct_word_fills_when_slots_run_out', 0, () => {
+    // 当天两轮都没净胜：卡位有富余时不回来，只剩空位时才按进度回填
+    it('exhausted_word_fills_leftover_slots_by_progress', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'a');
-      for (const type of WORD_QUIZ_TYPES) {
-        addScore(state, 'a', type, 10, DAY).lastPassDay = DAY;
+      for (let i = 0; i < 11; i++) {
+        const key = `w${i}`;
+        addItem(state, key);
+        seedTypes(state, key, 0, 0);
       }
-      // 池子里只有这一个词：卡位不足时必须回来补位
-      expect(buildRound(makeCtx(state, 2)).words.includes('a')).assertTrue();
+      const behind = addItem(state, 'behind');
+      seedTypes(state, 'behind', 6, 0);
+      behind.passDays = 2;
+      recordDayRound(behind, DAY, false);
+      recordDayRound(behind, DAY, false);
+      const plan = buildRound(makeCtx(state, 3));
+      // 12 个卡位里有 11 个 0 轮词 → 第 12 个回填给进度最高的 behind
+      expect(plan.words.includes('behind')).assertTrue();
+      expect(plan.words.length).assertEqual(12);
+    });
+
+    // 当天已净胜的词收工：不再进入新轮（即使卡位还空着）
+    it('won_today_word_stays_out_of_new_round', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 14; i++) {
+        const key = `w${i}`;
+        addItem(state, key);
+        seedTypes(state, key, 0, 0);
+      }
+      const won = state.itemStates[0];
+      recordDayRound(won, DAY, true);
+      const plan = buildRound(makeCtx(state, 2));
+      expect(plan.words.includes(won.wordKey)).assertFalse();
+      expect(plan.words.length).assertEqual(12);
     });
 
     // 没有抽查候选时，预留卡位要还给复习词，不能白扣

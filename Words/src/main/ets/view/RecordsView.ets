@@ -12,6 +12,7 @@ import {
   POOL_SOURCE_GRAD_TODAY,
   POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
+  POOL_SOURCE_UNFINISHED,
   PoolEntry,
   filterByQuery,
   filterEntries,
@@ -745,6 +746,19 @@ export struct RecordsView {
     return `${Math.round(value * 100)}%`;
   }
 
+  // 未毕业词的进度脚注：还差几天、题型还差几个，避免只有条子宽度看不出差多少
+  private progressText(entry: PoolEntry): string {
+    if (entry.requiredDays <= 0) {
+      return '';
+    }
+    const days = this.t(`${entry.days}/${entry.requiredDays} days`, `${entry.days}/${entry.requiredDays} 天`);
+    if (entry.typesRequired > 0 && entry.typesPassed < entry.typesRequired) {
+      return `${days} · ${this.t(`types ${entry.typesPassed}/${entry.typesRequired}`,
+        `题型 ${entry.typesPassed}/${entry.typesRequired}`)}`;
+    }
+    return days;
+  }
+
   @Builder
   poolRow(entry: PoolEntry, index: number) {
     Row({ space: 10 }) {
@@ -819,6 +833,12 @@ export struct RecordsView {
             Text(this.sourceLabel(entry.source))
               .fontSize(11)
               .fontColor(Palette.primary)
+          }
+          if (entry.source === POOL_SOURCE_UNFINISHED && this.progressText(entry).length > 0) {
+            Text(this.progressText(entry))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .maxLines(1)
           }
         }
         .width('100%')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { reviewPendingCount } from '../main/ets/logic/Scheduler';
-import { tallyAttempt } from '../main/ets/logic/Score';
+import { dayKeyOf, reviewPendingCount } from '../main/ets/logic/Scheduler';
+import { recordDayRound, tallyAttempt } from '../main/ets/logic/Score';
 import {
   POOL_ALL,
   POOL_ERROR,
@@ -196,6 +196,7 @@ export default function todayPoolTest() {
       }
     });
 
+    // 进度取两个条件的短板：2/6 题型与 1/3 天 → 33%
     it('word_progress_counts_passed_types_and_days', 0, () => {
       const state = createEmptyState();
       const row = item('apple', DAY_START, 0);
@@ -209,12 +210,38 @@ export default function todayPoolTest() {
         userId: USER, wordKey: 'apple', type: 'meaning', score: 5,
         passDay: '2026-01-02', passCount: 1, fallbackCount: 0, lastPassDay: '2026-01-02'
       });
-      // 题型通过率 2/6 × 天数占比 1/3，向下取整到整百分点
-      const expected = 0.11;
+      const expected = 0.33;
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       const apple = entries.find((entry: PoolEntry) => entry.key === 'apple');
       if (apple) {
         expect(Math.abs(apple.progress - expected) < 1e-6).assertTrue();
+        expect(apple.days).assertEqual(1);
+        expect(apple.requiredDays).assertEqual(3);
+        expect(apple.typesPassed).assertEqual(2);
+        expect(apple.typesRequired).assertEqual(6);
+      }
+    });
+
+    // 当天已净胜但还没结算：预支 0.9 天，条子提前向前，但取不到整格
+    it('day_won_adds_partial_credit', 0, () => {
+      const state = createEmptyState();
+      const row = item('apple', DAY_START, 0);
+      row.passDays = 1;
+      state.itemStates.push(row);
+      addPassedTypes(state, 'apple', 6);
+      const day = dayKeyOf(DAY_START);
+      const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
+      const before = entries.find((entry: PoolEntry) => entry.key === 'apple');
+      // 仅仅 1 天：33%
+      if (before) {
+        expect(before.progress).assertEqual(0.33);
+      }
+      recordDayRound(row, day, true);
+      const after = poolEntries(state, USER, [], DAY_START, DAY_END)
+        .find((entry: PoolEntry) => entry.key === 'apple');
+      // (1 + 0.9) / 3 = 0.633 → 63%，仍不到下一格 66%
+      if (after) {
+        expect(after.progress).assertEqual(0.63);
       }
     });
 
@@ -490,30 +517,34 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 「将毕业」= 进度 > 阈值：3 天要求下只有最后一天才可能越线
+    // 「将毕业」= 进度 > 阈值：3 天要求下只有天数与题型都齐的边界词才算
     it('nearing_respects_default_threshold', 0, () => {
       const state = createEmptyState();
       const w7 = item('w7', DAY_START, 0);
       w7.passDays = 1;
       const w8 = item('w8', DAY_START, 0);
       w8.passDays = 2;
+      const full = item('full', DAY_START, 0);
+      full.passDays = 4;
       const partial = item('partial', DAY_START, 0);
       partial.passDays = 4;
       state.itemStates.push(w7);
       state.itemStates.push(w8);
+      state.itemStates.push(full);
       state.itemStates.push(partial);
       addPassedTypes(state, 'w7', 6);
       addPassedTypes(state, 'w8', 6);
-      // partial 只过了 5 个题型：天数再多也只能到 83%
+      addPassedTypes(state, 'full', 6);
+      // partial 只过了 5 个题型：天数再多也卡在 83%
       addPassedTypes(state, 'partial', 5);
-      // 66% 与 83% 都不够默认的 85%
-      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(0);
-      // 满天数且题型全过 → 100%
-      w8.passDays = 3;
+      // 33% / 66% / 83% 都不到 85%，只有满天数满题型的 full 命中
       expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(1);
+      // 天数满且题型全过 → 100%
+      w8.passDays = 3;
+      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(2);
       // 阈值降到 70%：partial（83%）一起进
       state.settings.nearingPercent = 70;
-      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(2);
+      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(3);
     });
 
     it('review_pending_counts_untouched_old_words', 0, () => {

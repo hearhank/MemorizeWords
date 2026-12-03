@@ -4,12 +4,13 @@ import {
   ConsolidationChain,
   DictEntry,
   ItemKind,
+  ItemState,
   PlanResult,
   QuizItem,
   QuizQuestion,
   QuizSession,
   REASON_ALL_DONE,
-  REASON_DAILY_LIMIT,
+  REASON_DAY_DONE,
   REASON_NONE,
   REASON_NO_CARDS,
   REASON_NO_LEARNED,
@@ -490,7 +491,7 @@ export class LearningStore {
   // 弱项：整轮做砸过且进度不到 50% 的词，失败轮次多的优先
   private weakWordKeysOf(userId: string, limit: number): string[] {
     const keys: string[] = [];
-    for (const key of weakWordKeys(this.host.state, userId, this.disabledTypes(), limit)) {
+    for (const key of weakWordKeys(this.host.state, userId, this.disabledTypes(), limit, todayKey())) {
       if (!findEntry(this.host.state, key)) {
         continue;
       }
@@ -594,9 +595,6 @@ export class LearningStore {
     this.beginDay(userId, now);
     const dayState = getDayState(state, userId, day);
     const cfg = dailySettings(state, userId);
-    if (dayState.studyRounds >= cfg.maxSessionsPerDay) {
-      return { cards: [], reason: REASON_DAILY_LIMIT };
-    }
     const roundIndex = nextRoundIndex(state, userId, day);
     const candidates: string[] = includeNew ? newWordCandidates(state, userId) : [];
     const plan = buildRoundPlan(state, userId, now, roundIndex, candidates, this.disabledTypes(),
@@ -604,7 +602,12 @@ export class LearningStore {
     // 新词定额按已引入数推进：不累加的话下一轮会把同一批新词再引一次
     dayState.newIntroduced += plan.newWords.length;
     if (plan.words.length === 0 && plan.phonemes.length === 0) {
-      return { cards: [], reason: allUnitsGraduated(state, userId) ? REASON_ALL_DONE : REASON_NO_CARDS };
+      if (allUnitsGraduated(state, userId)) {
+        return { cards: [], reason: REASON_ALL_DONE };
+      }
+      // 还有未毕业词却排不出卡：今天这些词都已经净胜，收工
+      const pending = state.itemStates.some((row: ItemState) => row.userId === userId);
+      return { cards: [], reason: pending ? REASON_DAY_DONE : REASON_NO_CARDS };
     }
     // 同一轮内按可用题型轮换，避免整轮都是同一种题型；跨轮次继续轮换。
     // 补考词例外：沿用挂补考时的题型，换题型会让用户重新猜��试规则。

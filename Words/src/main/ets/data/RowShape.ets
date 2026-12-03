@@ -80,7 +80,8 @@ export const ITEM_STATE_COLUMNS: string[] = [
   'user_id', 'word_key', 'pass_days', 'last_pass_day', 'show_count', 'last_at',
   'created_day', 'error_count', 'correct_streak', 'correct_count', 'wrong_streak',
   'no_pass_streak', 'round_success', 'round_fail', 'last_decay_day',
-  'day_practice_day', 'day_practice_count', 'day_practice_mark', 'learn_start_day'
+  'day_practice_day', 'day_practice_count', 'day_practice_mark', 'learn_start_day',
+  'day_round_day', 'day_round_count', 'day_rounds_won', 'day_rounds_lost', 'day_last_round_failed'
 ];
 
 export function itemStateRow(s: ItemState): Record<string, string | number> {
@@ -103,7 +104,12 @@ export function itemStateRow(s: ItemState): Record<string, string | number> {
     'day_practice_day': s.dayPracticeDay === undefined ? '' : s.dayPracticeDay,
     'day_practice_count': s.dayPracticeCount === undefined ? 0 : s.dayPracticeCount,
     'day_practice_mark': s.dayPracticeMark === undefined ? -1 : s.dayPracticeMark,
-    'learn_start_day': s.learnStartDay === undefined ? '' : s.learnStartDay
+    'learn_start_day': s.learnStartDay === undefined ? '' : s.learnStartDay,
+    'day_round_day': s.dayRoundDay === undefined ? '' : s.dayRoundDay,
+    'day_round_count': s.dayRoundCount === undefined ? 0 : s.dayRoundCount,
+    'day_rounds_won': s.dayRoundsWon === undefined ? 0 : s.dayRoundsWon,
+    'day_rounds_lost': s.dayRoundsLost === undefined ? 0 : s.dayRoundsLost,
+    'day_last_round_failed': s.dayLastRoundFailed === undefined ? 0 : s.dayLastRoundFailed
   };
 }
 

@@ -25,7 +25,7 @@ const USER_WORD_TABLE: string = 'user_word';
 // 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
 const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
-const DB_VERSION: number = 7;
+const DB_VERSION: number = 8;
 
 // 用户设置新增列；-1 表示未设置，0 是合法值
 const USER_EXTRA_COLUMNS: string[] = [
@@ -47,7 +47,12 @@ const ITEM_STATE_EXTRA_COLUMNS: string[] = [
   'day_practice_day TEXT NOT NULL DEFAULT \'\'',
   'day_practice_count INTEGER NOT NULL DEFAULT 0',
   'day_practice_mark INTEGER NOT NULL DEFAULT -1',
-  'learn_start_day TEXT NOT NULL DEFAULT \'\''
+  'learn_start_day TEXT NOT NULL DEFAULT \'\'',
+  'day_round_day TEXT NOT NULL DEFAULT \'\'',
+  'day_round_count INTEGER NOT NULL DEFAULT 0',
+  'day_rounds_won INTEGER NOT NULL DEFAULT 0',
+  'day_rounds_lost INTEGER NOT NULL DEFAULT 0',
+  'day_last_round_failed INTEGER NOT NULL DEFAULT 0'
 ];
 
 // 题型最近一次答对日：组卡靠它判断「今天所有题型是否都答对」
@@ -1658,6 +1663,11 @@ export class AppDatabase {
       const iPracticeCount = rs.getColumnIndex('day_practice_count');
       const iPracticeMark = rs.getColumnIndex('day_practice_mark');
       const iLearnStart = rs.getColumnIndex('learn_start_day');
+      const iRoundDay = rs.getColumnIndex('day_round_day');
+      const iRoundCount = rs.getColumnIndex('day_round_count');
+      const iRoundsWon = rs.getColumnIndex('day_rounds_won');
+      const iRoundsLost = rs.getColumnIndex('day_rounds_lost');
+      const iLastRoundFailed = rs.getColumnIndex('day_last_round_failed');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1678,7 +1688,12 @@ export class AppDatabase {
           dayPracticeDay: iPracticeDay >= 0 ? rs.getString(iPracticeDay) : '',
           dayPracticeCount: iPracticeCount >= 0 ? rs.getLong(iPracticeCount) : 0,
           dayPracticeMark: iPracticeMark >= 0 ? rs.getLong(iPracticeMark) : -1,
-          learnStartDay: iLearnStart >= 0 ? rs.getString(iLearnStart) : ''
+          learnStartDay: iLearnStart >= 0 ? rs.getString(iLearnStart) : '',
+          dayRoundDay: iRoundDay >= 0 ? rs.getString(iRoundDay) : '',
+          dayRoundCount: iRoundCount >= 0 ? rs.getLong(iRoundCount) : 0,
+          dayRoundsWon: iRoundsWon >= 0 ? rs.getLong(iRoundsWon) : 0,
+          dayRoundsLost: iRoundsLost >= 0 ? rs.getLong(iRoundsLost) : 0,
+          dayLastRoundFailed: iLastRoundFailed >= 0 ? rs.getLong(iLastRoundFailed) : 0
         });
       }
     } finally {

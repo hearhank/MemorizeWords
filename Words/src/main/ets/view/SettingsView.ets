@@ -11,7 +11,7 @@ import { DEGRADE_IDLE_DAYS, DEGRADE_MAX_LEARN_DAYS, GRADUATE_DAYS_MAX, GRADUATE_
   SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota, graduateDaysOf } from '../logic/Graduation';
 import { NEARING_PERCENT_DEFAULT, NEARING_PERCENT_MAX, NEARING_PERCENT_MIN, NEARING_PERCENT_STEP } from '../logic/TodayPool';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
-import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
+import { ROUNDS_PER_WORD_PER_DAY, WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
@@ -585,8 +585,8 @@ export struct SettingsView {
 
   // 毕业天数与退化条件挂钩：断档天数、学习天数上限都是固定规则
   private graduateHint(): string {
-    return this.t(`${this.graduateDays} correct days to graduate. ${DEGRADE_IDLE_DAYS} idle days in a row, or ${DEGRADE_MAX_LEARN_DAYS} days without graduating, resets the word.`,
-      `${this.graduateDays} 个答对日毕业；连续 ${DEGRADE_IDLE_DAYS} 天没练或学满 ${DEGRADE_MAX_LEARN_DAYS} 天未毕业会退化为新词。`);
+    return this.t(`${this.graduateDays} winning days to graduate. A day counts when the word wins more rounds than it loses (at most ${ROUNDS_PER_WORD_PER_DAY} rounds a day). ${DEGRADE_IDLE_DAYS} idle days in a row, or ${DEGRADE_MAX_LEARN_DAYS} days without graduating, resets the word.`,
+      `${this.graduateDays} 个净胜日毕业：当天该词胜出的轮次多于失败的轮次算一天（每天最多 ${ROUNDS_PER_WORD_PER_DAY} 轮）。连续 ${DEGRADE_IDLE_DAYS} 天没练或学满 ${DEGRADE_MAX_LEARN_DAYS} 天未毕业会退化为新词。`);
   }
 
   // 把比例换算成实际额度：min(2 × 轮数, ceil(比例 × 每轮词 × 轮数))

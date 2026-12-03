@@ -1,7 +1,9 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
-import { DAILY_PRACTICE_LIMIT, graduatedOf, itemStateOf, practiceCountToday, requiredTypes } from './Score';
-import { awaitingDaysOf } from './TodayPool';
+import { DAILY_PRACTICE_LIMIT, ROUNDS_PER_WORD_PER_DAY, dayRoundsOf, graduatedOf, itemStateOf,
+  practiceCountToday, requiredTypes } from './Score';
+import { awaitingDaysOf, wordProgressOf } from './TodayPool';
+import { graduateDaysOf } from './Graduation';
 import { frozenKeys } from './SpecMark';
 import {
   SPOT_PER_ROUND,
@@ -143,21 +145,6 @@ export function markWordMissed(state: AppState, userId: string, wordKey: string,
   if (item) {
     item.lastAt = now;
   }
-}
-
-// 今天所有「启用且非 N/A」的题型都答对了吗：答对即该题型 lastPassDay 是今天
-export function allTypesPassedToday(scores: TypeScore[], disabled: string[], day: string): boolean {
-  const required = requiredTypes(scores, disabled);
-  if (required.length === 0) {
-    return false;
-  }
-  for (const type of required) {
-    const score = scores.find((item: TypeScore) => item.type === type);
-    if (!score || score.lastPassDay !== day) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function pushUnique(words: string[], key: string, limit: number): boolean {
@@ -343,29 +330,40 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   );
   const spotReserve = Math.min(spotLimit, spotRemaining, candidates.length, wordSlots);
   const reviewSlots = Math.max(0, wordSlots - spotReserve);
+  // 今天已经净胜的词当天收工：再多练一次只会把胜局打成平局或负局
   const untouched: ItemState[] = [];
-  const touchedToday: ItemState[] = [];
-  const allCorrectToday: ItemState[] = [];
+  const retry: ItemState[] = [];
+  const exhausted: ItemState[] = [];
   for (const item of items) {
-    if (words.includes(item.wordKey)) {
-      continue;
-    }
-    // 今天所有题型都答对的词不再进复习层，只在卡位不足时回来补位
-    const wordScores = scoresByKey.get(item.wordKey);
-    if (allTypesPassedToday(wordScores === undefined ? [] : wordScores, ctx.disabledTypes, ctx.day)) {
-      allCorrectToday.push(item);
-      continue;
-    }
-    if (item.lastAt >= ctx.dayStart && item.lastAt < ctx.dayEnd) {
-      touchedToday.push(item);
-    } else {
+    const rounds = dayRoundsOf(item, ctx.day);
+    if (rounds.count === 0) {
       untouched.push(item);
+      continue;
     }
+    if (rounds.won > rounds.lost) {
+      continue;
+    }
+    // 上一轮失败：下一轮补考，但最多用满两轮
+    if (rounds.lastFailed && rounds.count < ROUNDS_PER_WORD_PER_DAY) {
+      retry.push(item);
+      continue;
+    }
+    // 已经用完当日轮数且仍未净胜：只在卡位填不满时放宽回填
+    exhausted.push(item);
   }
-  // 待满日词必须每天出场才能推进天数，因此在「今天没出现过」层里再提到最前
+  // 3. 今天 0 轮的词：先补考，再待满日，最后按难度排
+  for (const item of orderUnfinished(ctx, retry, scoresByKey)) {
+    if (words.length >= reviewSlots) {
+      break;
+    }
+    pushUnique(words, item.wordKey, reviewSlots);
+  }
   const pendingGraduation: ItemState[] = [];
   const restUntouched: ItemState[] = [];
   for (const item of untouched) {
+    if (words.includes(item.wordKey)) {
+      continue;
+    }
     const wordScores = scoresByKey.get(item.wordKey);
     if (awaitingDaysOf(wordScores === undefined ? [] : wordScores, ctx.disabledTypes)) {
       pendingGraduation.push(item);
@@ -383,12 +381,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   // 今天出过错的词先提一轮：它们已经露过面，否则会被「今天没出现过」整层压到队尾。
   // 每轮最多 2 个，池子薄时不能把还没露面的词全挤掉。
   const missedPool: ItemState[] = [];
-  for (const item of untouched) {
-    if (item.errorCount > 0) {
-      missedPool.push(item);
-    }
-  }
-  for (const item of touchedToday) {
+  for (const item of restUntouched) {
     if (item.errorCount > 0) {
       missedPool.push(item);
     }
@@ -409,12 +402,6 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
     pushUnique(words, item.wordKey, reviewSlots);
   }
-  for (const item of orderUnfinished(ctx, touchedToday, scoresByKey)) {
-    if (words.length >= reviewSlots) {
-      break;
-    }
-    pushUnique(words, item.wordKey, reviewSlots);
-  }
 
   // 4. 抽查：单轮最多 2 个，且受当天额度约束
   let spotCount = 0;
@@ -428,9 +415,18 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 5. 今天全对但还没毕业的词：只在卡位不足时回来补
-  if (words.length < wordSlots) {
-    for (const item of shuffled(allCorrectToday, ctx.random)) {
+  // 5. 放宽准入：今天轮数用完但还没净胜的词，卡位不足时按进度倒序回填
+  // 已净胜的词不回填（第 3 步已排除），否则多练会把当天由胜转负
+  if (words.length < wordSlots && exhausted.length > 0) {
+    const requiredDays = graduateDaysOf(state.settings);
+    const ranked = shuffled(exhausted, ctx.random);
+    const progressOf = (item: ItemState): number => {
+      const wordScores = scoresByKey.get(item.wordKey);
+      return wordProgressOf(item, wordScores === undefined ? [] : wordScores, ctx.disabledTypes,
+        requiredDays, false);
+    };
+    ranked.sort((a: ItemState, b: ItemState) => progressOf(b) - progressOf(a));
+    for (const item of ranked) {
       if (words.length >= wordSlots) {
         break;
       }

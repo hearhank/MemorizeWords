@@ -142,8 +142,8 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
   }
   const counts: number[] = [
     ungraduatedCount(state, user.id),
-    // 与首页同一口径：题题型全过且只差最后一个自然日，不再用旧的「待满日」
-    pendingProgressSpread(state, user.id, state.disabledQuizTypes).nearing,
+    // 与首页同一口径：题型全过且只剩最后一个自然日，不再用旧的「待满日」
+    pendingProgressSpread(state, user.id, state.disabledQuizTypes, todayKey()).nearing,
     graduated
   ];
 

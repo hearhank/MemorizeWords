@@ -1,5 +1,5 @@
 import { AppState, GraduatedWord, ItemState, Settings } from '../model/Models';
-import { allRequiredPassed, allTypesNA, emptyRoundScore, ensureItemState, graduatedOf, itemStateOf, roundScoreOf, settleDay, typeScoresOf } from './Score';
+import { allRequiredPassed, allTypesNA, ensureItemState, graduatedOf, itemStateOf, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -246,6 +246,11 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
   item.roundSuccess = 0;
   item.roundFail = 0;
   item.learnStartDay = '';
+  item.dayRoundDay = '';
+  item.dayRoundCount = 0;
+  item.dayRoundsWon = 0;
+  item.dayRoundsLost = 0;
+  item.dayLastRoundFailed = 0;
   const word = graduatedOf(state, userId, wordKey);
   if (word) {
     word.graduated = 0;

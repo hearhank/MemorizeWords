@@ -240,17 +240,25 @@ export default function graduationTest() {
       expect(item.passDays).assertEqual(0);
     });
 
-    // 一天之内答对多于答错才算练成功一天，答错更多不累计
-    it('day_counts_only_when_correct_beats_wrong', 0, () => {
+    // 一天只在「成功轮多于失败轮」时累计天数
+    it('day_counts_only_when_won_rounds_beat_lost_rounds', 0, () => {
       const state = createEmptyState();
       const item = addItem(state, 'cat', 0, '2026-01-01');
+      // 第一轮 1 对 2 错 → 失败轮
       tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true, 1);
       tallyAttempt(state, USER, DAY, 'word', 'cat', 'spelling', false, 1);
       tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', false, 1);
+      recordRoundOutcome(state, USER, DAY, 1);
       settleDay(state, USER, DAY);
       expect(item.passDays).assertEqual(0);
-      // 下一轮再答对一个：当天净胜 → 累计 1 天
+      // 第二轮净胜：1 胜 1 负仍是平局
       tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', true, 2);
+      recordRoundOutcome(state, USER, DAY, 2);
+      settleDay(state, USER, DAY);
+      expect(item.passDays).assertEqual(0);
+      // 第三轮（放宽准入）再胜：2 胜 1 负，累计 1 天
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', true, 3);
+      recordRoundOutcome(state, USER, DAY, 3);
       settleDay(state, USER, DAY);
       expect(item.passDays).assertEqual(1);
     });
@@ -317,6 +325,7 @@ export default function graduationTest() {
         addScore(state, 'cat', type, 0, '2025-12-01');
       }
       tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true);
+      recordRoundOutcome(state, USER, DAY, 0);
       const outcome = settleAndGraduate(state, USER, DAY,
         new Date(`${DAY}T09:00:00`).getTime(), []);
       expect(outcome.downgraded.length).assertEqual(0);
@@ -324,6 +333,7 @@ export default function graduationTest() {
       expect(item.lastPassDay).assertEqual(DAY);
     });
 
+    // 1 对 2 错 → 净分 −1，记一次失败轮
     it('round_net_zero_counts_as_failure', 0, () => {
       const state = createEmptyState();
       const item = addItem(state, 'cat', 0);

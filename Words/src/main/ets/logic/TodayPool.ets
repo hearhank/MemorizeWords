@@ -1,9 +1,9 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { allRequiredPassed, roundScoreOf, requiredTypes, RoundScore } from './Score';
+import { allRequiredPassed, dayWonOf, requiredTypes, roundScoreOf, RoundScore } from './Score';
 import { graduateDaysOf } from './Graduation';
 import { PHONEME_MAX_SCORE } from './PhonemePlan';
-import { userLibraries } from './Scheduler';
+import { dayKeyOf, userLibraries } from './Scheduler';
 
 // 池内条目的来源，用于行内标识与排查
 export const POOL_SOURCE_UNFINISHED: string = 'unfinished';
@@ -37,6 +37,11 @@ export interface PoolEntry {
   roundFail: number;
   // 薄弱项：出过错，且进度没到「将毕业」阈值
   weak: boolean;
+  // 未毕业词的进度明细：已成功天数 / 要求天数 / 已达标题型 / 必修题型
+  days: number;
+  requiredDays: number;
+  typesPassed: number;
+  typesRequired: number;
 }
 
 function clamp01(value: number): number {
@@ -61,14 +66,15 @@ export function nearingThresholdOf(state: AppState): number {
   return value / 100;
 }
 
-// 毕业进度 = 题型通过率 × 天数占比：要求 N 天就每天占 1/N，
-// 所以练成功 1 天最多只能到 33%（N=3），题型只决定同一天内的先后。
-// 百分数向下取整：2/3 显示 66%，不允许越到 67% 装成更接近毕业。
+// 毕业进度取两个条件的短板：题型完成率与天数占比。
+// 天数占比 =（已成功天数 + 当天预支）/ 要求天数；预支只在「当天已净胜」时放出 0.9 天，
+// 所以赢下当天条子立刻向前，但永远取不到下一个整格，结算后才归位。
+// 取短板而不是相乘：题型没齐时不能把条子撑到 100%。百分数向下取整到整百分点。
 // scores 由调用方按词分组传入：逐条 filter 全表会让池子大时退化成 O(n²)
-function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled: string[],
-  requiredDays: number): number {
+export function wordProgressOf(item: ItemState | undefined, scores: TypeScore[], disabled: string[],
+  requiredDays: number, dayWon: boolean): number {
   const required = requiredTypes(scores, disabled);
-  if (required.length === 0) {
+  if (required.length === 0 || requiredDays <= 0) {
     return 0;
   }
   let passed = 0;
@@ -79,13 +85,13 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
     }
   }
   const days = item && item.passDays > 0 ? item.passDays : 0;
+  const credit = dayWon && days < requiredDays ? 0.9 : 0;
   const typePart = passed / required.length;
-  const dayPart = Math.min(1, days / requiredDays);
-  return Math.floor(clamp01(typePart * dayPart) * 100) / 100;
+  const dayPart = Math.min(1, (days + credit) / requiredDays);
+  return Math.floor(clamp01(Math.min(typePart, dayPart)) * 100) / 100;
 }
 
 // 待满日：必修题型全过，只差天数或当日净胜——这类词必须每天出场才能推进
-// 进度百分数在最后一天之前到不了阈值，抽卡优先级不能再靠进度阈值
 export function awaitingDaysOf(scores: TypeScore[], disabled: string[]): boolean {
   return allRequiredPassed(scores, disabled);
 }
@@ -125,6 +131,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
   dayStart: number, dayEnd: number, disabled: string[] = []): PoolEntry[] {
   const entries: PoolEntry[] = [];
   const seen: Set<string> = new Set<string>();
+  const day = dayKeyOf(dayStart);
 
   // 一次分组：池内上百条时避免逐条扫 typeScores 全表
   const scoresByKey: Map<string, TypeScore[]> = groupScoresByWord(state, userId);
@@ -148,7 +155,8 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_RECHECK,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0, weak: false
+        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0, weak: false,
+        days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
       });
       continue;
     }
@@ -156,7 +164,8 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_GRAD_TODAY,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, roundFail: 0, weak: false
+        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, roundFail: 0, weak: false,
+        days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
       });
       continue;
     }
@@ -164,7 +173,8 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_SPOT,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0, weak: false
+        lastAt: lastAt, graduatedAt: 0, progress: 1, roundFail: 0, weak: false,
+        days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
       });
     }
   }
@@ -182,28 +192,46 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       correctCount: current ? errorOf(current.correctCount) : 0,
       lastAt: current ? current.lastAt : 0,
       graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0,
-      roundFail: 0, weak: false
+      roundFail: 0, weak: false,
+      days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
     });
   }
 
+  const requiredDays = graduateDaysOf(state.settings);
+  const threshold = nearingThresholdOf(state);
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
     }
-    const threshold = nearingThresholdOf(state);
-    const requiredDays = graduateDaysOf(state.settings);
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays);
+    const scores = scoresOfWord(scoresByKey, item.wordKey);
+    const progress = wordProgressOf(item, scores, disabled, requiredDays, dayWonOf(item, day));
     push({
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
       lastAt: item.lastAt, graduatedAt: 0,
       progress: progress,
       roundFail: roundScoreOf(item).fail,
-      weak: weakItemOf(item, progress, threshold)
+      weak: weakItemOf(item, progress, threshold),
+      days: item.passDays > 0 ? item.passDays : 0,
+      requiredDays: requiredDays,
+      typesPassed: passedTypeCount(scores, disabled),
+      typesRequired: requiredTypes(scores, disabled).length
     });
   }
 
   return entries;
+}
+
+// 已达到标题型数：题型通过 = 累计答对多于答错（与毕业判定同一口径）
+function passedTypeCount(scores: TypeScore[], disabled: string[]): number {
+  let passed = 0;
+  for (const type of requiredTypes(scores, disabled)) {
+    const score = scores.find((value: TypeScore) => value.type === type);
+    if (score && score.passDay !== '') {
+      passed += 1;
+    }
+  }
+  return passed;
 }
 
 // 待毕业进度分布的四档：0–25 / 25–50 / 50–75 / 75–100，左闭右开。
@@ -242,7 +270,8 @@ export function progressBucketIndex(progress: number): number {
 }
 
 // 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致
-export function pendingProgressSpread(state: AppState, userId: string, disabled: string[]): ProgressSpread {
+export function pendingProgressSpread(state: AppState, userId: string, disabled: string[],
+  day: string = ''): ProgressSpread {
   const spread = emptyProgressSpread();
   const scoresByKey = groupScoresByWord(state, userId);
   const threshold = nearingThresholdOf(state);
@@ -252,7 +281,7 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
       continue;
     }
     const scores = scoresOfWord(scoresByKey, item.wordKey);
-    const progress = wordProgress(item, scores, disabled, requiredDays);
+    const progress = wordProgressOf(item, scores, disabled, requiredDays, dayWonOf(item, day));
     spread.buckets[progressBucketIndex(progress)] += 1;
     spread.total += 1;
     if (progress > threshold) {
@@ -277,7 +306,7 @@ export function isWeak(entry: PoolEntry): boolean {
 }
 
 // 薄弱项计数：与记录页筛选同一口径
-export function weakCount(state: AppState, userId: string, disabled: string[]): number {
+export function weakCount(state: AppState, userId: string, disabled: string[], day: string = ''): number {
   const scoresByKey = groupScoresByWord(state, userId);
   const threshold = nearingThresholdOf(state);
   const requiredDays = graduateDaysOf(state.settings);
@@ -286,7 +315,8 @@ export function weakCount(state: AppState, userId: string, disabled: string[]): 
     if (item.userId !== userId) {
       continue;
     }
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays);
+    const progress = wordProgressOf(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays,
+      dayWonOf(item, day));
     if (weakItemOf(item, progress, threshold)) {
       count += 1;
     }
@@ -300,7 +330,8 @@ interface WeakPick {
 }
 
 // 弱项练习的取词：失败轮次多的优先，其次按词形稳定排序
-export function weakWordKeys(state: AppState, userId: string, disabled: string[], limit: number): string[] {
+export function weakWordKeys(state: AppState, userId: string, disabled: string[], limit: number,
+  day: string = ''): string[] {
   const scoresByKey = groupScoresByWord(state, userId);
   const threshold = nearingThresholdOf(state);
   const requiredDays = graduateDaysOf(state.settings);
@@ -310,7 +341,8 @@ export function weakWordKeys(state: AppState, userId: string, disabled: string[]
       continue;
     }
     const rounds: RoundScore = roundScoreOf(item);
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays);
+    const progress = wordProgressOf(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays,
+      dayWonOf(item, day));
     if (!weakItemOf(item, progress, threshold)) {
       continue;
     }

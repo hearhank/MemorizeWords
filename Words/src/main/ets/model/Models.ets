@@ -174,6 +174,12 @@ export interface ItemState {
   dayPracticeMark?: number;
   // 本轮学习起点：退化为新词后清空，下次练习重新起算
   learnStartDay?: string;
+  // 当日轮计数：本词今天被排进几轮、赢几轮、输几轮，以及上一轮是否失败（补考依据）
+  dayRoundDay?: string;
+  dayRoundCount?: number;
+  dayRoundsWon?: number;
+  dayRoundsLost?: number;
+  dayLastRoundFailed?: number;
 }
 
 // （词，题型）粒度的积分与通过记录
@@ -479,7 +485,7 @@ export const REASON_NONE = '';
 export const REASON_NO_USER = 'no-user';
 export const REASON_NO_LIBRARY = 'no-library';
 export const REASON_ALL_DONE = 'all-done';
-export const REASON_DAILY_LIMIT = 'daily-limit';
+export const REASON_DAY_DONE = 'day-done';
 export const REASON_NO_CARDS = 'no-cards';
 export const REASON_NO_LEARNED = 'no-learned';
 

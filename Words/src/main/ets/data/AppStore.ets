@@ -567,7 +567,7 @@ export class AppStore implements StoreHost, ReminderContext {
 
   // 状态栏的进度分布与「将毕业」数共一次扫描，口径与记录页进度条一致
   progressSpread(userId: string): ProgressSpread {
-    return pendingProgressSpread(this.state, userId, this.state.disabledQuizTypes);
+    return pendingProgressSpread(this.state, userId, this.state.disabledQuizTypes, todayKey());
   }
 
   spotDueTotal(userId: string): number {

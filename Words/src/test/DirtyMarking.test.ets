@@ -21,7 +21,7 @@ import {
 import { StoreHost } from '../main/ets/data/store/StoreHost';
 import { LearningStore } from '../main/ets/data/store/LearningStore';
 import { ensureGraduated } from '../main/ets/logic/Graduation';
-import { practiceCountToday } from '../main/ets/logic/Score';
+import { practiceCountToday, recordDayRound } from '../main/ets/logic/Score';
 import { dayKeyOf } from '../main/ets/logic/Scheduler';
 import { parseStudySnapshot } from '../main/ets/logic/SessionResume';
 import { DictionaryStore } from '../main/ets/data/store/DictionaryStore';
@@ -416,6 +416,11 @@ export default function dirtyMarkingTest() {
         userId: USER, day: yesterday, kind: 'word', itemKey: 'w0', type: 'meaning',
         correct: 1, wrong: 0, settled: 0, roundIndex: 1
       });
+      // 那一轮的胜局已经在轮末记过，补结算只需要把它兑成分数与天数
+      const pendingItem = state.itemStates.find((row: ItemState) => row.wordKey === 'w0');
+      if (pendingItem !== undefined) {
+        recordDayRound(pendingItem, yesterday, true);
+      }
       store.settleToday(USER, new Date('2026-03-02T09:00:00').getTime());
       const row = state.dayScores.find((item: DayScore) => item.day === yesterday);
       expect(row === undefined).assertFalse();
@@ -427,7 +432,7 @@ export default function dirtyMarkingTest() {
         item.wordKey === 'w0' && item.type === 'meaning');
       expect(score === undefined).assertFalse();
       if (score) {
-        expect(score.score).assertEqual(2);
+        expect(score.score).assertEqual(1);
         expect(score.passDay).assertEqual(yesterday);
       }
       const item = state.itemStates.find((state_item: ItemState) => state_item.wordKey === 'w0');
