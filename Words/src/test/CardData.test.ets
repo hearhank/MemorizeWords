@@ -152,9 +152,10 @@ export default function cardDataTest() {
       expect(uk.ipa).assertEqual('/ˈæpəl/');
       state.settings.ipaAccent = 'us';
       const us = buildCardSnapshot(state, 0);
-      expect(us.ipa).assertEqual('/ˈæpɚl/');
+      // 快照里存的是归一后的展示串：ɚ 补回 r
+      expect(us.ipa).assertEqual('/ˈæpərl/');
       // 轮播用的词表也一起换，否则卡片轮一圈又变回旧口音
-      expect(us.wordsJson.includes('/ˈæpɚl/')).assertTrue();
+      expect(us.wordsJson.includes('/ˈæpərl/')).assertTrue();
       expect(us.wordsJson.includes('/ˈæpəl/')).assertFalse();
     });
 

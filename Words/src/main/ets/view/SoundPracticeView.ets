@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayPhoneme, phonemeFontSize,
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
   phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
@@ -287,7 +287,7 @@ export struct SoundPracticeView {
   // 选项单词的音标，按设置里的口音取英式或美式
   private optionIpa(word: string): string {
     const entry = findEntry(this.store.state, word);
-    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
   }
 
   build() {

@@ -22,6 +22,7 @@ import {
 } from './Scheduler';
 import { graduatedOf, itemStateOf } from './Score';
 import { pendingProgressSpread } from './TodayPool';
+import { displayIpa } from '../data/PhonemeData';
 
 export const CARD_STATUS_MISSING: string = 'missing';
 export const CARD_STATUS_EMPTY: string = 'empty';
@@ -209,7 +210,7 @@ function roundWordEntries(state: AppState, userId: string, config: Settings): Ca
       continue;
     }
     keys.push(key);
-    entries.push({ w: entry.word, i: ipaFor(entry, config.ipaAccent), p: entry.pos, m: entry.meaning });
+    entries.push({ w: entry.word, i: displayIpa(ipaFor(entry, config.ipaAccent)), p: entry.pos, m: entry.meaning });
   }
   if (entries.length === 0) {
     return [];

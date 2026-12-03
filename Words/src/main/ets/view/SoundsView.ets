@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
-import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayPhoneme, phonemeGroupBg,
+import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
@@ -62,7 +62,7 @@ export struct SoundsView {
   }
 
   private letterIpaText(letter: string): string {
-    return letterIpa(letter, this.store.settings().ipaAccent);
+    return displayIpa(letterIpa(letter, this.store.settings().ipaAccent));
   }
 
   private isMastered(symbol: string): boolean {
@@ -115,7 +115,7 @@ export struct SoundsView {
                 GridItem() {
                   Column({ space: 2 }) {
                     Text(displayPhoneme(info.symbol))
-                      .fontSize(17)
+                      .fontSize(21)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.groupColor(info.group))
                       .textAlign(TextAlign.Center)

@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { findEntry } from '../logic/Scheduler';
+import { displayIpa } from '../data/PhonemeData';
 import { LookupService } from '../service/LookupService';
 import { AudioFacade } from '../service/AudioFacade';
 import {
@@ -395,8 +396,8 @@ export struct WordSearchDialog {
             .fontColor(Palette.ink)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (hit.ipa.length > 0) {
-            Text(hit.ipa)
+          if (hit.ipa.length > 0 || hit.ipaUs.length > 0) {
+            Text(displayIpa(hit.ipaUs.length > 0 ? hit.ipaUs : hit.ipa))
               .fontSize(12)
               .fontColor(Palette.sub)
               .maxLines(1)

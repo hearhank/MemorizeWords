@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry, letterNameForPhoneme } from '../data/AlphabetData';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayPhoneme, phonemeFontSize,
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
   phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
@@ -659,8 +659,8 @@ export struct CardView {
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
-            if (this.onlineIpa.length > 0) {
-              Text(this.onlineIpa)
+            if (this.onlineIpaUs.length > 0) {
+              Text(displayIpa(this.onlineIpaUs))
                 .fontSize(16)
                 .fontColor(Palette.sub)
                 .textAlign(TextAlign.Center)

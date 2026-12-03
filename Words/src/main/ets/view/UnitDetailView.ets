@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { UserProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
+import { displayIpa } from '../data/PhonemeData';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
@@ -192,7 +193,7 @@ export struct UnitDetailView {
 
   private entryIpa(spelling: string): string {
     const entry = this.entry(spelling);
-    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
   }
 
   private entryMeaning(spelling: string): string {

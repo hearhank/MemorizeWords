@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { UserProfile, Library, Settings, ipaFor, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { displayIpa } from '../data/PhonemeData';
 import { AudioFacade } from '../service/AudioFacade';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
@@ -232,7 +233,7 @@ export struct SettingsView {
     const parts: string[] = [];
     for (const word of words) {
       const entry = findEntry(this.store.state, word);
-      const ipa = entry !== undefined ? ipaFor(entry, 'us') : '';
+      const ipa = entry !== undefined ? displayIpa(ipaFor(entry, 'us')) : '';
       parts.push(ipa.length > 0 ? `${word} ${ipa}` : word);
     }
     return parts.join('  ·  ');
