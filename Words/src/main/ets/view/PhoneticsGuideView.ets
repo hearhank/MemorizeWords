@@ -6,6 +6,7 @@ import {
 import { normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
+import { wordAudioFile } from '../data/WordAudioFiles';
 import { Palette } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 import { common } from '@kit.AbilityKit';
@@ -47,6 +48,12 @@ export struct PhoneticsGuideView {
 
   private speakWord(word: string): void {
     if (this.audioBusy) {
+      return;
+    }
+    const context = this.getUIContext().getHostContext() as common.Context;
+    const file = wordAudioFile(context, word, this.store.settings().ipaAccent);
+    if (file.length > 0) {
+      AudioFacade.playRawFile(context, file);
       return;
     }
     AudioFacade.speak(word);

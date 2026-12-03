@@ -29,6 +29,11 @@ export class AudioFacade {
     PhonemeAudio.get().play(context, symbol);
   }
 
+  // 随包词音（rawfile 路径由 data/WordAudioFiles 给）：与音标录音共用一套播放时序
+  static playRawFile(context: common.Context, file: string): void {
+    PhonemeAudio.get().playPath(context, file);
+  }
+
   static installEnglishVoice(): Promise<boolean> {
     return TtsService.get().installEnglishVoice();
   }

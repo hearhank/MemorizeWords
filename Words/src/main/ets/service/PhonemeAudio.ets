@@ -43,12 +43,20 @@ export class PhonemeAudio {
     if (file.length === 0) {
       return;
     }
+    this.playPath(context, file);
+  }
+
+  // 播放 rawfile 下的任意音频文件：音标录音与随包词音共用同一套播放时序
+  playPath(context: common.Context, file: string): void {
+    if (file.length === 0) {
+      return;
+    }
     this.seq += 1;
     const seq = this.seq;
     markAudioBusy(AUDIO_OWNER_PHONEME, true);
     this.armGuard(seq, CREATE_TIMEOUT_MS);
     this.playFile(context.resourceManager, file, seq).catch((error: BusinessError) => {
-      hilog.warn(DOMAIN, TAG, 'phoneme audio failed %{public}s', `${error.code}`);
+      hilog.warn(DOMAIN, TAG, 'raw audio failed %{public}s', `${error.code}`);
       this.abort(seq);
     });
   }

@@ -61,7 +61,21 @@ accepted（2026-12-03）。取代 [0008](0008-phoneme-example-index.md) 里关�
 音标表里不留单独的 `ɒ` 卡片，也就不存在“同一个音出现两张卡”的情况。
 写法相同的音（p、t、ʌ、eɪ …）不标注。
 
-## 五、连带影响
+## 五、随包词音
+
+易混音对比页和音标例词里用到的那 82 个词额外带了录音（英音 + 美音）：
+
+| 项 | 说明 |
+|---|---|
+| 来源 | `dict.youdao.com/dictvoice`（`type=1` 英音、`type=2` 美音），就是那个页面读单词用的同一条链 |
+| 范围 | `MINIMAL_PAIRS` 的词对 + 每个音标的 `fallback[0]`，共 82 词 / 164 文件 / 约 3.6 MB |
+| 清单 | `rawfile/words/audio-words.json`，由 `scripts/fetch-word-audio.py` 生成 |
+| 使用 | 只在易混音页生效；其余 6 万词仍走用户选的 TTS，不混入另一套音量 |
+
+注意：页面的**音标单音示范**走它自己的 `api.julebu.co/api/audio`，未登录返回 401 MISSING_TOKEN，
+拿不到；音标录音仍是 pronounceonline 的 44 段。
+
+## 六、连带影响
 
 - `phoneme_index.json` 重新生成（48 个符号、197 行、约 41 KB）
 - 词典里 `tr / dr / ts / dz` 的连写仍按整簇识别，切分逻辑不变
