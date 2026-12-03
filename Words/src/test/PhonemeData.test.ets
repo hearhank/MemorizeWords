@@ -14,7 +14,8 @@ import {
   phonemeGroupColor,
   phonemeBgFor,
   phonemeSampleWord,
-  phonemeTip
+  phonemeTip,
+  phonemeUkText
 } from '../main/ets/data/PhonemeData';
 
 export default function phonemeTest() {
@@ -313,6 +314,23 @@ export default function phonemeTest() {
       expect(displayPhoneme('eə')).assertEqual('/ɛr/');
       expect(displayPhoneme('k')).assertEqual('/k/');
       expect(displayPhoneme('ɡ')).assertEqual('/g/');
+    });
+
+    // 英式（DJ）写法只在与美式不同时给，用于界面上的小字标注
+    it('labels_british_symbols_only_when_they_differ', 0, () => {
+      expect(phonemeUkText('iː')).assertEqual('/iː/');
+      expect(phonemeUkText('ɜː')).assertEqual('/ɜː/');
+      expect(phonemeUkText('əʊ')).assertEqual('/əʊ/');
+      expect(phonemeUkText('eə')).assertEqual('/eə/');
+      expect(phonemeUkText('e')).assertEqual('/e/');
+      // 英式 car 写 ɑː、hot 写 ɒ，美式都是 ɑ，两个都标
+      expect(phonemeUkText('ɑː')).assertEqual('/ɑː/ /ɒ/');
+      // ɚ 是美式卷舌，英式记作 ə
+      expect(phonemeUkText('ɚ')).assertEqual('/ə/');
+      // 写法相同的音不标
+      expect(phonemeUkText('p')).assertEqual('');
+      expect(phonemeUkText('ʌ')).assertEqual('');
+      expect(phonemeUkText('tr')).assertEqual('');
     });
 
     it('every_phoneme_has_type_and_spellings', 0, () => {

@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
-  phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, itemStateOf } from '../logic/Score';
@@ -743,20 +743,28 @@ export struct PracticeView {
 
             if (this.qKind === 'phoneme') {
               Row({ space: 12 }) {
-                Text(displayPhoneme(this.qKey))
-                  .fontSize(phonemeFontSize(this.qKey, 48))
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(phonemeTypeColorFor(this.qKey))
-                  .textAlign(TextAlign.Center)
-                  .padding({ left: 20, right: 20, top: 6, bottom: 6 })
-                  .backgroundColor(phonemeTypeBgFor(this.qKey))
-                  .borderRadius(16)
-                  .onClick(() => {
-                    // 标题就是音标：答完后直接点它进例词卡
-                    if (this.qAnswered) {
-                      this.openPhonemeCard();
-                    }
-                  })
+                Column({ space: 2 }) {
+                  Text(displayPhoneme(this.qKey))
+                    .fontSize(phonemeFontSize(this.qKey, 48))
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(phonemeTypeColorFor(this.qKey))
+                    .textAlign(TextAlign.Center)
+                    .onClick(() => {
+                      // 标题就是音标：答完后直接点它进例词卡
+                      if (this.qAnswered) {
+                        this.openPhonemeCard();
+                      }
+                    })
+                  if (phonemeUkText(this.qKey).length > 0) {
+                    Text(`${this.t('UK', '英')} ${phonemeUkText(this.qKey)}`)
+                      .fontSize(18)
+                      .fontColor(phonemeTypeColorFor(this.qKey))
+                      .opacity(0.75)
+                  }
+                }
+                .padding({ left: 20, right: 20, top: 6, bottom: 6 })
+                .backgroundColor(phonemeTypeBgFor(this.qKey))
+                .borderRadius(16)
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qKey) && !this.audioBusy,
                   onTap: () => this.speakPrompt()

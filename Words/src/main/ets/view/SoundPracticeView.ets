@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
-  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { DictEntry, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { indexExampleWords, indexWordPool, isExampleWord } from '../logic/PhonemeIndex';
@@ -395,12 +395,23 @@ export struct SoundPracticeView {
 
       Scroll() {
         Column({ space: 14 }) {
-          Text(displayPhoneme(this.currentSymbol()))
-            .fontSize(phonemeFontSize(this.currentSymbol(), 64))
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.detailColor())
-            .textAlign(TextAlign.Center)
-            .width('100%')
+          Column({ space: 2 }) {
+            Text(displayPhoneme(this.currentSymbol()))
+              .fontSize(phonemeFontSize(this.currentSymbol(), 64))
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.detailColor())
+              .textAlign(TextAlign.Center)
+              .width('100%')
+            if (phonemeUkText(this.currentSymbol()).length > 0) {
+              Text(`${this.t('UK', '英')} ${phonemeUkText(this.currentSymbol())}`)
+                .fontSize(24)
+                .fontColor(this.detailColor())
+                .opacity(0.75)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+            }
+          }
+          .width('100%')
 
           Text(this.detailType())
             .fontSize(12)
@@ -519,19 +530,27 @@ export struct SoundPracticeView {
       Column({ space: 16 }) {
         Column({ space: 8 }) {
           Row({ space: 10 }) {
-            Text(displayPhoneme(this.currentSymbol()))
-              .fontSize(phonemeFontSize(this.currentSymbol(), 48))
-              .fontWeight(FontWeight.Bold)
-              .fontColor(this.detailColor())
-              .decoration({
-                type: this.answered ? TextDecorationType.Underline : TextDecorationType.None,
-                color: this.detailColor()
-              })
-              .onClick(() => {
-                if (this.answered) {
-                  this.showDetail = true;
-                }
-              })
+            Column({ space: 2 }) {
+              Text(displayPhoneme(this.currentSymbol()))
+                .fontSize(phonemeFontSize(this.currentSymbol(), 48))
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.detailColor())
+                .decoration({
+                  type: this.answered ? TextDecorationType.Underline : TextDecorationType.None,
+                  color: this.detailColor()
+                })
+                .onClick(() => {
+                  if (this.answered) {
+                    this.showDetail = true;
+                  }
+                })
+              if (phonemeUkText(this.currentSymbol()).length > 0) {
+                Text(`${this.t('UK', '英')} ${phonemeUkText(this.currentSymbol())}`)
+                  .fontSize(18)
+                  .fontColor(this.detailColor())
+                  .opacity(0.75)
+              }
+            }
             SpeakerButton({
               canPlay: this.canListen(),
               onTap: () => this.speakQuestion()

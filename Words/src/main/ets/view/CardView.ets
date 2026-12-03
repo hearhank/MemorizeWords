@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
-  phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
 import { userLibraries, findEntry } from '../logic/Scheduler';
@@ -794,11 +794,19 @@ export struct CardView {
 
       Stack({ alignContent: Alignment.TopEnd }) {
         Row({ space: 8 }) {
-          Text(displayPhoneme(this.cardKey))
-            .fontSize(phonemeFontSize(this.cardKey, 64))
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.typeColor())
-            .onClick(() => this.listenSound())
+          Column({ space: 2 }) {
+            Text(displayPhoneme(this.cardKey))
+              .fontSize(phonemeFontSize(this.cardKey, 64))
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.typeColor())
+              .onClick(() => this.listenSound())
+            if (phonemeUkText(this.cardKey).length > 0) {
+              Text(`${this.t('UK', '英')} ${phonemeUkText(this.cardKey)}`)
+                .fontSize(20)
+                .fontColor(this.typeColor())
+                .opacity(0.75)
+            }
+          }
         }
         .width('100%')
         .justifyContent(FlexAlign.Center)

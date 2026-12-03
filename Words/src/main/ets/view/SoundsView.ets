@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
-  phonemeGroupColor } from '../data/PhonemeData';
+  phonemeGroupColor, phonemeUkText } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
@@ -134,13 +134,24 @@ export struct SoundsView {
               ForEach(this.groupItems(group), (info: PhonemeInfo) => {
                 GridItem() {
                   Column({ space: 2 }) {
-                    Text(displayPhoneme(info.symbol))
-                      .fontSize(21)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor(this.groupColor(info.group))
-                      .textAlign(TextAlign.Center)
-                      .maxLines(2)
-                      .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
+                    Row({ space: 3 }) {
+                      Text(displayPhoneme(info.symbol))
+                        .fontSize(21)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor(this.groupColor(info.group))
+                        .textAlign(TextAlign.Center)
+                        .maxLines(2)
+                        .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
+                      if (phonemeUkText(info.symbol).length > 0) {
+                        Text(phonemeUkText(info.symbol))
+                          .fontSize(10)
+                          .fontColor(this.groupColor(info.group))
+                          .opacity(0.75)
+                          .maxLines(1)
+                      }
+                    }
+                    .width('100%')
+                    .justifyContent(FlexAlign.Center)
                     Text(this.statusText(info.symbol))
                       .fontSize(10)
                       .fontColor(this.statusColor(info.symbol))

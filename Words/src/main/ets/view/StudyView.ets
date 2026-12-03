@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { ItemKind, ipaFor, normWord, recallSecondsOf, todayKey } from '../model/Models';
-import { canPlayPhoneme } from '../data/PhonemeData';
+import { canPlayPhoneme, phonemeUkText } from '../data/PhonemeData';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
@@ -437,17 +437,24 @@ export struct StudyView {
                       }
                     })
                   } else {
-                    Text(this.cardWord)
-                      .fontSize(42)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor(Palette.ink)
-                      .height(60)
-                      .lineHeight(60)
-                      .maxLines(1)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                      .constraintSize({ maxWidth: '100%' })
-                      .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
-                      .onClick(() => this.onOpenPhoneme(this.cardKey))
+                    Column({ space: 2 }) {
+                      Text(this.cardWord)
+                        .fontSize(42)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor(Palette.ink)
+                        .height(60)
+                        .lineHeight(60)
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .constraintSize({ maxWidth: '100%' })
+                        .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                        .onClick(() => this.onOpenPhoneme(this.cardKey))
+                      if (phonemeUkText(this.cardKey).length > 0) {
+                        Text(`${this.t('UK', '英')} ${phonemeUkText(this.cardKey)}`)
+                          .fontSize(16)
+                          .fontColor(Palette.sub)
+                      }
+                    }
                   }
                 }
                 .width('100%')

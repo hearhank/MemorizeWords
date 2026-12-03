@@ -156,6 +156,21 @@ export function displayPhoneme(symbol: string): string {
   return `/${symbolUsOf(symbol)}/`;
 }
 
+// 英式（DJ）写法：只登记与美式写法真的不同的音。
+// ɑ 在英式里分两个音（car 的 ɑː 与 hot 的 ɒ），美式都用 ɑ，因此两个都标出来。
+// ɚ 是美式卷舌，英式记作 ə。
+const UK_SYMBOLS: Map<string, string> = new Map<string, string>([
+  ['iː', '/iː/'], ['ɔː', '/ɔː/'], ['uː', '/uː/'], ['ɑː', '/ɑː/ /ɒ/'],
+  ['ɜː', '/ɜː/'], ['e', '/e/'], ['əʊ', '/əʊ/'],
+  ['ɪə', '/ɪə/'], ['eə', '/eə/'], ['ʊə', '/ʊə/'], ['ɚ', '/ə/']
+]);
+
+// 英式写法，展示串；没有差异的音返回空串
+export function phonemeUkText(symbol: string): string {
+  const item = UK_SYMBOLS.get(symbol);
+  return item === undefined ? '' : item;
+}
+
 // 把词典里的任意音标写法归一成内部音标，再按美式写法输出。
 // 界面直接打印原始 ipa 会出现 /kloz/、/o/ 这类与音标表不一致的写法
 export function displayIpa(ipa: string): string {
