@@ -22,21 +22,20 @@ export struct IpaLine {
   }
 
   // 固定高度 + 双向居中：不靠基线对齐，长短音标块才能齐平
-  // 字号与高度向字母块（WordLine 展开态 34）对齐
   @Builder
   chip(text: string, symbol: string) {
     Column() {
       Text(text)
-        .fontSize(34)
+        .fontSize(20)
         .fontWeight(FontWeight.Medium)
         .fontColor(phonemeTypeColorFor(symbol))
         .textAlign(TextAlign.Center)
     }
-    .height(48)
-    .constraintSize({ minWidth: 48 })
-    .padding({ left: 8, right: 8 })
+    .height(40)
+    .constraintSize({ minWidth: 40 })
+    .padding({ left: 6, right: 6 })
     .margin({ left: 2, right: 2, top: 2, bottom: 2 })
-    .borderRadius(12)
+    .borderRadius(10)
     .backgroundColor(phonemeTypeBgFor(symbol))
     .justifyContent(FlexAlign.Center)
     .onClick(() => this.onOpenPhoneme(symbol))
@@ -47,10 +46,10 @@ export struct IpaLine {
   mark(text: string) {
     Column() {
       Text(text)
-        .fontSize(34)
+        .fontSize(20)
         .fontColor(Palette.sub)
     }
-    .height(48)
+    .height(40)
     .justifyContent(FlexAlign.Center)
     .margin({ left: 1, right: 1 })
   }

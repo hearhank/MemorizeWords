@@ -5,8 +5,8 @@ import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayIpa, displayPhoneme, phon
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
-// 音标瓦片尺寸：四列布局的高度按行数算
-const TILE_HEIGHT: number = 64;
+// 瓦片尺寸：音标格与字母格共用一套，四列布局的高度按行数算
+const TILE_HEIGHT: number = 56;
 const TILE_GAP: number = 8;
 
 @Component
@@ -58,6 +58,11 @@ export struct SoundsView {
   private groupGridHeight(group: string): number {
     const count = this.groupItems(group).length;
     const rows = Math.max(1, Math.ceil(count / 4));
+    return rows * TILE_HEIGHT + (rows - 1) * TILE_GAP;
+  }
+
+  private letterGridHeight(): number {
+    const rows = Math.ceil(ALPHABET.length / 4);
     return rows * TILE_HEIGHT + (rows - 1) * TILE_GAP;
   }
 
@@ -126,7 +131,7 @@ export struct SoundsView {
                       .fontColor(this.statusColor(info.symbol))
                   }
                   .width('100%')
-                  .height(64)
+                  .height(TILE_HEIGHT)
                   .justifyContent(FlexAlign.Center)
                   .backgroundColor(this.groupBg(info.group))
                   .borderRadius(14)
@@ -136,8 +141,8 @@ export struct SoundsView {
               }, (info: PhonemeInfo) => info.symbol)
             }
             .columnsTemplate('1fr 1fr 1fr 1fr')
-            .columnsGap(8)
-            .rowsGap(8)
+            .columnsGap(TILE_GAP)
+            .rowsGap(TILE_GAP)
             .height(this.groupGridHeight(group))
             .width('100%')
             .scrollBar(BarState.Off)
@@ -147,31 +152,38 @@ export struct SoundsView {
 
         Column({ space: 10 }) {
           SectionTitle({ title: this.t('Letters', '字母') })
-          Flex({ wrap: FlexWrap.Wrap }) {
+          // 与音标格同一套栅格：四列等宽、同高、同圆角，两块区域尺寸一致
+          Grid() {
             ForEach(ALPHABET, (item: LetterInfo) => {
-              Column({ space: 2 }) {
-                Text(item.letter)
-                  .fontSize(21)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(Palette.ink)
-                if (this.letterIpaText(item.letter).length > 0) {
-                  Text(this.letterIpaText(item.letter))
-                    .fontSize(10)
-                    .fontColor(Palette.sub)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+              GridItem() {
+                Column({ space: 2 }) {
+                  Text(item.letter)
+                    .fontSize(21)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Palette.ink)
+                  if (this.letterIpaText(item.letter).length > 0) {
+                    Text(this.letterIpaText(item.letter))
+                      .fontSize(10)
+                      .fontColor(Palette.sub)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  }
                 }
+                .width('100%')
+                .height(TILE_HEIGHT)
+                .justifyContent(FlexAlign.Center)
+                .backgroundColor(Palette.chipBg)
+                .borderRadius(14)
+                .onClick(() => this.onOpenLetter(item.letter))
               }
-              .width(54)
-              .height(56)
-              .justifyContent(FlexAlign.Center)
-              .backgroundColor(Palette.chipBg)
-              .borderRadius(14)
-              .margin({ right: 5, bottom: 5 })
-              .onClick(() => this.onOpenLetter(item.letter))
             }, (item: LetterInfo) => item.letter)
           }
+          .columnsTemplate('1fr 1fr 1fr 1fr')
+          .columnsGap(TILE_GAP)
+          .rowsGap(TILE_GAP)
+          .height(this.letterGridHeight())
           .width('100%')
+          .scrollBar(BarState.Off)
         }
         .width('100%')
 
