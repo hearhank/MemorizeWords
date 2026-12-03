@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { letterEntry, letterNameForPhoneme } from '../data/AlphabetData';
+import { letterEntry } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
   phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
@@ -279,6 +279,22 @@ export struct CardView {
     return info ? info.description : '';
   }
 
+  // 固定例词：「as in fish」里的那个词，也是喇叭读的词
+  private fixedWord(): string {
+    return phonemeSampleWord(this.cardKey);
+  }
+
+  // 把「as in fish」拆成前缀 + 可点的固定例词
+  private descriptionPrefix(): string {
+    const full = this.descriptionText();
+    const word = this.fixedWord();
+    if (word.length === 0) {
+      return full;
+    }
+    const at = full.lastIndexOf(word);
+    return at > 0 ? full.substring(0, at) : full;
+  }
+
   // 具体发音类型：短元音、爆破音、摩擦音等（音标内容保持英文）
   private typeLabel(): string {
     const info = this.phoneme();
@@ -298,11 +314,6 @@ export struct CardView {
   private spellings(): string[] {
     const info = this.phoneme();
     return info ? info.spellings : [];
-  }
-
-  // 该音标恰好是某个字母的读音时（如 /eɪ/ 是 A），在音标卡上显示这个字母
-  private letterName(): string {
-    return this.isSoundCard() ? letterNameForPhoneme(this.cardKey) : '';
   }
 
   // 单词的毕业行：未学过时为空
@@ -774,14 +785,6 @@ export struct CardView {
             .fontWeight(FontWeight.Bold)
             .fontColor(this.typeColor())
             .onClick(() => this.listenSound())
-          // 音标与字母同音时，字母贴在音标右下角
-          if (this.letterName().length > 0) {
-            Text(`${this.letterName()} ${this.letterName().toLowerCase()}`)
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(this.typeColor())
-              .margin({ bottom: 12 })
-          }
         }
         .width('100%')
         .justifyContent(FlexAlign.Center)
@@ -789,11 +792,20 @@ export struct CardView {
       }
       .width('100%')
 
-      Text(this.descriptionText())
-        .fontSize(14)
-        .fontColor(Palette.sub)
-        .textAlign(TextAlign.Center)
-        .width('100%')
+      Row() {
+        if (this.descriptionPrefix().length > 0) {
+          Text(this.descriptionPrefix())
+            .fontSize(14)
+            .fontColor(Palette.sub)
+        }
+        Text(this.fixedWord())
+          .fontSize(14)
+          .fontColor(Palette.primary)
+          .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+          .onClick(() => this.onOpenWord(this.fixedWord()))
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
 
       if (this.spellings().length > 0) {
         Column({ space: 6 }) {

@@ -80,15 +80,3 @@ export function letterIpa(letter: string, accent: string): string {
   }
   return accent === 'us' && info.ipaUs.length > 0 ? info.ipaUs : info.ipa;
 }
-
-// 字母名称恰好等于单个音标的字母（如 A 读 /eɪ/），音标详情卡会显示该字母
-const LETTER_NAME_SOUNDS: string[][] = [['A', 'eɪ'], ['E', 'iː'], ['I', 'aɪ'], ['O', 'əʊ'], ['R', 'ɑː']];
-
-export function letterNameForPhoneme(symbol: string): string {
-  for (const item of LETTER_NAME_SOUNDS) {
-    if (item[1] === symbol) {
-      return item[0];
-    }
-  }
-  return '';
-}
