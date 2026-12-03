@@ -1,12 +1,16 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
   phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
-import { SessionCard, ipaFor, normWord } from '../model/Models';
+import { DictEntry, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
+import { indexExampleWords, indexWordPool, isExampleWord } from '../logic/PhonemeIndex';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr, isChinese } from '../common/I18n';
+
+// 干扰项取词典时的扫描上限：containsPhoneme 要拆音标串，不能全量扫
+const DISTRACTOR_SCAN_LIMIT: number = 60;
 
 function shufflePractice(items: string[]): string[] {
   const copy = items.slice();
@@ -157,6 +161,22 @@ export struct SoundPracticeView {
     return this.store.phonemeExamples(user.id, this.currentSymbol());
   }
 
+  private acceptDistractor(entry: DictEntry, correct: string, allowUsed: boolean,
+    distractors: string[]): boolean {
+    if (this.hasSessionPhoneme(entry.ipa) || normWord(entry.word) === normWord(correct)) {
+      return false;
+    }
+    if (!allowUsed && this.isUsed(entry.word)) {
+      return false;
+    }
+    for (const added of distractors) {
+      if (normWord(added) === normWord(entry.word)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private buildQuestion(): void {
     const examples = this.examples();
     if (examples.length === 0) {
@@ -173,31 +193,43 @@ export struct SoundPracticeView {
     const pool = fresh.length > 0 ? fresh : examples;
     const correct = pool[Math.floor(Math.random() * pool.length)].word;
     const distractors: string[] = [];
-    const collect = (allowUsed: boolean): void => {
-      for (const entry of this.store.state.dictionary) {
-        if (distractors.length >= 3) {
+    const collect = (allowUsed: boolean, fromPool: boolean): void => {
+      let scanned = 0;
+      // 干扰项优先用索引词池（教材级简单词），凑不满再扫词典
+      const pool: string[] = fromPool ? indexWordPool(this.store.state.dictionary) : [];
+      const source: DictEntry[] = this.store.state.dictionary;
+      while (distractors.length < 3 && scanned < DISTRACTOR_SCAN_LIMIT) {
+        if (pool.length > 0) {
+          const key = pool[Math.floor(Math.random() * pool.length)];
+          const found = findEntry(this.store.state, key);
+          if (found === undefined) {
+            scanned += 1;
+            continue;
+          }
+          scanned += 1;
+          if (!this.acceptDistractor(found, correct, allowUsed, distractors)) {
+            continue;
+          }
+          distractors.push(found.word);
+          continue;
+        }
+        if (source.length === 0) {
           break;
         }
-        if (this.hasSessionPhoneme(entry.ipa) || normWord(entry.word) === normWord(correct)) {
+        const entry = source[Math.floor(Math.random() * source.length)];
+        scanned += 1;
+        if (!isExampleWord(entry.word)) {
           continue;
         }
-        if (!allowUsed && this.isUsed(entry.word)) {
+        if (!this.acceptDistractor(entry, correct, allowUsed, distractors)) {
           continue;
         }
-        let exists = false;
-        for (const added of distractors) {
-          if (normWord(added) === normWord(entry.word)) {
-            exists = true;
-          }
-        }
-        if (!exists) {
-          distractors.push(entry.word);
-        }
+        distractors.push(entry.word);
       }
     };
-    collect(false);
+    collect(false, true);
     if (distractors.length < 3) {
-      collect(true);
+      collect(true, false);
     }
     const all: string[] = [correct];
     for (const word of distractors) {

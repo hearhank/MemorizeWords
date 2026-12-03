@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { DictionaryImportResult } from '../logic/DictionaryCsv';
 import {
   AppMessage,
@@ -22,6 +23,11 @@ import {
 import { seedDictionary } from '../data/SeedData';
 import { pinId, pinTargets } from '../logic/Pins';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
+import {
+  PhonemeIndex,
+  installPhonemeIndex,
+  parsePhonemeIndexAsset
+} from '../logic/PhonemeIndex';
 import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import { consolidationDoneCount } from '../logic/Consolidation';
 import { AppDatabase } from './AppDatabase';
@@ -73,6 +79,9 @@ export type ImportReport = LibraryImportReport;
 
 export type BackupPreview = BackupStorePreview;
 
+// 音标例词索引：构建期生成的随包资产
+const PHONEME_INDEX_FILE: string = 'phoneme_index.json';
+
 export class AppStore implements StoreHost, ReminderContext {
   private static instance: AppStore | null = null;
 
@@ -97,6 +106,8 @@ export class AppStore implements StoreHost, ReminderContext {
   lastStudyWords: string[] = [];
   lastStudySounds: string[] = [];
   private initialized: boolean = false;
+  // 音标索引只构建一次；词典变更后由下一次启动重建
+  private phonemeIndexStarted: boolean = false;
   // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
   private db: AppDatabase = new AppDatabase();
   private dictionaryStore: DictionaryStore = new DictionaryStore(this);
@@ -199,6 +210,41 @@ export class AppStore implements StoreHost, ReminderContext {
     // 状态就绪后再接异常上报，避免初始化期间的失败触发空状态写盘
     setErrorSink((scope: string, code: string, detail: string) =>
       this.messageStore.reportError(scope, code, detail));
+    this.warmPhonemeIndex();
+  }
+
+  // 音标例词索引是构建期产物（scripts/build-phoneme-index.py 扫随包词典生成），
+  // 运行时只需读 40 KB JSON；每个音标第一次用到时再做一次精确校验并缓存
+  private warmPhonemeIndex(): void {
+    const entries = this.state.dictionary;
+    if (entries.length === 0 || this.phonemeIndexStarted) {
+      return;
+    }
+    this.phonemeIndexStarted = true;
+    try {
+      const raw = this.readRawFile(PHONEME_INDEX_FILE);
+      const index = parsePhonemeIndexAsset(raw);
+      if (index === null) {
+        this.reportError('phoneme-index', 'asset-missing', String(raw.length));
+        return;
+      }
+      installPhonemeIndex(entries, index);
+    } catch (error) {
+      this.reportError('phoneme-index', 'load-failed', String(error));
+    }
+  }
+
+  private readRawFile(file: string): string {
+    const context = this.context;
+    if (context === null) {
+      return '';
+    }
+    try {
+      const bytes = context.resourceManager.getRawFileContentSync(file);
+      return util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+    } catch (error) {
+      return '';
+    }
   }
 
   // 把当前进度同步给桌面卡片；每张卡按绑定用户取快照，未绑定时跟随当前用户

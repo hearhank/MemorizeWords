@@ -27,6 +27,7 @@ import {
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, usDisplayHasSymbol, ipaPhonemes } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { dictionaryIndexFor } from './DictionaryIndex';
+import { wordsForSymbol, indexWordPool } from './PhonemeIndex';
 import { frozenKeys } from './SpecMark';
 import { wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
@@ -1058,12 +1059,36 @@ export function ipaSourceOf(state: AppState): IpaSource {
 // 音标练习：播放音标，从选项中选出含有该音标的单词
 // 找满这么多个候选就停
 const SOUND_CANDIDATES: number = 8;
-// 音标判定要拆整条音标串（约 35 条正则 + 词素切分），扫完整本词典（6 万词）
-// 在主线程上会卡 6 秒以上（appfreeze THREAD_BLOCK_6S）。
-// 库内随机抽这么多个词，够凑选项就够用
-const SOUND_SCAN_LIMIT: number = 300;
-// 库里凑不出候选时才抽样整本词典，抽样次数同样必须封顶
-const SOUND_SAMPLE_TRIES: number = 400;
+// 音标判定要拆整条音标串（约 35 条正则 + 词素切分），单次公测约 0.3~1ms，
+// 扫完整本词典（6 万词）在主线程上要几十秒（appfreeze THREAD_BLOCK_6S）。
+// 下面三个上限把单次出题钉在数十毫秒内；索引就绪后这些降级路径基本不会走到
+const SOUND_SCAN_LIMIT: number = 120;
+const SOUND_SAMPLE_TRIES: number = 80;
+// 干扰项先用用户词库；库内凑不满时才扫词典，同样封顶
+const DISTRACTOR_SCAN_LIMIT: number = 60;
+
+// 索引就绪时直接用预建好的例词，随机取一批避免每次出题都是同样那几个最简单的词
+function indexedSoundWords(state: AppState, symbol: string): string[] {
+  const words = wordsForSymbol(state.dictionary, symbol);
+  if (words.length === 0) {
+    return [];
+  }
+  if (words.length <= SOUND_CANDIDATES) {
+    return words;
+  }
+  const picked: string[] = [];
+  const seen: Set<number> = new Set<number>();
+  const tries = SOUND_CANDIDATES * 4;
+  for (let i = 0; i < tries && picked.length < SOUND_CANDIDATES; i++) {
+    const at = Math.floor(Math.random() * words.length);
+    if (seen.has(at)) {
+      continue;
+    }
+    seen.add(at);
+    picked.push(words[at]);
+  }
+  return picked;
+}
 
 export function buildSoundQuestion(state: AppState, userId: string, symbol: string): QuizQuestion | null {
   const candidates: string[] = [];
@@ -1082,26 +1107,29 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
     }
     return usDisplayHasSymbol(entry.ipa, entry.ipaUs, symbol);
   };
-  // 优先从用户自己的词库取选项：随机抽样而不是从头扫，避免选项永远来自第一个单元
-  const collect = (): void => {
-    const spellings: string[] = [];
-    for (const library of userLibraries(state, userId)) {
-      for (const unit of library.units) {
-        for (const spelling of unit.words) {
-          spellings.push(spelling);
-        }
+  const libraryKeys: string[] = [];
+  for (const library of userLibraries(state, userId)) {
+    for (const unit of library.units) {
+      for (const spelling of unit.words) {
+        libraryKeys.push(spelling);
       }
     }
-    if (spellings.length === 0) {
-      return;
+  }
+  for (const word of indexedSoundWords(state, symbol)) {
+    const key = normWord(word);
+    if (!candidates.includes(key)) {
+      candidates.push(key);
     }
+  }
+  // 索引没就绪（或这个音标在索引里没词）时才走库内抽样
+  if (candidates.length === 0 && libraryKeys.length > 0) {
     const seen = new Set<string>();
-    const tries = Math.min(spellings.length, SOUND_SCAN_LIMIT);
+    const tries = Math.min(libraryKeys.length, SOUND_SCAN_LIMIT);
     for (let i = 0; i < tries; i++) {
       if (candidates.length >= SOUND_CANDIDATES) {
-        return;
+        break;
       }
-      const key = normWord(spellings[Math.floor(Math.random() * spellings.length)]);
+      const key = normWord(libraryKeys[Math.floor(Math.random() * libraryKeys.length)]);
       if (seen.has(key)) {
         continue;
       }
@@ -1111,19 +1139,18 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
         candidates.push(key);
       }
     }
-  };
-  collect();
+  }
   if (candidates.length === 0) {
     const total = state.dictionary.length;
     for (let tries = 0; tries < SOUND_SAMPLE_TRIES && total > 0; tries++) {
       if (candidates.length >= SOUND_CANDIDATES) {
         break;
       }
-      const index = Math.floor(Math.random() * total);
-      if (index >= total) {
+      const at = Math.floor(Math.random() * total);
+      if (at >= total) {
         continue;
       }
-      const entry: DictEntry = state.dictionary[index];
+      const entry: DictEntry = state.dictionary[at];
       const key = normWord(entry.word);
       if (candidates.includes(key)) {
         continue;
@@ -1152,16 +1179,65 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
     return null;
   }
   const correctKey = normWord(correctEntry.word);
+  // 干扰项优先用用户自己词库里不含这个音标的词，避免选项全是词典里的生词
   const distractors: string[] = [];
-  for (const entry of state.dictionary) {
-    if (distractors.length >= 3) {
-      break;
+  const seenDistractor: Set<string> = new Set<string>();
+  seenDistractor.add(correctKey);
+  if (libraryKeys.length > 0) {
+    const tries = Math.min(libraryKeys.length, SOUND_SCAN_LIMIT);
+    for (let i = 0; i < tries; i++) {
+      if (distractors.length >= 3) {
+        break;
+      }
+      const key = normWord(libraryKeys[Math.floor(Math.random() * libraryKeys.length)]);
+      if (seenDistractor.has(key)) {
+        continue;
+      }
+      seenDistractor.add(key);
+      const entry = findEntry(state, key);
+      if (entry === undefined || hasSymbol(entry)) {
+        continue;
+      }
+      distractors.push(entry.word);
     }
-    const key = normWord(entry.word);
-    if (key === correctKey || hasSymbol(entry)) {
-      continue;
+  }
+  if (distractors.length < 3) {
+    // 再退到索引词池：教材级别的简单词，不会出现词典开头的说明性短语
+    const pool = indexWordPool(state.dictionary);
+    if (pool.length > 0) {
+      const tries = Math.min(pool.length, DISTRACTOR_SCAN_LIMIT * 2);
+      for (let i = 0; i < tries; i++) {
+        if (distractors.length >= 3) {
+          break;
+        }
+        const key = normWord(pool[Math.floor(Math.random() * pool.length)]);
+        if (seenDistractor.has(key)) {
+          continue;
+        }
+        seenDistractor.add(key);
+        const entry = findEntry(state, key);
+        if (entry === undefined || hasSymbol(entry)) {
+          continue;
+        }
+        distractors.push(entry.word);
+      }
     }
-    if (!distractors.includes(entry.word)) {
+  }
+  if (distractors.length < 3) {
+    let scanned = 0;
+    for (const entry of state.dictionary) {
+      if (distractors.length >= 3 || scanned >= DISTRACTOR_SCAN_LIMIT) {
+        break;
+      }
+      scanned += 1;
+      const key = normWord(entry.word);
+      if (seenDistractor.has(key)) {
+        continue;
+      }
+      seenDistractor.add(key);
+      if (hasSymbol(entry)) {
+        continue;
+      }
       distractors.push(entry.word);
     }
   }

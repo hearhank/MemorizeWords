@@ -45,6 +45,7 @@ import importNameTest from './ImportName.test';
 import ipaDisplayTest from './IpaDisplay.test';
 import phonemeAlignTest from './PhonemeAlign.test';
 import specMarkTest from './SpecMark.test';
+import phonemeIndexTest from './PhonemeIndex.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -94,4 +95,5 @@ export default function testsuite() {
   ipaDisplayTest();
   phonemeAlignTest();
   specMarkTest();
+  phonemeIndexTest();
 }

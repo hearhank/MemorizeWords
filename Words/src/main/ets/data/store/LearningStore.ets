@@ -108,6 +108,7 @@ import {
 } from '../../logic/SessionResume';
 import { StoreHost } from './StoreHost';
 import { awaitsRetry, requeueAfterWrong } from '../../logic/QuizQueue';
+import { indexExampleWords, isExampleWord } from '../../logic/PhonemeIndex';
 
 // 巩固链同时挂在系统通知层的上限：给最近的几轮留位，避免撞上单应用提醒配额
 const MAX_CHAIN_REMINDERS: number = 6;
@@ -125,21 +126,9 @@ function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
 
 // 例词只取小写普通单词：跳过 "(be) bound to (do)"、"Alan Turing"
 // 这类说明性短语与专有名词，它们在字母序里永远排在最前面
-function isExampleWord(word: string): boolean {
-  if (word.length < 2 || word.length > 20) {
-    return false;
-  }
-  for (let i = 0; i < word.length; i++) {
-    const code = word.charCodeAt(i);
-    if (code === 45 || code === 39) {
-      continue;
-    }
-    if (code < 97 || code > 122) {
-      return false;
-    }
-  }
-  return true;
-}
+
+// 词典井底取例词时的扫描上限：hasSymbol 要把整条音标串拆一遍，不能全量扫
+const EXAMPLE_SCAN_LIMIT: number = 60;
 
 // 学习与练习域：会话/题目状态机、快照恢复、结算
 export class LearningStore {
@@ -1626,6 +1615,20 @@ export class LearningStore {
   }
 
   phonemeExamples(userId: string, symbol: string): SessionCard[] {
+    // 索引就绪时直接取预建好的例词：比逐条扫词典快，词也更简单
+    const indexed = indexExampleWords(this.host.state.dictionary, symbol, 5);
+    if (indexed.length > 0) {
+      const cards: SessionCard[] = [];
+      for (const word of indexed) {
+        const entry = findEntry(this.host.state, word);
+        if (entry) {
+          cards.push(this.toExample(entry));
+        }
+      }
+      if (cards.length > 0) {
+        return cards;
+      }
+    }
     const libraryKeys: string[] = [];
     for (const library of userLibraries(this.host.state, userId)) {
       for (const unit of library.units) {
@@ -1648,10 +1651,13 @@ export class LearningStore {
         result.push(this.toExample(entry));
       }
     }
+    // 词典兜底要封顶：hasSymbol 要把整条音标串拆一遍，扫完 6 万词会卡死主线程
+    let scanned = 0;
     for (const entry of this.host.state.dictionary) {
-      if (result.length >= 5) {
+      if (result.length >= 5 || scanned >= EXAMPLE_SCAN_LIMIT) {
         break;
       }
+      scanned += 1;
       if (!isExampleWord(entry.word)) {
         continue;
       }

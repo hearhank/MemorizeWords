@@ -45,6 +45,7 @@ import {
   ipaSourceOf
 } from '../main/ets/logic/Scheduler';
 import { wordHasPhoneme } from '../main/ets/logic/PhonemeSplit';
+import { buildPhonemeIndex, clearPhonemeIndex, installPhonemeIndex } from '../main/ets/logic/PhonemeIndex';
 import { wordPieces } from '../main/ets/logic/PhonemeAlign';
 
 function blankCount(masked: string): number {
@@ -198,13 +199,13 @@ export default function schedulerTest() {
     });
 
     // 越接近真实词典规模，越能卡住“又改回全量扫描”的回归。
-    // 用相对断言而不只看绝对毫秒数：模拟器快慢不同，但“不该扫整本词典”这件事不变。
+    // 词典压到 6000 词：全量扫描在这里已经要几秒，而正确实现只有几十毫秒
     it('sound_question_never_scans_the_whole_dictionary', 0, () => {
       const state = baseState();
       const entries: DictEntry[] = [];
-      for (let i = 0; i < 60000; i++) {
+      for (let i = 0; i < 6000; i++) {
         // 每条的 ipa 都不同，否则会命中 ipaPhonemes 缓存，测不出真实开销
-        const ipa = `/kənˌɡrætʃuˈleɪʃən/${i}/`;
+        const ipa = `/ˈkærəktər${i}/`;
         const filler: DictEntry = {
           word: `w${i}`, ipa: ipa, ipaUs: ipa, pos: 'n.', meaning: `m${i}`,
           meaningCn: '', example: '', builtin: true
@@ -222,18 +223,41 @@ export default function schedulerTest() {
       const question = buildSoundQuestion(state, 'c1', 'ʒ');
       const elapsed = Date.now() - started;
       expect(question === null).assertFalse();
-      expect(elapsed).assertLess(500);
+      expect(elapsed).assertLess(200);
       const source = ipaSourceOf(state);
-      const scanStarted = Date.now();
       let hits = 0;
       for (const entry of state.dictionary) {
         if (wordHasPhoneme(entry.word, entry.ipa, 'ʒ', source)) {
           hits += 1;
         }
       }
-      const scanMs = Date.now() - scanStarted;
       expect(hits).assertEqual(1);
-      expect(elapsed * 5).assertLess(scanMs);
+    });
+
+    // 索引就绪后，正确选项必须来自索引：不再拿整本词典乱抽生词
+    it('sound_question_prefers_indexed_words', 0, () => {
+      const state = baseState();
+      const noise: DictEntry[] = [];
+      for (let i = 0; i < 200; i++) {
+        const item: DictEntry = {
+          word: `noise${i}`, ipa: '/nɔɪz/', ipaUs: '/nɔɪz/', pos: 'n.', meaning: `m${i}`,
+          meaningCn: '', example: '', builtin: true
+        };
+        noise.push(item);
+      }
+      const measured: DictEntry = {
+        word: 'measure', ipa: '/ˈmeʒə/', ipaUs: '/ˈmeʒər/', pos: 'v.', meaning: 'to gauge',
+        meaningCn: '', example: '', builtin: true
+      };
+      state.dictionary = noise.concat([measured]);
+      installPhonemeIndex(state.dictionary, buildPhonemeIndex(state.dictionary));
+      const question = buildSoundQuestion(state, 'c1', 'ʒ');
+      clearPhonemeIndex();
+      expect(question === null).assertFalse();
+      if (question) {
+        expect(question.options[question.correctIndex]).assertEqual('measure');
+        expect(question.options.length).assertEqual(4);
+      }
     });
 
     it('complete_round_marks_today_done', 0, () => {
