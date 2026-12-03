@@ -34,7 +34,9 @@ accepted（2026-12-03）。取代 [0008](0008-phoneme-example-index.md) 里关�
 
 - 44 个录音以站点表序号命名（`audio/phoneme-01.mp3` … `phoneme-46.mp3`），
   由 `scripts/fetch-phoneme-audio.py` 下载，共约 920 KB
-- 旧的 48 个录音（`vowel-*` / `consonant-*` / `diphthong-*`）全部删除
+- 站点表里没有的 `tr / dr / ts / dz` 从 wxaiway 的音标表补（`audio/phoneme-tr.mp3` 等，
+  静态文件且无需鉴权），共约 24 KB；至此 48 个音全部有单音录音
+- 旧 48 段录音（`vowel-*` / `consonant-*` / `diphthong-*`）全部删除
 - 播放链路不变：`PhonemeAudio.play()` 直接从 rawfile 取文件，`canPlayPhoneme()` 决定按钮是否可点
 
 ## 三、不再用 TTS 读例词

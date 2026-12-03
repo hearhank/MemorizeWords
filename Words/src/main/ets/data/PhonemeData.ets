@@ -315,18 +315,18 @@ const PHONEME_AUDIO: PhonemeAudioItem[] = [
 ];
 
 // 站点音标表没有 tr / dr / ts / dz 的单音示范（它的 api/audio 要登录令牌），
-// 这四个音改用它们的固定例词录音，录音里就含这个音，且与「as in X」一致
-const PHONEME_CLIP_FALLBACK: Map<string, string> = new Map<string, string>([
-  ['tr', 'words/tree-us.mp3'],
-  ['dr', 'words/draw-us.mp3'],
-  ['ts', 'words/cats-us.mp3'],
-  ['dz', 'words/beds-us.mp3']
+// 这四段从 wxaiway 的音标表补，静态文件无需鉴权
+const PHONEME_CLIP_EXTRA: Map<string, string> = new Map<string, string>([
+  ['tr', 'audio/phoneme-tr.mp3'],
+  ['dr', 'audio/phoneme-dr.mp3'],
+  ['ts', 'audio/phoneme-ts.mp3'],
+  ['dz', 'audio/phoneme-dz.mp3']
 ]);
 
 export function phonemeAudioFile(symbol: string): string {
-  const fallback = PHONEME_CLIP_FALLBACK.get(symbol);
-  if (fallback !== undefined) {
-    return fallback;
+  const extra = PHONEME_CLIP_EXTRA.get(symbol);
+  if (extra !== undefined) {
+    return extra;
   }
   const item = PHONEME_AUDIO.find((p: PhonemeAudioItem) => p.symbol === symbol);
   return item ? `audio/${item.file}.mp3` : '';

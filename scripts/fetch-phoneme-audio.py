@@ -25,6 +25,12 @@ OUT_DIR = os.path.join(ROOT, 'Words', 'src', 'main', 'resources', 'rawfile', 'au
 BASE = 'https://pronounceonline.com/mp3/usa_pronounce/%d.mp3'
 REFERER = 'https://pronounceonline.com/usa-pronounce/'
 
+# 站点表里没有的四个塞擦音，从 wxaiway 的音标表补：直接是静态 mp3，无需鉴权。
+# 文件按音标符号命名（audio/phoneme-tr.mp3），与另一套的序号命名区分开。
+WXAIWAY_BASE = 'https://wxaiway.com/ipa/audio/phoneme/%s.mp3'
+WXAIWAY_REFERER = 'https://wxaiway.com/ipa/'
+WXAIWAY_SYMBOLS = ['tr', 'dr', 'ts', 'dz']
+
 # 站点编号 -> 站点符号，按 /usa-pronounce/ 页面顺序
 SITE = [
     'i', 'ɪ', 'ə', 'ɛ', 'æ', 'ɑ', 'ɔ', 'u', 'ʊ', 'ʌ', 'ɝ', 'ɚ',
@@ -86,7 +92,29 @@ def main():
             number, len(data), ' '.join(wanted[number])))
         time.sleep(0.4)
 
-    print('files=%d fetched=%d skipped=%d bytes=%d' % (len(wanted), fetched, skipped, total))
+    for symbol in WXAIWAY_SYMBOLS:
+        path = os.path.join(OUT_DIR, 'phoneme-%s.mp3' % symbol)
+        if not force and os.path.exists(path) and os.path.getsize(path) > 1024:
+            skipped += 1
+            total += os.path.getsize(path)
+            continue
+        request = urllib.request.Request(WXAIWAY_BASE % symbol, headers={
+            'User-Agent': 'Mozilla/5.0',
+            'Referer': WXAIWAY_REFERER,
+        })
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = response.read()
+        if len(data) < 1024 or not data.startswith(b'ID3'):
+            print('bad payload for %s (%d bytes)' % (symbol, len(data)))
+            return 1
+        with open(path, 'wb') as handle:
+            handle.write(data)
+        total += len(data)
+        fetched += 1
+        print('phoneme-%s.mp3  %d bytes' % (symbol, len(data)))
+        time.sleep(0.4)
+
+    print('files=%d fetched=%d skipped=%d bytes=%d' % (len(wanted) + len(WXAIWAY_SYMBOLS), fetched, skipped, total))
     return 0
 
 

@@ -376,12 +376,12 @@ export default function phonemeTest() {
       expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-38.mp3');
     });
 
-    // tr / dr / ts / dz 没有单音示范，改播它们的固定例词录音
-    it('dropped_sounds_fall_back_to_their_example_word', 0, () => {
-      expect(phonemeAudioFile('tr')).assertEqual('words/tree-us.mp3');
-      expect(phonemeAudioFile('dr')).assertEqual('words/draw-us.mp3');
-      expect(phonemeAudioFile('ts')).assertEqual('words/cats-us.mp3');
-      expect(phonemeAudioFile('dz')).assertEqual('words/beds-us.mp3');
+    // tr / dr / ts / dz 的单音示范从 wxaiway 的音标表补
+    it('affricates_have_their_own_clip', 0, () => {
+      expect(phonemeAudioFile('tr')).assertEqual('audio/phoneme-tr.mp3');
+      expect(phonemeAudioFile('dr')).assertEqual('audio/phoneme-dr.mp3');
+      expect(phonemeAudioFile('ts')).assertEqual('audio/phoneme-ts.mp3');
+      expect(phonemeAudioFile('dz')).assertEqual('audio/phoneme-dz.mp3');
     });
 
     it('covers_every_sound_with_audio', 0, () => {
