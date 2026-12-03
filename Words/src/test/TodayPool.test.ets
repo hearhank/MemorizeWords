@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore, createEmptyState } from '../main/ets/model/Models';
+import { AppState, CardTarget, DayScore, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import { dayKeyOf, reviewPendingCount } from '../main/ets/logic/Scheduler';
 import { recordDayRound, tallyAttempt } from '../main/ets/logic/Score';
 import {
@@ -20,6 +20,7 @@ import {
   pendingProgressSpread,
   poolEntries,
   progressBucketIndex,
+  realProgressOf,
   sortEntries
 } from '../main/ets/logic/TodayPool';
 
@@ -268,6 +269,54 @@ export default function todayPoolTest() {
       expect(progressOf('one')).assertEqual(0.33);
       expect(progressOf('two')).assertEqual(0.66);
       expect(progressOf('three')).assertEqual(1);
+    });
+
+    // 真实进度：今天排进轮次的词为分母，今天作答过的为分子
+    it('real_progress_counts_words_practised_today', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      // 今天组卡写了 last_at 的三个词，只答了第一个
+      state.itemStates.push(item('a', DAY_START + 10, 0));
+      state.itemStates.push(item('b', DAY_START + 20, 0));
+      state.itemStates.push(item('c', DAY_START + 30, 0));
+      // 昨天排的词不算今天
+      state.itemStates.push(item('old', DAY_START - DAY_MS, 0));
+      state.dayScores.push({
+        userId: USER, day: day, kind: 'word', itemKey: 'a', type: 'meaning',
+        correct: 1, wrong: 0, settled: 0, roundIndex: 1
+      });
+      const first = realProgressOf(state, USER, day);
+      expect(first.total).assertEqual(3);
+      expect(first.covered).assertEqual(1);
+      expect(first.percent).assertEqual(33);
+      // 三个都答过 → 100%
+      state.dayScores.push({
+        userId: USER, day: day, kind: 'word', itemKey: 'b', type: 'meaning',
+        correct: 1, wrong: 0, settled: 0, roundIndex: 1
+      });
+      state.dayScores.push({
+        userId: USER, day: day, kind: 'word', itemKey: 'c', type: 'meaning',
+        correct: 1, wrong: 0, settled: 0, roundIndex: 1
+      });
+      expect(realProgressOf(state, USER, day).percent).assertEqual(100);
+      // 当天毕业的词 item_state 已删，靠毕业行的当日时间补回分母与分子
+      state.graduatedWords.push(graduated('g', DAY_START + 40, 0, 0, 0));
+      state.dayScores.push({
+        userId: USER, day: day, kind: 'word', itemKey: 'g', type: 'meaning',
+        correct: 1, wrong: 0, settled: 0, roundIndex: 1
+      });
+      const afterGraduate = realProgressOf(state, USER, day);
+      expect(afterGraduate.total).assertEqual(4);
+      expect(afterGraduate.percent).assertEqual(100);
+      // 今天抽查过的毕业词也算今天练过
+      state.graduatedWords.push(graduated('s', 0, DAY_START + 50, 0, 0));
+      const withSpot = realProgressOf(state, USER, day);
+      expect(withSpot.total).assertEqual(5);
+      expect(withSpot.percent).assertEqual(100);
+      // 空池子不能除零
+      const empty = realProgressOf(createEmptyState(), USER, day);
+      expect(empty.total).assertEqual(0);
+      expect(empty.percent).assertEqual(0);
     });
 
     it('sorts_by_last_seen_with_new_items_last', 0, () => {

@@ -72,6 +72,7 @@ export struct SettingsView {
   @State ttsVoices: TtsVoice[] = [];
   @State ttsPersonValue: number = 0;
   @State showMeaningCn: boolean = false;
+  @State realProgress: boolean = false;
   @State autoSpeak: boolean = true;
   @State resetUserConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
@@ -168,6 +169,7 @@ export struct SettingsView {
     this.libraryList = this.libraries();
     this.studyMode = this.store.settings().studyMode;
     this.showMeaningCn = this.store.settings().showMeaningCn;
+    this.realProgress = this.store.settings().realProgress === true;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.syncRoundSettings();
     this.ttsPersonValue = ttsPersonOf(this.store.activeUser());
@@ -244,6 +246,14 @@ export struct SettingsView {
     this.showMeaningCn = enabled;
     const next = this.store.settings();
     next.showMeaningCn = enabled;
+    this.saveSettings(next);
+  }
+
+  // 首页状态框改用圆环显示今天练过的词占比
+  private setRealProgress(enabled: boolean): void {
+    this.realProgress = enabled;
+    const next = this.store.settings();
+    next.realProgress = enabled;
     this.saveSettings(next);
   }
 
@@ -954,6 +964,32 @@ export struct SettingsView {
               Toggle({ type: ToggleType.Switch, isOn: this.showMeaningCn })
                 .onChange((isOn: boolean) => {
                   this.setShowMeaningCn(isOn);
+                })
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+          }
+          .width('100%')
+          .visibility(this.shown('general'))
+
+          Column({ space: 10 }) {
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Real progress', '真实进度'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Replaces the status text on the home card with a ring: words practised today ÷ words scheduled today.',
+                  '首页状态框改用圆环显示：今天练过的词 ÷ 今天排进轮次的词。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.realProgress })
+                .onChange((isOn: boolean) => {
+                  this.setRealProgress(isOn);
                 })
             }
             .width('100%')

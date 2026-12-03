@@ -269,6 +269,66 @@ export function progressBucketIndex(progress: number): number {
   return 3;
 }
 
+// 首页状态框的「真实进度」：今天排进过普通轮的词为分母，其中今天作答过的为分子。
+// 开新轮会扩充分母，所以百分比可能回落——它衡量的是「今天还剩多少」。
+export interface RealProgress {
+  covered: number;
+  total: number;
+  percent: number;
+}
+
+export function emptyRealProgress(): RealProgress {
+  return { covered: 0, total: 0, percent: 0 };
+}
+
+export function realProgressOf(state: AppState, userId: string, day: string): RealProgress {
+  const planned: Set<string> = new Set<string>();
+  for (const item of state.itemStates) {
+    if (item.userId !== userId) {
+      continue;
+    }
+    // 组卡与答错都会刷 last_at：落在今天就是今天排进过轮次的词
+    if (item.lastAt > 0 && dayKeyOf(item.lastAt) === day) {
+      planned.add(item.wordKey);
+    }
+  }
+  // 毕业与抽查的词当天已经不在 item_state 里，靠毕业行的当天时间补上
+  for (const word of state.graduatedWords) {
+    if (word.userId !== userId) {
+      continue;
+    }
+    if (word.graduatedAt > 0 && dayKeyOf(word.graduatedAt) === day) {
+      planned.add(word.wordKey);
+    }
+    if (word.lastCheckAt > 0 && dayKeyOf(word.lastCheckAt) === day) {
+      planned.add(word.wordKey);
+    }
+  }
+  // 分子：当天真的作答过的词（含抽查作答题、 graduating 当天保留的日结算行）
+  const counted: Set<string> = new Set<string>();
+  let covered = 0;
+  const addCovered = (key: string): void => {
+    if (!planned.has(key) || counted.has(key)) {
+      return;
+    }
+    counted.add(key);
+    covered += 1;
+  };
+  for (const row of state.dayScores) {
+    if (row.userId !== userId || row.day !== day || row.kind !== 'word') {
+      continue;
+    }
+    addCovered(row.itemKey);
+  }
+  for (const word of state.graduatedWords) {
+    if (word.userId === userId && word.lastCheckAt > 0 && dayKeyOf(word.lastCheckAt) === day) {
+      addCovered(word.wordKey);
+    }
+  }
+  const total = planned.size;
+  return { covered: covered, total: total, percent: total === 0 ? 0 : Math.round((covered / total) * 100) };
+}
+
 // 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致
 export function pendingProgressSpread(state: AppState, userId: string, disabled: string[],
   day: string = ''): ProgressSpread {

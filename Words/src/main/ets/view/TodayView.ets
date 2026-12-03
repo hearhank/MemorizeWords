@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { AppMessage, Library, Unit } from '../model/Models';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
-import { ProgressSpread, emptyProgressSpread } from '../logic/TodayPool';
+import { ProgressSpread, RealProgress, emptyProgressSpread, emptyRealProgress } from '../logic/TodayPool';
 import { tr } from '../common/I18n';
 
 // 进度分布的横轴刻度：左闭右开，最后一档右端闭合
@@ -34,6 +34,8 @@ export struct TodayView {
   @State pinnedList: string[] = [];
   // 状态栏待毕业进度分布与「将毕业」数：一次扫描算出，随 revision 刷新
   @State spread: ProgressSpread = emptyProgressSpread();
+  // 真实进度：今天练过的词 / 今天排进轮次的词
+  @State realProgress: RealProgress = emptyRealProgress();
   private noticeTimer: number = -1;
   private tickerTimer: number = -1;
   private tickerStartedAt: number = 0;
@@ -268,6 +270,19 @@ export struct TodayView {
   private refreshSpread(): void {
     const user = this.store.activeUser();
     this.spread = user ? this.store.progressSpread(user.id) : emptyProgressSpread();
+    this.realProgress = user ? this.store.realProgress(user.id) : emptyRealProgress();
+  }
+
+  private realProgressEnabled(): boolean {
+    const user = this.store.activeUser();
+    if (!user) {
+      return false;
+    }
+    return this.store.settingsFor(user.id).realProgress === true;
+  }
+
+  private realProgressPercent(): number {
+    return this.realProgress.percent;
   }
 
   private nearing(): number {
@@ -522,12 +537,29 @@ export struct TodayView {
           // 今日状态：带边框，轮次显示在右下角
           Column() {
             Column() {
-              Text(this.statusTitle())
-                .fontSize(60)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.rounds() > 0 ? Palette.success : Palette.ink)
-                .textAlign(TextAlign.Center)
+              if (this.realProgressEnabled()) {
+                Stack() {
+                  Progress({ value: this.realProgressPercent(), total: 100, type: ProgressType.Ring })
+                    .width(150)
+                    .height(150)
+                    .color(Palette.primary)
+                    .backgroundColor(Palette.line)
+                    .style({ strokeWidth: 10 })
+                  Text(`${this.realProgressPercent()}%`)
+                    .fontSize(30)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Palette.ink)
+                }
                 .width('100%')
+                .height(150)
+              } else {
+                Text(this.statusTitle())
+                  .fontSize(60)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.rounds() > 0 ? Palette.success : Palette.ink)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+              }
             }
             .layoutWeight(1)
             .width('100%')

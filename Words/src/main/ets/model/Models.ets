@@ -302,6 +302,8 @@ export interface Settings {
   ipaAccent: string;
   // 卡片释义是否显示中文；关闭时全部显示英文
   showMeaningCn: boolean;
+  // 首页状态框用圆环显示「今天的真实进度」：今天练过的词 / 今天排进轮次的词
+  realProgress?: boolean;
   // 打开学习卡时自动发声
   autoSpeakOnCard: boolean;
   // 每日学习提醒
@@ -502,6 +504,7 @@ export function defaultSettings(): Settings {
     studyMode: 'mixed',
     ipaAccent: 'us',
     showMeaningCn: false,
+    realProgress: false,
     autoSpeakOnCard: true,
     reminderEnabled: false,
     reminderHour: 19,
@@ -530,6 +533,7 @@ export function copySettings(source: Settings): Settings {
     studyMode: source.studyMode,
     ipaAccent: source.ipaAccent,
     showMeaningCn: source.showMeaningCn,
+    realProgress: source.realProgress === true,
     autoSpeakOnCard: source.autoSpeakOnCard,
     reminderEnabled: source.reminderEnabled,
     reminderHour: source.reminderHour,

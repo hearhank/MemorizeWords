@@ -107,6 +107,9 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.showMeaningCn === undefined) {
       state.settings.showMeaningCn = false;
     }
+    if (state.settings.realProgress === undefined) {
+      state.settings.realProgress = false;
+    }
     if (state.settings.autoSpeakOnCard === undefined) {
       state.settings.autoSpeakOnCard = true;
     }
