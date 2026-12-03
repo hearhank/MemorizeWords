@@ -1,8 +1,7 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf } from './Scheduler';
-import { graduatedOf, itemStateOf, requiredTypes } from './Score';
-import { nearingGraduation, nearingThresholdOf } from './TodayPool';
-import { graduateDaysOf } from './Graduation';
+import { DAILY_PRACTICE_LIMIT, graduatedOf, itemStateOf, practiceCountToday, requiredTypes } from './Score';
+import { awaitingDaysOf } from './TodayPool';
 import { frozenKeys } from './SpecMark';
 import {
   SPOT_PER_ROUND,
@@ -253,9 +252,14 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   // 冻结的词退出抽卡：数据不可信，不能拿来出题
   const frozen = frozenKeys(state);
   for (const item of state.itemStates) {
-    if (item.userId === ctx.userId && !frozen.has(item.wordKey)) {
-      items.push(item);
+    if (item.userId !== ctx.userId || frozen.has(item.wordKey)) {
+      continue;
     }
+    // 当天已经练满上限的词不再进新轮
+    if (practiceCountToday(item, ctx.day) >= DAILY_PRACTICE_LIMIT) {
+      continue;
+    }
+    items.push(item);
   }
   // 题型按词分组：判断「今天全对」与排序复用，避免逐词重扫全表
   const scoresByKey = new Map<string, TypeScore[]>();
@@ -361,12 +365,9 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   // 待满日词必须每天出场才能推进天数，因此在「今天没出现过」层里再提到最前
   const pendingGraduation: ItemState[] = [];
   const restUntouched: ItemState[] = [];
-  const nearingThreshold = nearingThresholdOf(state);
-  const requiredDays = graduateDaysOf(state.settings);
   for (const item of untouched) {
     const wordScores = scoresByKey.get(item.wordKey);
-    if (nearingGraduation(item, wordScores === undefined ? [] : wordScores, ctx.disabledTypes,
-      nearingThreshold, requiredDays)) {
+    if (awaitingDaysOf(wordScores === undefined ? [] : wordScores, ctx.disabledTypes)) {
       pendingGraduation.push(item);
     } else {
       restUntouched.push(item);

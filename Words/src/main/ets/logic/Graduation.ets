@@ -18,11 +18,6 @@ export function graduateDaysOf(settings: Settings): number {
   return Math.min(GRADUATE_DAYS_MAX, Math.max(GRADUATE_DAYS_MIN, Math.floor(value)));
 }
 
-// 断档宽容天数 = 毕业天数的 1/3：默认 3 天 → 宽容 1 天，与旧行为一致
-export function graceDaysOf(settings: Settings): number {
-  return Math.round(graduateDaysOf(settings) / 3);
-}
-
 // 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
 
@@ -69,14 +64,15 @@ function removeItemState(state: AppState, userId: string, wordKey: string): void
   }
 }
 
-// 日终结算后调用：required 题型齐 → 建/更新毕业行；pass_days 到 3 → 毕业并删 item_state
+// 日终结算后调用：required 题型齐 → 建/更新毕业行；天数够且当天练成功 → 毕业并删 item_state
 // 返回本次是否"新毕业"
 export function syncGraduation(
   state: AppState,
   userId: string,
   wordKey: string,
   disabled: string[],
-  now: number
+  now: number,
+  succeededToday: boolean = true
 ): boolean {
   const existing = graduatedOf(state, userId, wordKey);
   // 已毕业的词不再回写，避免重复结算把状态改回未毕业
@@ -91,15 +87,12 @@ export function syncGraduation(
   }
   const item = itemStateOf(state, userId, wordKey);
   const passDays = item ? item.passDays : 0;
-  // 失败次数不占优就不毕业：即使题型齐、天数够也继续练
-  const rounds = item === undefined ? emptyRoundScore() : roundScoreOf(item);
-  const roundAdvantage = rounds.success > rounds.fail;
   const word = ensureGraduated(state, userId, wordKey);
   if (word.fiveTypesDoneAt === 0) {
     word.fiveTypesDoneAt = now;
   }
-  // 全题型 N/A 只用于放行「题型条件」，天数与轮次优势不能豁免
-  if (passDays >= graduateDaysOf(state.settings) && roundAdvantage) {
+  // 题齐全、天数够、且当天答对多于答错：当场毕业
+  if (passDays >= graduateDaysOf(state.settings) && succeededToday) {
     word.graduated = 1;
     word.graduatedAt = now;
     word.pendingRecheck = 0;
@@ -180,45 +173,58 @@ function prevDayKeyOf(day: string): string {
   return `${d.getFullYear()}-${mm}-${ddd}`;
 }
 
-// 学习天数衰减：宽容天数为毕业天数的 1/3（默认 3 天 → 宽容 1 天）。
-// 只有「连续没答对的天数超过宽容值」才扣 1；宽容天数以内没回答、单天答错都不扣。
-// noPassStreak 记连续没答对的完整天数：今天答对清零，昨天答对置 1，其余累加。
+// 退化条件：连续 DEGRADE_IDLE_DAYS 天没有练成功（当天答对不多于答错，含当天完全没练），
+// 或本轮学习起点起超过 DEGRADE_MAX_LEARN_DAYS 天仍未毕业
+export const DEGRADE_IDLE_DAYS: number = 5;
+export const DEGRADE_MAX_LEARN_DAYS: number = 15;
+
+// 两个日期键相差的天数（用 UTC 算，避免夏令时干扰）
+export function daysBetweenDays(from: string, to: string): number {
+  if (from.length === 0 || to.length === 0) {
+    return 0;
+  }
+  const a = from.split('-');
+  const b = to.split('-');
+  const start = Date.UTC(Number(a[0]), Number(a[1]) - 1, Number(a[2]));
+  const end = Date.UTC(Number(b[0]), Number(b[1]) - 1, Number(b[2]));
+  return Math.round((end - start) / DAY_MS);
+}
+
+// 结算完之后扫一遍：断档太久或学太久的词退化为新词。
+// noPassStreak 记连续没练成功的天数：当天练成功清零，昨天成功置 1，其余累加。
 // lastDecayDay 保证同一自然日只执行一次。
-export function decayStudyDays(state: AppState, userId: string, day: string, prevDay: string): void {
-  const graceDays = graceDaysOf(state.settings);
+export function degradeStaleWords(state: AppState, userId: string, day: string, now: number): string[] {
+  const prevDay = prevDayKeyOf(day);
+  const downgraded: string[] = [];
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
     }
-    if (item.lastDecayDay === day) {
-      continue;
-    }
-    const passedToday = item.lastPassDay === day;
-    const passedYesterday = item.lastPassDay === prevDay;
-    if (passedToday) {
-      item.noPassStreak = 0;
-    } else if (passedYesterday) {
-      item.noPassStreak = 1;
-    } else {
-      const streak = (item.noPassStreak === undefined ? 0 : item.noPassStreak) + 1;
-      item.noPassStreak = streak;
-      if (streak > graceDays) {
-        if (item.passDays > 0) {
-          item.passDays -= 1;
-        } else if (item.lastPassDay !== '') {
-          // 曾经答对过、天数已经归零：再断一天触发降级（由 settleAndGraduate 统一处理）
-          item.passDays = -1;
-        }
-        // 从未答对的新词停在 0，不产生负值
+    if (item.lastDecayDay !== day) {
+      if (item.lastPassDay === day) {
+        item.noPassStreak = 0;
+      } else if (item.lastPassDay === prevDay) {
+        item.noPassStreak = 1;
+      } else {
+        item.noPassStreak = (item.noPassStreak === undefined ? 0 : item.noPassStreak) + 1;
       }
+      item.lastDecayDay = day;
     }
-    item.lastDecayDay = day;
+    const streak = item.noPassStreak === undefined ? 0 : item.noPassStreak;
+    // 学习起点在退化时被清空：旧存档与新周期都先不计 15 天，等下次练习重新起算
+    const age = daysBetweenDays(item.learnStartDay === undefined ? '' : item.learnStartDay, day);
+    if (streak >= DEGRADE_IDLE_DAYS || age >= DEGRADE_MAX_LEARN_DAYS) {
+      downgradeToNewWord(state, userId, item.wordKey, now);
+      downgraded.push(item.wordKey);
+    }
   }
+  return downgraded;
 }
 
 // 降级为新词：答题数据全部清零，词回到从零开始的状态。
 // 天数跌破 0 与「补考再错」都走这里，保证两条路径口径一致。
-// created_day 保留：它记录首次进入学习的日期，清掉会让词重新占用当天新词定额。
+// created_day 保留：它记录首次进入学习的日期，清掉会让词重新占用当天新词定额；
+// learn_start_day 清空，15 天退化窗口从下一次练习重新起算（否则会天天被判退化）
 export function downgradeToNewWord(state: AppState, userId: string, wordKey: string, now: number): void {
   for (const score of typeScoresOf(state, userId, wordKey)) {
     score.score = 0;
@@ -239,6 +245,7 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
   item.wrongStreak = 0;
   item.roundSuccess = 0;
   item.roundFail = 0;
+  item.learnStartDay = '';
   const word = graduatedOf(state, userId, wordKey);
   if (word) {
     word.graduated = 0;
@@ -275,30 +282,12 @@ export function settleAndGraduate(
     }
   }
   const settled = settleDay(state, userId, day);
-  const downgraded: string[] = [];
-  // 天数已归零的老词当天答了但没答对：不必等跨天，立即降级
-  for (const wordKey of settled.answeredWords) {
-    if (settled.passedWords.includes(wordKey)) {
-      continue;
-    }
-    const item = itemStateOf(state, userId, wordKey);
-    if (item !== undefined && item.passDays === 0 && item.lastPassDay !== '') {
-      downgradeToNewWord(state, userId, wordKey, now);
-      downgraded.push(wordKey);
-    }
-  }
-  // 锚点跟着被结算的那一天走：补结算历史日期时不能拿今天的前一天当真
-  decayStudyDays(state, userId, day, prevDayKeyOf(day));
-  // 衰减后跌到负数的一律降级：pass_days 不留负值
-  for (const item of state.itemStates) {
-    if (item.userId === userId && item.passDays < 0) {
-      downgradeToNewWord(state, userId, item.wordKey, now);
-      downgraded.push(item.wordKey);
-    }
-  }
+  // 断档太久或学太久的词先回炉，再判毕业
+  const downgraded: string[] = degradeStaleWords(state, userId, day, now);
   const graduated: string[] = [];
   for (const key of touched) {
-    if (syncGraduation(state, userId, key, disabledTypes, now)) {
+    const succeededToday = settled.passedWords.includes(key);
+    if (syncGraduation(state, userId, key, disabledTypes, now, succeededToday)) {
       graduated.push(key);
     }
   }

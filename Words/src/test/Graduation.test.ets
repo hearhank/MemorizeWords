@@ -1,7 +1,9 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, recordRoundOutcome, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
+import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, graduatedOf, itemStateOf, recordRoundOutcome, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
 import {
+  DEGRADE_IDLE_DAYS,
+  DEGRADE_MAX_LEARN_DAYS,
   GRADUATE_DAYS_MAX,
   GRADUATE_DAYS_MIN,
   GRADUATE_STUDY_DAYS,
@@ -10,9 +12,9 @@ import {
   applySpotResult,
   checksToday,
   dailySpotQuota,
-  decayStudyDays,
+  daysBetweenDays,
+  degradeStaleWords,
   graduateDaysOf,
-  graceDaysOf,
   settleAndGraduate,
   sortSpotCandidates,
   spotBacklog,
@@ -164,57 +166,93 @@ export default function graduationTest() {
       expect(graduateDaysOf(state.settings)).assertEqual(GRADUATE_STUDY_DAYS);
     });
 
-    // 断档宽容天数 = 毕业天数的 1/3：6 天 → 宽容 2 天，第 3 天才扣
-    it('grace_days_follow_graduation_days', 0, () => {
+    // 连续断档 DEGRADE_IDLE_DAYS 天就退化为新词
+    it('idle_days_degrade_to_new_word', 0, () => {
       const state = createEmptyState();
-      state.settings.graduateDays = 6;
-      expect(graceDaysOf(state.settings)).assertEqual(2);
-      const item = addItem(state, 'cat', 3);
-      decayStudyDays(state, USER, '2026-01-02', '2026-01-01');
-      expect(item.passDays).assertEqual(3);
-      decayStudyDays(state, USER, '2026-01-03', '2026-01-02');
-      expect(item.passDays).assertEqual(3);
-      expect(item.noPassStreak === undefined ? -1 : item.noPassStreak).assertEqual(2);
-      decayStudyDays(state, USER, '2026-01-04', '2026-01-03');
-      expect(item.passDays).assertEqual(2);
+      const item = addItem(state, 'cat', 2, '2026-01-01');
+      item.lastPassDay = '2026-01-01';
+      // 01-02 ~ 01-05：连续 4 天没练，还不降级
+      for (let n = 2; n <= 5; n++) {
+        degradeStaleWords(state, USER, `2026-01-0${n}`, 0);
+        expect(item.passDays).assertEqual(2);
+      }
+      expect(item.noPassStreak === undefined ? -1 : item.noPassStreak).assertEqual(DEGRADE_IDLE_DAYS - 1);
+      // 01-06：第 5 天 → 回炉
+      degradeStaleWords(state, USER, '2026-01-06', 0);
+      expect(item.passDays).assertEqual(0);
+      expect(item.lastPassDay).assertEqual('');
     });
 
-    // 宽容一天：昨天答对、今天还没答对不扣
-    it('study_days_decay_is_lenient_for_one_day', 0, () => {
+    // 学满 DEGRADE_MAX_LEARN_DAYS 天仍未毕业 → 退化为新词
+    it('old_word_degrades_after_the_learn_day_limit', 0, () => {
       const state = createEmptyState();
-      const item = addItem(state, 'cat', 3);
-      item.lastPassDay = '2026-01-04';
-      decayStudyDays(state, USER, '2026-01-05', '2026-01-04');
-      expect(item.passDays).assertEqual(3);
-      expect(item.noPassStreak === undefined ? -1 : item.noPassStreak).assertEqual(1);
-      // 第二天仍然没答对：连续两个自然日 → 扣 1
-      decayStudyDays(state, USER, '2026-01-06', '2026-01-05');
+      const item = addItem(state, 'cat', 2, '2026-01-01');
+      item.learnStartDay = '2026-01-01';
+      expect(daysBetweenDays('2026-01-01', '2026-01-15')).assertEqual(DEGRADE_MAX_LEARN_DAYS - 1);
+      item.lastPassDay = '2026-01-14';
+      degradeStaleWords(state, USER, '2026-01-15', 0);
       expect(item.passDays).assertEqual(2);
-      expect(item.noPassStreak === undefined ? -1 : item.noPassStreak).assertEqual(2);
-      // 同一自然日重复调用不再扣
-      decayStudyDays(state, USER, '2026-01-06', '2026-01-05');
-      expect(item.passDays).assertEqual(2);
+      item.lastPassDay = '2026-01-15';
+      degradeStaleWords(state, USER, '2026-01-16', 0);
+      expect(item.passDays).assertEqual(0);
     });
 
-    // 答了但错与没答一样算「没答对」：连续两天都异常才扣
-    it('two_wrong_days_also_decay', 0, () => {
+    // 退化后清空学习起点：否则 created_day 一直老着，第二天又会被判 15 天，词永远学不动
+    it('degraded_word_restarts_its_learn_clock', 0, () => {
       const state = createEmptyState();
-      const item = addItem(state, 'cat', 3);
-      item.lastPassDay = '2026-01-03';
-      item.noPassStreak = 2;
-      decayStudyDays(state, USER, '2026-01-06', '2026-01-05');
-      expect(item.passDays).assertEqual(2);
+      const item = addItem(state, 'cat', 0, '2026-01-01');
+      item.learnStartDay = '2026-01-01';
+      item.lastPassDay = '2026-01-01';
+      for (let n = 2; n <= 6; n++) {
+        degradeStaleWords(state, USER, `2026-01-0${n}`, 0);
+      }
+      expect(item.learnStartDay).assertEqual('');
+      // 新周期从第一次练习重新起算
+      countDailyPractice(item, '2026-01-20', 1);
+      expect(item.learnStartDay).assertEqual('2026-01-20');
+      item.lastPassDay = '2026-01-20';
+      const score = ensureTypeScore(state, USER, 'cat', 'audio');
+      score.score = 3;
+      score.passDay = '2026-01-20';
+      degradeStaleWords(state, USER, '2026-01-21', 0);
+      expect(score.score).assertEqual(3);
+      expect(item.learnStartDay).assertEqual('2026-01-20');
     });
 
-    // 当天答对把连续计数清零
-    it('passing_today_resets_decay_streak', 0, () => {
+    // 当天练成功把断档计数清零
+    it('successful_day_resets_idle_streak', 0, () => {
       const state = createEmptyState();
-      const item = addItem(state, 'cat', 3);
+      const item = addItem(state, 'cat', 2, '2026-01-01');
       item.lastPassDay = '2026-01-05';
-      item.noPassStreak = 2;
-      decayStudyDays(state, USER, '2026-01-05', '2026-01-04');
+      item.noPassStreak = 4;
+      degradeStaleWords(state, USER, '2026-01-05', 0);
       expect(item.noPassStreak === undefined ? -1 : item.noPassStreak).assertEqual(0);
-      expect(item.passDays).assertEqual(3);
+      expect(item.passDays).assertEqual(2);
+    });
+
+    // 答了但错的那些天也算没练：断档满 5 天照样回炉
+    it('wrong_days_count_as_idle', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 1, '2026-01-01');
+      item.lastPassDay = '2026-01-03';
+      item.noPassStreak = 4;
+      degradeStaleWords(state, USER, '2026-01-05', 0);
+      expect(item.passDays).assertEqual(0);
+    });
+
+    // 一天之内答对多于答错才算练成功一天，答错更多不累计
+    it('day_counts_only_when_correct_beats_wrong', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 0, '2026-01-01');
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', true, 1);
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'spelling', false, 1);
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', false, 1);
+      settleDay(state, USER, DAY);
+      expect(item.passDays).assertEqual(0);
+      // 下一轮再答对一个：当天净胜 → 累计 1 天
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', true, 2);
+      settleDay(state, USER, DAY);
+      expect(item.passDays).assertEqual(1);
     });
 
     // 回归：衰减锚错到「今天」时，每天打开 App 的 −1 会把当天的 +1 抵消掉，
@@ -241,10 +279,10 @@ export default function graduationTest() {
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
     });
 
-    // 天数跌破 0 时降级为新词：题型通过记录与轮次计数全部清零
-    it('negative_days_downgrade_to_new_word', 0, () => {
+    // 退化为新词时题型通过记录与轮次计数全部清零，created_day 保留
+    it('degrade_clears_practice_data', 0, () => {
       const state = createEmptyState();
-      const item = addItem(state, 'cat', 1, '2025-12-01');
+      const item = addItem(state, 'cat', 1, '2026-01-01');
       item.showCount = 4;
       item.correctCount = 5;
       item.roundSuccess = 3;
@@ -252,50 +290,22 @@ export default function graduationTest() {
       for (const type of WORD_QUIZ_TYPES) {
         addScore(state, 'cat', type, 7, '2026-01-01');
       }
-      // 01-03：连续第 1 天没答对，宽容
-      settleAndGraduate(state, USER, '2026-01-03',
-        new Date('2026-01-03T09:00:00').getTime(), []);
-      expect(item.passDays).assertEqual(1);
-      // 01-04：连续第 2 天 → 扣 1
-      settleAndGraduate(state, USER, '2026-01-04',
-        new Date('2026-01-04T09:00:00').getTime(), []);
-      expect(item.passDays).assertEqual(0);
-      // 01-05：连续第 3 天 → 0 → -1 → 降级
-      settleAndGraduate(state, USER, '2026-01-05',
-        new Date('2026-01-05T09:00:00').getTime(), []);
+      // 01-02 ~ 01-06：连续 5 天没练成功
+      for (let n = 2; n <= 6; n++) {
+        degradeStaleWords(state, USER, `2026-01-0${n}`, 0);
+      }
       expect(item.passDays).assertEqual(0);
       expect(item.showCount).assertEqual(0);
       expect(item.correctCount).assertEqual(0);
       expect(item.roundSuccess).assertEqual(0);
       expect(item.roundFail).assertEqual(0);
+      expect(item.lastPassDay).assertEqual('');
       for (const score of typeScoresOf(state, USER, 'cat')) {
         expect(score.score).assertEqual(0);
         expect(score.passDay).assertEqual('');
         expect(score.lastPassDay).assertEqual('');
       }
-      expect(item.createdDay).assertEqual('2025-12-01');
-    });
-
-    // 天数归零的老词当天答错：不等跨天，轮末结算就降级
-    it('zero_days_wrong_answer_downgrades_immediately', 0, () => {
-      const state = createEmptyState();
-      const item = addItem(state, 'cat', 0);
-      item.lastPassDay = '2025-12-01';
-      item.showCount = 3;
-      for (const type of WORD_QUIZ_TYPES) {
-        addScore(state, 'cat', type, 0, '2025-12-01');
-      }
-      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', false);
-      const outcome = settleAndGraduate(state, USER, DAY,
-        new Date(`${DAY}T09:00:00`).getTime(), []);
-      expect(outcome.downgraded.includes('cat')).assertTrue();
-      expect(item.passDays).assertEqual(0);
-      expect(item.showCount).assertEqual(0);
-      expect(item.lastPassDay).assertEqual('');
-      for (const score of typeScoresOf(state, USER, 'cat')) {
-        expect(score.passDay).assertEqual('');
-        expect(score.score).assertEqual(0);
-      }
+      expect(item.createdDay).assertEqual('2026-01-01');
     });
 
     // 天数归零的老词当天答对：加回 1 天，不降级
@@ -330,15 +340,16 @@ export default function graduationTest() {
       expect(item.roundSuccess === undefined ? 0 : item.roundSuccess).assertEqual(1);
     });
 
-    it('no_graduation_without_round_advantage', 0, () => {
+    // 天数够了也要当天答对多于答错：否则留到下一个净胜日
+    it('graduation_needs_success_today', 0, () => {
       const state = createEmptyState();
-      const item = addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
-      item.roundSuccess = 1;
-      item.roundFail = 2;
-      expect(syncGraduation(state, USER, 'cat', [], 5000)).assertFalse();
-      item.roundFail = 0;
-      expect(syncGraduation(state, USER, 'cat', [], 5000)).assertTrue();
+      expect(syncGraduation(state, USER, 'cat', [], 5000, false)).assertFalse();
+      expect(mustGraduated(state, 'cat').graduated).assertEqual(0);
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertFalse();
+      expect(syncGraduation(state, USER, 'cat', [], 5000, true)).assertTrue();
+      expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
     });
 
     it('ignored_type_does_not_block_graduation', 0, () => {

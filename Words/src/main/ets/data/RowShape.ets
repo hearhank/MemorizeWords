@@ -79,7 +79,8 @@ export function unitWordRow(unitId: string, word: string, ord: number): Record<s
 export const ITEM_STATE_COLUMNS: string[] = [
   'user_id', 'word_key', 'pass_days', 'last_pass_day', 'show_count', 'last_at',
   'created_day', 'error_count', 'correct_streak', 'correct_count', 'wrong_streak',
-  'no_pass_streak', 'round_success', 'round_fail', 'last_decay_day'
+  'no_pass_streak', 'round_success', 'round_fail', 'last_decay_day',
+  'day_practice_day', 'day_practice_count', 'day_practice_mark', 'learn_start_day'
 ];
 
 export function itemStateRow(s: ItemState): Record<string, string | number> {
@@ -98,7 +99,11 @@ export function itemStateRow(s: ItemState): Record<string, string | number> {
     'no_pass_streak': s.noPassStreak === undefined ? 0 : s.noPassStreak,
     'round_success': s.roundSuccess === undefined ? 0 : s.roundSuccess,
     'round_fail': s.roundFail === undefined ? 0 : s.roundFail,
-    'last_decay_day': s.lastDecayDay === undefined ? '' : s.lastDecayDay
+    'last_decay_day': s.lastDecayDay === undefined ? '' : s.lastDecayDay,
+    'day_practice_day': s.dayPracticeDay === undefined ? '' : s.dayPracticeDay,
+    'day_practice_count': s.dayPracticeCount === undefined ? 0 : s.dayPracticeCount,
+    'day_practice_mark': s.dayPracticeMark === undefined ? -1 : s.dayPracticeMark,
+    'learn_start_day': s.learnStartDay === undefined ? '' : s.learnStartDay
   };
 }
 

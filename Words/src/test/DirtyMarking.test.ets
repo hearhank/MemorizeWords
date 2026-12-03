@@ -2,9 +2,11 @@ import { describe, expect, it } from '@ohos/hypium';
 import { common } from '@kit.AbilityKit';
 import {
   AppState,
+  CardTarget,
   DayScore,
   DictEntry,
   GraduatedWord,
+  ItemKind,
   ItemState,
   Library,
   PhonemeState,
@@ -19,6 +21,8 @@ import {
 import { StoreHost } from '../main/ets/data/store/StoreHost';
 import { LearningStore } from '../main/ets/data/store/LearningStore';
 import { ensureGraduated } from '../main/ets/logic/Graduation';
+import { practiceCountToday } from '../main/ets/logic/Score';
+import { dayKeyOf } from '../main/ets/logic/Scheduler';
 import { parseStudySnapshot } from '../main/ets/logic/SessionResume';
 import { DictionaryStore } from '../main/ets/data/store/DictionaryStore';
 import { LibraryStore } from '../main/ets/data/store/LibraryStore';
@@ -318,7 +322,8 @@ function makeLearningState(): AppState {
       lastPassDay: '',
       showCount: 0,
       lastAt: 0,
-      createdDay: '2026-01-01',
+      // 留空：定长退化从 created_day 算，这些脏标记用例不关心退化判定
+      createdDay: '',
       errorCount: 0,
       correctStreak: 0, correctCount: 0, wrongStreak: 0
     });
@@ -474,6 +479,25 @@ export default function dirtyMarkingTest() {
           expect(snap.content.wordTypes[0]).assertEqual('spelling');
         }
       }
+    });
+
+    // 不计轮次的练习也占每日上限：每次会话给词记一次
+    it('mixed_practice_counts_toward_daily_limit', 0, async () => {
+      const state = makeLearningState();
+      const probe = new DomainProbe(state);
+      const store = new LearningStore(probe);
+      const word = state.itemStates.find((row: ItemState) => row.wordKey === 'w0');
+      expect(word === undefined).assertFalse();
+      if (word === undefined) {
+        return;
+      }
+      const target: CardTarget = { kind: ItemKind.WORD, key: 'w0' };
+      store.startMixedPractice(USER, [target]);
+      await store.answerChoice(correctIndexOf(probe));
+      expect(practiceCountToday(word, dayKeyOf(Date.now()))).assertEqual(1);
+      store.startMixedPractice(USER, [target]);
+      await store.answerChoice(correctIndexOf(probe));
+      expect(practiceCountToday(word, dayKeyOf(Date.now()))).assertEqual(2);
     });
 
     it('demo_mode_blocks_dictionary_writes', 0, async () => {

@@ -149,7 +149,7 @@ export default function schedulerFlowTest() {
         lastPassDay: '2026-01-01',
         showCount: 3,
         lastAt: 100,
-        createdDay: '2026-01-01',
+        createdDay: day,
         errorCount: 0,
         correctStreak: 0, correctCount: 0, wrongStreak: 0,
         roundSuccess: 2, roundFail: 0

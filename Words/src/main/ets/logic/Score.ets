@@ -157,7 +157,8 @@ export function materializeWord(state: AppState, userId: string, wordKey: string
     errorCount: 0,
     correctStreak: 0,
     correctCount: 0,
-    wrongStreak: 0
+    wrongStreak: 0,
+    learnStartDay: day
   };
   state.itemStates.push(item);
   for (const type of WORD_QUIZ_TYPES) {
@@ -311,7 +312,7 @@ export function tallyAttempt(
 // 日终结算：以 day_score.settled 为唯一依据，重复调用不会重复计分
 export interface DaySettleResult {
   rows: number;
-  // 当天答对（有题型净分 >= 1）的词
+  // 当天练成功的词：当天答对次数 > 答错次数
   passedWords: string[];
   // 当天有任何作答的词
   answeredWords: string[];
@@ -325,7 +326,8 @@ export function settleDay(state: AppState, userId: string, day: string): DaySett
     return { rows: 0, passedWords: [], answeredWords: [] };
   }
   const answeredWords: string[] = [];
-  const passedWords: string[] = [];
+  const correctByWord = new Map<string, number>();
+  const wrongByWord = new Map<string, number>();
   for (const row of rows) {
     if (row.kind === 'word') {
       const score = ensureTypeScore(state, userId, row.itemKey, row.type);
@@ -340,26 +342,65 @@ export function settleDay(state: AppState, userId: string, day: string): DaySett
         score.passCount += 1;
         // 题型级最近答对日：组卡据此判断「今天所有题型是否都答对」，跨轮累计
         score.lastPassDay = day;
-        if (!passedWords.includes(row.itemKey)) {
-          passedWords.push(row.itemKey);
-        }
       }
+      const correct = correctByWord.get(row.itemKey);
+      correctByWord.set(row.itemKey, (correct === undefined ? 0 : correct) + row.correct);
+      const wrong = wrongByWord.get(row.itemKey);
+      wrongByWord.set(row.itemKey, (wrong === undefined ? 0 : wrong) + row.wrong);
     }
     row.settled = 1;
     // 结算后清零计数：同一天下一轮再次作答时重新累计，避免重复计分
     row.correct = 0;
     row.wrong = 0;
   }
-  // 学习天数只认「答对」：当天有任何题型净分 >= 1 才算过了一天
-  for (const wordKey of passedWords) {
+  // 学习天数按全天口径：当天答对次数多于答错次数才算练成功一天
+  const passedWords: string[] = [];
+  for (const wordKey of correctByWord.keys()) {
+    const correct = correctByWord.get(wordKey);
+    const wrong = wrongByWord.get(wordKey);
+    if (correct === undefined || wrong === undefined || correct <= wrong) {
+      continue;
+    }
     const item = ensureItemState(state, userId, wordKey);
     if (item.lastPassDay !== day) {
       item.passDays += 1;
       item.lastPassDay = day;
     }
     item.noPassStreak = 0;
+    passedWords.push(wordKey);
   }
   return { rows: rows.length, passedWords: passedWords, answeredWords: answeredWords };
+}
+
+// 同一自然日内一个词最多练几次（含不计轮次的练习）
+export const DAILY_PRACTICE_LIMIT: number = 3;
+
+// 当天已经练过的次数；跨天视为 0
+export function practiceCountToday(item: ItemState, day: string): number {
+  if (item.dayPracticeDay !== day) {
+    return 0;
+  }
+  return item.dayPracticeCount === undefined ? 0 : item.dayPracticeCount;
+}
+
+// 记一次练习：同一天里同一次练习（同一轮或同一个不计轮次的会话）反复作答只算一次，
+// 跨天从零开始
+export function countDailyPractice(item: ItemState, day: string, mark: number): void {
+  if (item.dayPracticeDay !== day) {
+    item.dayPracticeDay = day;
+    item.dayPracticeCount = 0;
+    item.dayPracticeMark = -1;
+  }
+  const last = item.dayPracticeMark === undefined ? -1 : item.dayPracticeMark;
+  if (mark === last) {
+    return;
+  }
+  // 学习起点在退化后被清空：新周期的 15 天从第一次练习重新起算
+  if (item.learnStartDay === undefined || item.learnStartDay.length === 0) {
+    item.learnStartDay = day;
+  }
+  item.dayPracticeMark = mark;
+  item.dayPracticeCount = (item.dayPracticeCount === undefined ? 0 : item.dayPracticeCount) + 1;
 }
 
 // 普通轮的成功/失败轮次：旧数据缺字段时按 0

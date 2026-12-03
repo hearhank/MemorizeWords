@@ -49,6 +49,7 @@ import {
 } from '../../logic/Scheduler';
 import {
   WORD_QUIZ_TYPES,
+  countDailyPractice,
   enabledTypes,
   ensureTypeScore,
   graduatedOf,
@@ -144,6 +145,8 @@ export class LearningStore {
   private roundIndex: number = 1;
   private roundKind: string = 'normal';
   private wordTypes: string[] = [];
+  // 会话序号：给每次练习一个不重复的标记，防止同一毫秒开的两个会话撞成一次
+  private practiceSeq: number = 0;
 
   constructor(host: StoreHost) {
     this.host = host;
@@ -886,12 +889,18 @@ export class LearningStore {
       noRound: noRound,
       startedAt: Date.now(),
       roundIndex: roundIndex,
-      roundKind: roundKind
+      roundKind: roundKind,
+      practiceMark: Date.now() * 1000 + this.nextPracticeSeq()
     };
     if (chainDay.length > 0) {
       session.chainDay = chainDay;
     }
     return session;
+  }
+
+  private nextPracticeSeq(): number {
+    this.practiceSeq += 1;
+    return this.practiceSeq % 1000;
   }
 
   async answerChoice(index: number): Promise<void> {
@@ -934,6 +943,28 @@ export class LearningStore {
     tallyAttempt(state, userId, roundDay, 'word', item.question.key, item.question.type, correct,
       roundIndex);
     this.host.markDayScoresDirty();
+  }
+
+  // 每天每词最多练 DAILY_PRACTICE_LIMIT 次：按会话记一次出场，抽卡时据此过滤。
+  // 不计轮次的练习（记录页、弱项）不走日结算，但同样占这个额度
+  private countWordPractice(userId: string, item: QuizItem): void {
+    if (item.question.kind !== ItemKind.WORD) {
+      return;
+    }
+    const state = this.host.state;
+    const key = item.question.key;
+    const word = graduatedOf(state, userId, key);
+    if (word && word.graduated === 1) {
+      return;
+    }
+    const wordItem = itemStateOf(state, userId, key);
+    if (wordItem === undefined) {
+      return;
+    }
+    const quiz = this.host.quiz;
+    const day = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
+    countDailyPractice(wordItem, day, quiz !== null && quiz.practiceMark !== undefined ? quiz.practiceMark : 0);
+    this.host.markItemStatesDirty();
   }
 
   // 出错计数唯一写入口：每题首次作答记一次，与 noRound 无关（记录页练习也要计入）
@@ -1021,6 +1052,7 @@ export class LearningStore {
     }
     if (!this.host.demo) {
       this.applyStatCount(quiz.userId, item, correct, item.attempts === 1);
+      this.countWordPractice(quiz.userId, item);
       if (!quiz.noRound) {
         this.tallyDayScore(quiz.userId, item, correct, now);
       }

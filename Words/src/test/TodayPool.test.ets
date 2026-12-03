@@ -209,13 +209,38 @@ export default function todayPoolTest() {
         userId: USER, wordKey: 'apple', type: 'meaning', score: 5,
         passDay: '2026-01-02', passCount: 1, fallbackCount: 0, lastPassDay: '2026-01-02'
       });
-      // 题型段 75%（6 个启用题型过 2 个）+ 天数段 25%（3 天过 1 天）
-      const expected = 0.75 * (2 / 6) + 0.25 * (1 / 3);
+      // 题型通过率 2/6 × 天数占比 1/3，向下取整到整百分点
+      const expected = 0.11;
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       const apple = entries.find((entry: PoolEntry) => entry.key === 'apple');
       if (apple) {
         expect(Math.abs(apple.progress - expected) < 1e-6).assertTrue();
       }
+    });
+
+    // 天数占比是硬上限：3 天要求下 1 天最多 33%、2 天最多 66%，第 3 天才能满
+    it('progress_never_exceeds_day_share', 0, () => {
+      const state = createEmptyState();
+      const one = item('one', DAY_START, 0);
+      one.passDays = 1;
+      const two = item('two', DAY_START, 0);
+      two.passDays = 2;
+      const three = item('three', DAY_START, 0);
+      three.passDays = 3;
+      state.itemStates.push(one);
+      state.itemStates.push(two);
+      state.itemStates.push(three);
+      addPassedTypes(state, 'one', 6);
+      addPassedTypes(state, 'two', 6);
+      addPassedTypes(state, 'three', 6);
+      const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
+      const progressOf = (key: string): number => {
+        const entry = entries.find((row: PoolEntry) => row.key === key);
+        return entry === undefined ? -1 : entry.progress;
+      };
+      expect(progressOf('one')).assertEqual(0.33);
+      expect(progressOf('two')).assertEqual(0.66);
+      expect(progressOf('three')).assertEqual(1);
     });
 
     it('sorts_by_last_seen_with_new_items_last', 0, () => {
@@ -435,7 +460,7 @@ export default function todayPoolTest() {
       expect(progressBucketIndex(-0.5)).assertEqual(0);
     });
 
-    // 题型 75% + 天数 25% 加权：0%→一档，37.5%→二档，75%/83.3%/91.7%→第四档（三档需要落在 50%~75%，本用例没有样本）
+    // 进度 = 题型通过率 × 天数占比：0 天恒为 0，1 天 33%，2 天 66%
     it('spread_counts_pending_words_by_progress', 0, () => {
       const state = createEmptyState();
       state.itemStates.push(item('w0', DAY_START, 0));
@@ -453,10 +478,10 @@ export default function todayPoolTest() {
       addPassedTypes(state, 'w8', 6);
       const spread = pendingProgressSpread(state, USER, []);
       expect(spread.total).assertEqual(5);
-      expect(spread.buckets[0]).assertEqual(1);
+      expect(spread.buckets[0]).assertEqual(3);
       expect(spread.buckets[1]).assertEqual(1);
-      expect(spread.buckets[2]).assertEqual(0);
-      expect(spread.buckets[3]).assertEqual(3);
+      expect(spread.buckets[2]).assertEqual(1);
+      expect(spread.buckets[3]).assertEqual(0);
       // 四档之和必须等于未毕业数
       let sum = 0;
       for (const count of spread.buckets) {
@@ -465,39 +490,30 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 「将毕业」= 进度 > 阈值，阈值可在设置页调（默认 85%）
+    // 「将毕业」= 进度 > 阈值：3 天要求下只有最后一天才可能越线
     it('nearing_respects_default_threshold', 0, () => {
       const state = createEmptyState();
-      const w6 = item('w6', DAY_START, 0);
       const w7 = item('w7', DAY_START, 0);
       w7.passDays = 1;
       const w8 = item('w8', DAY_START, 0);
       w8.passDays = 2;
       const partial = item('partial', DAY_START, 0);
       partial.passDays = 4;
-      // 三个词都已有成功轮次，否则进度会被封顶 0.9
-      for (const word of [w6, w7, w8, partial]) {
-        word.roundSuccess = 2;
-        word.roundFail = 0;
-      }
-      state.itemStates.push(w6);
       state.itemStates.push(w7);
       state.itemStates.push(w8);
       state.itemStates.push(partial);
-      addPassedTypes(state, 'w6', 6);
       addPassedTypes(state, 'w7', 6);
       addPassedTypes(state, 'w8', 6);
-      // partial 只过了 5 个题型，天数再多也不算将毕业
+      // partial 只过了 5 个题型：天数再多也只能到 83%
       addPassedTypes(state, 'partial', 5);
-      const spread = pendingProgressSpread(state, USER, []);
-      // 默认 85%：w8（91.67%）与 partial（87.5%）命中，w6（75%）、w7（83.33%）不够
-      expect(spread.nearing).assertEqual(2);
-      // 阈值提到 95% 后一个都不够（最高 w8 = 91.67%）
-      state.settings.nearingPercent = 95;
+      // 66% 与 83% 都不够默认的 85%
       expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(0);
-      // 降到 70% 后四个全部命中
+      // 满天数且题型全过 → 100%
+      w8.passDays = 3;
+      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(1);
+      // 阈值降到 70%：partial（83%）一起进
       state.settings.nearingPercent = 70;
-      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(4);
+      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(2);
     });
 
     it('review_pending_counts_untouched_old_words', 0, () => {

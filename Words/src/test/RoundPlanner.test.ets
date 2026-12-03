@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, ensureTypeScore, itemStateOf, typeScoresOf } from '../main/ets/logic/Score';
+import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, typeScoresOf } from '../main/ets/logic/Score';
 import { dailySpotQuota } from '../main/ets/logic/Graduation';
 import {
   RoundContext,
@@ -157,6 +157,29 @@ export default function queueTest() {
       expect(plan.words.includes('b')).assertTrue();
       // 内容不足卡位时允许重复，保证每轮数量固定
       expect(plan.words.length).assertEqual(12);
+    });
+
+    // 当天练满 3 次的词不再进新轮；跨天重新计数
+    it('daily_practice_limit_skips_word_in_new_round', 0, () => {
+      const state = createEmptyState();
+      const cat = addItem(state, 'cat');
+      addItem(state, 'dog');
+      seedTypes(state, 'cat', 0, 0);
+      seedTypes(state, 'dog', 0, 0);
+      countDailyPractice(cat, DAY, 1);
+      countDailyPractice(cat, DAY, 2);
+      countDailyPractice(cat, DAY, 3);
+      countDailyPractice(cat, DAY, 3);
+      expect(practiceCountToday(cat, DAY)).assertEqual(3);
+      const plan = buildRound(makeCtx(state, 4));
+      expect(plan.words.includes('cat')).assertFalse();
+      expect(plan.words.includes('dog')).assertTrue();
+      // 换天：昨天的 3 次不压今天的抽卡
+      const nextDay = '2026-01-02';
+      expect(practiceCountToday(cat, nextDay)).assertEqual(0);
+      const ctx = makeCtx(state, 1);
+      ctx.day = nextDay;
+      expect(buildRound(ctx).words.includes('cat')).assertTrue();
     });
 
     // 当天所有启用题型都答对才算全对；差一个就不算

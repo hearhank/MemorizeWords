@@ -246,6 +246,18 @@ export function normalizeState(raw: AppState): AppState {
     if (item.wrongStreak === undefined) {
       item.wrongStreak = 0;
     }
+    if (item.dayPracticeDay === undefined) {
+      item.dayPracticeDay = '';
+    }
+    if (item.dayPracticeCount === undefined) {
+      item.dayPracticeCount = 0;
+    }
+    if (item.dayPracticeMark === undefined) {
+      item.dayPracticeMark = -1;
+    }
+    if (item.learnStartDay === undefined) {
+      item.learnStartDay = '';
+    }
   }
   for (const word of state.graduatedWords) {
     if (word.errorCount === undefined) {

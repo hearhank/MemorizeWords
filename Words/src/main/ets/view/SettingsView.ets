@@ -7,8 +7,8 @@ import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
-import { GRADUATE_DAYS_MAX, GRADUATE_DAYS_MIN, GRADUATE_DAYS_STEP, SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP,
-  dailySpotQuota, graceDaysOf, graduateDaysOf } from '../logic/Graduation';
+import { DEGRADE_IDLE_DAYS, DEGRADE_MAX_LEARN_DAYS, GRADUATE_DAYS_MAX, GRADUATE_DAYS_MIN, GRADUATE_DAYS_STEP,
+  SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota, graduateDaysOf } from '../logic/Graduation';
 import { NEARING_PERCENT_DEFAULT, NEARING_PERCENT_MAX, NEARING_PERCENT_MIN, NEARING_PERCENT_STEP } from '../logic/TodayPool';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
@@ -583,11 +583,10 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  // 毕业天数与断档宽限直接挂钩：宽限天数取毕业天数的 1/3
+  // 毕业天数与退化条件挂钩：断档天数、学习天数上限都是固定规则
   private graduateHint(): string {
-    const grace = graceDaysOf(this.store.state.settings);
-    return this.t(`${this.graduateDays} correct days to graduate. Missing ${grace} days in a row costs nothing.`,
-      `${this.graduateDays} 个答对日毕业；连续 ${grace} 天没答对不扣天数。`);
+    return this.t(`${this.graduateDays} correct days to graduate. ${DEGRADE_IDLE_DAYS} idle days in a row, or ${DEGRADE_MAX_LEARN_DAYS} days without graduating, resets the word.`,
+      `${this.graduateDays} 个答对日毕业；连续 ${DEGRADE_IDLE_DAYS} 天没练或学满 ${DEGRADE_MAX_LEARN_DAYS} 天未毕业会退化为新词。`);
   }
 
   // 把比例换算成实际额度：min(2 × 轮数, ceil(比例 × 每轮词 × 轮数))

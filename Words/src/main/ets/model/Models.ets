@@ -166,6 +166,14 @@ export interface ItemState {
   roundFail?: number;
   // 最近一次执行天数衰减的自然日，保证同一自然日只说一次
   lastDecayDay?: string;
+  // 当天已练次数（含不计轮次的练习）；跨天归零
+  dayPracticeDay?: string;
+  dayPracticeCount?: number;
+  // 当天已经计过的那一次练习（普通轮记轮次、不计轮次的练习记会话起始时刻），
+  // 同一次练习里多次作答只算一次
+  dayPracticeMark?: number;
+  // 本轮学习起点：退化为新词后清空，下次练习重新起算
+  learnStartDay?: string;
 }
 
 // （词，题型）粒度的积分与通过记录
@@ -438,6 +446,8 @@ export interface QuizSession {
   // 所属巩固链的日期。结算时按它回链，不能从 startedAt 反推：
   // 链属于学习轮结束那天，而练习可能跨零点才开始
   chainDay?: string;
+  // 本次练习的唯一标记：同一次练习里同一个词只计一次每日练次
+  practiceMark?: number;
 }
 
 export interface PlanResult {

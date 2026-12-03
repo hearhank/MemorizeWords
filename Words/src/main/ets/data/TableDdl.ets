@@ -35,6 +35,8 @@ export const ITEM_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS item_state (
   no_pass_streak INTEGER NOT NULL DEFAULT 0,
   round_success INTEGER NOT NULL DEFAULT 0, round_fail INTEGER NOT NULL DEFAULT 0,
   last_decay_day TEXT NOT NULL DEFAULT '',
+  day_practice_day TEXT NOT NULL DEFAULT '', day_practice_count INTEGER NOT NULL DEFAULT 0,
+  day_practice_mark INTEGER NOT NULL DEFAULT -1, learn_start_day TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, word_key))`;
 
 export const TYPE_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS type_score (

@@ -1,6 +1,6 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { emptyRoundScore, roundScoreOf, requiredTypes, RoundScore } from './Score';
+import { allRequiredPassed, roundScoreOf, requiredTypes, RoundScore } from './Score';
 import { graduateDaysOf } from './Graduation';
 import { PHONEME_MAX_SCORE } from './PhonemePlan';
 import { userLibraries } from './Scheduler';
@@ -46,9 +46,6 @@ function clamp01(value: number): number {
   return value > 1 ? 1 : value;
 }
 
-// 进度的两段权重：题型 75%、天数 25%
-const TYPE_WEIGHT: number = 0.75;
-const DAY_WEIGHT: number = 0.25;
 // 「将毕业」阈值默认 85%，可在设置页调整（70–95，步长 5）
 export const NEARING_PERCENT_DEFAULT: number = 85;
 export const NEARING_PERCENT_MIN: number = 70;
@@ -64,13 +61,12 @@ export function nearingThresholdOf(state: AppState): number {
   return value / 100;
 }
 
-// 毕业进度：题型部分占 75%，天数部分占 25%，两段各自归一后再加权。
-// 不用「题型数 + 3 天」等权：那样未毕业时最高只能到 8/9 ≈ 88.9%，
-// 「进度 > 90%」永远为空集。75/25 下真正全题型通过且只差最后一天 = 91.7%，
-// 而差一天（只有 1 个通过日）只有 83.3%，于是「>90%」恰好等价于「只差最后一天」。
+// 毕业进度 = 题型通过率 × 天数占比：要求 N 天就每天占 1/N，
+// 所以练成功 1 天最多只能到 33%（N=3），题型只决定同一天内的先后。
+// 百分数向下取整：2/3 显示 66%，不允许越到 67% 装成更接近毕业。
 // scores 由调用方按词分组传入：逐条 filter 全表会让池子大时退化成 O(n²)
 function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled: string[],
-  threshold: number, requiredDays: number): number {
+  requiredDays: number): number {
   const required = requiredTypes(scores, disabled);
   if (required.length === 0) {
     return 0;
@@ -85,18 +81,13 @@ function wordProgress(item: ItemState | undefined, scores: TypeScore[], disabled
   const days = item && item.passDays > 0 ? item.passDays : 0;
   const typePart = passed / required.length;
   const dayPart = Math.min(1, days / requiredDays);
-  const raw = clamp01(TYPE_WEIGHT * typePart + DAY_WEIGHT * dayPart);
-  // 成功轮次不占优时封顶到阈值：保证这类词不会误入待满日。
-  // 没有失败记录（fail = 0）不算不占优 —— 否则新字段上线后旧数据全部被封顶
-  const rounds = item === undefined ? emptyRoundScore() : roundScoreOf(item);
-  const capped = rounds.fail > 0 && rounds.success <= rounds.fail;
-  return capped ? Math.min(raw, threshold) : raw;
+  return Math.floor(clamp01(typePart * dayPart) * 100) / 100;
 }
 
-// 「将毕业」判定：抽卡与首页指标共用这一个口径，避免两处阈值跑偏
-export function nearingGraduation(item: ItemState, scores: TypeScore[], disabled: string[],
-  threshold: number, requiredDays: number): boolean {
-  return wordProgress(item, scores, disabled, threshold, requiredDays) > threshold;
+// 待满日：必修题型全过，只差天数或当日净胜——这类词必须每天出场才能推进
+// 进度百分数在最后一天之前到不了阈值，抽卡优先级不能再靠进度阈值
+export function awaitingDaysOf(scores: TypeScore[], disabled: string[]): boolean {
+  return allRequiredPassed(scores, disabled);
 }
 
 function entryId(kind: ItemKind, key: string): string {
@@ -201,8 +192,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     }
     const threshold = nearingThresholdOf(state);
     const requiredDays = graduateDaysOf(state.settings);
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled,
-      threshold, requiredDays);
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays);
     push({
       kind: ItemKind.WORD, key: item.wordKey, source: POOL_SOURCE_UNFINISHED,
       errorCount: errorOf(item.errorCount), correctCount: errorOf(item.correctCount),
@@ -262,7 +252,7 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
       continue;
     }
     const scores = scoresOfWord(scoresByKey, item.wordKey);
-    const progress = wordProgress(item, scores, disabled, threshold, requiredDays);
+    const progress = wordProgress(item, scores, disabled, requiredDays);
     spread.buckets[progressBucketIndex(progress)] += 1;
     spread.total += 1;
     if (progress > threshold) {
@@ -296,7 +286,7 @@ export function weakCount(state: AppState, userId: string, disabled: string[]): 
     if (item.userId !== userId) {
       continue;
     }
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold, requiredDays);
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays);
     if (weakItemOf(item, progress, threshold)) {
       count += 1;
     }
@@ -320,7 +310,7 @@ export function weakWordKeys(state: AppState, userId: string, disabled: string[]
       continue;
     }
     const rounds: RoundScore = roundScoreOf(item);
-    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, threshold, requiredDays);
+    const progress = wordProgress(item, scoresOfWord(scoresByKey, item.wordKey), disabled, requiredDays);
     if (!weakItemOf(item, progress, threshold)) {
       continue;
     }

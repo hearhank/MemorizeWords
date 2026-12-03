@@ -43,7 +43,11 @@ const ITEM_STATE_EXTRA_COLUMNS: string[] = [
   'no_pass_streak INTEGER NOT NULL DEFAULT 0',
   'round_success INTEGER NOT NULL DEFAULT 0',
   'round_fail INTEGER NOT NULL DEFAULT 0',
-  'last_decay_day TEXT NOT NULL DEFAULT \'\''
+  'last_decay_day TEXT NOT NULL DEFAULT \'\'',
+  'day_practice_day TEXT NOT NULL DEFAULT \'\'',
+  'day_practice_count INTEGER NOT NULL DEFAULT 0',
+  'day_practice_mark INTEGER NOT NULL DEFAULT -1',
+  'learn_start_day TEXT NOT NULL DEFAULT \'\''
 ];
 
 // 题型最近一次答对日：组卡靠它判断「今天所有题型是否都答对」
@@ -1650,6 +1654,10 @@ export class AppDatabase {
       const iRoundSuccess = rs.getColumnIndex('round_success');
       const iRoundFail = rs.getColumnIndex('round_fail');
       const iLastDecay = rs.getColumnIndex('last_decay_day');
+      const iPracticeDay = rs.getColumnIndex('day_practice_day');
+      const iPracticeCount = rs.getColumnIndex('day_practice_count');
+      const iPracticeMark = rs.getColumnIndex('day_practice_mark');
+      const iLearnStart = rs.getColumnIndex('learn_start_day');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1666,7 +1674,11 @@ export class AppDatabase {
           noPassStreak: rs.getLong(iNoPass),
           roundSuccess: rs.getLong(iRoundSuccess),
           roundFail: rs.getLong(iRoundFail),
-          lastDecayDay: rs.getString(iLastDecay)
+          lastDecayDay: rs.getString(iLastDecay),
+          dayPracticeDay: iPracticeDay >= 0 ? rs.getString(iPracticeDay) : '',
+          dayPracticeCount: iPracticeCount >= 0 ? rs.getLong(iPracticeCount) : 0,
+          dayPracticeMark: iPracticeMark >= 0 ? rs.getLong(iPracticeMark) : -1,
+          learnStartDay: iLearnStart >= 0 ? rs.getString(iLearnStart) : ''
         });
       }
     } finally {
