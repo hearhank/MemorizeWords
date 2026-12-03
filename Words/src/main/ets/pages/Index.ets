@@ -7,6 +7,7 @@ import { AudioFacade } from './../service/AudioFacade';
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
+import { PhoneticsGuideView } from './../view/PhoneticsGuideView';
 import { RecordsView } from './../view/RecordsView';
 import { UserView } from './../view/UserView';
 import { FavoritesView } from './../view/FavoritesView';
@@ -36,7 +37,8 @@ import {
   ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
   ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
-  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY
+  ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
+  ROUTE_PHONETICS_GUIDE
 } from './../logic/Routes';
 import { GATE_NONE, GATE_PIN, gateMode } from './../logic/PinGate';
 import { GateDialog } from './../view/GateDialog';
@@ -914,6 +916,10 @@ struct Index {
           onBack: () => this.goMain(1),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_ROUND_WORDS)
         })
+      } else if (this.route === ROUTE_PHONETICS_GUIDE) {
+        PhoneticsGuideView({
+          onBack: () => this.back()
+        })
       } else if (this.route === ROUTE_FAVORITES) {
         FavoritesView({
           onBack: () => this.back(),
@@ -1273,6 +1279,11 @@ struct Index {
             onOpenLetter: (letter: string) => {
               this.selectTab(0);
               this.startCard(ItemKind.LETTER, letter, ROUTE_MAIN);
+            },
+            onOpenGuide: () => {
+              this.nav.enter(ROUTE_PHONETICS_GUIDE, ROUTE_MAIN, 0);
+              this.route = ROUTE_PHONETICS_GUIDE;
+              this.bump();
             }
           })
         }

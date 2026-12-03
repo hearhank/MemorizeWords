@@ -10,6 +10,8 @@ export const ROUTE_MAIN: string = 'main';
 export const ROUTE_STUDY: string = 'study';
 export const ROUTE_PRACTICE: string = 'practice';
 export const ROUTE_SOUND_PRACTICE: string = 'sound-practice';
+// 易混音对比 + 国际音标常见问题，从音标 tab 下面的入口进入
+export const ROUTE_PHONETICS_GUIDE: string = 'phonetics-guide';
 export const ROUTE_WEAK_STUDY: string = 'weak-study';
 
 export const ROUTE_CARD: string = 'card';

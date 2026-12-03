@@ -3,7 +3,7 @@ import {
   ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_PIN, ROUTE_PRACTICE,
   ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE, ROUTE_STUDY,
-  ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY
+  ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY, ROUTE_PHONETICS_GUIDE
 } from './Routes';
 
 export enum BackKind {
@@ -46,6 +46,10 @@ export function resolveBack(route: string, backTo: string, ctx: BackContext): Ba
   if (route === ROUTE_SOUND_PRACTICE) {
     // 音标练习只从卡片进入；卡片栈为空时退回主界面
     return ctx.cardDepth > 0 ? command(BackKind.POP, ROUTE_CARD) : command(BackKind.ROUTE, ROUTE_MAIN);
+  }
+  if (route === ROUTE_PHONETICS_GUIDE) {
+    // 易混音与常见问题从音标 tab 进入，返回时回到音标 tab
+    return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 0);
   }
   if (route === ROUTE_CARD_DEMO) {
     return command(BackKind.POP, ROUTE_SETTINGS);

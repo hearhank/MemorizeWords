@@ -15,6 +15,7 @@ export struct SoundsView {
   @StorageProp('stateRev') revision: number = 0;
   onOpenSound: (symbol: string) => void = () => {};
   onOpenLetter: (letter: string) => void = () => {};
+  onOpenGuide: () => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -125,6 +126,20 @@ export struct SoundsView {
         .alignItems(HorizontalAlign.Start)
         .width('100%')
         .padding({ top: 8 })
+
+        Row({ space: 6 }) {
+          Text(this.t('Minimal pairs & FAQ', '易混音对比与常见问题'))
+            .fontSize(13)
+            .fontColor(Palette.primary)
+          Text('\u203a')
+            .fontSize(13)
+            .fontColor(Palette.primary)
+        }
+        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(10)
+        .alignSelf(ItemAlign.Start)
+        .onClick(() => this.onOpenGuide())
 
         ForEach(PHONEME_GROUPS, (group: string) => {
           Column({ space: 10 }) {
