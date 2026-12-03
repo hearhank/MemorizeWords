@@ -5,10 +5,9 @@ import { dailySpotQuota } from '../main/ets/logic/Graduation';
 import {
   RoundContext,
   buildRound,
-  markWordMissed,
-  minWordPoolSize,
-  roundSpotLimit,
-  wordPoolCap
+  ensureDailyPool,
+  learningPoolSize,
+  markWordMissed
 } from '../main/ets/logic/RoundPlanner';
 
 const USER = 'u1';
@@ -18,7 +17,25 @@ const NOW = 20 * DAY_MS;
 const DAY_START = NOW - 1000;
 const DAY_END = DAY_START + DAY_MS;
 
-function makeCtx(state: AppState, roundIndex: number): RoundContext {
+function makeCtx(state: AppState, roundIndex: number, poolWords?: string[],
+  poolPhonemes?: string[]): RoundContext {
+  const words: string[] = [];
+  if (poolWords === undefined) {
+    for (const item of state.itemStates) {
+      if (item.userId === USER) {
+        words.push(item.wordKey);
+      }
+    }
+    for (const word of state.graduatedWords) {
+      if (word.userId === USER) {
+        words.push(word.wordKey);
+      }
+    }
+  } else {
+    for (const key of poolWords) {
+      words.push(key);
+    }
+  }
   return {
     state: state,
     userId: USER,
@@ -36,6 +53,8 @@ function makeCtx(state: AppState, roundIndex: number): RoundContext {
     disabledTypes: [],
     newCandidates: [],
     dailyPhonemes: [],
+    poolWords: words,
+    poolPhonemes: poolPhonemes === undefined ? [] : poolPhonemes,
     now: NOW,
     random: () => 0.5
   };
@@ -262,17 +281,13 @@ export default function queueTest() {
 
     it('first_three_rounds_guarantee_one_phoneme', 0, () => {
       const state = createEmptyState();
-      const first = makeCtx(state, 1);
-      first.phonemesPerDay = 3;
+      const first = makeCtx(state, 1, [], ['aɪ', 'iː', 'uː']);
       first.phonemeEnabled = true;
-      first.dailyPhonemes = ['aɪ', 'iː', 'uː'];
       first.random = () => 0;
       // 随机到 0 个，但前三轮保底 1 个
       expect(buildRound(first).phonemes.length).assertEqual(1);
-      const later = makeCtx(state, 4);
-      later.phonemesPerDay = 3;
+      const later = makeCtx(state, 4, [], ['aɪ', 'iː', 'uː']);
       later.phonemeEnabled = true;
-      later.dailyPhonemes = ['aɪ', 'iː', 'uː'];
       later.random = () => 0;
       // 第四轮起允许 0 个
       expect(buildRound(later).phonemes.length).assertEqual(0);
@@ -289,31 +304,34 @@ export default function queueTest() {
       expect(indexOf(plan.words, 'fresh') < indexOf(plan.words, 'seen')).assertTrue();
     });
 
-    it('first_round_fills_pool_then_stops_adding_new_words', 0, () => {
+    // 池子：先装当日新词，不够容量就用更多新词补满
+    it('daily_pool_takes_new_words_then_fills_to_cap', 0, () => {
       const state = createEmptyState();
-      const ctx = makeCtx(state, 1);
-      ctx.newCandidates = ['a', 'b', 'c'];
-      ctx.newWordsPerDay = 2;
-      const first = buildRound(ctx);
-      // 第一轮按每天新词定额只登记 a、b；c 不进当天学习池
-      expect(first.newWords.length).assertEqual(2);
-      expect(first.words.includes('a')).assertTrue();
-      expect(first.words.includes('c')).assertFalse();
-      expect(first.words.length).assertEqual(12);
-      // 后续轮次不再引入新词
-      const secondCtx = makeCtx(state, 2);
-      secondCtx.newCandidates = ['a', 'b', 'c'];
-      const second = buildRound(secondCtx);
-      expect(second.newWords.length).assertEqual(0);
+      const candidates: string[] = [];
+      for (let i = 0; i < 200; i++) {
+        candidates.push(`n${i}`);
+      }
+      const pool = ensureDailyPool(state, USER, DAY, NOW, [], candidates);
+      // 不学音标时容量 = 12 × 10 = 120
+      expect(pool.words.length).assertEqual(120);
+      expect(pool.words[0]).assertEqual('n0');
+      expect(pool.words.includes('n119')).assertTrue();
+      expect(pool.words.includes('n120')).assertFalse();
     });
 
-    it('pool_cap_reserves_ten_percent_for_phonemes', 0, () => {
-      // 每轮 12 词 → 总池 120，音标预留 12
-      expect(wordPoolCap(12, 12, true)).assertEqual(108);
-      // 用户只要 3 个音标时，名额给单词
-      expect(wordPoolCap(12, 3, true)).assertEqual(117);
-      expect(wordPoolCap(12, 0, false)).assertEqual(120);
-      expect(wordPoolCap(8, 8, true)).assertEqual(72);
+    // 池子当天只建一次：再调用不会变
+    it('daily_pool_is_fixed_within_the_day', 0, () => {
+      const state = createEmptyState();
+      const first = ensureDailyPool(state, USER, DAY, NOW, [], ['a', 'b']);
+      const second = ensureDailyPool(state, USER, DAY, NOW, [], ['a', 'b', 'c']);
+      expect(second.words.length).assertEqual(first.words.length);
+      expect(second.words.includes('c')).assertFalse();
+    });
+
+    it('pool_returns_to_capacity_ten_times_per_round', 0, () => {
+      // 容量 = 每轮词数 × 10；不需要学音标时全给单词
+      expect(learningPoolSize(12)).assertEqual(120);
+      expect(learningPoolSize(8)).assertEqual(80);
     });
 
     it('pool_cap_stops_new_words', 0, () => {
@@ -464,21 +482,16 @@ export default function queueTest() {
     });
 
     it('limits_derive_from_pool_cap', 0, () => {
-      // 不学音标时名额全给单词：120 → 下限 60
-      expect(minWordPoolSize(12, 0, false)).assertEqual(60);
-      // 学 3 个音标：可用 117 → 下限 58
-      expect(minWordPoolSize(12, 3, true)).assertEqual(58);
-      expect(roundSpotLimit(10, 60, 12)).assertEqual(6);
-      expect(roundSpotLimit(60, 60, 12)).assertEqual(2);
+      // 池子容量只由「每轮词数 × 10」决定，音标不再单独预留名额
+      expect(learningPoolSize(12)).assertEqual(120);
+      expect(learningPoolSize(6)).assertEqual(60);
     });
 
     it('phoneme_quota_is_random_within_daily_total', 0, () => {
       const state = createEmptyState();
-      const ctx = makeCtx(state, 1);
+      const ctx = makeCtx(state, 1, [], ['aɪ', 'iː', 'uː']);
       ctx.phonemeEnabled = true;
-      ctx.phonemesPerDay = 3;
-      ctx.dailyPhonemes = ['aɪ', 'iː', 'uː'];
-      // random 接近 1 → 取满当天总数
+      // random 接近 1 → 取满池内音标
       ctx.random = () => 0.99;
       expect(buildRound(ctx).phonemes.length).assertEqual(3);
       // random 为 0 时前三轮保底 1
@@ -488,21 +501,15 @@ export default function queueTest() {
 
     it('disabled_phonemes_give_slots_to_words', 0, () => {
       const state = createEmptyState();
-      const off = makeCtx(state, 1);
-      off.newCandidates = ['a', 'b'];
-      off.newWordsPerDay = 2;
-      off.phonemesPerDay = 3;
+      const off = makeCtx(state, 1, ['a', 'b']);
       off.phonemeEnabled = false;
       const plan = buildRound(off);
       expect(plan.phonemeQuota).assertEqual(0);
       expect(plan.wordSlots).assertEqual(12);
       expect(plan.phonemes.length).assertEqual(0);
       expect(plan.words.length).assertEqual(12);
-      const on = makeCtx(state, 1);
-      on.phonemesPerDay = 3;
+      const on = makeCtx(state, 1, ['a', 'b'], ['aɪ', 'iː', 'uː']);
       on.phonemeEnabled = true;
-      // 音标只从当天集合里取
-      on.dailyPhonemes = ['aɪ', 'iː', 'uː'];
       const planOn = buildRound(on);
       // random = 0.5 → floor(0.5 × (3+1)) = 2 个音标
       expect(planOn.phonemeQuota).assertEqual(2);
@@ -512,31 +519,30 @@ export default function queueTest() {
 
     it('phonemes_come_only_from_the_daily_set', 0, () => {
       const state = createEmptyState();
-      const ctx = makeCtx(state, 1);
-      ctx.phonemesPerDay = 3;
+      const ctx = makeCtx(state, 1, [], []);
       ctx.phonemeEnabled = true;
-      ctx.dailyPhonemes = [];
       const plan = buildRound(ctx);
-      // 当天集合为空时不再回退到 48 个音标全池
+      // 池内没有音标时不再回退到 48 个音标全池
       expect(plan.phonemeQuota).assertEqual(0);
       expect(plan.phonemes.length).assertEqual(0);
       expect(plan.wordSlots).assertEqual(12);
     });
 
-    it('phonemes_can_repeat_across_rounds', 0, () => {
+    // 音标可以重复练，但同一音标一天最多两轮
+    it('phoneme_repeats_capped_at_two_rounds', 0, () => {
       const state = createEmptyState();
-      const ctx = makeCtx(state, 1);
-      ctx.phonemesPerDay = 2;
-      ctx.phonemeEnabled = true;
-      ctx.dailyPhonemes = ['aɪ', 'iː'];
-      // 今天先从音标 tab 练过 aɪ：仍可再出现，音标允许重复练习
       state.phonemeStates.push({
-        userId: USER, symbol: 'aɪ', score: 1, showCount: 1, lastAt: DAY_START + 10,
-        lastResult: 1, errorCount: 0, correctStreak: 0, correctCount: 0, wrongStreak: 0, studyDays: 0
+        userId: USER, symbol: 'aɪ', score: 1, showCount: 2, lastAt: DAY_START + 10,
+        lastResult: 1, errorCount: 0, correctStreak: 0, correctCount: 0, wrongStreak: 0, studyDays: 0,
+        dayRoundDay: DAY, dayRoundCount: 2
       });
+      const ctx = makeCtx(state, 3, [], ['aɪ', 'iː']);
+      ctx.phonemeEnabled = true;
+      ctx.random = () => 0.99;
       const plan = buildRound(ctx);
-      // random = 0.5 → floor(0.5 × 3) = 1 个音标
+      // aɪ 当天已排两轮：只剩 iː 可选
       expect(plan.phonemes.length).assertEqual(1);
+      expect(plan.phonemes[0]).assertEqual('iː');
     });
 
     it('spot_backlog_eats_the_daily_quota', 0, () => {

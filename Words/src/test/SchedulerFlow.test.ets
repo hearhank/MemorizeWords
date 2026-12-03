@@ -104,23 +104,34 @@ export default function schedulerFlowTest() {
       expect(dailySettings(state, USER).phonemesPerDay).assertEqual(6);
     });
 
-    // 新词定额按「今天已引入数」推进，不看轮次：第一次是复习轮也能在第 2 轮补上新词
+    // 池子当天只建一次：复习轮也会把今日新词装进池子，之后轮次不再扩充
     it('round_plan_adds_new_words_until_daily_quota', 0, () => {
       const state = createEmptyState();
       const user = addUser(state);
       user.newWordsPerDay = 2;
       user.phonemesPerDay = 0;
+      state.libraries.push({
+        id: 'lib',
+        userId: USER,
+        name: 'L',
+        units: [{ id: 'unit', title: 'U', words: ['a', 'b', 'c'] }]
+      });
+      state.cursors.push({ userId: USER, libraryId: 'lib', unitId: 'unit', updatedAt: 0 });
+      addEntry(state, 'a');
+      addEntry(state, 'b');
+      addEntry(state, 'c');
       const now = Date.now();
-      // 当天第一轮是复习（无候选），已引入 0 个
+      const day = dayKeyOf(now);
+      // 第一轮（复习入口没有候选）也会建池，并装进今日新词
       const review = buildRoundPlan(state, USER, now, 1, []);
-      expect(review.newWords.length).assertEqual(0);
-      // 第二轮才开始学习：定额还剩 2 个，照样引入
-      const first = buildRoundPlan(state, USER, now, 2, ['a', 'b', 'c']);
-      expect(first.newWords.length).assertEqual(2);
-      expect(first.newWords[0]).assertEqual('a');
-      // 当天已引入 2 个：后续轮次不再引入
-      const second = buildRoundPlan(state, USER, now, 3, ['a', 'b', 'c'], [], [], undefined, 2);
+      expect(review.newWords.length).assertEqual(3);
+      // 引入后池子不变，后续轮次不再引新词
+      for (const key of review.newWords) {
+        materializeWord(state, USER, key, day);
+      }
+      const second = buildRoundPlan(state, USER, now, 2, ['a', 'b', 'c']);
       expect(second.newWords.length).assertEqual(0);
+      expect(second.words.length > 0).assertTrue();
     });
 
     it('question_type_prefers_recheck_then_lowest', 0, () => {

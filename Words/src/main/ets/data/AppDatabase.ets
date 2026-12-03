@@ -25,7 +25,7 @@ const USER_WORD_TABLE: string = 'user_word';
 // 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
 const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
 // 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
-const DB_VERSION: number = 8;
+const DB_VERSION: number = 9;
 
 // 用户设置新增列；-1 表示未设置，0 是合法值
 const USER_EXTRA_COLUMNS: string[] = [
@@ -65,7 +65,9 @@ const PHONEME_STATE_EXTRA_COLUMNS: string[] = [
   'correct_streak INTEGER NOT NULL DEFAULT 0',
   'correct_count INTEGER NOT NULL DEFAULT 0',
   'wrong_streak INTEGER NOT NULL DEFAULT 0',
-  'study_days INTEGER NOT NULL DEFAULT 0'
+  'study_days INTEGER NOT NULL DEFAULT 0',
+  'day_round_day TEXT NOT NULL DEFAULT \'\'',
+  'day_round_count INTEGER NOT NULL DEFAULT 0'
 ];
 
 const GRADUATED_WORD_EXTRA_COLUMNS: string[] = [
@@ -78,7 +80,10 @@ const GRADUATED_WORD_EXTRA_COLUMNS: string[] = [
 const DAY_EXTRA_COLUMNS: string[] = [
   'phonemes TEXT NOT NULL DEFAULT \'\'',
   'phonemes_shown TEXT NOT NULL DEFAULT \'\'',
-  'phonemes_settled INTEGER NOT NULL DEFAULT 0'
+  'phonemes_settled INTEGER NOT NULL DEFAULT 0',
+  'pool_words TEXT NOT NULL DEFAULT \'[]\'',
+  'pool_phonemes TEXT NOT NULL DEFAULT \'[]\'',
+  'pool_ready INTEGER NOT NULL DEFAULT 0'
 ];
 
 const TABLES: string[] = [
@@ -1801,6 +1806,8 @@ export class AppDatabase {
       const iCorrect = rs.getColumnIndex('correct_count');
       const iWrongStreak = rs.getColumnIndex('wrong_streak');
       const iDays = rs.getColumnIndex('study_days');
+      const iRoundDay = rs.getColumnIndex('day_round_day');
+      const iRoundCount = rs.getColumnIndex('day_round_count');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1813,7 +1820,9 @@ export class AppDatabase {
           correctStreak: rs.getLong(iStreak),
           correctCount: rs.getLong(iCorrect),
           wrongStreak: rs.getLong(iWrongStreak),
-          studyDays: rs.getLong(iDays)
+          studyDays: rs.getLong(iDays),
+          dayRoundDay: iRoundDay >= 0 ? rs.getString(iRoundDay) : '',
+          dayRoundCount: iRoundCount >= 0 ? rs.getLong(iRoundCount) : 0
         });
       }
     } finally {
@@ -1873,6 +1882,9 @@ export class AppDatabase {
       const iPhonemes = rs.getColumnIndex('phonemes');
       const iShown = rs.getColumnIndex('phonemes_shown');
       const iSettled = rs.getColumnIndex('phonemes_settled');
+      const iPoolWords = rs.getColumnIndex('pool_words');
+      const iPoolPhonemes = rs.getColumnIndex('pool_phonemes');
+      const iPoolReady = rs.getColumnIndex('pool_ready');
       while (rs.goToNextRow()) {
         const userId = rs.getString(iUser);
         const date = rs.getString(iDate);
@@ -1886,7 +1898,10 @@ export class AppDatabase {
           newIntroduced: rs.getLong(iNew),
           phonemes: jsonStringList(rs.getString(iPhonemes)),
           phonemesShown: jsonStringList(rs.getString(iShown)),
-          phonemesSettled: rs.getLong(iSettled)
+          phonemesSettled: rs.getLong(iSettled),
+          poolWords: iPoolWords >= 0 ? jsonStringList(rs.getString(iPoolWords)) : [],
+          poolPhonemes: iPoolPhonemes >= 0 ? jsonStringList(rs.getString(iPoolPhonemes)) : [],
+          poolReady: iPoolReady >= 0 ? rs.getLong(iPoolReady) : 0
         });
       }
     } finally {

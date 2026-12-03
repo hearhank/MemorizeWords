@@ -137,6 +137,11 @@ export interface DayState {
   phonemesShown: string[];
   // 该日音标集合是否已参与学习天数结算
   phonemesSettled: number;
+  // 当天固定学习池：第一次进入当天时生成，当天不再变（词与音标分开存）
+  poolWords?: string[];
+  poolPhonemes?: string[];
+  // 1 表示池子已生成；音标池与词池都空时需要它区分「没生成」与「生成后为空」
+  poolReady?: number;
 }
 
 // 未毕业词的队列状态
@@ -233,6 +238,9 @@ export interface PhonemeState {
   wrongStreak: number;
   // 已计入的学习天数（0–65535 循环），选题时数值小的优先
   studyDays: number;
+  // 当日轮计数：今天被排进几轮普通轮，用于「同一音标一天最多两轮」与真实进度
+  dayRoundDay?: string;
+  dayRoundCount?: number;
 }
 
 // 当日逐次作答暂记；日终结算后 settled 置 1

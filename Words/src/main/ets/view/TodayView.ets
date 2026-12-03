@@ -537,7 +537,7 @@ export struct TodayView {
           // 今日状态：带边框，轮次显示在右下角
           Column() {
             Column() {
-              if (this.realProgressEnabled()) {
+              if (this.realProgressEnabled() && this.realProgress.total > 0) {
                 Stack() {
                   Progress({ value: this.realProgressPercent(), total: 100, type: ProgressType.Ring })
                     .width(150)

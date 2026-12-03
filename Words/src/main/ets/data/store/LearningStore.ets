@@ -63,7 +63,7 @@ import {
   tallyAttempt,
   typeScoreOf
 } from '../../logic/Score';
-import { buildRoundPlan, markWordShown } from '../../logic/RoundPlanner';
+import { buildRoundPlan, ensureDailyPool, markWordShown } from '../../logic/RoundPlanner';
 import { applyRecheckResult, applySpotResult, recheckTypeOf, settleAndGraduate } from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
@@ -84,6 +84,7 @@ import { applyToGraduatedWord, applyToItemState, applyToPhonemeState } from '../
 import {
   applyPhonemeResult,
   ensureDailyPhonemes,
+  ensurePhonemeState,
   markPhonemeShown,
   markPhonemeShownInDay,
   phonemeStateOf,
@@ -581,6 +582,8 @@ export class LearningStore {
     }
     const count = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
     ensureDailyPhonemes(state, userId, dayState, count);
+    // 当天固定学习池：进当天就定下来，之后每轮只从池里取
+    ensureDailyPool(state, userId, day, now, this.disabledTypes());
     this.host.save();
   }
 
@@ -1261,6 +1264,7 @@ export class LearningStore {
         dayState.sessions += 1;
         // 轮末按净分结算成功/失败轮次，必须在 settleDay 清零之前
         recordRoundOutcome(state, quiz.userId, roundDay, index);
+        this.recordPhonemeRounds(quiz, roundDay);
       }
       // 每一轮都生成自己的巩固链；不同轮次共存，不再互相替换。
       // 链被裁掉时它的系统通知也要跟着取消，否则会在锁屏上弹一条已经没用的提醒
@@ -1282,6 +1286,23 @@ export class LearningStore {
     this.host.syncNotices();
     await this.host.persist();
     this.host.publishCard();
+  }
+
+  // 轮末给这一轮取到的音标记一次当日轮数：同一音标一天最多两轮
+  private recordPhonemeRounds(quiz: QuizSession, day: string): void {
+    const state = this.host.state;
+    for (const item of quiz.items) {
+      if (item.question.kind !== ItemKind.PHONEME) {
+        continue;
+      }
+      const current = ensurePhonemeState(state, quiz.userId, item.question.key);
+      if (current.dayRoundDay !== day) {
+        current.dayRoundDay = day;
+        current.dayRoundCount = 0;
+      }
+      current.dayRoundCount = (current.dayRoundCount === undefined ? 0 : current.dayRoundCount) + 1;
+    }
+    this.host.markPhonemeStatesDirty();
   }
 
   // 日终结算（幂等）：完成一轮、巩固、启动/切用户/跨日时调用

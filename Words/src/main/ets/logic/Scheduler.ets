@@ -61,7 +61,10 @@ export function getDayState(state: AppState, userId: string, date: string): DayS
       newIntroduced: 0,
       phonemes: [],
       phonemesShown: [],
-      phonemesSettled: 0
+      phonemesSettled: 0,
+      poolWords: [],
+      poolPhonemes: [],
+      poolReady: 0
     };
     state.days.push(day);
   }

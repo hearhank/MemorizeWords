@@ -234,6 +234,16 @@ export function normalizeState(raw: AppState): AppState {
     if (day.phonemesSettled === undefined) {
       day.phonemesSettled = 0;
     }
+    // 当天固定学习池：旧存档当天重建，由 beginDay 在首次进入时生成
+    if (!Array.isArray(day.poolWords)) {
+      day.poolWords = [];
+    }
+    if (!Array.isArray(day.poolPhonemes)) {
+      day.poolPhonemes = [];
+    }
+    if (day.poolReady === undefined) {
+      day.poolReady = 0;
+    }
   }
   // 旧存档与旧备份没有出错计数与学习天数，一律按 0 补
   for (const item of state.itemStates) {
@@ -306,6 +316,12 @@ export function normalizeState(raw: AppState): AppState {
     }
     if (phoneme.studyDays === undefined) {
       phoneme.studyDays = 0;
+    }
+    if (phoneme.dayRoundDay === undefined) {
+      phoneme.dayRoundDay = '';
+    }
+    if (phoneme.dayRoundCount === undefined) {
+      phoneme.dayRoundCount = 0;
     }
   }
   return state;

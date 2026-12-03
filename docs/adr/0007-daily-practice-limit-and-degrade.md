@@ -34,15 +34,44 @@ accepted（2026-12-03）。取代 [0006](0006-round-plan-and-graduation-spec.md)
 | 轮胜负 | 该轮该词 答对 > 答错 → 成功轮，否则失败轮 |
 | 每天常态轮数 | 2 轮（`ROUNDS_PER_WORD_PER_DAY`） |
 | 答对即收工 | 当天已净胜（成功轮 > 失败轮）的词不再进新轮 |
-| 补考 | 上一轮失败且当天轮数 < 2 的词，下一轮优先出场 |
+| 补考 | 上一轮失败且当天轮数 < 2 的词，下一轮优先出场（每轮最多 2 个） |
 | 放宽准入 | 当天已用满 2 轮且仍未净胜的词，只在卡位填不满时按「进度降序 + 同进度随机」回填 |
 | 不计轮 | 巩固、弱项、记录页一键练习：占「总练习 ≤ 3 次」，但**不算轮、不算当天胜负**，只影响题型 |
-| 每天轮次设置 | 不再阻断新轮（取消「今日额度已满」），只作为抽查额度的预算基准 |
+| 每天轮次设置 | 不阻断新轮（取消「今日额度已满」），只作为抽查额度的预算基准 |
 
-字段：`item_state.day_round_day` / `day_round_count` / `day_rounds_won` / `day_rounds_lost` / `day_last_round_failed`。
-跨天由 `day_round_day` 判定后整体归零。写入点是 `recordRoundOutcome`（普通轮末）。
+字段：`item_state.day_round_day` / `day_round_count` / `day_rounds_won` / `day_rounds_lost` / `day_last_round_failed`；
+音标侧同构（`phoneme_state.day_round_day` / `day_round_count`）。跨天由 `day_round_day` 判定后整体归零。
+词的写入点是 `recordRoundOutcome`，音标的写入点是轮末 `recordPhonemeRounds`。
 
-## 三、一天的判定与毕业
+## 三、当天固定学习池
+
+`DayState.poolWords` / `poolPhonemes` / `poolReady`。第一次进入当天（`beginDay`）生成一次，当天不再变。
+
+```
+容量 = 每轮词数 × 10（默认 12 × 10 = 120），词与音标合起来算
+顺序 = 今日新词名额 → 补考词 → 今日到期抽查 → 未毕业旧词（按难度） → 仍不满：继续引新词
+```
+
+- 池子只装「能被练到」的项：未到期、也不是补考的毕业词不当成员，只在卡位不足时补位。
+- 新词候选由池子自己从词库取（`newWordCandidates`），与入口无关：复习轮进当天也会把今日新词装进池子。
+- 「不够的用新词补满」的副作用：词库小的时候，每天实际引入的新词会多于「每天新词数」设置。
+
+轮次只从池里取：
+
+| 顺序 | 内容 |
+|---|---|
+| 1 | 补考（抽查失败挂起的毕业词） |
+| 2 | 池内还没引入的新词（第一轮一定会引入） |
+| 3 | 上一轮失败的词，每轮最多 2 个 |
+| 4 | 今天 0 轮的词：待满日优先，其次按难度 |
+| 5 | 抽查：用预留卡位，单轮最多 2 个且受当日额度约束 |
+| 6 | 兜底：轮数用完但未净胜的词，按进度倒序回填 |
+| 7 | 池子不够就同轮重复，保证卡位数 |
+
+- 音标：只从 `poolPhonemes` 取；前三轮至少 1 个；**同一音标一天最多 2 轮**。
+- 池内每一项都至少练过一次之后，后续轮次改为「未毕业词全随机」（继续练，不再受池子约束）。
+
+## 四、一天的判定与毕业
 
 ```
 当天该词 成功轮数 > 失败轮数  →  pass_days += 1（同一自然日只加一次）
@@ -51,22 +80,20 @@ pass_days >= 要求天数 且 当天已净胜  →  当场毕业
 
 2 轮的日子里 1 胜 1 负是平局，不算成功天；不放宽成 `>=`，否则两轮各错一次也算一天。
 
-## 四、首页「真实进度」（可选开关）
+## 五、首页「真实进度」（可选开关）
 
 设置里勾选后，首页状态框中央的「未开始 / 已完成」换成圆环 + 百分比：
 
 ```
-分母 = 今天要学完的项目池（去重）=
-       未毕业词 + 待补考/今天该抽查的毕业词 + 今天还没引入的新词名额 + 今日音标集合
-分子 = 池子里今天在练习里出现过的项目
+分母 = 当天固定池的大小（poolWords + poolPhonemes，去重）
+分子 = 池内今天练过的项：词看今天有没有作答，毕业词看当天抽查/补考，音标看当天作答
 ```
 
-- 分子只看「练没练过」，不看成败、不看是否毕业；普通轮、巩固、记录页一键练习、弱项练习都算（共用 `day_practice_*`）。
-- 一个词跨多轮只算一项，音标同理。
-- 新词名额只按剩余个数计入，不预设是哪几个词。
-- 分母随当天进程收缩（词毕业、名额用完后离开池子），所以百分比可以在进度不变的情况下小幅上升。
+- 分母与词库总量无关，也不会随当天进度收缩：池子建好就固定。
+- 分子只看「练没练过」，不看成败；普通轮、巩固、记录页一键练习、弱项练习都算（共用 `day_practice_*`）。
+- 池子没建好或为空（分母 0）时不画环，仍显示「未开始」。
 
-## 五、毕业进度
+## 六、毕业进度
 
 ```
 typePart = 已通过题型 / 必修题型
@@ -79,7 +106,7 @@ progress = floor(min(typePart, dayPart) × 100) / 100
 - 向下取整到整百分点：2/3 显示 66%，不允许四舍五入成 67%。
 - 记录页在条子右侧补「x/N 天」，题型没齐时再补「题型 k/m」。
 
-## 六、退化为新词
+## 七、退化为新词
 
 两条触发条件，命中任一即回炉：
 
@@ -90,13 +117,14 @@ progress = floor(min(typePart, dayPart) × 100) / 100
 - `learn_start_day` 是新列：`materializeWord` 写入首日，退化时清空，由下次练习重新起算。**不能直接用 `created_day` 算年龄**，否则回炉后的词天天都会被判「已学满 15 天」，永远学不动。
 - `created_day` 保留：它承担「是否占用当天新词定额」的记账。
 
-## 七、数据迁移
+## 八、数据迁移
 
 `item_state` 新增 `day_practice_day/count/mark`、`learn_start_day`、`day_round_day/count`、`day_rounds_won/lost`、`day_last_round_failed`；
-`DB_VERSION` 7 → 8。旧库按 `addMissingColumns` 补列，`StateNormalize` 对内存旧存档补齐同样的默认值。
+`phoneme_state` 新增 `day_round_day` / `day_round_count`；`day` 新增 `pool_words` / `pool_phonemes` / `pool_ready`；
+`DB_VERSION` 7 → 9。旧库按 `addMissingColumns` 补列，`StateNormalize` 对内存旧存档补齐同样的默认值。
 `learn_start_day` 为空表示「本轮学习起点未知」，此时只按断档 5 天退化；`day_round_day` 为空表示当天还没有轮记录。
 
-## 八、测试
+## 九、测试
 
 - `Score.test.ets`：题型通过 = 累计对>错（`wrong_then_correct_is_not_enough`）、轮胜负推天数、`tied_day_does_not_count`。
 - `Graduation.test.ets`：`day_counts_only_when_won_rounds_beat_lost_rounds`、退化三条（断档 5 天 / 学满 15 天 / 回炉后重新起算）。
@@ -106,7 +134,7 @@ progress = floor(min(typePart, dayPart) × 100) / 100
 - `Consolidation.test.ets`：巩固作答进结算、影响题型，但不推天数。
 - `DirtyMarking.test.ets`：`mixed_practice_counts_toward_daily_limit`、补结算历史日期带轮胜局。
 
-## 九、已知副作用
+## 十、已知副作用
 
 - **节奏变慢**：2 轮/天 + 当天净胜才 +1 天，N=3 实际要 3 个净胜天，中间任何一天 1 负就白练一天；15 天攒不够会退化。
 - **题型门槛变严**：累计对>错，反复错的题型可能永远过不了，只能等 15 天退化回收。

@@ -271,52 +271,45 @@ export default function todayPoolTest() {
       expect(progressOf('three')).assertEqual(1);
     });
 
-    // 真实进度：分母是当天要学完的项目池（未毕业词 + 待补考 + 今日音标），分母去重，
-    // 分子是池子里今天练过的项目，巩固/记录页/弱项练过也算
+    // 真实进度：分母 = 当天固定池（词 + 音标），分子 = 池内今天练过的项，
+    // 巩固/记录页/弱项练过也算（共用每日练次）
     it('real_progress_counts_items_practised_today', 0, () => {
       const state = createEmptyState();
       const day = dayKeyOf(DAY_START);
-      const now = DAY_START + 500;
+      // 池子还没生成 → 0
+      expect(realProgressOf(state, USER, day).total).assertEqual(0);
       const first = item('a', DAY_START + 10, 0);
       const second = item('b', DAY_START + 20, 0);
       const third = item('c', DAY_START + 30, 0);
-      const old = item('old', DAY_START - DAY_MS, 0);
       state.itemStates.push(first);
       state.itemStates.push(second);
       state.itemStates.push(third);
-      state.itemStates.push(old);
-      expect(realProgressOf(state, USER, day, now).total).assertEqual(4);
-      expect(realProgressOf(state, USER, day, now).percent).assertEqual(0);
+      // 池内还有一项属于词库之外？不会：池只存词键，这里铺 3 词 + 1 音标
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a', 'b', 'c'];
+      dayState.poolPhonemes = ['aɪ'];
+      dayState.poolReady = 1;
+      expect(realProgressOf(state, USER, day).total).assertEqual(4);
       // 昨天练过不算今天
-      countDailyPractice(old, dayKeyOf(DAY_START - DAY_MS), 1);
-      expect(realProgressOf(state, USER, day, now).covered).assertEqual(0);
+      countDailyPractice(third, dayKeyOf(DAY_START - DAY_MS), 1);
+      expect(realProgressOf(state, USER, day).covered).assertEqual(0);
       // 今天练一个 → 25%
       countDailyPractice(first, day, 1);
-      expect(realProgressOf(state, USER, day, now).percent).assertEqual(25);
+      expect(realProgressOf(state, USER, day).percent).assertEqual(25);
       // 同一个词再练一轮也不多算
       countDailyPractice(first, day, 2);
-      expect(realProgressOf(state, USER, day, now).covered).assertEqual(1);
+      expect(realProgressOf(state, USER, day).covered).assertEqual(1);
       // 记录页/巩固这类不计轮次的练习也只写每日练次，照样计入
       countDailyPractice(second, day, -7);
-      expect(realProgressOf(state, USER, day, now).percent).assertEqual(50);
-      // 今日音标进分母
-      const dayState = getDayState(state, USER, day);
-      dayState.phonemes.push('aɪ');
-      expect(realProgressOf(state, USER, day, now).total).assertEqual(5);
-      expect(realProgressOf(state, USER, day, now).percent).assertEqual(40);
-      // 音标练过（last_at 落在今天）就算分子
+      expect(realProgressOf(state, USER, day).percent).assertEqual(50);
+      // 音标练过（last_at 落在今天）算一项
       state.phonemeStates.push(phonemeState('aɪ', 2));
-      expect(realProgressOf(state, USER, day, now).percent).assertEqual(60);
-      // 待补考的毕业词进池
-      state.graduatedWords.push(graduated('r', 0, 0, 1, 0));
-      expect(realProgressOf(state, USER, day, now).total).assertEqual(6);
-      // 剩下的都练完 → 100%
+      expect(realProgressOf(state, USER, day).percent).assertEqual(75);
+      // 第三个词也练完 → 100%
       countDailyPractice(third, day, 1);
-      countDailyPractice(old, day, 1);
-      state.graduatedWords[state.graduatedWords.length - 1].lastCheckAt = DAY_START + 60;
-      expect(realProgressOf(state, USER, day, now).percent).assertEqual(100);
+      expect(realProgressOf(state, USER, day).percent).assertEqual(100);
       // 空池子不能除零
-      const empty = realProgressOf(createEmptyState(), USER, day, now);
+      const empty = realProgressOf(createEmptyState(), USER, day);
       expect(empty.total).assertEqual(0);
       expect(empty.percent).assertEqual(0);
     });

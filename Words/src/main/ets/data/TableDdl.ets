@@ -23,7 +23,9 @@ export const UNIT_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS unit_word (
 export const DAY_DDL: string = `CREATE TABLE IF NOT EXISTS day (
   user_id TEXT, date TEXT, sessions INTEGER, rounds INTEGER, study_rounds INTEGER,
   new_introduced INTEGER, phonemes TEXT NOT NULL DEFAULT '', phonemes_shown TEXT NOT NULL DEFAULT '',
-  phonemes_settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, date))`;
+  phonemes_settled INTEGER NOT NULL DEFAULT 0,
+  pool_words TEXT NOT NULL DEFAULT '[]', pool_phonemes TEXT NOT NULL DEFAULT '[]',
+  pool_ready INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, date))`;
 
 export const ITEM_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS item_state (
   user_id TEXT NOT NULL, word_key TEXT NOT NULL, pass_days INTEGER NOT NULL DEFAULT 0,
@@ -64,6 +66,7 @@ export const PHONEME_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS phoneme_sta
   last_result INTEGER NOT NULL DEFAULT 0, error_count INTEGER NOT NULL DEFAULT 0,
   correct_streak INTEGER NOT NULL DEFAULT 0, correct_count INTEGER NOT NULL DEFAULT 0,
   wrong_streak INTEGER NOT NULL DEFAULT 0, study_days INTEGER NOT NULL DEFAULT 0,
+  day_round_day TEXT NOT NULL DEFAULT '', day_round_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, symbol))`;
 
 export const DAY_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS day_score (

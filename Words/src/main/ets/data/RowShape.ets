@@ -132,7 +132,7 @@ export function typeScoreRow(s: TypeScore): Record<string, string | number> {
 
 export const PHONEME_STATE_COLUMNS: string[] = [
   'user_id', 'symbol', 'score', 'show_count', 'last_at', 'last_result', 'error_count',
-  'correct_streak', 'correct_count', 'wrong_streak', 'study_days'
+  'correct_streak', 'correct_count', 'wrong_streak', 'study_days', 'day_round_day', 'day_round_count'
 ];
 
 export function phonemeStateRow(s: PhonemeState): Record<string, string | number> {
@@ -147,7 +147,9 @@ export function phonemeStateRow(s: PhonemeState): Record<string, string | number
     'correct_streak': s.correctStreak === undefined ? 0 : s.correctStreak,
     'correct_count': s.correctCount === undefined ? 0 : s.correctCount,
     'wrong_streak': s.wrongStreak === undefined ? 0 : s.wrongStreak,
-    'study_days': s.studyDays === undefined ? 0 : s.studyDays
+    'study_days': s.studyDays === undefined ? 0 : s.studyDays,
+    'day_round_day': s.dayRoundDay === undefined ? '' : s.dayRoundDay,
+    'day_round_count': s.dayRoundCount === undefined ? 0 : s.dayRoundCount
   };
 }
 
@@ -178,7 +180,7 @@ export function graduatedWordRow(g: GraduatedWord): Record<string, string | numb
 
 export const DAY_COLUMNS: string[] = [
   'user_id', 'date', 'sessions', 'rounds', 'study_rounds', 'new_introduced', 'phonemes',
-  'phonemes_shown', 'phonemes_settled'
+  'phonemes_shown', 'phonemes_settled', 'pool_words', 'pool_phonemes', 'pool_ready'
 ];
 
 export function dayRow(d: DayState): Record<string, string | number> {
@@ -191,7 +193,10 @@ export function dayRow(d: DayState): Record<string, string | number> {
     'new_introduced': d.newIntroduced,
     'phonemes': symbolListText(d.phonemes),
     'phonemes_shown': symbolListText(d.phonemesShown),
-    'phonemes_settled': d.phonemesSettled === undefined ? 0 : d.phonemesSettled
+    'phonemes_settled': d.phonemesSettled === undefined ? 0 : d.phonemesSettled,
+    'pool_words': symbolListText(d.poolWords === undefined ? [] : d.poolWords),
+    'pool_phonemes': symbolListText(d.poolPhonemes === undefined ? [] : d.poolPhonemes),
+    'pool_ready': d.poolReady === undefined ? 0 : d.poolReady
   };
 }
 

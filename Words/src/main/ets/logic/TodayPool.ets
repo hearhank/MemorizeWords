@@ -1,9 +1,9 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
 import { allRequiredPassed, dayWonOf, practiceCountToday, requiredTypes, roundScoreOf, RoundScore } from './Score';
-import { graduateDaysOf, spotCandidates } from './Graduation';
+import { graduateDaysOf } from './Graduation';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from './PhonemePlan';
-import { dayKeyOf, dailySettings, getDayState, newWordCandidates, userLibraries } from './Scheduler';
+import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
 
 // 池内条目的来源，用于行内标识与排查
 export const POOL_SOURCE_UNFINISHED: string = 'unfinished';
@@ -270,10 +270,9 @@ export function progressBucketIndex(progress: number): number {
 }
 
 // 首页状态框的「真实进度」。
-// 分母 = 当天要学完的项目池：未毕业词 + 待补考/今天该抽查的毕业词
-//        + 今天还没引入的新词名额 + 今天要学的音标。
-// 分子 = 池子里今天在练习里出现过的项目：普通轮、巩固、记录页、弱项都算，
-//        只看练没练过，不看成败与是否毕业——所以一个词跨多轮也只算一次。
+// 分母 = 当天固定学习池的大小（`DayState.poolWords` + `poolPhonemes`，由 ensureDailyPool 生成）。
+// 分子 = 池子里今天「练过」的项：词看今天有没有作答，毕业词看当天抽查/补考，音标看当天作答。
+// 分母为 0（池子还没建或确实没内容）时返回全零，界面仍显示「未开始」。
 export interface RealProgress {
   covered: number;
   total: number;
@@ -284,70 +283,50 @@ export function emptyRealProgress(): RealProgress {
   return { covered: 0, total: 0, percent: 0 };
 }
 
-function wordId(key: string): string {
-  return `w|${key}`;
+// 池内一个词今天是否练过；还没引入的新词自然为 false
+export function wordCoveredToday(state: AppState, userId: string, wordKey: string, day: string): boolean {
+  const item = state.itemStates.find((row: ItemState) => row.userId === userId && row.wordKey === wordKey);
+  if (item !== undefined) {
+    return practiceCountToday(item, day) > 0;
+  }
+  const word = state.graduatedWords.find((row: GraduatedWord) => row.userId === userId && row.wordKey === wordKey);
+  if (word !== undefined) {
+    return word.lastCheckAt > 0 && dayKeyOf(word.lastCheckAt) === day;
+  }
+  return false;
 }
 
-function phonemeId(symbol: string): string {
-  return `p|${symbol}`;
+// 池内一个音标今天是否练过：练过就刷 last_at，完成过普通轮也有轮计数
+export function phonemeCoveredToday(state: AppState, userId: string, symbol: string, day: string): boolean {
+  const current = phonemeStateOf(state, userId, symbol);
+  if (current === undefined) {
+    return false;
+  }
+  if (current.dayRoundDay === day && (current.dayRoundCount === undefined ? 0 : current.dayRoundCount) > 0) {
+    return true;
+  }
+  return current.lastAt > 0 && dayKeyOf(current.lastAt) === day;
 }
 
-export function realProgressOf(state: AppState, userId: string, day: string, now: number): RealProgress {
-  const pool: Set<string> = new Set<string>();
-  for (const item of state.itemStates) {
-    if (item.userId === userId) {
-      pool.add(wordId(item.wordKey));
-    }
-  }
-  for (const word of state.graduatedWords) {
-    if (word.userId === userId && word.graduated === 1 && word.pendingRecheck === 1) {
-      pool.add(wordId(word.wordKey));
-    }
-  }
-  for (const candidate of spotCandidates(state, userId, now)) {
-    pool.add(wordId(candidate.wordKey));
-  }
+export function realProgressOf(state: AppState, userId: string, day: string): RealProgress {
   const dayState = getDayState(state, userId, day);
-  for (const symbol of dayState.phonemes) {
-    if (symbol.length > 0) {
-      pool.add(phonemeId(symbol));
-    }
+  if (dayState.poolReady !== 1) {
+    return emptyRealProgress();
   }
-  // 今天还没引入的新词只按剩余名额计数：不预设具体是哪几个词
-  const cfg = dailySettings(state, userId);
-  const remainingNew = Math.max(0, Math.floor(cfg.newWordsPerDay) - dayState.newIntroduced);
-  const quota = Math.min(remainingNew, newWordCandidates(state, userId).length);
-
-  const counted: Set<string> = new Set<string>();
+  const words = dayState.poolWords === undefined ? [] : dayState.poolWords;
+  const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
   let covered = 0;
-  const add = (id: string): void => {
-    if (!pool.has(id) || counted.has(id)) {
-      return;
-    }
-    counted.add(id);
-    covered += 1;
-  };
-  // 词：每日练次计数是所有练习（含不计轮次的）都写的一份账
-  for (const item of state.itemStates) {
-    if (item.userId !== userId || practiceCountToday(item, day) <= 0) {
-      continue;
-    }
-    add(wordId(item.wordKey));
-  }
-  // 毕业/补考的词已经不在 item_state 里，用毕业行的当天时间补
-  for (const word of state.graduatedWords) {
-    if (word.userId === userId && word.lastCheckAt > 0 && dayKeyOf(word.lastCheckAt) === day) {
-      add(wordId(word.wordKey));
+  for (const key of words) {
+    if (wordCoveredToday(state, userId, key, day)) {
+      covered += 1;
     }
   }
-  // 音标：练过就刷 last_at，没有日结算行
-  for (const symbol of dayState.phonemes) {
-    const current = phonemeStateOf(state, userId, symbol);
-    if (current && current.lastAt > 0 && dayKeyOf(current.lastAt) === day) {
-      add(phonemeId(symbol));
+  for (const symbol of phonemes) {
+    if (phonemeCoveredToday(state, userId, symbol, day)) {
+      covered += 1;
     }
   }
-  const total = pool.size + quota;
+  const total = words.length + phonemes.length;
   return { covered: covered, total: total, percent: total === 0 ? 0 : Math.round((covered / total) * 100) };
 }
 
