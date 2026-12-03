@@ -316,6 +316,17 @@ export default function phonemeTest() {
       expect(displayPhoneme('ɡ')).assertEqual('/g/');
     });
 
+    // 英式短音 ɒ 与美式 ɑ 是同一个发音，归一阶段直接并掉，音标表里不留独立的 ɒ
+    it('british_short_o_merges_into_ɑː', 0, () => {
+      expect(ipaPhonemes('/hɒt/').join(' ')).assertEqual('h ɑː t');
+      expect(ipaPhonemes('/dɒɡ/').join(' ')).assertEqual('d ɑː ɡ');
+      // ɒɪ 是 /ɔɪ/ 的写法，必须先于 ɒ→ɑː 归一，否则拆成 ɑː + ɪ
+      expect(ipaPhonemes('/bɒɪ/').join(' ')).assertEqual('b ɔɪ');
+      for (const info of PHONEMES) {
+        expect(info.symbol === 'ɒ').assertFalse();
+      }
+    });
+
     // 英式（DJ）写法只在与美式不同时给，用于界面上的小字标注
     it('labels_british_symbols_only_when_they_differ', 0, () => {
       expect(phonemeUkText('iː')).assertEqual('/iː/');
