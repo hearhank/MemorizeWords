@@ -260,7 +260,7 @@ export struct ReportView {
           Row() {
             this.stat(`${this.masteredWords()}/${this.totalWords()}`, this.t('Words graduated', '已毕业单词'))
             Blank()
-            this.stat(`${this.masteredSounds()}/48`, this.t('Sounds at full score', '音标满分'))
+            this.stat(`${this.masteredSounds()}/${PHONEMES.length}`, this.t('Sounds at full score', '音标满分'))
             Blank()
             this.stat(`${this.streak()}`, this.t('Day streak', '连续天数'))
           }

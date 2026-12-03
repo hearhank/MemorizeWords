@@ -455,7 +455,9 @@ function spellingsOf(symbol: string): string[] {
   return [];
 }
 
-// 近似音标：元音按长短元音/双元音互相混淆，辅音按同类发音找
+// 近似音标：元音之间互相混淆，辅音按同一分组找
+const VOWEL_GROUPS: string[] = ['Front Vowels', 'Back Vowels', 'R-colored Vowels', 'Diphthongs'];
+
 function confusableSymbols(symbol: string): string[] {
   const pool: string[] = [];
   let base: PhonemeInfo | undefined = undefined;
@@ -468,16 +470,12 @@ function confusableSymbols(symbol: string): string[] {
   if (!base) {
     return pool;
   }
+  const vowel = VOWEL_GROUPS.includes(base.group);
   for (const other of PHONEMES) {
     if (other.symbol === symbol) {
       continue;
     }
-    const vowelGroup = base.group === 'Short Vowels' || base.group === 'Long Vowels' ||
-      base.group === 'Diphthongs';
-    const same = vowelGroup ? other.group === base.group : other.type === base.type;
-    const vowelPair = (base.group === 'Short Vowels' && other.group === 'Long Vowels') ||
-      (base.group === 'Long Vowels' && other.group === 'Short Vowels');
-    if (same || vowelPair) {
+    if (vowel ? VOWEL_GROUPS.includes(other.group) : other.group === base.group) {
       pool.push(other.symbol);
     }
   }

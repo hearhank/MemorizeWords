@@ -36,7 +36,7 @@ export default function phonemeAlignTest() {
 
     // x 一个字母发 /ks/，颜色跟第一个音标走
     it('maps_x_to_one_chunk', 0, () => {
-      expect(render('box', '/bɒks/')).assertEqual('b:b o:ɒ x:k');
+      expect(render('box', '/bɒks/')).assertEqual('b:b o:ɑː x:k');
     });
 
     // 短语和缺少音标的词不拆，调用方退回整词显示

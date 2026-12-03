@@ -34,12 +34,13 @@ export default function ipaDisplayTest() {
       // 美式字段的裸 e / 裸 i 是简写，靠英式字段补长音符
       expect(displayUsIpa('/nem/', '/neɪm/')).assertEqual('/neɪm/');
       expect(displayUsIpa('/si/', '/siː/')).assertEqual('/si/');
-      // 卷舌音不重复 r，ɚ 不能丢掉 r
-      expect(displayUsIpa('', '/ˈeərəpleɪn/')).assertEqual('/ˈerəpleɪn/');
+      // 卷舌音不重复 r，ɚ 按 KK 写法保留不折成 ər
+      expect(displayUsIpa('', '/ˈeərəpleɪn/')).assertEqual('/ˈɛrəpleɪn/');
       expect(displayUsIpa('/ˈkɝrɪdʒ/', '/ˈkʌrɪdʒ/')).assertEqual('/ˈkɝɪdʒ/');
-      expect(displayUsIpa('/ədˈmɪnəstɚ/', '/ədˈmɪnɪstə/')).assertEqual('/ədˈmɪnəstər/');
+      expect(displayUsIpa('/ədˈmɪnəstɚ/', '/ədˈmɪnɪstə/')).assertEqual('/ədˈmɪnəstɚ/');
       // 逗号是词典的次重音符
-      expect(displayUsIpa('/ˈæbɪ,gel/', '/ˈæbɪgeɪl/')).assertEqual('/ˈæbɪˌɡeɪl/');
+      // 逗号是词典的次重音符；KK 的 /g/ 用普通字母 g
+      expect(displayUsIpa('/ˈæbɪ,gel/', '/ˈæbɪgeɪl/')).assertEqual('/ˈæbɪˌgeɪl/');
     });
 
     // 标题是美式符号，例词必须真的含这个音，而且展示串里看得到这个符号
@@ -61,9 +62,16 @@ export default function ipaDisplayTest() {
       expect(exampleFitsSymbol('/aɪˈdɪə/', '/aɪˈdiə/', 'ɪə')).assertFalse();
       expect(exampleFitsSymbol('/tʃeə/', '/tʃer/', 'eə')).assertTrue();
       expect(exampleFitsSymbol('/ˈtiːtʃə/', '/ˈtitʃə/', 'eə')).assertFalse();
-      // ɒ 在美式读短音 /ɑ/（标题就是 /ɑ/），上面那个 ɑː 是 father 的长音
-      expect(exampleFitsSymbol('/hɒt/', '/hɑːt/', 'ɒ')).assertTrue();
-      expect(exampleFitsSymbol('/dɒg/', '/dɔːɡ/', 'ɒ')).assertFalse();
+      // ɚ 在英式里写作 ə，只靠美式字段认
+      expect(exampleFitsSymbol('/ˈbetə/', '/ˈbetɚ/', 'ɚ')).assertTrue();
+      expect(exampleFitsSymbol('/ˈtiːtʃə/', '/ˈtitʃə/', 'ɚ')).assertFalse();
+      // KK 里 e/ɛ、o/oʊ 同一个音，例词共享
+      expect(exampleFitsSymbol('/bed/', '/bed/', 'ɛ')).assertTrue();
+      expect(exampleFitsSymbol('/ɡəʊ/', '/ɡoʊ/', 'o')).assertTrue();
+      expect(exampleFitsSymbol('/kæt/', '/kæt/', 'o')).assertFalse();
+      // ɒ 并入 /ɑ/（KK 只有这一个），标题就是 /ɑ/
+      expect(exampleFitsSymbol('/hɒt/', '/hɑːt/', 'ɑː')).assertTrue();
+      expect(exampleFitsSymbol('/dɒg/', '/dɔːɡ/', 'ɑː')).assertFalse();
       // eɪ 卡不收只有 /e/ 的词
       expect(exampleFitsSymbol('/neɪm/', '/nem/', 'eɪ')).assertTrue();
       expect(exampleFitsSymbol('/hed/', '/hed/', 'eɪ')).assertFalse();

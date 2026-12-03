@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
   PHONEMES,
+  PHONEME_GROUPS,
   canPlayPhoneme,
   containsPhoneme,
   displayPhoneme,
@@ -250,17 +251,42 @@ export default function phonemeTest() {
     });
 
     it('groups_get_light_theme_colors_by_default', 0, () => {
-      expect(phonemeGroupColor('Long Vowels')).assertEqual('#2F5FD0');
-      expect(phonemeGroupBg('Long Vowels')).assertEqual('#E9F1FF');
-      expect(phonemeColorFor('iː')).assertEqual('#2F5FD0');
-      expect(phonemeBgFor('iː')).assertEqual('#E9F1FF');
+      expect(phonemeGroupColor('Back Vowels')).assertEqual('#2F5FD0');
+      expect(phonemeGroupBg('Back Vowels')).assertEqual('#E9F1FF');
+      expect(phonemeColorFor('uː')).assertEqual('#2F5FD0');
+      expect(phonemeBgFor('uː')).assertEqual('#E9F1FF');
+    });
+
+    // 音标 Tab 的瓦片要与 KK 美式音标表对齐：九组、50 个、展示串不重复
+    it('matches_the_kk_american_chart', 0, () => {
+      expect(PHONEME_GROUPS.length).assertEqual(9);
+      expect(PHONEMES.length).assertEqual(50);
+      let sounds = 0;
+      for (const group of PHONEME_GROUPS) {
+        let inGroup = 0;
+        for (const info of PHONEMES) {
+          if (info.group === group) {
+            inGroup += 1;
+          }
+        }
+        expect(inGroup).assertLarger(0);
+        sounds += inGroup;
+      }
+      expect(sounds).assertEqual(50);
+      const shown: string[] = [];
+      for (const info of PHONEMES) {
+        expect(shown.includes(displayPhoneme(info.symbol))).assertFalse();
+        shown.push(displayPhoneme(info.symbol));
+      }
     });
 
     it('display_phoneme_has_slashes', 0, () => {
       expect(displayPhoneme('iː')).assertEqual('/i/');
       expect(displayPhoneme('əʊ')).assertEqual('/oʊ/');
-      expect(displayPhoneme('ɒ')).assertEqual('/ɑ/');
+      expect(displayPhoneme('ɑː')).assertEqual('/ɑ/');
+      expect(displayPhoneme('eə')).assertEqual('/ɛr/');
       expect(displayPhoneme('k')).assertEqual('/k/');
+      expect(displayPhoneme('ɡ')).assertEqual('/g/');
     });
 
     it('every_phoneme_has_type_and_spellings', 0, () => {
@@ -301,20 +327,22 @@ export default function phonemeTest() {
         expect(file.length).assertLarger(0);
         withAudio += 1;
       }
-      expect(withAudio).assertEqual(48);
-      expect(PHONEMES.length).assertEqual(48);
+      expect(withAudio).assertEqual(50);
+      expect(PHONEMES.length).assertEqual(50);
     });
 
-    it('audio_paths_are_unique_and_rawfile_based', 0, () => {
+    // KK 里同一个音有两种写法（e/ɛ、o/oʊ、ɚ/ə），录音复用是预期行为
+    it('audio_paths_are_rawfile_based', 0, () => {
       const files: string[] = [];
       for (const info of PHONEMES) {
         const file = phonemeAudioFile(info.symbol);
         expect(file.startsWith('audio/')).assertTrue();
         expect(file.endsWith('.mp3')).assertTrue();
-        expect(files.includes(file)).assertFalse();
-        files.push(file);
+        if (!files.includes(file)) {
+          files.push(file);
+        }
       }
-      expect(files.length).assertEqual(48);
+      expect(files.length).assertEqual(47);
     });
 
     it('unknown_symbol_has_no_audio', 0, () => {

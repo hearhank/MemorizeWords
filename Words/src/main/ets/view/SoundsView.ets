@@ -24,16 +24,31 @@ export struct SoundsView {
     if (!isChinese(this.store)) {
       return group;
     }
-    if (group === 'Short Vowels') {
-      return '短元音';
+    if (group === 'Front Vowels') {
+      return '前元音';
     }
-    if (group === 'Long Vowels') {
-      return '长元音';
+    if (group === 'Back Vowels') {
+      return '后元音';
+    }
+    if (group === 'R-colored Vowels') {
+      return '卷舌元音';
     }
     if (group === 'Diphthongs') {
       return '双元音';
     }
-    return '辅音';
+    if (group === 'Plosives') {
+      return '爆破音';
+    }
+    if (group === 'Fricatives') {
+      return '摩擦音';
+    }
+    if (group === 'Affricates') {
+      return '破擦音';
+    }
+    if (group === 'Nasals') {
+      return '鼻音';
+    }
+    return '边音/卷舌/半元音';
   }
 
   private masteredCount(): number {
@@ -94,13 +109,13 @@ export struct SoundsView {
             .fontSize(26)
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
-          Text(this.t('All 48 IPA sounds are open to every user. Tap one to listen and practise.',
-            '48 个国际音标对所有用户开放。点击任意音标即可学习与练习。'))
+          Text(this.t(`All ${PHONEMES.length} IPA sounds are open to every user. Tap one to listen and practise.`,
+            `${PHONEMES.length} 个国际音标对所有用户开放。点击任意音标即可学习与练习。`))
             .fontSize(13)
             .fontColor(Palette.sub)
             .lineHeight(19)
-          Text(this.t(`${this.masteredCount()} of 48 sounds mastered`,
-            `已掌握 ${this.masteredCount()} / 48 个音标`))
+          Text(this.t(`${this.masteredCount()} of ${PHONEMES.length} sounds mastered`,
+            `已掌握 ${this.masteredCount()} / ${PHONEMES.length} 个音标`))
             .fontSize(12)
             .fontColor(Palette.primary)
             .padding({ left: 10, right: 10, top: 5, bottom: 5 })
