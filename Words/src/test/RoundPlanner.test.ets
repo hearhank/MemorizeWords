@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
+import { DAILY_PRACTICE_LIMIT, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
 import { phonemeStateOf } from '../main/ets/logic/PhonemePlan';
 import { dailySpotQuota } from '../main/ets/logic/Graduation';
 import {
@@ -144,39 +144,30 @@ function indexOf(words: string[], key: string): number {
 
 export default function queueTest() {
   describe('RoundPlanner', () => {
-    // ADR 0005 §2：未通过题型数降序 → 最低分升序 → show_count 升序 → last_at 升序
-    it('unfinished_sorted_by_difficulty', 0, () => {
+    // 未毕业词按当天练习次数升序：练得少的先
+    it('unfinished_sorted_by_practice_count', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'a');
-      addItem(state, 'b');
+      const a = addItem(state, 'a');
+      const b = addItem(state, 'b');
       addItem(state, 'c');
-      // a：4 个题型未通过，最低分 -3；b：1 个未通过，最低分 10；c：4 个未通过，最低分 0
-      seedTypes(state, 'a', 1, -3);
-      seedTypes(state, 'b', 4, 10);
-      seedTypes(state, 'c', 1, 0);
-      const plan = buildRound(makeCtx(state, 1));
-      // 未通过多的排前面；同为 4 个时最低分低的在前
-      expect(plan.words[0]).assertEqual('a');
-      expect(plan.words[1]).assertEqual('c');
-      expect(plan.words[2]).assertEqual('b');
+      a.dayPracticeDay = DAY;
+      a.dayPracticeCount = 2;
+      b.dayPracticeDay = DAY;
+      b.dayPracticeCount = 1;
+      const plan = buildRound(makeCtx(state, 2));
+      expect(plan.words[0]).assertEqual('c');
+      expect(plan.words[1]).assertEqual('b');
+      expect(plan.words[2]).assertEqual('a');
     });
 
-    it('unfinished_ties_break_by_show_count_then_last_at', 0, () => {
+    // 次数相同时，上次出场早的先
+    it('unfinished_ties_break_by_last_at', 0, () => {
       const state = createEmptyState();
       const first = addItem(state, 'first');
       const second = addItem(state, 'second');
-      seedTypes(state, 'first', 2, 0);
-      seedTypes(state, 'second', 2, 0);
-      // 同样难度：少展示的优先
-      first.showCount = 3;
-      second.showCount = 1;
-      let plan = buildRound(makeCtx(state, 1));
-      expect(indexOf(plan.words, 'second') < indexOf(plan.words, 'first')).assertTrue();
-      // 展示次数也一样时，更早出现过的优先
-      first.showCount = 1;
       first.lastAt = NOW - 1000;
       second.lastAt = NOW;
-      plan = buildRound(makeCtx(state, 1));
+      const plan = buildRound(makeCtx(state, 2));
       expect(indexOf(plan.words, 'first') < indexOf(plan.words, 'second')).assertTrue();
     });
 
@@ -248,18 +239,19 @@ export default function queueTest() {
       expect(plan.words.length).assertEqual(12);
     });
 
-    // 当天已净胜的词收工：不再进入新轮（即使卡位还空着）
-    it('won_today_word_stays_out_of_new_round', 0, () => {
+    // 当天练满上限的词不再进新轮
+    it('word_at_daily_limit_stays_out_of_new_round', 0, () => {
       const state = createEmptyState();
       for (let i = 0; i < 14; i++) {
         const key = `w${i}`;
         addItem(state, key);
         seedTypes(state, key, 0, 0);
       }
-      const won = state.itemStates[0];
-      recordDayRound(won, DAY, true);
+      const maxed = state.itemStates[0];
+      maxed.dayPracticeDay = DAY;
+      maxed.dayPracticeCount = DAILY_PRACTICE_LIMIT;
       const plan = buildRound(makeCtx(state, 2));
-      expect(plan.words.includes(won.wordKey)).assertFalse();
+      expect(plan.words.includes(maxed.wordKey)).assertFalse();
       expect(plan.words.length).assertEqual(12);
     });
 
@@ -396,22 +388,18 @@ export default function queueTest() {
       expect(plan.words.includes('g2')).assertTrue();
     });
 
-    // ADR 0005 的构成顺序：补考 → 当天新词复现 → 待满日保底 → 抽查 → 旧词
-    it('recheck_then_pending_graduation_then_spot', 0, () => {
+    // 补考排最前 → 抽查 0~2 个 → 其余按练习次数升序
+    it('recheck_first_then_spot_then_practice_order', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'r', 1, 0, 0, 1);
-      // 待满日按毕业进度 > 90% 判定：需要题型全过 + 3 个学习日 + 成功轮次占优
-      const w = addItem(state, 'w');
-      w.passDays = 3;
-      w.roundSuccess = 2;
-      addGraduated(state, 'w', 0, 0);
-      passAllTypes(state, 'w');
       addGraduated(state, 's', 1, NOW - 8 * DAY_MS);
+      const w = addItem(state, 'w');
+      w.dayPracticeDay = DAY;
+      w.dayPracticeCount = 2;
       const plan = buildRound(makeCtx(state, 1));
       expect(indexOf(plan.words, 'r')).assertEqual(0);
-      // 待满日词保证进入本轮，且排在抽查之前
-      expect(indexOf(plan.words, 'w') > 0).assertTrue();
-      expect(indexOf(plan.words, 'w') < indexOf(plan.words, 's')).assertTrue();
+      expect(indexOf(plan.words, 's') > 0).assertTrue();
+      expect(indexOf(plan.words, 'w') > indexOf(plan.words, 's')).assertTrue();
     });
 
     it('new_words_reappear_in_later_rounds', 0, () => {
@@ -434,7 +422,9 @@ export default function queueTest() {
       for (let i = 0; i < 60; i++) {
         addItem(state, `o${i}`, '2025-12-01');
       }
-      const first = buildRound(makeCtx(state, 1));
+      const ctxFirst = makeCtx(state, 1);
+      ctxFirst.random = () => 0.99;
+      const first = buildRound(ctxFirst);
       let firstSpot = 0;
       for (const key of first.words) {
         if (key.startsWith('s')) {
@@ -446,7 +436,9 @@ export default function queueTest() {
       for (let i = 0; i < 3; i++) {
         state.graduatedWords[i].lastCheckAt = DAY_START + 10;
       }
-      const second = buildRound(makeCtx(state, 2));
+      const ctxSecond = makeCtx(state, 2);
+      ctxSecond.random = () => 0.99;
+      const second = buildRound(ctxSecond);
       let secondSpot = 0;
       for (const key of second.words) {
         if (key.startsWith('s')) {
@@ -485,16 +477,16 @@ export default function queueTest() {
         addItem(state, `o${i}`, '2025-12-01');
       }
       const plan = buildRound(makeCtx(state, 1));
-      // 正常额度下抽查只出 2 个，无论排在哪
+      // 正常额度下抽查最多 2 个，无论排在哪
       let spotInPlan = 0;
       for (const key of plan.words) {
         if (key.startsWith('s')) {
           spotInPlan += 1;
         }
       }
-      expect(spotInPlan).assertEqual(2);
-      // 抽查排在复习词之后
-      expect(plan.words[0].startsWith('s')).assertFalse();
+      expect(spotInPlan <= 2).assertTrue();
+      // 抽查排在其余复习词之前
+      expect(plan.words[0].startsWith('s')).assertTrue();
     });
 
     it('limits_derive_from_pool_cap', 0, () => {
@@ -503,13 +495,13 @@ export default function queueTest() {
       expect(learningPoolSize(6)).assertEqual(60);
     });
 
-    it('phoneme_quota_is_random_within_daily_total', 0, () => {
+    it('phoneme_quota_is_at_most_one_per_round', 0, () => {
       const state = createEmptyState();
       const ctx = makeCtx(state, 1, [], ['aɪ', 'iː', 'uː']);
       ctx.phonemeEnabled = true;
-      // random 接近 1 → 取满池内音标
+      // random 接近 1 → 每轮上限仍是 1 个
       ctx.random = () => 0.99;
-      expect(buildRound(ctx).phonemes.length).assertEqual(3);
+      expect(buildRound(ctx).phonemes.length).assertEqual(1);
       // random 为 0 时前三轮保底 1
       ctx.random = () => 0;
       expect(buildRound(ctx).phonemes.length).assertEqual(1);
@@ -527,10 +519,10 @@ export default function queueTest() {
       const on = makeCtx(state, 1, ['a', 'b'], ['aɪ', 'iː', 'uː']);
       on.phonemeEnabled = true;
       const planOn = buildRound(on);
-      // random = 0.5 → floor(0.5 × (3+1)) = 2 个音标
-      expect(planOn.phonemeQuota).assertEqual(2);
-      expect(planOn.wordSlots).assertEqual(10);
-      expect(planOn.phonemes.length).assertEqual(2);
+      // 每轮最多 1 个音标：random = 0.5 → 1 个
+      expect(planOn.phonemeQuota).assertEqual(1);
+      expect(planOn.wordSlots).assertEqual(11);
+      expect(planOn.phonemes.length).assertEqual(1);
     });
 
     it('phonemes_come_only_from_the_daily_set', 0, () => {

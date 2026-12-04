@@ -1,9 +1,7 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, Settings, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf, findEntry, getDayState, newWordCandidates } from './Scheduler';
-import { DAILY_PRACTICE_LIMIT, ROUNDS_PER_WORD_PER_DAY, dayRoundsOf, graduatedOf, itemStateOf,
-  materializeWord, practiceCountToday, requiredTypes } from './Score';
-import { awaitingDaysOf, phonemeCoveredToday, wordCoveredToday, wordProgressOf } from './TodayPool';
-import { graduateDaysOf } from './Graduation';
+import { DAILY_PRACTICE_LIMIT, graduationScoreOf, graduatedOf, itemStateOf, materializeWord,
+  practiceCountToday, requiredTypes } from './Score';
 import { phonemeStateOf, ensurePhonemeState } from './PhonemePlan';
 import { frozenKeys } from './SpecMark';
 import {
@@ -14,9 +12,6 @@ import {
   spotBacklog,
   spotCandidates
 } from './Graduation';
-
-// 每轮最多提前复现多少个「今天出过错」的词
-const MISSED_FIRST_PER_ROUND: number = 2;
 
 // 抽卡（轮次组卡）的唯一实现。入口是 buildRoundPlan，内部按固定顺序组卡。
 // 这里只读 state、不写 state：show_count / last_at 由调用方在计数确认后写。
@@ -229,15 +224,8 @@ function pendingProfile(scores: TypeScore[], disabled: string[]): PendingProfile
   return { pending: pending, minScore: minScore };
 }
 
-// ADR 0005 §2：未通过题型数降序 → 最低分升序 → show_count 升序 → last_at 升序。
-// 不再用随机：只按展现次数排会让遗忘词被反复推迟，完全随机则难度信号全丢。
+// 建池时的排序：未通过题型数降序 → 最低分升序 → show_count 升序 → last_at 升序。
 // scoresByKey 由调用方建一次传入：每次重扫全部 typeScores 会让池子大时退化成 O(词数 × 题型数)
-function orderUnfinished(ctx: RoundContext, items: ItemState[],
-  scoresByKey: Map<string, TypeScore[]>): ItemState[] {
-  return orderItems(items, scoresByKey, ctx.disabledTypes);
-}
-
-// 与 orderUnfinished 同一口径，但不依赖 RoundContext（建池子时要用）
 function orderItems(items: ItemState[], scoresByKey: Map<string, TypeScore[]>,
   disabledTypes: string[]): ItemState[] {
   const profiles = new Map<string, PendingProfile>();
@@ -277,25 +265,6 @@ function phonemeRoundsToday(state: AppState, userId: string, symbol: string, day
     return 0;
   }
   return current.dayRoundCount === undefined ? 0 : current.dayRoundCount;
-}
-
-// 池内每一项今天都至少练过一次？用来决定后续轮是不是该「全随机」
-function poolCovered(state: AppState, ctx: RoundContext): boolean {
-  const total = ctx.poolWords.length + ctx.poolPhonemes.length;
-  if (total === 0) {
-    return false;
-  }
-  for (const key of ctx.poolWords) {
-    if (!wordCoveredToday(state, ctx.userId, key, ctx.day)) {
-      return false;
-    }
-  }
-  for (const symbol of ctx.poolPhonemes) {
-    if (!phonemeCoveredToday(state, ctx.userId, symbol, ctx.day)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 // 当天固定学习池：进入当天时生成一次，之后不再变化。
@@ -397,8 +366,37 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   return { words: picked, phonemes: phonemes };
 }
 
-// 一轮构成：补考 → 新词 → 今天 0 轮的词 → 上轮失败的补考 → 兜底。
-// 所有成员只从当天固定池里取；音标同理，且同一音标一天最多两轮。
+// 负分词每轮最多拍几个
+const WEAK_PER_ROUND: number = 2;
+
+// 组卡候选：练习次数升序排序用
+interface RoundCandidate {
+  key: string;
+  count: number;
+  lastAt: number;
+  fresh: boolean;
+}
+
+// 按当天练习次数升序（练得少的先），其次上次出场早的先
+function orderByPractice(ctx: RoundContext, list: ItemState[]): ItemState[] {
+  const sorted = list.slice();
+  sorted.sort((a: ItemState, b: ItemState) => {
+    const ca = practiceCountToday(a, ctx.day);
+    const cb = practiceCountToday(b, ctx.day);
+    if (ca !== cb) {
+      return ca - cb;
+    }
+    if (a.lastAt !== b.lastAt) {
+      return a.lastAt - b.lastAt;
+    }
+    return a.wordKey.localeCompare(b.wordKey);
+  });
+  return sorted;
+}
+
+// 一轮构成（按新规则）：
+// 第一轮新加的词优先；其余轮次 = 抽查 0~2 + 负分 0~2 + 其余按当天练习次数升序。
+// 补考词仍排在最前（题型沿用冻结的最后抽查题型）。
 export function buildRound(ctx: RoundContext): RoundPlan {
   const state = ctx.state;
   const frozen = frozenKeys(state);
@@ -411,7 +409,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   }
   let phonemeQuota = 0;
   if (ctx.phonemeEnabled && phonemeCandidates.length > 0) {
-    phonemeQuota = randomIntInclusive(phonemeCandidates.length, ctx.random);
+    // 每轮 0~1 个音标
+    phonemeQuota = randomIntInclusive(1, ctx.random);
     // 前三轮保底一个，否则新学音标可能整天轮不到
     if (ctx.roundIndex <= 3 && phonemeQuota < 1) {
       phonemeQuota = 1;
@@ -445,6 +444,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   }
   const items: ItemState[] = [];
   const freshKeys: string[] = [];
+  const weakItems: ItemState[] = [];
   const rechecks: GraduatedWord[] = [];
   const spots: GraduatedWord[] = [];
   for (const key of ctx.poolWords) {
@@ -470,6 +470,9 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       continue;
     }
     items.push(item);
+    if (graduationScoreOf(item) < 0) {
+      weakItems.push(item);
+    }
   }
 
   // 1. 补考：每轮优先，题型沿用冻结的 last_check_type
@@ -488,122 +491,74 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 2. 新词：池内还没引入的先引入，第一轮一定有新词
-  for (const key of freshKeys) {
-    if (words.length >= wordSlots) {
-      break;
-    }
-    if (pushUnique(words, key, wordSlots)) {
-      newWords.push(key);
-    }
-  }
-
-  // 3. 池子已覆盖：剩下的卡位全随机（未毕业词），这是「继续练」的入口
-  if (poolCovered(state, ctx)) {
-    for (const item of shuffled(items, ctx.random)) {
+  // 2. 第一轮：新加的词优先
+  if (ctx.roundIndex <= 1) {
+    for (const key of freshKeys) {
       if (words.length >= wordSlots) {
         break;
       }
-      pushUnique(words, item.wordKey, wordSlots);
-    }
-  } else {
-    // 3a. 分档：上一轮失败的、今天 0 轮的、已用满轮数的
-    const untouched: ItemState[] = [];
-    const retry: ItemState[] = [];
-    const exhausted: ItemState[] = [];
-    for (const item of items) {
-      const rounds = dayRoundsOf(item, ctx.day);
-      if (rounds.count === 0) {
-        untouched.push(item);
-        continue;
-      }
-      // 当天已净胜的词收工：多练一次只会把胜局打成平局或负局
-      if (rounds.won > rounds.lost) {
-        continue;
-      }
-      if (rounds.lastFailed && rounds.count < ROUNDS_PER_WORD_PER_DAY) {
-        retry.push(item);
-        continue;
-      }
-      exhausted.push(item);
-    }
-    // 抽查先占住卡位：否则复习词总能填满，抽查永远轮不到
-    const dailyQuota = dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay, ctx.spotRatio);
-    let spotRemaining = Math.max(0, dailyQuota
-      - checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) - spotBacklog(state, ctx.userId));
-    const spotReserve = Math.min(SPOT_PER_ROUND, spotRemaining, spots.length, wordSlots);
-    const reviewSlots = Math.max(0, wordSlots - spotReserve);
-    // 3b. 上一轮失败的词：每轮最多两个
-    for (const item of orderUnfinished(ctx, retry, scoresByKey).slice(0, MISSED_FIRST_PER_ROUND)) {
-      if (words.length >= reviewSlots) {
-        break;
-      }
-      pushUnique(words, item.wordKey, reviewSlots);
-    }
-    // 3c. 今天 0 轮的词：待满日优先，其余按难度排
-    const pendingGraduation: ItemState[] = [];
-    const restUntouched: ItemState[] = [];
-    for (const item of untouched) {
-      if (words.includes(item.wordKey)) {
-        continue;
-      }
-      const wordScores = scoresByKey.get(item.wordKey);
-      if (awaitingDaysOf(wordScores === undefined ? [] : wordScores, ctx.disabledTypes)) {
-        pendingGraduation.push(item);
-      } else {
-        restUntouched.push(item);
+      if (pushUnique(words, key, wordSlots)) {
+        newWords.push(key);
       }
     }
-    pendingGraduation.sort((a: ItemState, b: ItemState) => a.lastAt - b.lastAt);
-    for (const item of pendingGraduation) {
-      if (words.length >= reviewSlots) {
-        break;
-      }
-      pushUnique(words, item.wordKey, reviewSlots);
+  }
+
+  // 3. 抽查词 0~2 个：受当天额度约束，等级低、抽查少的先
+  let spotRemaining = Math.max(0, dailySpotQuota(ctx.wordsPerSession, ctx.maxSessionsPerDay, ctx.spotRatio)
+    - checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd) - spotBacklog(state, ctx.userId));
+  let spotQuota = randomIntInclusive(SPOT_PER_ROUND, ctx.random);
+  for (const word of sortSpotCandidates(spots)) {
+    if (words.length >= wordSlots || spotQuota <= 0 || spotRemaining <= 0) {
+      break;
     }
-    const missedPool: ItemState[] = [];
-    for (const item of restUntouched) {
-      if (item.errorCount > 0) {
-        missedPool.push(item);
-      }
+    if (pushUnique(words, word.wordKey, wordSlots)) {
+      spotQuota -= 1;
+      spotRemaining -= 1;
     }
-    if (missedPool.length > 0) {
-      const missedFirst = orderUnfinished(ctx, missedPool, scoresByKey).slice(0, MISSED_FIRST_PER_ROUND);
-      for (const item of missedFirst) {
-        if (words.length >= reviewSlots) {
-          break;
-        }
-        pushUnique(words, item.wordKey, reviewSlots);
-      }
+  }
+
+  // 4. 负分词 0~2 个：分数为负的先回炉，练得少的先
+  let weakQuota = randomIntInclusive(WEAK_PER_ROUND, ctx.random);
+  for (const item of orderByPractice(ctx, weakItems)) {
+    if (words.length >= wordSlots || weakQuota <= 0) {
+      break;
     }
-    for (const item of orderUnfinished(ctx, restUntouched, scoresByKey)) {
-      if (words.length >= reviewSlots) {
-        break;
-      }
-      pushUnique(words, item.wordKey, reviewSlots);
+    if (pushUnique(words, item.wordKey, wordSlots)) {
+      weakQuota -= 1;
     }
-    // 3d. 抽查：用预留的卡位，单轮最多两个，且受当天额度约束
-    let spotCount = 0;
-    for (const word of sortSpotCandidates(spots)) {
-      if (words.length >= wordSlots || spotCount >= SPOT_PER_ROUND || spotRemaining <= 0) {
-        break;
-      }
-      if (pushUnique(words, word.wordKey, wordSlots)) {
-        spotCount += 1;
-        spotRemaining -= 1;
-      }
+  }
+
+  // 5. 其余按当天练习次数升序补满；没引入过的新词次数视为 0，自然排在最前
+  const candidates: RoundCandidate[] = [];
+  for (const key of freshKeys) {
+    candidates.push({ key: key, count: 0, lastAt: 0, fresh: true });
+  }
+  for (const item of items) {
+    candidates.push({
+      key: item.wordKey,
+      count: practiceCountToday(item, ctx.day),
+      lastAt: item.lastAt,
+      fresh: false
+    });
+  }
+  candidates.sort((a: RoundCandidate, b: RoundCandidate) => {
+    if (a.count !== b.count) {
+      return a.count - b.count;
     }
-    // 3e. 兜底：当天轮数用完但还没净胜的词，卡位不足时按进度倒序回填
-    // 已净胜的词不回填（第 3a 步已排除），否则多练会把当天由胜转负
-    if (words.length < wordSlots && exhausted.length > 0) {
-      const ranked = shuffled(exhausted, ctx.random);
-      ranked.sort((a: ItemState, b: ItemState) => wordProgressOf(b) - wordProgressOf(a));
-      for (const item of ranked) {
-        if (words.length >= wordSlots) {
-          break;
-        }
-        pushUnique(words, item.wordKey, wordSlots);
-      }
+    if (a.lastAt !== b.lastAt) {
+      return a.lastAt - b.lastAt;
+    }
+    return a.key.localeCompare(b.key);
+  });
+  for (const candidate of candidates) {
+    if (words.length >= wordSlots) {
+      break;
+    }
+    if (!pushUnique(words, candidate.key, wordSlots)) {
+      continue;
+    }
+    if (candidate.fresh) {
+      newWords.push(candidate.key);
     }
   }
 
