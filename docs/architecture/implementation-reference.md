@@ -1,0 +1,121 @@
+# 实现参考（以代码为准）
+
+> 本文从代码反推，记录**当前实现**，不描述意图。口径与 `Words/src/main/ets` 一致。
+> 与旧文档冲突时以本文与代码为准；算法决策背景见 `docs/adr/`（尤其 [0010](../adr/0010-score-based-graduation.md)）。
+
+## 1. 分层与依赖
+
+```
+wordsability/WordsAbility            UIAbility：建窗 + 深链
+  └─ pages/Index.ets                 单入口，路由字符串状态机（NavState）+ 动作分发（IndexActions）
+       └─ data/AppStore.ets          单例门面，实现 StoreHost
+            ├─ data/store/*.ets      9 个域 Store：单域写入 + 落盘
+            │    ├─ logic/*          纯函数逻辑，读写 AppState
+            │    └─ data/AppDatabase RDB 行级增量同步
+            └─ logic/*, data/*（表结构、行映射、随包数据）
+```
+
+依赖严格单向：`ability → pages → data(store) → logic → model`。`logic/` 只 import `model/` 与 `data/PhonemeData`、`data/IpaUsReview` 这类纯数据表，不 import `data/store`。
+
+## 2. 模块职责
+
+### 2.1 `logic/`（33 个文件，按职责分组）
+
+| 主题 | 文件 | 关键导出 |
+|---|---|---|
+| 评分与结算 | `Score` | `WORD_QUIZ_TYPES`、`UNAVAILABLE_TYPE`、`nextGraduationScore`、`settleDay`、`recordRoundOutcome`、`balancedTypes`、`dayTypeCounts` |
+| 毕业与抽查 | `Graduation` | `syncGraduation`、`spotCandidates`、`dailySpotQuota`、`settleAndGraduate`、`downgradeToNewWord` |
+| 抽卡与学习池 | `RoundPlanner` | `ensureDailyPool`、`buildRound`、`buildRoundPlan`、`learningPoolSize`、`markRoundWords`、`ensureRoundRows` |
+| 首页与记录统计 | `TodayPool` | `poolEntries`、`statusCountsOf`、`pendingProgressSpread`、`realProgressOf`、`weakWordKeys` |
+| 排程与出题 | `Scheduler` | `findEntry`、`getDayState`、`dailySettings`、`buildWordQuestion`、`buildWordQuestionOfType`、`buildSoundQuestion`、`claimRoundCount`、`newWordCandidates` |
+| 练习队列 | `QuizQueue` | `awaitsRetry`、`requeueAfterWrong` |
+| 巩固链 | `Consolidation` | `startConsolidation`、`chainForRound`、`promptStateOf`、`completeFirst/Second` |
+| 音标 | `PhonemePlan`、`PhonemeIndex`、`PhonemeSplit`、`PhonemeAlign` | `ensureDailyPhonemes`、`applyPhonemeResult`、`wordsForSymbol`、`phonemesForWord`、`wordPieces` |
+| 词典 | `DictionaryIndex`、`DictionaryMerge`、`DictionaryCsv`、`DictionaryCleanup`、`DictionaryLookup`、`WordForms`、`WordSearch` | `dictionaryIndexFor`、`mergeDictionaryEntries`、`toCsv/parseCsv`、`cleanupReason`、`parseYoudaoJson`、`resolveBaseForm`、`localSearch` |
+| 统计与记录 | `Records`、`ErrorStats`、`CardData` | `weekRounds`、`buildMixedQuiz`、`applyToItemState`、`buildCardSnapshotFor` |
+| 会话与路由 | `SessionResume`、`NavState`、`Routes`、`CardStack` | `parse*Snapshot`、`canResumeSnapshot`、`resolveBack`、`ROUTE_*` |
+| 其他 | `Pins`、`PinGate`、`SpecMark`、`StateNormalize`、`LibraryPacks`、`ImportName`、`VoiceOrder`、`CardDemo` | `pinId`、`gateMode`、`frozenKeys`、`normalizeState`、`packFileName`、`sortVoices` |
+
+### 2.2 `data/`
+
+| 文件 | 职责 |
+|---|---|
+| `AppStore` | 单例门面：初始化、`persist`、脏标记、视图查询、设置/用户转发 |
+| `store/LearningStore` | 学习/练习状态机、快照恢复、计分与结算、巩固链落地 |
+| `store/LibraryStore` | 词库/单元 CRUD、内置词库包加载、文本导入 |
+| `store/DictionaryStore` | 随包词典合并、词条增删改、CSV 导入导出 |
+| `store/BackupStore` / `UserStore` / `MessageStore` / `CardStore` / `PersistenceStore` | 备份、用户、消息与通知、桌面卡片、落盘 |
+| `AppDatabase` / `RowShape` / `TableDdl` / `DirtyFlags` / `StateFiles` | 19 张表的 DDL、行映射、脏域、JSON 降级存档 |
+| `PhonemeData` | 48 音标定义（符号/美式写法/例词/配色/音频映射）+ IPA 分词 |
+| `DictRow` / `SeedData` / `WordAudioFiles` / `MessageCenter` | 词典行签名、兜底词库、单词录音清单、消息纯函数 |
+
+### 2.3 `view/`（29 个）
+
+只读 `store.state` + 调 `AppStore` API。主要入口：`TodayView`（首页三档/四档/轮次）、`StudyView`（学习卡）、`PracticeView`（练习卡）、`RecordsView`（学习列表/收藏）、`ReportView`（学习报告）、`DictionaryView`（词条规范）、`SettingsView`（设置全集）、`SoundsView`/`SoundPracticeView`（音标）。
+
+## 3. 核心算法要点
+
+| 主题 | 结论 | 位置 |
+|---|---|---|
+| 毕业 | 分数制：选择 ±40、拼写 ±60，夹在 [−100,100]，≥100 毕业 | `Score.ets:12-37`、`Graduation.ets:69-90` |
+| 降级 | 毕业词跌到 −100 → 归零 + `graduateCount−1`；减到 0 退回旧词 | `Graduation.ets:299-320` |
+| 断档 | 连续 5 天未练成功，或学习起点起 15 天未毕业 → 归零重学 | `Graduation.ets:167-211` |
+| 学习池 | `wordsPerSession × poolMultiplier`（默认 12×10=120），词与音标共用容量 | `RoundPlanner.ets:19-36, 274-367` |
+| 池填充顺序 | 新词名额 → 补考 → 到期抽查 → 未毕业旧词按难度 → 超名额继续引新词 | `RoundPlanner.ets:304-361` |
+| 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底 | `RoundPlanner.ets:400-629` |
+| 题型 | 5 个词题型；素材不足只在「已启用题型」内降级；全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-11` |
+| 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
+| 每词每日上限 | 3 次练习 / 每天常态 2 轮 | `Score.ets:461, 568` |
+| 巩固 | 每轮普通练习建链，+5 分钟首提示、+30 分钟第二提示，题型冻结 | `LearningStore.ets:1379-1388`、`Consolidation.ets:194-230` |
+| 音标 | 每天 3 个集合，每轮 0~1（前三轮保底 1），同一音标每天最多 2 轮，掌握度 0–5 | `PhonemePlan.ets`、`RoundPlanner.ets:259-268, 403-420` |
+| 首页三档 | 池内：毕业词→待复习；未引入→待学习；分数<0→薄弱；今日已练→待复习。**含池内音标** | `TodayPool.ets:385-461` |
+| 进度四档 | 同池口径，未引入与未练音标记 0%；池内毕业词不进分布 | `TodayPool.ets:346-389` |
+
+## 4. 底层数据
+
+### 4.1 随包资产（`Words/src/main/resources/rawfile/`）
+
+| 文件 | 内容 | 读取方 |
+|---|---|---|
+| `pep_dictionary.json` | 内置词典 3726 条（2.03 MB），含 `level`/`tags`/`phoneticRaw`/`exchange` | `DictionaryStore.ets:11,43-71` |
+| `library_packs.json` | 2 个词库包元数据（level-01 初中 1603 / level-02 高中 2123） | `LibraryPacks.ets:28`、`LibraryStore.ets:106-117` |
+| `library_01.json` / `library_02.json` | 单元 + 拼写清单 | `LibraryStore.ets:119-137` |
+| `phoneme_index.json` | 音标 → 例词索引（31 KB） | `AppStore.ets:216-235` |
+| `audio/phoneme-*.mp3` | 48 个音标示范录音 | `PhonemeData.phonemeAudioFile` |
+| `words/*.mp3` + `audio-words.json` | 单词真人录音清单 | `WordAudioFiles.ets` |
+| `wordart/*.png` | 289 张单词简笔画 | `common/WordArt.ets` |
+
+按音标取词**不用**随包静态索引：`logic/PhonemeIndex.wordsForSymbol(state.dictionary, symbol)` 基于合并后的有效词典（含用户修改副本与自建词）建索引并缓存，比构建期快照更准确。
+
+### 4.2 数据库
+
+19 张表：`app_meta, user, pinned, user_word, dict_edit, library, unit, unit_word, item_state, type_score, graduated_word, phoneme_state, day_score, day, round_log, cursor, cleanup_done, milestone, message`。
+
+- 迁移不依赖 `user_version`：每次 `open` 幂等执行补列（`addMissingColumns`）、重建 `day` 表、旧表改名（`child→user`、`dict_entry→user_word`）。`DB_VERSION = 11` 只是标记。
+- 落盘是行级增量：按脏域比对内存签名，只 upsert 变化行；失败累计 5 次降级为整份 `memorize-state.json`。
+- 行映射在 `RowShape`：**加列必须同时改 `*_COLUMNS`**，否则每次落盘会把新列重置为默认值。
+
+### 4.3 导入导出与快照
+
+- 词典 CSV 表头：`word,ipa,ipaUs,pos,meaning,meaningCn,example`，UTF-8 BOM + CRLF。
+- 词库文本导入：`### 单元标题` 分单元，其余合法拼写行为词。
+- 备份：整份 `AppState` 序列化为 JSON。
+- 三个快照：`sessionSnapshot`（同日有效）、`quizSnapshot`（普通练习同日；巩固跟随链）、`practiceSnapshot`（同日且轮次必须一致）。
+
+## 5. 关键接口
+
+| 签名 | 语义 |
+|---|---|
+| `AppStore.get()` / `init(context)` / `persist()` | 单例、启动装配、强制落盘 |
+| `AppStore.beginDay(userId)` | 幂等日初始化：音标天数结算 + 定当天音标集合 + 建池 |
+| `LearningStore.startStudy(userId, allowResume)` → `PlanResult` | 开学习轮或恢复快照 |
+| `LearningStore.startPractice(userId)` → `string` | 练刚学完那一轮（种子优先） |
+| `LearningStore.answerChoice(i)` / `answerSpelling(text)` | 作答入口 |
+| `LearningStore.nextQuestion()` | 推进 / 重排错题；末题触发结算 |
+| `RoundPlanner.ensureDailyPool(state, userId, day, now, disabled, override?)` → `DailyPool` | 建/读当天池 |
+| `RoundPlanner.buildRoundPlan(state, userId, now, roundIndex, candidates, disabled, phonemes, random?, newIntroduced?)` → `RoundPlan` | 抽卡唯一入口 |
+| `Graduation.settleAndGraduate(state, userId, day, now, disabled)` → `SettleOutcome` | 结算 + 毕业 + 断档降级 |
+| `Score.nextGraduationScore(cur, type, correct)` | ±40/±60，夹 [−100,100] |
+| `TodayPool.statusCountsOf(state, userId, day)` → `WordStatusCounts` | 首页三档 |
+| `Scheduler.findEntry(state, spelling)` → `DictEntry \| undefined` | 查词 + 词形还原 + 派生词条 |
+| `Scheduler.claimRoundCount(state, userId, day, roundIndex, kind, phase)` | 轮次计数幂等闸门 |
