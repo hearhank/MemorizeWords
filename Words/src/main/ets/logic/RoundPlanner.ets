@@ -1,7 +1,7 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, Settings, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf, getDayState, newWordCandidates } from './Scheduler';
-import { DAILY_PRACTICE_LIMIT, ROUNDS_PER_WORD_PER_DAY, dayRoundsOf, graduatedOf, itemStateOf,
-  practiceCountToday, requiredTypes } from './Score';
+import { DAILY_PRACTICE_LIMIT, ROUNDS_PER_WORD_PER_DAY, dayRoundsOf, ensureItemState, graduatedOf, itemStateOf,
+  materializeWord, practiceCountToday, requiredTypes } from './Score';
 import { awaitingDaysOf, phonemeCoveredToday, wordCoveredToday, wordProgressOf } from './TodayPool';
 import { graduateDaysOf } from './Graduation';
 import { phonemeStateOf } from './PhonemePlan';
@@ -143,6 +143,27 @@ export function markWordMissed(state: AppState, userId: string, wordKey: string,
   const item = itemStateOf(state, userId, wordKey);
   if (item) {
     item.lastAt = now;
+  }
+}
+
+// 开卡时的行写入：新词建行，池内未毕业词记一次出场。
+// 重开同一轮（claim 返回 false）只跳过 show_count 自增，建行照做：
+// 缺了 item_state 这一轮的练次与题型进度都无处可记，词还会被当成没学过再引一次。
+export function markRoundWords(state: AppState, userId: string, words: string[], newWords: string[],
+  day: string, now: number, countShown: boolean): void {
+  for (const key of newWords) {
+    materializeWord(state, userId, key, day);
+  }
+  for (const key of words) {
+    const word = graduatedOf(state, userId, key);
+    if (word !== undefined && word.graduated === 1) {
+      continue;
+    }
+    if (countShown) {
+      markWordShown(state, userId, key, day, now);
+    } else {
+      ensureItemState(state, userId, key, day);
+    }
   }
 }
 

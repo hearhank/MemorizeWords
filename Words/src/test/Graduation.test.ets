@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, graduatedOf, itemStateOf, recordRoundOutcome, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
+import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, graduatedOf, graduatedPracticeCountToday,
+  itemStateOf, practiceCountToday, recordRoundOutcome, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
 import {
   DEGRADE_IDLE_DAYS,
   DEGRADE_MAX_LEARN_DAYS,
@@ -14,6 +15,7 @@ import {
   dailySpotQuota,
   daysBetweenDays,
   degradeStaleWords,
+  downgradeToNewWord,
   graduateDaysOf,
   settleAndGraduate,
   sortSpotCandidates,
@@ -334,6 +336,40 @@ export default function graduationTest() {
       passAllTypes(state, 'cat', DAY);
       expect(syncGraduation(state, USER, 'cat', [], 5000, false)).assertTrue();
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    // 毕业要删 item_state：当日练次必须先搬到毕业行，否则刚答对的那一次当场归零
+    it('graduation_keeps_today_practice_count', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      passAllTypes(state, 'cat', DAY);
+      countDailyPractice(item, DAY, 7);
+      expect(syncGraduation(state, USER, 'cat', [], 5000)).assertTrue();
+      const row = mustGraduated(state, 'cat');
+      expect(row.dayPracticeDay).assertEqual(DAY);
+      expect(row.dayPracticeCount).assertEqual(1);
+      expect(row.dayPracticeMark).assertEqual(7);
+      expect(graduatedPracticeCountToday(row, DAY)).assertEqual(1);
+    });
+
+    // 降级回新词会新建 item_state：当日练次要从毕业行搬过来，不能归零
+    it('downgrade_keeps_today_practice_count', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduateCount = 1;
+      row.dayPracticeDay = DAY;
+      row.dayPracticeCount = 2;
+      row.dayPracticeMark = 9;
+      downgradeToNewWord(state, USER, 'cat', 9000);
+      const item = itemStateOf(state, USER, 'cat');
+      if (item === undefined) {
+        expect(false).assertTrue();
+        return;
+      }
+      expect(item.dayPracticeDay).assertEqual(DAY);
+      expect(item.dayPracticeCount).assertEqual(2);
+      expect(item.dayPracticeMark).assertEqual(9);
+      expect(practiceCountToday(item, DAY)).assertEqual(2);
     });
 
     it('ignored_type_does_not_block_graduation', 0, () => {

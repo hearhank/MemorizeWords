@@ -7,6 +7,7 @@ import {
   buildRound,
   ensureDailyPool,
   learningPoolSize,
+  markRoundWords,
   markWordMissed
 } from '../main/ets/logic/RoundPlanner';
 
@@ -559,6 +560,44 @@ export default function queueTest() {
     it('introduced_today_counts_by_created_day_removed', 0, () => {
       // 新词闸门已改为 120 学习池上限，这里仅保留占位说明
       expect(true).assertTrue();
+    });
+
+    // 重开同一轮时 show_count 不再自增，但行必须建好：缺了 item_state
+    // 这一轮的练次与题型进度都无处可记，词还会被当成没学过再引一次
+    it('reopen_round_still_creates_rows', 0, () => {
+      const state = createEmptyState();
+      markRoundWords(state, USER, ['old', 'fresh'], ['fresh'], DAY, NOW, false);
+      const old = itemStateOf(state, USER, 'old');
+      const fresh = itemStateOf(state, USER, 'fresh');
+      if (old === undefined || fresh === undefined) {
+        expect(false).assertTrue();
+        return;
+      }
+      expect(old.showCount).assertEqual(0);
+      expect(fresh.showCount).assertEqual(0);
+      expect(old.createdDay).assertEqual(DAY);
+      expect(fresh.createdDay).assertEqual(DAY);
+    });
+
+    it('first_open_counts_show_once', 0, () => {
+      const state = createEmptyState();
+      markRoundWords(state, USER, ['old', 'fresh'], ['fresh'], DAY, NOW, true);
+      const old = itemStateOf(state, USER, 'old');
+      const fresh = itemStateOf(state, USER, 'fresh');
+      if (old === undefined || fresh === undefined) {
+        expect(false).assertTrue();
+        return;
+      }
+      expect(old.showCount).assertEqual(1);
+      expect(fresh.showCount).assertEqual(1);
+    });
+
+    // 已毕业词不在池内建行也不记出场，只走抽查/补考逻辑
+    it('round_rows_skip_graduated_words', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'done', 1, NOW);
+      markRoundWords(state, USER, ['done'], [], DAY, NOW, true);
+      expect(itemStateOf(state, USER, 'done') === undefined).assertTrue();
     });
   });
 }

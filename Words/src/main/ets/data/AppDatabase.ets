@@ -24,8 +24,9 @@ const DB_NAME: string = 'memorize.db';
 const USER_WORD_TABLE: string = 'user_word';
 // 改名前的旧表：升级时整体迁移为 USER_WORD_TABLE
 const LEGACY_USER_WORD_TABLE: string = 'dict_entry';
-// 结构版本：旧库升级时按 PRAGMA user_version 执行一次性迁移
-const DB_VERSION: number = 10;
+// 结构版本：只作标记。补列与重建 day 都是幂等操作，每次打开都会跑，
+// 不再靠这个数字决定是否迁移（历史上「加了列没提版本号」让老库永久缺列）
+const DB_VERSION: number = 11;
 
 // 用户设置新增列；-1 表示未设置，0 是合法值
 const USER_EXTRA_COLUMNS: string[] = [
@@ -435,11 +436,10 @@ export class AppDatabase {
     await store.executeSql(`DELETE FROM app_meta WHERE key = 'active_child_id'`);
   }
 
-  // 按 PRAGMA user_version 做一次性结构升级：只补列与重建 day，不动业务数据
+  // 结构升级：补列与重建 day 都不动业务数据，且各自幂等，所以每次打开都跑。
+  // 只按 user_version 跑一次的老做法有个致命缺口：DDL 加了列却没提版本号时，
+  // 老库永远补不到那一列，写库 insert 会撞 no such column 让整个事务回滚。
   private async migrateSchema(store: relationalStore.RdbStore): Promise<void> {
-    if (store.version >= DB_VERSION) {
-      return;
-    }
     store.beginTransaction();
     try {
       await this.migrateUserColumns(store);
@@ -457,7 +457,7 @@ export class AppDatabase {
     await this.addMissingColumns(store, 'user', USER_EXTRA_COLUMNS);
   }
 
-  // 记录页重构新增列：错计数、学习天数、当日音标集合；旧库只在此处补一次
+  // 记录页重构新增列：错计数、学习天数、当日音标集合；缺列才补，每次打开都跑
   private async migrateRecordColumns(store: relationalStore.RdbStore): Promise<void> {
     await this.addMissingColumns(store, 'item_state', ITEM_STATE_EXTRA_COLUMNS);
     await this.addMissingColumns(store, 'phoneme_state', PHONEME_STATE_EXTRA_COLUMNS);

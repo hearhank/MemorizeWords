@@ -95,6 +95,13 @@ export function syncGraduation(
   word.graduatedAt = now;
   word.pendingRecheck = 0;
   word.graduateCount = 2;
+  // 毕业会删掉 item_state，先把当日练次搬过来：否则刚刚答对的那一次当场归零
+  const item = itemStateOf(state, userId, wordKey);
+  if (item !== undefined) {
+    word.dayPracticeDay = item.dayPracticeDay;
+    word.dayPracticeCount = item.dayPracticeCount;
+    word.dayPracticeMark = item.dayPracticeMark;
+  }
   removeItemState(state, userId, wordKey);
   return true;
 }
@@ -264,6 +271,10 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
     word.correctCount = 0;
     word.wrongStreak = 0;
     word.graduateCount = 0;
+    // 降级当天刚答过的那一次不能凭空消失：练次从毕业行搬到新建的这一行
+    item.dayPracticeDay = word.dayPracticeDay;
+    item.dayPracticeCount = word.dayPracticeCount;
+    item.dayPracticeMark = word.dayPracticeMark;
   }
 }
 

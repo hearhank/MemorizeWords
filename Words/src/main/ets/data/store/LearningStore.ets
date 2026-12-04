@@ -57,7 +57,6 @@ import {
   graduatedOf,
   isNA,
   itemStateOf,
-  materializeWord,
   recordRoundOutcome,
   recordFallback,
   resetFallback,
@@ -66,7 +65,7 @@ import {
   typeOrder,
   typeScoreOf
 } from '../../logic/Score';
-import { buildRoundPlan, ensureDailyPool, markWordShown } from '../../logic/RoundPlanner';
+import { buildRoundPlan, ensureDailyPool, markRoundWords } from '../../logic/RoundPlanner';
 import { applyRecheckResult, applySpotResult, recheckTypeOf, settleAndGraduate } from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
@@ -658,24 +657,16 @@ export class LearningStore {
       }
       types.push(this.pickDailyType(state, userId, key, allowed, day, i + roundIndex - 1));
     }
-    // 出题计数只做一次：放弃后重开同一轮不会重复加 show_count
-    if (claimRoundCount(state, userId, day, roundIndex, 'normal', 'plan')) {
-      for (const key of plan.newWords) {
-        materializeWord(state, userId, key, day);
-      }
-      for (const key of plan.words) {
-        const word = graduatedOf(state, userId, key);
-        if (word && word.graduated === 1) {
-          continue;
-        }
-        markWordShown(state, userId, key, day, now);
-      }
+    // 出题计数只做一次：放弃后重开同一轮不会重复加 show_count；建行不受此限制
+    const countedRound = claimRoundCount(state, userId, day, roundIndex, 'normal', 'plan');
+    markRoundWords(state, userId, plan.words, plan.newWords, day, now, countedRound);
+    if (countedRound) {
       markPhonemeShown(state, userId, plan.phonemes, now);
       markPhonemeShownInDay(dayState, plan.phonemes);
       this.host.markPhonemeStatesDirty();
-      // materializeWord 与 markWordShown 都会建行或写 show_count/last_at
-      this.host.markItemStatesDirty();
     }
+    // markRoundWords 与 markPhonemeShown 都会建行或写 show_count/last_at
+    this.host.markItemStatesDirty();
     const cards: SessionCard[] = [];
     for (const key of plan.words) {
       const card = this.cardFor(ItemKind.WORD, key);
