@@ -39,6 +39,10 @@ export function graduationScoreOf(row: ItemState | GraduatedWord | undefined): n
   return row.graduationScore;
 }
 
+// 将毕业：再答对一个 40 分选择题就能满 100。分数台阶是 20 的倍数，
+// 用百分比阈值会卡在永远触发不了的值上
+export const NEARING_SCORE: number = 60;
+
 // 毕业进度：分数映射到 0–1，负分统一显示 0
 export function scoreProgressOf(score: number): number {
   if (score >= SCORE_MAX) {

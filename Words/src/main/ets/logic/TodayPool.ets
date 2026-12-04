@@ -1,7 +1,8 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { allRequiredPassed, graduationScoreOf, graduatedPracticeCountToday, practiceCountToday,
-  requiredTypes, roundScoreOf, scoreProgressOf } from './Score';
+import { allRequiredPassed, NEARING_SCORE, graduationScoreOf, graduatedPracticeCountToday, practiceCountToday,
+  requiredTypes, roundScoreOf, scoreProgressOf, wordStatusOf, WORD_STATUS_REVIEW,
+  WORD_STATUS_WEAK } from './Score';
 import { graduateDaysOf } from './Graduation';
 import { PHONEME_MAX_SCORE, phonemePracticeCountToday, phonemeStateOf } from './PhonemePlan';
 import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
@@ -351,7 +352,6 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
 export function pendingProgressSpread(state: AppState, userId: string, disabled: string[],
   day: string = ''): ProgressSpread {
   const spread = emptyProgressSpread();
-  const threshold = nearingThresholdOf(state);
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
@@ -359,11 +359,37 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
     const progress = wordProgressOf(item);
     spread.buckets[progressBucketIndex(progress)] += 1;
     spread.total += 1;
-    if (progress > threshold) {
+    if (graduationScoreOf(item) >= NEARING_SCORE) {
       spread.nearing += 1;
     }
   }
   return spread;
+}
+
+// 未毕业词的三档：当天未答=待学习，已答且分数不为负=待复习，分数为负=薄弱项。
+// 三档互斥且穷尽全部未毕业词；已毕业词不进这三档。
+export interface WordStatusCounts {
+  todo: number;
+  review: number;
+  weak: number;
+}
+
+export function statusCountsOf(state: AppState, userId: string, day: string): WordStatusCounts {
+  const counts: WordStatusCounts = { todo: 0, review: 0, weak: 0 };
+  for (const item of state.itemStates) {
+    if (item.userId !== userId) {
+      continue;
+    }
+    const status = wordStatusOf(item, practiceCountToday(item, day) > 0);
+    if (status === WORD_STATUS_WEAK) {
+      counts.weak += 1;
+    } else if (status === WORD_STATUS_REVIEW) {
+      counts.review += 1;
+    } else {
+      counts.todo += 1;
+    }
+  }
+  return counts;
 }
 
 // 薄弱项：分数为负（未毕业的词）。分数为负优先级高于待学习/待复习。

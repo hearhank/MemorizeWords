@@ -71,7 +71,8 @@ import {
   streakDays,
   ungraduatedCount
 } from '../logic/Scheduler';
-import { ProgressSpread, RealProgress, pendingProgressSpread, realProgressOf, weakCount } from '../logic/TodayPool';
+import { ProgressSpread, RealProgress, WordStatusCounts, pendingProgressSpread, realProgressOf, statusCountsOf,
+  weakCount } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemePracticeCountToday, phonemeStateOf } from '../logic/PhonemePlan';
 import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday } from '../logic/Score';
 
@@ -649,9 +650,14 @@ export class AppStore implements StoreHost, ReminderContext {
     return weakCount(this.state, userId, this.state.disabledQuizTypes);
   }
 
-  // 今日待复习：旧词里今天还没碰过的数量
+  // 今日待复习（旧口径）：旧词里今天还没碰过的数量。提醒文案仍用它
   reviewPendingTotal(userId: string): number {
     return reviewPendingCount(this.state, userId, Date.now());
+  }
+
+  // 首页三档：未毕业词的待学习 / 待复习 / 薄弱项
+  wordStatusCounts(userId: string): WordStatusCounts {
+    return statusCountsOf(this.state, userId, todayKey());
   }
 
   // 音标进度：score 0–5，show_count 表示是否练习过

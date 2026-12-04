@@ -1,7 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { AppMessage, Library, Unit } from '../model/Models';
 import { AppButton, EmptyState, Palette } from '../common/Ui';
-import { ProgressSpread, RealProgress, emptyProgressSpread, emptyRealProgress } from '../logic/TodayPool';
+import { ProgressSpread, RealProgress, WordStatusCounts, emptyProgressSpread,
+  emptyRealProgress } from '../logic/TodayPool';
 import { tr } from '../common/I18n';
 
 // 进度分布的横轴刻度：左闭右开，最后一档右端闭合
@@ -306,19 +307,24 @@ export struct TodayView {
     return Math.round(this.spreadShare(index) * 100);
   }
 
-  private reviewPending(): number {
+  // 未毕业词三档：当天未答=待学习，已答且分数不为负=待复习，分数为负=薄弱项
+  private statusCounts(): WordStatusCounts {
     const user = this.store.activeUser();
-    return user ? this.store.reviewPendingTotal(user.id) : 0;
+    return user
+      ? this.store.wordStatusCounts(user.id)
+      : { todo: 0, review: 0, weak: 0 };
   }
 
-  // 今天还要练的池内项数：池总量减已练
+  private reviewPending(): number {
+    return this.statusCounts().review;
+  }
+
   private todoCount(): number {
-    return Math.max(0, this.realProgress.total - this.realProgress.covered);
+    return this.statusCounts().todo;
   }
 
   private weakCount(): number {
-    const user = this.store.activeUser();
-    return user ? this.store.weakTotal(user.id) : 0;
+    return this.statusCounts().weak;
   }
 
   private backupDue(): boolean {

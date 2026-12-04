@@ -21,7 +21,8 @@ import {
   poolEntries,
   progressBucketIndex,
   realProgressOf,
-  sortEntries
+  sortEntries,
+  statusCountsOf
 } from '../main/ets/logic/TodayPool';
 
 const USER = 'u1';
@@ -538,23 +539,42 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 「将毕业」= 题型通过率 > 阈值
-    it('nearing_respects_default_threshold', 0, () => {
+    // 「将毕业」= 分数 >= 60：再答对一个选择题就能满 100
+    it('nearing_counts_words_ready_to_graduate', 0, () => {
       const state = createEmptyState();
-      state.itemStates.push(item('w7', DAY_START, 0));
-      state.itemStates.push(item('w8', DAY_START, 0));
-      state.itemStates.push(item('full', DAY_START, 0));
-      state.itemStates.push(item('partial', DAY_START, 0));
-      addPassedTypes(state, 'w7', 6);
-      addPassedTypes(state, 'w8', 6);
-      addPassedTypes(state, 'full', 6);
-      // partial 只过了 4 个题型：80%
-      addPassedTypes(state, 'partial', 4);
-      // 80% 不到 85%，只有全过的 w7/w8/full 命中
-      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(3);
-      // 阈值降到 70%：partial 一起进
-      state.settings.nearingPercent = 70;
-      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(4);
+      const a = item('a', DAY_START, 0);
+      a.graduationScore = 60;
+      const b = item('b', DAY_START, 0);
+      b.graduationScore = 80;
+      const c = item('c', DAY_START, 0);
+      c.graduationScore = 40;
+      const d = item('d', DAY_START, 0);
+      d.graduationScore = 0;
+      state.itemStates.push(a);
+      state.itemStates.push(b);
+      state.itemStates.push(c);
+      state.itemStates.push(d);
+      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(2);
+    });
+
+    // 三档互斥且穷尽：待学习 + 待复习 + 薄弱 = 全部未毕业词
+    it('status_counts_split_ungraduated_words', 0, () => {
+      const state = createEmptyState();
+      const weak = item('weak', DAY_START, 0);
+      weak.graduationScore = -40;
+      state.itemStates.push(weak);
+      const done = item('done', DAY_START, 0);
+      done.graduationScore = 40;
+      done.dayPracticeDay = dayKeyOf(DAY_START);
+      done.dayPracticeCount = 1;
+      state.itemStates.push(done);
+      state.itemStates.push(item('todo', DAY_START, 0));
+      // 已毕业词不进这三档
+      state.graduatedWords.push(graduated('grad', DAY_START, 0, 0, 0));
+      const counts = statusCountsOf(state, USER, dayKeyOf(DAY_START));
+      expect(counts.weak).assertEqual(1);
+      expect(counts.review).assertEqual(1);
+      expect(counts.todo).assertEqual(1);
     });
 
     it('review_pending_counts_untouched_old_words', 0, () => {
