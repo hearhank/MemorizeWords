@@ -1,10 +1,10 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, Settings, TypeScore } from '../model/Models';
-import { dailySettings, dayEndOf, dayKeyOf, dayStartOf, getDayState, newWordCandidates } from './Scheduler';
-import { DAILY_PRACTICE_LIMIT, ROUNDS_PER_WORD_PER_DAY, dayRoundsOf, ensureItemState, graduatedOf, itemStateOf,
+import { dailySettings, dayEndOf, dayKeyOf, dayStartOf, findEntry, getDayState, newWordCandidates } from './Scheduler';
+import { DAILY_PRACTICE_LIMIT, ROUNDS_PER_WORD_PER_DAY, dayRoundsOf, graduatedOf, itemStateOf,
   materializeWord, practiceCountToday, requiredTypes } from './Score';
 import { awaitingDaysOf, phonemeCoveredToday, wordCoveredToday, wordProgressOf } from './TodayPool';
 import { graduateDaysOf } from './Graduation';
-import { phonemeStateOf } from './PhonemePlan';
+import { phonemeStateOf, ensurePhonemeState } from './PhonemePlan';
 import { frozenKeys } from './SpecMark';
 import {
   SPOT_PER_ROUND,
@@ -146,24 +146,52 @@ export function markWordMissed(state: AppState, userId: string, wordKey: string,
   }
 }
 
-// 开卡时的行写入：新词建行，池内未毕业词记一次出场。
-// 重开同一轮（claim 返回 false）只跳过 show_count 自增，建行照做：
-// 缺了 item_state 这一轮的练次与题型进度都无处可记，词还会被当成没学过再引一次。
-export function markRoundWords(state: AppState, userId: string, words: string[], newWords: string[],
-  day: string, now: number, countShown: boolean): void {
-  for (const key of newWords) {
-    materializeWord(state, userId, key, day);
-  }
+// 轮次的行保障：缺 item_state / type_score / phoneme_state 就补齐，毕业词不建。
+// 恢复快照的轮次不经过 startRound，这里是唯一保证行存在的入口；行缺了练次、
+// 题型进度、错题统计全都没处可记，卡片上的「Today ×N」也恒为 0。
+export function ensureRoundRows(state: AppState, userId: string, words: string[], phonemes: string[],
+  day: string): void {
   for (const key of words) {
     const word = graduatedOf(state, userId, key);
     if (word !== undefined && word.graduated === 1) {
       continue;
     }
-    if (countShown) {
-      markWordShown(state, userId, key, day, now);
-    } else {
-      ensureItemState(state, userId, key, day);
+    // 词条已删除（导入覆盖、记录页历史）：不凭空造行
+    if (findEntry(state, key) === undefined) {
+      continue;
     }
+    materializeWord(state, userId, key, day);
+  }
+  for (const symbol of phonemes) {
+    ensurePhonemeState(state, userId, symbol);
+  }
+}
+
+// 开卡时的行写入：先保行，再记一次出场。
+// 重开同一轮（claim 返回 false）只跳过 show_count 自增，建行照做。
+export function markRoundWords(state: AppState, userId: string, words: string[], newWords: string[],
+  day: string, now: number, countShown: boolean): void {
+  const keys: string[] = [];
+  for (const key of newWords) {
+    if (!keys.includes(key)) {
+      keys.push(key);
+    }
+  }
+  for (const key of words) {
+    if (!keys.includes(key)) {
+      keys.push(key);
+    }
+  }
+  ensureRoundRows(state, userId, keys, [], day);
+  if (!countShown) {
+    return;
+  }
+  for (const key of keys) {
+    const word = graduatedOf(state, userId, key);
+    if (word !== undefined && word.graduated === 1) {
+      continue;
+    }
+    markWordShown(state, userId, key, day, now);
   }
 }
 

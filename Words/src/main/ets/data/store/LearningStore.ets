@@ -57,6 +57,7 @@ import {
   graduatedOf,
   isNA,
   itemStateOf,
+  materializeWord,
   recordRoundOutcome,
   recordFallback,
   resetFallback,
@@ -65,7 +66,7 @@ import {
   typeOrder,
   typeScoreOf
 } from '../../logic/Score';
-import { buildRoundPlan, ensureDailyPool, markRoundWords } from '../../logic/RoundPlanner';
+import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
 import { applyRecheckResult, applySpotResult, recheckTypeOf, settleAndGraduate } from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
@@ -385,6 +386,10 @@ export class LearningStore {
       }
     }
     this.wordTypes = types;
+    // 快照恢复的轮次没走 startRound：先把行补齐，否则练次与题型进度无处可记
+    ensureRoundRows(this.host.state, userId, content.words, content.sounds, todayKey());
+    this.host.markItemStatesDirty();
+    this.host.markPhonemeStatesDirty();
     return true;
   }
 
@@ -433,6 +438,19 @@ export class LearningStore {
     this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), content.noRound, index, kind,
       content.chainDay === undefined ? '' : content.chainDay);
     this.host.quiz.resumable = true;
+    // 恢复题目时同样要保行：同一天从快照接着练是常态，缺行就是整轮「Today ×0」
+    const words: string[] = [];
+    const sounds: string[] = [];
+    for (const seed of content.items) {
+      if (seed.kind === ItemKind.PHONEME) {
+        sounds.push(seed.key);
+      } else {
+        words.push(seed.key);
+      }
+    }
+    ensureRoundRows(this.host.state, userId, words, sounds, todayKey());
+    this.host.markItemStatesDirty();
+    this.host.markPhonemeStatesDirty();
     return true;
   }
 
@@ -502,6 +520,10 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
+    // 从种子开练也是恢复类路径：先把行补齐，否则练次与题型进度无处可记
+    ensureRoundRows(this.host.state, userId, seed.words, seed.sounds, todayKey());
+    this.host.markItemStatesDirty();
+    this.host.markPhonemeStatesDirty();
     this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
       this.roundIndex, this.roundKind);
     this.host.quiz.resumable = true;
@@ -988,6 +1010,13 @@ export class LearningStore {
     }
     const wordItem = itemStateOf(state, userId, key);
     if (wordItem === undefined) {
+      // 兜底自愈：正在练的词必须有一行，否则这一轮的练次被默默吞掉
+      if (findEntry(state, key) === undefined) {
+        return;
+      }
+      const created = materializeWord(state, userId, key, day);
+      countDailyPractice(created, day, mark);
+      this.host.markItemStatesDirty();
       return;
     }
     countDailyPractice(wordItem, day, mark);

@@ -1,11 +1,13 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
+import { phonemeStateOf } from '../main/ets/logic/PhonemePlan';
 import { dailySpotQuota } from '../main/ets/logic/Graduation';
 import {
   RoundContext,
   buildRound,
   ensureDailyPool,
+  ensureRoundRows,
   learningPoolSize,
   markRoundWords,
   markWordMissed
@@ -59,6 +61,19 @@ function makeCtx(state: AppState, roundIndex: number, poolWords?: string[],
     now: NOW,
     random: () => 0.5
   };
+}
+
+function addEntry(state: AppState, word: string): void {
+  state.dictionary.push({
+    word: word,
+    ipa: '',
+    ipaUs: '',
+    pos: '',
+    meaning: 'm',
+    meaningCn: '',
+    example: '',
+    builtin: true
+  });
 }
 
 function addItem(state: AppState, key: string, createdDay: string = DAY): ItemState {
@@ -566,6 +581,8 @@ export default function queueTest() {
     // 这一轮的练次与题型进度都无处可记，词还会被当成没学过再引一次
     it('reopen_round_still_creates_rows', 0, () => {
       const state = createEmptyState();
+      addEntry(state, 'old');
+      addEntry(state, 'fresh');
       markRoundWords(state, USER, ['old', 'fresh'], ['fresh'], DAY, NOW, false);
       const old = itemStateOf(state, USER, 'old');
       const fresh = itemStateOf(state, USER, 'fresh');
@@ -581,6 +598,8 @@ export default function queueTest() {
 
     it('first_open_counts_show_once', 0, () => {
       const state = createEmptyState();
+      addEntry(state, 'old');
+      addEntry(state, 'fresh');
       markRoundWords(state, USER, ['old', 'fresh'], ['fresh'], DAY, NOW, true);
       const old = itemStateOf(state, USER, 'old');
       const fresh = itemStateOf(state, USER, 'fresh');
@@ -597,6 +616,25 @@ export default function queueTest() {
       const state = createEmptyState();
       addGraduated(state, 'done', 1, NOW);
       markRoundWords(state, USER, ['done'], [], DAY, NOW, true);
+      expect(itemStateOf(state, USER, 'done') === undefined).assertTrue();
+    });
+
+    // 恢复快照的轮次不经过 startRound：行必须在这里补齐，否则练次无处可记
+    it('ensure_round_rows_fills_item_and_phoneme', 0, () => {
+      const state = createEmptyState();
+      addEntry(state, 'old');
+      ensureRoundRows(state, USER, ['old', 'ghost'], ['iː'], DAY);
+      expect(itemStateOf(state, USER, 'old') === undefined).assertFalse();
+      // 词条已删除的不凭空造行
+      expect(itemStateOf(state, USER, 'ghost') === undefined).assertTrue();
+      expect(phonemeStateOf(state, USER, 'iː') === undefined).assertFalse();
+    });
+
+    it('ensure_round_rows_skips_graduated', 0, () => {
+      const state = createEmptyState();
+      addEntry(state, 'done');
+      addGraduated(state, 'done', 1, NOW);
+      ensureRoundRows(state, USER, ['done'], [], DAY);
       expect(itemStateOf(state, USER, 'done') === undefined).assertTrue();
     });
   });
