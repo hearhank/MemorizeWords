@@ -4,6 +4,69 @@ import { AppState, DayScore, GraduatedWord, ItemState, TypeScore } from '../mode
 // 音标辩词（sound）只用于音标卡，不进单词的题型与毕业判定
 export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'listen-spell', 'listen-word'];
 
+// ── 毕业分数 ────────────────────────────────────────────────
+// 答对加分、答错扣分，夹在 [SCORE_MIN, SCORE_MAX]。
+// 达到 SCORE_MAX 毕业；跌到 SCORE_MIN 降一级并把分数归零（防止连续降级）。
+export const SCORE_MAX: number = 100;
+export const SCORE_MIN: number = -100;
+// 选择题（听音选义 / 看义选词 / 听音选词）与按音标填词的分值不同
+const CHOICE_POINTS: number = 40;
+const FILL_POINTS: number = 60;
+
+export function quizPointsOf(type: string): number {
+  return type === 'spelling' || type === 'listen-spell' ? FILL_POINTS : CHOICE_POINTS;
+}
+
+// 单次作答后的分数：答对加分、答错扣分，两端夹住
+// cur 缺省（旧数据）按 0 起算
+export function nextGraduationScore(cur: number | undefined, type: string, correct: boolean): number {
+  const base = cur === undefined ? 0 : cur;
+  const delta = quizPointsOf(type);
+  const next = correct ? base + delta : base - delta;
+  if (next > SCORE_MAX) {
+    return SCORE_MAX;
+  }
+  if (next < SCORE_MIN) {
+    return SCORE_MIN;
+  }
+  return next;
+}
+
+export function graduationScoreOf(row: ItemState | GraduatedWord | undefined): number {
+  if (row === undefined || row.graduationScore === undefined) {
+    return 0;
+  }
+  return row.graduationScore;
+}
+
+// 毕业进度：分数映射到 0–1，负分统一显示 0
+export function scoreProgressOf(score: number): number {
+  if (score >= SCORE_MAX) {
+    return 1;
+  }
+  if (!(score > 0)) {
+    return 0;
+  }
+  return Math.floor((score / SCORE_MAX) * 100) / 100;
+}
+
+// 单词状态：首页、记录页、卡片徽标共用一个真值来源。
+// 优先级：已毕业 > 薄弱（分数为负） > 今日已答（待复习） > 待学习
+export const WORD_STATUS_GRADUATED: string = 'graduated';
+export const WORD_STATUS_WEAK: string = 'weak';
+export const WORD_STATUS_REVIEW: string = 'review';
+export const WORD_STATUS_TODO: string = 'todo';
+
+export function wordStatusOf(row: ItemState | undefined, practicedToday: boolean): string {
+  if (row === undefined) {
+    return WORD_STATUS_TODO;
+  }
+  if (graduationScoreOf(row) < 0) {
+    return WORD_STATUS_WEAK;
+  }
+  return practicedToday ? WORD_STATUS_REVIEW : WORD_STATUS_TODO;
+}
+
 // 六种词题型的显示名：设置页与报表页共用，避免两处英文文案各自漂移
 export function quizTypeLabelEn(type: string): string {
   if (type === 'audio') {
@@ -113,7 +176,9 @@ export function ensureItemState(state: AppState, userId: string, wordKey: string
     errorCount: 0,
     correctStreak: 0,
     correctCount: 0,
-    wrongStreak: 0
+    wrongStreak: 0,
+    graduationScore: 0,
+    isNew: 1
   };
   state.itemStates.push(created);
   return created;
@@ -159,7 +224,9 @@ export function materializeWord(state: AppState, userId: string, wordKey: string
     correctStreak: 0,
     correctCount: 0,
     wrongStreak: 0,
-    learnStartDay: day
+    learnStartDay: day,
+    graduationScore: 0,
+    isNew: 1
   };
   state.itemStates.push(item);
   for (const type of WORD_QUIZ_TYPES) {

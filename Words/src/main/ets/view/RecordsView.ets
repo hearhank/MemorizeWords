@@ -747,13 +747,12 @@ export struct RecordsView {
     return `${Math.round(value * 100)}%`;
   }
 
-  // 未毕业词的进度脚注：只提示还差几个题型（毕业不再看天数）
+  // 单词行的进度脚注：直接显示毕业分数
   private progressText(entry: PoolEntry): string {
-    if (entry.typesRequired <= 0 || entry.typesPassed >= entry.typesRequired) {
+    if (entry.kind !== ItemKind.WORD) {
       return '';
     }
-    return this.t(`types ${entry.typesPassed}/${entry.typesRequired}`,
-      `题型 ${entry.typesPassed}/${entry.typesRequired}`);
+    return `${entry.score}/100`;
   }
 
   @Builder

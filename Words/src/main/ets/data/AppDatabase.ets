@@ -53,7 +53,9 @@ const ITEM_STATE_EXTRA_COLUMNS: string[] = [
   'day_round_count INTEGER NOT NULL DEFAULT 0',
   'day_rounds_won INTEGER NOT NULL DEFAULT 0',
   'day_rounds_lost INTEGER NOT NULL DEFAULT 0',
-  'day_last_round_failed INTEGER NOT NULL DEFAULT 0'
+  'day_last_round_failed INTEGER NOT NULL DEFAULT 0',
+  'graduation_score INTEGER NOT NULL DEFAULT 0',
+  'is_new INTEGER NOT NULL DEFAULT 0'
 ];
 
 // 题型最近一次答对日：组卡靠它判断「今天所有题型是否都答对」
@@ -82,7 +84,8 @@ const GRADUATED_WORD_EXTRA_COLUMNS: string[] = [
   'day_practice_day TEXT NOT NULL DEFAULT \'\'',
   'day_practice_count INTEGER NOT NULL DEFAULT 0',
   'day_practice_mark INTEGER NOT NULL DEFAULT -1',
-  'graduate_count INTEGER NOT NULL DEFAULT 0'
+  'graduate_count INTEGER NOT NULL DEFAULT 0',
+  'graduation_score INTEGER NOT NULL DEFAULT 100'
 ];
 
 const DAY_EXTRA_COLUMNS: string[] = [
@@ -1680,6 +1683,8 @@ export class AppDatabase {
       const iRoundsWon = rs.getColumnIndex('day_rounds_won');
       const iRoundsLost = rs.getColumnIndex('day_rounds_lost');
       const iLastRoundFailed = rs.getColumnIndex('day_last_round_failed');
+      const iGradScore = rs.getColumnIndex('graduation_score');
+      const iIsNew = rs.getColumnIndex('is_new');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1705,7 +1710,9 @@ export class AppDatabase {
           dayRoundCount: iRoundCount >= 0 ? rs.getLong(iRoundCount) : 0,
           dayRoundsWon: iRoundsWon >= 0 ? rs.getLong(iRoundsWon) : 0,
           dayRoundsLost: iRoundsLost >= 0 ? rs.getLong(iRoundsLost) : 0,
-          dayLastRoundFailed: iLastRoundFailed >= 0 ? rs.getLong(iLastRoundFailed) : 0
+          dayLastRoundFailed: iLastRoundFailed >= 0 ? rs.getLong(iLastRoundFailed) : 0,
+          graduationScore: iGradScore >= 0 ? rs.getLong(iGradScore) : 0,
+          isNew: iIsNew >= 0 ? rs.getLong(iIsNew) : 0
         });
       }
     } finally {
@@ -1774,6 +1781,7 @@ export class AppDatabase {
       const iDayPracticeCount = rs.getColumnIndex('day_practice_count');
       const iDayPracticeMark = rs.getColumnIndex('day_practice_mark');
       const iGraduateCount = rs.getColumnIndex('graduate_count');
+      const iGradScore = rs.getColumnIndex('graduation_score');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1793,7 +1801,8 @@ export class AppDatabase {
           dayPracticeDay: iDayPracticeDay >= 0 ? rs.getString(iDayPracticeDay) : '',
           dayPracticeCount: iDayPracticeCount >= 0 ? rs.getLong(iDayPracticeCount) : 0,
           dayPracticeMark: iDayPracticeMark >= 0 ? rs.getLong(iDayPracticeMark) : -1,
-          graduateCount: iGraduateCount >= 0 ? rs.getLong(iGraduateCount) : 0
+          graduateCount: iGraduateCount >= 0 ? rs.getLong(iGraduateCount) : 0,
+          graduationScore: iGradScore >= 0 ? rs.getLong(iGradScore) : 100
         });
       }
     } finally {

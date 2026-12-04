@@ -391,7 +391,7 @@ export struct StudyView {
       return this.t('Spot', '抽');
     }
     const item = itemStateOf(this.store.state, user.id, this.cardKey);
-    if (item && item.createdDay === todayKey()) {
+    if (item && item.isNew === 1) {
       return this.t('New', '新');
     }
     return this.t('Review', '复');

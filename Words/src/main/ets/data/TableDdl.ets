@@ -42,6 +42,7 @@ export const ITEM_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS item_state (
   day_round_day TEXT NOT NULL DEFAULT '',
   day_round_count INTEGER NOT NULL DEFAULT 0, day_rounds_won INTEGER NOT NULL DEFAULT 0,
   day_rounds_lost INTEGER NOT NULL DEFAULT 0, day_last_round_failed INTEGER NOT NULL DEFAULT 0,
+  graduation_score INTEGER NOT NULL DEFAULT 0, is_new INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, word_key))`;
 
 export const TYPE_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS type_score (
@@ -62,6 +63,7 @@ export const GRADUATED_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS graduated_
   day_practice_day TEXT NOT NULL DEFAULT '', day_practice_count INTEGER NOT NULL DEFAULT 0,
   day_practice_mark INTEGER NOT NULL DEFAULT -1,
   graduate_count INTEGER NOT NULL DEFAULT 0,
+  graduation_score INTEGER NOT NULL DEFAULT 100,
   PRIMARY KEY (user_id, word_key))`;
 
 export const PHONEME_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS phoneme_state (

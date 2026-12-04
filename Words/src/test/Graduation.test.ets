@@ -1,7 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, graduatedOf, graduatedPracticeCountToday,
-  itemStateOf, practiceCountToday, recordRoundOutcome, settleDay, tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
+import { SCORE_MAX, SCORE_MIN, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, graduatedOf,
+  graduatedPracticeCountToday, itemStateOf, nextGraduationScore, practiceCountToday, recordRoundOutcome, settleDay,
+  tallyAttempt, typeScoresOf } from '../main/ets/logic/Score';
 import {
   DEGRADE_IDLE_DAYS,
   DEGRADE_MAX_LEARN_DAYS,
@@ -58,6 +59,10 @@ function addScore(state: AppState, key: string, type: string, score: number, pas
 function passAllTypes(state: AppState, key: string, passDay: string): void {
   for (const type of WORD_QUIZ_TYPES) {
     addScore(state, key, type, 5, passDay);
+  }
+  const item = itemStateOf(state, USER, key);
+  if (item !== undefined) {
+    item.graduationScore = SCORE_MAX;
   }
 }
 
@@ -124,7 +129,8 @@ export default function graduationTest() {
 
     it('graduates_on_first_day', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', 0);
+      const item = addItem(state, 'cat', 0);
+      item.graduationScore = SCORE_MAX;
       for (const type of WORD_QUIZ_TYPES) {
         tallyAttempt(state, USER, DAY, 'word', 'cat', type, true, 1);
       }
@@ -255,7 +261,8 @@ export default function graduationTest() {
 
     it('graduates_on_first_settled_day', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', 0);
+      const item = addItem(state, 'cat', 0);
+      item.graduationScore = SCORE_MAX;
       const now = new Date(`${DAY}T09:00:00`).getTime();
       for (const type of WORD_QUIZ_TYPES) {
         tallyAttempt(state, USER, DAY, 'word', 'cat', type, true, 1);
@@ -334,8 +341,86 @@ export default function graduationTest() {
       const state = createEmptyState();
       addItem(state, 'cat', GRADUATE_STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
-      expect(syncGraduation(state, USER, 'cat', [], 5000, false)).assertTrue();
+      expect(syncGraduation(state, USER, 'cat', [], 5000)).assertTrue();
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
+    });
+
+    // 分数满 100 即可毕业，不看题型——三个选择题全对就够了
+    it('graduates_at_full_score', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 0);
+      item.graduationScore = nextGraduationScore(0, 'audio', true);
+      expect(syncGraduation(state, USER, 'cat', [], 1000)).assertFalse();
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'meaning', true);
+      expect(syncGraduation(state, USER, 'cat', [], 1000)).assertFalse();
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'listen-word', true);
+      expect(item.graduationScore).assertEqual(SCORE_MAX);
+      expect(syncGraduation(state, USER, 'cat', [], 1000)).assertTrue();
+      expect(mustGraduated(state, 'cat').graduationScore).assertEqual(SCORE_MAX);
+    });
+
+    // 一次填词（60）+ 一次选择（40）正好 100
+    it('fill_plus_choice_reaches_full', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 0);
+      item.graduationScore = nextGraduationScore(0, 'spelling', true);
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'audio', true);
+      expect(item.graduationScore).assertEqual(SCORE_MAX);
+      expect(syncGraduation(state, USER, 'cat', [], 1000)).assertTrue();
+    });
+
+    // 答错扣分，分数台阶向下，夹在 -100
+    it('wrong_answer_subtracts_and_clamps', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'cat', 0);
+      item.graduationScore = nextGraduationScore(0, 'audio', true);
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'audio', false);
+      expect(item.graduationScore).assertEqual(0);
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'spelling', false);
+      expect(item.graduationScore).assertEqual(-60);
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'listen-spell', false);
+      expect(item.graduationScore).assertEqual(SCORE_MIN);
+      // 继续答对：-100 +40 = -60，再 +60+60+40 = 100（夹住）
+      item.graduationScore = nextGraduationScore(SCORE_MIN, 'audio', true);
+      expect(item.graduationScore).assertEqual(-60);
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'spelling', true);
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'spelling', true);
+      item.graduationScore = nextGraduationScore(item.graduationScore, 'audio', true);
+      expect(item.graduationScore).assertEqual(SCORE_MAX);
+    });
+
+    // 毕业词分数跌到 -100 降一级，并把分数归零（防止连续降级）
+    it('graduate_drops_one_level_at_min_score', 0, () => {
+      const state = createEmptyState();
+      const word = addGraduated(state, 'cat', 1, 1000);
+      word.graduateCount = 2;
+      word.graduationScore = -60;
+      // 结算只看当天有作答的词，先造一条 day_score
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', false);
+      expect(settleAndGraduate(state, USER, DAY, 5000, []).downgraded.length).assertEqual(0);
+      word.graduationScore = SCORE_MIN;
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', false);
+      settleAndGraduate(state, USER, DAY, 5000, []);
+      expect(word.graduateCount).assertEqual(1);
+      expect(word.graduationScore).assertEqual(0);
+    });
+
+    // 等级降到 0 退回旧词：不再当新词，保留 created_day
+    it('level_zero_returns_old_word_not_new', 0, () => {
+      const state = createEmptyState();
+      const word = addGraduated(state, 'cat', 1, 1000);
+      word.graduateCount = 1;
+      word.graduationScore = SCORE_MIN;
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', false);
+      settleAndGraduate(state, USER, DAY, 5000, []);
+      expect(word.graduated).assertEqual(0);
+      expect(word.graduateCount).assertEqual(0);
+      const item = itemStateOf(state, USER, 'cat');
+      if (item === undefined) {
+        expect(false).assertTrue();
+        return;
+      }
+      expect(item.isNew).assertEqual(0);
     });
 
     // 毕业要删 item_state：当日练次必须先搬到毕业行，否则刚答对的那一次当场归零
@@ -374,14 +459,14 @@ export default function graduationTest() {
 
     it('ignored_type_does_not_block_graduation', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
-      // 5 个题型通过，最后 1 个累计降级 3 次记 N/A（忽略）
+      const item = addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      // 一个题型累计降级 3 次记 N/A（忽略），分数满 100 照样毕业
       for (let i = 0; i < WORD_QUIZ_TYPES.length - 1; i++) {
         addScore(state, 'cat', WORD_QUIZ_TYPES[i], 5, DAY);
       }
       addScore(state, 'cat', WORD_QUIZ_TYPES[WORD_QUIZ_TYPES.length - 1], 0, '', 3);
-      const graduated = syncGraduation(state, USER, 'cat', [], 6000);
-      expect(graduated).assertTrue();
+      item.graduationScore = SCORE_MAX;
+      expect(syncGraduation(state, USER, 'cat', [], 6000)).assertTrue();
     });
 
     // 全题型 N/A 也直接毕业：题型条件满足即可

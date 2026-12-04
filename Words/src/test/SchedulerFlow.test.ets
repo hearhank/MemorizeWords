@@ -167,6 +167,11 @@ export default function schedulerFlowTest() {
         roundSuccess: 2, roundFail: 0
       });
       passAll(state, 'cat', '2026-01-01');
+      // 分数满 100 才毕业，同一条路径下把分数也拉满
+      const cat = itemStateOf(state, USER, 'cat');
+      if (cat !== undefined) {
+        cat.graduationScore = 100;
+      }
       tallyAttempt(state, USER, day, 'word', 'cat', 'meaning', true);
       recordRoundOutcome(state, USER, day, 0);
       const outcome = settleAndGraduate(state, USER, day, now);
@@ -379,7 +384,11 @@ export default function schedulerFlowTest() {
       expect(itemStateOf(state, USER, word) === undefined).assertFalse();
       expect(state.typeScores.length).assertEqual(WORD_QUIZ_TYPES.length);
 
-      // 2. 练习：全部题型答对，轮末记一轮胜局
+      // 2. 练习：分数打满，轮末记一轮胜局
+      const fresh = itemStateOf(state, USER, word);
+      if (fresh !== undefined) {
+        fresh.graduationScore = 100;
+      }
       for (const type of WORD_QUIZ_TYPES) {
         tallyAttempt(state, USER, day, 'word', word, type, true);
       }

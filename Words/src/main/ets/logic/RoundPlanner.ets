@@ -596,14 +596,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     // 3e. 兜底：当天轮数用完但还没净胜的词，卡位不足时按进度倒序回填
     // 已净胜的词不回填（第 3a 步已排除），否则多练会把当天由胜转负
     if (words.length < wordSlots && exhausted.length > 0) {
-      const requiredDays = graduateDaysOf(state.settings);
       const ranked = shuffled(exhausted, ctx.random);
-      const progressOf = (item: ItemState): number => {
-        const wordScores = scoresByKey.get(item.wordKey);
-        return wordProgressOf(item, wordScores === undefined ? [] : wordScores, ctx.disabledTypes,
-          requiredDays, false);
-      };
-      ranked.sort((a: ItemState, b: ItemState) => progressOf(b) - progressOf(a));
+      ranked.sort((a: ItemState, b: ItemState) => wordProgressOf(b) - wordProgressOf(a));
       for (const item of ranked) {
         if (words.length >= wordSlots) {
           break;

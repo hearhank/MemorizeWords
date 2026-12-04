@@ -142,7 +142,7 @@ export struct PracticeView {
       return this.masteryBadge(user.id);
     }
     const item = itemStateOf(this.store.state, user.id, this.qKey);
-    if (item && item.createdDay === todayKey()) {
+    if (item && item.isNew === 1) {
       return this.t('New', '新');
     }
     return this.t('Review', '复');

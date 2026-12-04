@@ -187,6 +187,10 @@ export interface ItemState {
   dayRoundsWon?: number;
   dayRoundsLost?: number;
   dayLastRoundFailed?: number;
+  // 毕业分数：答对加分、答错扣分，夹在 [-100, 100]；达到 100 毕业，跌到 -100 降级
+  graduationScore?: number;
+  // 是否新词：建行时为 1，首次作答后置 0
+  isNew?: number;
 }
 
 // （词，题型）粒度的积分与通过记录
@@ -227,6 +231,8 @@ export interface GraduatedWord {
   dayPracticeDay?: string;
   dayPracticeCount?: number;
   dayPracticeMark?: number;
+  // 毕业分数：毕业后继续按作答加减，跌到 -100 降一级
+  graduationScore?: number;
 }
 
 export interface PhonemeState {

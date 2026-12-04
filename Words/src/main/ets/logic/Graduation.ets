@@ -1,5 +1,6 @@
 import { AppState, GraduatedWord, ItemState, Settings } from '../model/Models';
-import { allRequiredPassed, allTypesNA, ensureItemState, graduatedOf, itemStateOf, requiredTypes, settleDay, typeScoresOf } from './Score';
+import { allTypesNA, ensureItemState, graduationScoreOf, graduatedOf, itemStateOf,
+  SCORE_MAX, SCORE_MIN, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -72,31 +73,29 @@ export function syncGraduation(
   userId: string,
   wordKey: string,
   disabled: string[],
-  now: number,
-  succeededToday: boolean = true
+  now: number
 ): boolean {
   const existing = graduatedOf(state, userId, wordKey);
   // 已毕业的词不再回写，避免重复结算把状态改回未毕业
   if (existing && existing.graduated === 1) {
     return false;
   }
-  const scores = typeScoresOf(state, userId, wordKey);
-  const complete = allRequiredPassed(scores, disabled);
-  const allNA = allTypesNA(scores, disabled);
-  if (!complete && !allNA) {
+  const item = itemStateOf(state, userId, wordKey);
+  // 分数满 100 即毕业；全部题型 N/A 时直接放行，避免数据质量把词锁死
+  const allNA = allTypesNA(typeScoresOf(state, userId, wordKey), disabled);
+  if (graduationScoreOf(item) < SCORE_MAX && !allNA) {
     return false;
   }
   const word = ensureGraduated(state, userId, wordKey);
   if (word.fiveTypesDoneAt === 0) {
     word.fiveTypesDoneAt = now;
   }
-  // 题型齐全即毕业：不看天数，也不看当天是否净胜
   word.graduated = 1;
   word.graduatedAt = now;
   word.pendingRecheck = 0;
   word.graduateCount = 2;
+  word.graduationScore = SCORE_MAX;
   // 毕业会删掉 item_state，先把当日练次搬过来：否则刚刚答对的那一次当场归零
-  const item = itemStateOf(state, userId, wordKey);
   if (item !== undefined) {
     word.dayPracticeDay = item.dayPracticeDay;
     word.dayPracticeCount = item.dayPracticeCount;
@@ -226,11 +225,12 @@ export function degradeStaleWords(state: AppState, userId: string, day: string, 
   return downgraded;
 }
 
-// 降级为新词：答题数据全部清零，词回到从零开始的状态。
-// 天数跌破 0 与「补考再错」都走这里，保证两条路径口径一致。
+// 归零重学：答题数据全部清零。
+// asNewWord 决定退回哪一类：true = 新词（断档太久），false = 旧词（毕业次数掉到 0）。
 // created_day 保留：它记录首次进入学习的日期，清掉会让词重新占用当天新词定额；
 // learn_start_day 清空，15 天退化窗口从下一次练习重新起算（否则会天天被判退化）
-export function downgradeToNewWord(state: AppState, userId: string, wordKey: string, now: number): void {
+export function downgradeToNewWord(state: AppState, userId: string, wordKey: string, now: number,
+  asNewWord: boolean = true): void {
   for (const score of typeScoresOf(state, userId, wordKey)) {
     score.score = 0;
     score.passDay = '';
@@ -256,6 +256,8 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
   item.dayRoundsWon = 0;
   item.dayRoundsLost = 0;
   item.dayLastRoundFailed = 0;
+  item.graduationScore = 0;
+  item.isNew = asNewWord ? 1 : 0;
   const word = graduatedOf(state, userId, wordKey);
   if (word) {
     word.graduated = 0;
@@ -271,6 +273,7 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
     word.correctCount = 0;
     word.wrongStreak = 0;
     word.graduateCount = 0;
+    word.graduationScore = 0;
     // 降级当天刚答过的那一次不能凭空消失：练次从毕业行搬到新建的这一行
     item.dayPracticeDay = word.dayPracticeDay;
     item.dayPracticeCount = word.dayPracticeCount;
@@ -306,37 +309,28 @@ function graduatedDayStats(state: AppState, userId: string, day: string): Map<st
   return map;
 }
 
-// 毕业词当天：答错多于答对掉一级，减到 0 退回旧词；
-// 答对多于答错且当天把必选题型都重新答对过，升一级（像重新毕业一次）
-function applyGraduatedLevel(state: AppState, userId: string, wordKey: string,
-  stat: GraduatedDayStat, disabled: string[], now: number): boolean {
+// 毕业词结算：分数跌到 -100 降一级并把分数归零；等级减到 0 退回旧词。
+// 分数答对能加回满分，加回来就不再降级。
+function applyGraduatedLevel(state: AppState, userId: string, wordKey: string, now: number): boolean {
   const word = graduatedOf(state, userId, wordKey);
   if (word === undefined || word.graduated !== 1) {
     return false;
   }
-  const current = word.graduateCount === undefined ? 2 : word.graduateCount;
-  if (stat.wrong > stat.correct) {
-    const next = current - 1;
-    if (next <= 0) {
-      downgradeToNewWord(state, userId, wordKey, now);
-      return true;
-    }
-    word.graduateCount = next;
+  if (graduationScoreOf(word) > SCORE_MIN) {
     return false;
   }
-  if (stat.correct > stat.wrong) {
-    const required = requiredTypes(typeScoresOf(state, userId, wordKey), disabled);
-    let allCorrect = required.length > 0;
-    for (const type of required) {
-      if (!stat.typesCorrect.includes(type)) {
-        allCorrect = false;
-        break;
-      }
-    }
-    if (allCorrect) {
-      word.graduateCount = current + 1;
-    }
+  // 降级后归零，防止同一天连续掉级
+  word.graduationScore = 0;
+  const current = word.graduateCount === undefined ? 2 : word.graduateCount;
+  if (current <= 0) {
+    return false;
   }
+  const next = current - 1;
+  if (next <= 0) {
+    downgradeToNewWord(state, userId, wordKey, now, false);
+    return true;
+  }
+  word.graduateCount = next;
   return false;
 }
 
@@ -358,25 +352,22 @@ export function settleAndGraduate(
       touched.push(row.itemKey);
     }
   }
-  const graduatedStats = graduatedDayStats(state, userId, day);
+  const graduatedTouched = graduatedDayStats(state, userId, day);
   const settled = settleDay(state, userId, day);
   // 断档太久或学太久的词先回炉，再判毕业
   const downgraded: string[] = degradeStaleWords(state, userId, day, now);
   const graduated: string[] = [];
   for (const key of touched) {
-    const succeededToday = settled.passedWords.includes(key);
-    if (syncGraduation(state, userId, key, disabledTypes, now, succeededToday)) {
+    if (syncGraduation(state, userId, key, disabledTypes, now)) {
       graduated.push(key);
     }
   }
-  // 毕业词等级：当天净负掉一级，重新通过全部题型且净胜升一级。
-  // 本次刚毕业的词不参与，否则毕业当天就会 +1
-  for (const key of graduatedStats.keys()) {
+  // 本次刚毕业的词不参与降级（毕业时分数就是满分）
+  for (const key of graduatedTouched.keys()) {
     if (graduated.includes(key)) {
       continue;
     }
-    const stat = graduatedStats.get(key);
-    if (stat !== undefined && applyGraduatedLevel(state, userId, key, stat, disabledTypes, now)) {
+    if (applyGraduatedLevel(state, userId, key, now)) {
       downgraded.push(key);
     }
   }

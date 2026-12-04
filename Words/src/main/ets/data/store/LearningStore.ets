@@ -58,6 +58,7 @@ import {
   isNA,
   itemStateOf,
   materializeWord,
+  nextGraduationScore,
   recordRoundOutcome,
   recordFallback,
   resetFallback,
@@ -964,6 +965,30 @@ export class LearningStore {
     await this.recordQuizAttempt(quiz, item, normWord(text) === item.question.key);
   }
 
+  // 每次作答都计分：答对加分、答错扣分，分数夹在 [-100,100]。
+  // 不限于首次作答：答错后重答答对，两边抵消，等于没白练。
+  private applyAnswerScore(userId: string, item: QuizItem, correct: boolean): void {
+    if (item.question.kind !== ItemKind.WORD) {
+      return;
+    }
+    const state = this.host.state;
+    const key = item.question.key;
+    const graduated = graduatedOf(state, userId, key);
+    if (graduated !== undefined && graduated.graduated === 1) {
+      graduated.graduationScore = nextGraduationScore(graduated.graduationScore, item.question.type, correct);
+      this.host.markGraduatedWordsDirty();
+      return;
+    }
+    const row = itemStateOf(state, userId, key);
+    if (row === undefined) {
+      return;
+    }
+    row.graduationScore = nextGraduationScore(row.graduationScore, item.question.type, correct);
+    // 作答过就不再是新词
+    row.isNew = 0;
+    this.host.markItemStatesDirty();
+  }
+
   // 逐次作答记入 day_score；音标同时更新掌握分，抽查/补考在题目处理完时更新毕业表
   private tallyDayScore(userId: string, item: QuizItem, correct: boolean, now: number): void {
     const state = this.host.state;
@@ -1107,6 +1132,7 @@ export class LearningStore {
       item.firstTry = correct ? 1 : 0;
     }
     if (!this.host.demo) {
+      this.applyAnswerScore(quiz.userId, item, correct);
       this.applyStatCount(quiz.userId, item, correct, item.attempts === 1);
       this.countPractice(quiz.userId, item);
       if (!quiz.noRound) {

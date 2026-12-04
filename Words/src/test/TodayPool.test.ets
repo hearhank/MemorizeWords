@@ -29,7 +29,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_START = 1_000_000;
 const DAY_END = DAY_START + DAY_MS;
 
-function item(word: string, lastAt: number, errorCount: number, roundFail: number = 0): ItemState {
+function item(word: string, lastAt: number, errorCount: number, roundFail: number = 0,
+  graduationScore: number = 0): ItemState {
   return {
     userId: USER,
     wordKey: word,
@@ -40,7 +41,8 @@ function item(word: string, lastAt: number, errorCount: number, roundFail: numbe
     createdDay: '2026-01-02',
     errorCount: errorCount,
     correctStreak: 0, correctCount: 0, wrongStreak: 0,
-    roundFail: roundFail
+    roundFail: roundFail,
+    graduationScore: graduationScore
   };
 }
 
@@ -81,8 +83,8 @@ function phonemeState(symbol: string, score: number): PhonemeState {
 function baseState(): AppState {
   const state = createEmptyState();
   state.itemStates = [
-    item('apple', DAY_START + 500, 0, 1),
-    item('zebra', 0, 2, 2)
+    item('apple', DAY_START + 500, 0, 1, -40),
+    item('zebra', 0, 2, 2, -80)
   ];
   state.graduatedWords = [
     graduated('cat', DAY_START - 1000, DAY_START + 200, 0, 1),
@@ -106,7 +108,7 @@ function ids(entries: PoolEntry[]): string[] {
   return entries.map((entry: PoolEntry) => `${entry.kind}|${entry.key}`).sort();
 }
 
-// 前 count 个启用题型记为已通过，其余未通过
+// 前 count 个启用题型记为已通过，并把进度分数按 20 分/题型对齐（5 题型满 100）
 function addPassedTypes(state: AppState, wordKey: string, count: number): void {
   const types: string[] = ['audio', 'meaning', 'spelling', 'listen-spell', 'listen-word'];
   for (let i = 0; i < types.length; i++) {
@@ -120,6 +122,12 @@ function addPassedTypes(state: AppState, wordKey: string, count: number): void {
       fallbackCount: 0,
       lastPassDay: i < count ? '2026-01-02' : ''
     });
+  }
+  const item = state.itemStates.find(
+    (row: ItemState) => row.userId === USER && row.wordKey === wordKey
+  );
+  if (item !== undefined) {
+    item.graduationScore = count * 20;
   }
 }
 
@@ -197,27 +205,23 @@ export default function todayPoolTest() {
       }
     });
 
-    // 进度只看题型通过率：2/5 → 40%
-    it('word_progress_counts_passed_types', 0, () => {
+    // 进度 = 分数 / 100
+    it('word_progress_follows_score', 0, () => {
       const state = createEmptyState();
       const row = item('apple', DAY_START, 0);
-      row.passDays = 1;
+      row.graduationScore = 40;
       state.itemStates.push(row);
-      state.typeScores.push({
-        userId: USER, wordKey: 'apple', type: 'audio', score: 5,
-        passDay: '2026-01-02', passCount: 1, fallbackCount: 0, lastPassDay: '2026-01-02'
-      });
-      state.typeScores.push({
-        userId: USER, wordKey: 'apple', type: 'meaning', score: 5,
-        passDay: '2026-01-02', passCount: 1, fallbackCount: 0, lastPassDay: '2026-01-02'
-      });
-      const expected = 0.4;
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       const apple = entries.find((entry: PoolEntry) => entry.key === 'apple');
       if (apple) {
-        expect(Math.abs(apple.progress - expected) < 1e-6).assertTrue();
-        expect(apple.typesPassed).assertEqual(2);
-        expect(apple.typesRequired).assertEqual(5);
+        expect(Math.abs(apple.progress - 0.4) < 1e-6).assertTrue();
+      }
+      // 负分不计入进度
+      row.graduationScore = -60;
+      const negative = poolEntries(state, USER, [], DAY_START, DAY_END)
+        .find((entry: PoolEntry) => entry.key === 'apple');
+      if (negative) {
+        expect(negative.progress).assertEqual(0);
       }
     });
 
@@ -345,24 +349,23 @@ export default function todayPoolTest() {
       expect(keys(filterEntries(all, POOL_ERROR)).includes('yak')).assertFalse();
     });
 
-    // 薄弱项：整轮做砸过（失败轮次 > 0）且毕业进度不到 50%
-    it('weak_needs_round_failure_and_low_progress', 0, () => {
+    // 薄弱项：分数为负。错题计数与轮次不再参与
+    it('weak_only_when_score_is_negative', 0, () => {
       const state = createEmptyState();
       const light = item('light', DAY_START, 0, 1);
+      light.graduationScore = -40;
       const advanced = item('advanced', DAY_START, 0, 1);
-      advanced.passDays = 4;
-      const clean = item('clean', DAY_START, 0, 0);
+      advanced.graduationScore = 60;
+      const clean = item('clean', DAY_START, 0, 4);
+      clean.graduationScore = 0;
       state.itemStates.push(light);
       state.itemStates.push(advanced);
       state.itemStates.push(clean);
-      addPassedTypes(state, 'advanced', 6);
       const all = poolEntries(state, USER, [], DAY_START, DAY_END);
       const weak = keys(filterEntries(all, POOL_ERROR));
-      // 失败过一轮且进度为 0：算薄弱
       expect(weak.includes('light')).assertTrue();
-      // 题型全过、学习天数满：进度接近 100%，不算薄弱
       expect(weak.includes('advanced')).assertFalse();
-      // 从未失败：不算薄弱
+      // 错得再多，分数不是负的也不算薄弱
       expect(weak.includes('clean')).assertFalse();
       // 互斥完备：非薄弱项必须落到「其它」里
       const other = keys(filterEntries(all, POOL_OTHER));
@@ -371,16 +374,14 @@ export default function todayPoolTest() {
       expect(other.includes('clean')).assertTrue();
     });
 
-    it('weak_includes_single_error_below_threshold', 0, () => {
+    it('weak_clears_when_score_climbs_back', 0, () => {
       const state = createEmptyState();
-      // 只错过一次、没有整轮失败，但进度远低于阈值 → 也算薄弱
-      const miss = item('miss', DAY_START, 1, 0);
+      const miss = item('miss', DAY_START, 3, 2);
+      miss.graduationScore = -60;
       state.itemStates.push(miss);
-      const list = keys(filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END), POOL_ERROR));
-      expect(list.includes('miss')).assertTrue();
-      // 进度达到阈值后不再算薄弱
-      addPassedTypes(state, 'miss', 6);
-      miss.passDays = 4;
+      const before = keys(filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END), POOL_ERROR));
+      expect(before.includes('miss')).assertTrue();
+      miss.graduationScore = 40;
       const after = keys(filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END), POOL_ERROR));
       expect(after.includes('miss')).assertFalse();
     });
