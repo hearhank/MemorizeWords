@@ -67,7 +67,6 @@ import {
   needsBackupReminder,
   setCursor,
   spotDueCount,
-  reviewPendingCount,
   streakDays,
   ungraduatedCount
 } from '../logic/Scheduler';
@@ -648,11 +647,6 @@ export class AppStore implements StoreHost, ReminderContext {
   // 薄弱项：整轮做砸过且毕业进度不到 50% 的词
   weakTotal(userId: string): number {
     return weakCount(this.state, userId, this.state.disabledQuizTypes);
-  }
-
-  // 今日待复习（旧口径）：旧词里今天还没碰过的数量。提醒文案已改用 todoTotal
-  reviewPendingTotal(userId: string): number {
-    return reviewPendingCount(this.state, userId, Date.now());
   }
 
   // 首页三档：未毕业词的待学习 / 待复习 / 薄弱项

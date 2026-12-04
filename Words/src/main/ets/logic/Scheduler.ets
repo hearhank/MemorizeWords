@@ -1552,32 +1552,6 @@ export function spotDueCount(state: AppState, userId: string, now: number): numb
   return spotCandidates(state, userId, now).length;
 }
 
-// 今日待复习：所有旧词（非今天新建）里，今天还没作答过的数量。
-// 已毕业词不在 item_state 中，自然不参与。
-export function reviewPendingCount(state: AppState, userId: string, now: number): number {
-  const day = dayKeyOf(now);
-  const touched: Set<string> = new Set<string>();
-  for (const row of state.dayScores) {
-    if (row.userId === userId && row.day === day && row.kind === 'word') {
-      touched.add(row.itemKey);
-    }
-  }
-  let count = 0;
-  for (const item of state.itemStates) {
-    if (item.userId !== userId) {
-      continue;
-    }
-    if (item.createdDay === day) {
-      continue;
-    }
-    if (touched.has(item.wordKey)) {
-      continue;
-    }
-    count += 1;
-  }
-  return count;
-}
-
 // 当日抽查额度还剩多少（待补考存量也占名额）
 export function spotQuotaLeft(state: AppState, userId: string, now: number): number {
   const cfg = dailySettings(state, userId);

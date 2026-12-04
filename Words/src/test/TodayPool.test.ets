@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { dayKeyOf, getDayState, reviewPendingCount } from '../main/ets/logic/Scheduler';
+import { dayKeyOf, getDayState } from '../main/ets/logic/Scheduler';
 import { recordDayRound, countDailyPractice, tallyAttempt } from '../main/ets/logic/Score';
 import {
   POOL_ALL,
@@ -387,18 +387,6 @@ export default function todayPoolTest() {
       expect(after.includes('miss')).assertFalse();
     });
 
-    it('review_pending_drops_after_answering', 0, () => {
-      const state = createEmptyState();
-      const old = item('old', DAY_START, 0);
-      old.createdDay = '2026-01-01';
-      state.itemStates.push(old);
-      const now = new Date(2026, 0, 2, 12, 0, 0).getTime();
-      expect(reviewPendingCount(state, USER, now)).assertEqual(1);
-      // 作答一次后当天就不再算「没碰过」
-      tallyAttempt(state, USER, '2026-01-02', 'word', 'old', 'meaning', true, 1);
-      expect(reviewPendingCount(state, USER, now)).assertEqual(0);
-    });
-
     it('carries_error_and_correct_counts', 0, () => {
       const state = baseState();
       const apple = state.itemStates.find((row: ItemState) => row.wordKey === 'apple');
@@ -557,29 +545,6 @@ export default function todayPoolTest() {
       expect(counts.weak).assertEqual(1);
       expect(counts.review).assertEqual(1);
       expect(counts.todo).assertEqual(1);
-    });
-
-    it('review_pending_counts_untouched_old_words', 0, () => {
-      const state = createEmptyState();
-      const day = '2026-01-02';
-      // 旧词：今天没碰过 → 计入
-      const old = item('old', DAY_START, 0);
-      old.createdDay = '2026-01-01';
-      state.itemStates.push(old);
-      // 今天新建的词不算复习
-      const fresh = item('fresh', DAY_START, 0);
-      fresh.createdDay = day;
-      state.itemStates.push(fresh);
-      // 今天已经答过的旧词不计入
-      const touched = item('touched', DAY_START, 0);
-      touched.createdDay = '2026-01-01';
-      state.itemStates.push(touched);
-      state.dayScores.push({
-        userId: USER, day: day, kind: 'word', itemKey: 'touched', type: 'meaning',
-        correct: 1, wrong: 0, settled: 1, roundIndex: 1
-      });
-      const now = new Date(2026, 0, 2, 12, 0, 0).getTime();
-      expect(reviewPendingCount(state, USER, now)).assertEqual(1);
     });
 
     it('spread_ignores_other_users', 0, () => {
