@@ -1892,18 +1892,18 @@ export struct SettingsView {
               .lineHeight(18)
               .width('100%')
 
-            this.aboutLine(this.t('Cards read themselves out: words, phrases, letters and phonemes.',
-              '卡片学习：单词、短语、字母、音标，打开即朗读。'))
-            this.aboutLine(this.t('A word graduates only after passing every quiz type on three separate days.',
-              '毕业机制：所有题型都通过、并且连续 3 个自然日都答对，才算毕业。'))
-            this.aboutLine(this.t('Each round ends with practice; graduated words come back for spot checks.',
-              '练习与抽查：每轮学完立刻练习；毕业满 7 天开始定期抽查。'))
-            this.aboutLine(this.t('Quick reviews arrive at 5 minutes and 30 minutes after each round.',
-              '短时巩固：每轮结束后 5 分钟，以及首次巩固完成后再 30 分钟，各提醒一次。'))
-            this.aboutLine(this.t('Several learners can share one device without touching each other.',
-              '多学习者：一台设备可建多个账号，进度互不干扰。'))
-            this.aboutLine(this.t('Everything stays on this device, and you can export a backup anytime.',
-              '数据只存在本机，可随时导出备份。'))
+            this.aboutLine(this.t('Cards read themselves out: words, phrases, letters and phonemes. Turn this off under Card autoplay.',
+              '卡片学习：单词、短语、字母、音标，打开即朗读；可在「卡片自动发声」里关掉。'))
+            this.aboutLine(this.t('How a word graduates: every correct answer adds that type\'s points, a wrong one subtracts the same. 100 graduates it; -100 drops it one level and resets the score. Two drops send it back as an old word.',
+              '毕业机制：答对按该题型的分值加分、答错扣同样的分；累积到 100 毕业。掉到 −100 降一级并归零，连降两次就变回旧词。分值可在上面的「练习题型」里调。'))
+            this.aboutLine(this.t('After each round you do a short recall, then practice; words that graduated 7 days ago come back for spot checks.',
+              '练习与抽查：每轮学完先闭眼回想再练习；毕业满 7 天的词开始定期抽查。'))
+            this.aboutLine(this.t('Quick reviews: one 5 minutes after a round ends, another 30 minutes after you finish the first.',
+              '短时巩固：每轮结束后 5 分钟提醒一次，首次巩固完成后再过 30 分钟提醒一次。'))
+            this.aboutLine(this.t('Several learners can share one device, each with a separate local profile.',
+              '多学习者：一台设备可建多个本地档案，进度互不干扰。'))
+            this.aboutLine(this.t('Learning data stays on this device, and you can export a backup anytime. Only words missing from the built-in dictionary are looked up online.',
+              '学习数据只存在本机，可随时导出备份；只有内置词典查不到的词才会联网查词。'))
           }
           .width('100%')
           .visibility(this.shown('about'))
