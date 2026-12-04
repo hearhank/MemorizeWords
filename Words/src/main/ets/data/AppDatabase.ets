@@ -447,6 +447,7 @@ export class AppDatabase {
     try {
       await this.migrateUserColumns(store);
       await this.rebuildDayTable(store);
+      await this.rebuildDayScoreTable(store);
       await this.migrateRecordColumns(store);
       store.commit();
     } catch (error) {
@@ -504,6 +505,22 @@ export class AppDatabase {
     await store.executeSql(`INSERT INTO day (user_id, date, sessions, rounds, study_rounds, new_introduced) ` +
       `SELECT user_id, date, IFNULL(sessions, 0), IFNULL(rounds, 0), 0, IFNULL(new_introduced, 0) FROM day_old`);
     await store.executeSql('DROP TABLE day_old');
+  }
+
+  // day_score 旧表的主键不含 round_index，同一词同一题型在不同轮次的行会互相覆盖。
+  // 主键无法用 ALTER 改，只能重建；老数据无法区分轮次，统一归入第 0 轮。
+  private async rebuildDayScoreTable(store: relationalStore.RdbStore): Promise<void> {
+    const columns = await this.columnsOf(store, 'day_score');
+    if (columns.size === 0 || columns.has('round_index')) {
+      return;
+    }
+    await store.executeSql('ALTER TABLE day_score RENAME TO day_score_old');
+    await store.executeSql(DAY_SCORE_DDL);
+    await store.executeSql('INSERT OR IGNORE INTO day_score ' +
+      '(user_id, day, kind, item_key, type, correct, wrong, settled, round_index) ' +
+      'SELECT user_id, day, kind, item_key, type, IFNULL(correct, 0), IFNULL(wrong, 0), ' +
+      'IFNULL(settled, 0), 0 FROM day_score_old');
+    await store.executeSql('DROP TABLE day_score_old');
   }
 
   private async cleanupDayScores(): Promise<void> {
@@ -873,7 +890,9 @@ export class AppDatabase {
   }
 
   private dayScoreKey(score: DayScore): string {
-    return `${score.userId}|${score.day}|${score.kind}|${score.itemKey}|${score.type}`;
+    // 必须带轮次：同一词同一题型在不同轮次是两行，键不带轮次会让快照互相覆盖
+    return `${score.userId}|${score.day}|${score.kind}|${score.itemKey}|${score.type}|` +
+      `${score.roundIndex === undefined ? 0 : score.roundIndex}`;
   }
 
   private metaOf(state: AppState): Map<string, string> {
@@ -1131,7 +1150,7 @@ export class AppDatabase {
     }
     for (const key of this.staleKeys(this.snapDayScore, next)) {
       const parts = key.split('|');
-      if (parts.length < 5) {
+      if (parts.length < 6) {
         continue;
       }
       const pred = new relationalStore.RdbPredicates('day_score');
@@ -1144,6 +1163,8 @@ export class AppDatabase {
       pred.equalTo('item_key', parts[3]);
       pred.and();
       pred.equalTo('type', parts[4]);
+      pred.and();
+      pred.equalTo('round_index', parseInt(parts[5], 10) || 0);
       await store.delete(pred);
     }
     this.snapDayScore = next;
@@ -1877,6 +1898,7 @@ export class AppDatabase {
       const iCorrect = rs.getColumnIndex('correct');
       const iWrong = rs.getColumnIndex('wrong');
       const iSettled = rs.getColumnIndex('settled');
+      const iRound = rs.getColumnIndex('round_index');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1886,7 +1908,8 @@ export class AppDatabase {
           type: rs.getString(iType),
           correct: rs.getLong(iCorrect),
           wrong: rs.getLong(iWrong),
-          settled: rs.getLong(iSettled)
+          settled: rs.getLong(iSettled),
+          roundIndex: iRound < 0 ? 0 : rs.getLong(iRound)
         });
       }
     } finally {

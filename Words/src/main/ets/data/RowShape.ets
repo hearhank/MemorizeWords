@@ -214,7 +214,7 @@ export function dayRow(d: DayState): Record<string, string | number> {
 }
 
 export const DAY_SCORE_COLUMNS: string[] = [
-  'user_id', 'day', 'kind', 'item_key', 'type', 'correct', 'wrong', 'settled'
+  'user_id', 'day', 'kind', 'item_key', 'type', 'correct', 'wrong', 'settled', 'round_index'
 ];
 
 export function dayScoreRow(s: DayScore): Record<string, string | number> {
@@ -226,7 +226,8 @@ export function dayScoreRow(s: DayScore): Record<string, string | number> {
     'type': s.type,
     'correct': s.correct,
     'wrong': s.wrong,
-    'settled': s.settled
+    'settled': s.settled,
+    'round_index': s.roundIndex === undefined ? 0 : s.roundIndex
   };
 }
 

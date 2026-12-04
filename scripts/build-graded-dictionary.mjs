@@ -1,7 +1,9 @@
 // 以 ECDICT 为基础生成考纲词库（高中及以前）：
 //   rawfile/pep_dictionary.json      内置词典，只保留 tag 含 zk/gk 的词条
-//   rawfile/ipa_word_index.json      音标 → 词 反查索引
 //   dictionary_cleanup/ipa_review.csv 音标待规范清单（人工修订用）
+//
+// 按音标取词不在这里做静态索引：运行时 `PhonemeIndex.wordsForSymbol(state.dictionary, …)`
+// 用的就是合并后的有效词典（含用户修改副本与自建词），比构建期快照更准且自动对齐。
 //
 // 原则：释义与音标原文一字不改。音标只做字符级等价映射（ECDICT 的老写法 → 应用写法），
 // 原串完整保留在 phoneticRaw 里，供核对与人工修订。
@@ -13,12 +15,8 @@ import path from 'node:path';
 
 const RAWFILE = 'Words/src/main/resources/rawfile';
 const DICT_PATH = path.join(RAWFILE, 'pep_dictionary.json');
-const INDEX_PATH = path.join(RAWFILE, 'ipa_word_index.json');
 const REVIEW_PATH = 'dictionary_cleanup/ipa_review.csv';
 const CMU_PATH = 'dictionary_cleanup/cmudict.dict';
-
-// 音标索引里每个音素最多收录多少个词，超出按词频截断，避免文件膨胀
-const WORDS_PER_SYMBOL = 80;
 
 const csvPath = process.argv.slice(2).find((a) => !a.startsWith('--'));
 
@@ -378,54 +376,10 @@ for (const item of review) {
 }
 fs.writeFileSync(REVIEW_PATH, reviewLines.join('\n') + '\n', 'utf8');
 
-// ── 音标索引：音素 → 含该音素的词（按词频升序）──────────────────
-const bySymbol = new Map();
-for (const symbol of SYMBOLS) bySymbol.set(symbol, []);
-for (const e of entries) {
-  const hit = new Set();
-  if (e.ipa.length > 0) for (const t of tokens(e.ipa)) if (bySymbol.has(t)) hit.add(t);
-  if (e.ipaUs.length > 0) for (const t of tokens(e.ipaUs)) if (bySymbol.has(t)) hit.add(t);
-  for (const symbol of hit) bySymbol.get(symbol).push(e);
-}
-const rank = (e) => {
-  if (e.frq > 0) return e.frq;
-  if (e.bnc > 0) return e.bnc + 1000000;
-  return Number.MAX_SAFE_INTEGER;
-};
-const symbolIndex = {};
-let indexedWords = 0;
-for (const symbol of SYMBOLS) {
-  const list = bySymbol.get(symbol);
-  if (list.length === 0) continue;
-  list.sort((a, b) => rank(a) - rank(b));
-  const picked = list.slice(0, WORDS_PER_SYMBOL).map((e) => e.word);
-  indexedWords += picked.length;
-  symbolIndex[symbol] = picked;
-}
-// 美式展示写法与索引键不同（ɜː 显示成 ɝ、əʊ 显示成 oʊ），给调用方一份别名表
-const aliases = {};
-for (const line of PHONEME_HEAD.split('\n')) {
-  const uk = /symbol: '([^']+)'/.exec(line);
-  const us = /symbolUs: '([^']+)'/.exec(line);
-  if (uk !== null && us !== null && uk[1] !== us[1] && symbolIndex[uk[1]] !== undefined) {
-    aliases[us[1]] = uk[1];
-  }
-}
-fs.writeFileSync(INDEX_PATH,
-  JSON.stringify({
-    version: 1,
-    source: 'ipa',
-    wordsPerSymbol: WORDS_PER_SYMBOL,
-    aliases: aliases,
-    symbols: symbolIndex
-  }, null, 1) + '\n',
-  'utf8');
-
 // ── 词典 ────────────────────────────────────────────────────────
 fs.writeFileSync(DICT_PATH, JSON.stringify(entries, null, 1) + '\n', 'utf8');
 
 const bytes = fs.statSync(DICT_PATH).size;
-const indexBytes = fs.statSync(INDEX_PATH).size;
 const counts = { zk: 0, gk: 0, both: 0, noIpa: 0, noUs: 0, noPos: 0 };
 for (const e of entries) {
   if (e.level === 'zk+gk') counts.both += 1;
@@ -455,8 +409,5 @@ console.log(JSON.stringify({
   noPos: counts.noPos,
   reviewRows: review.length,
   reviewReasons: reasonCount,
-  ipaSymbols: Object.keys(symbolIndex).length,
-  ipaIndexEntries: indexedWords,
-  dictMB: +(bytes / 1024 / 1024).toFixed(2),
-  indexKB: +(indexBytes / 1024).toFixed(1)
+  dictMB: +(bytes / 1024 / 1024).toFixed(2)
 }, null, 2));

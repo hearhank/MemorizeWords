@@ -373,5 +373,22 @@ export default function scoreTest() {
       expect(balancedTypes([], new Map<string, number>(), 3).length).assertEqual(0);
       expect(balancedTypes(['audio'], new Map<string, number>(), 0).length).assertEqual(0);
     });
+
+    // 只开两个题型时一轮必须各占一半；旧实现逐词挑会在平手时全选同一种
+    it('balanced_types_splits_two_enabled_types_evenly', 0, () => {
+      const picked = balancedTypes(['listen-spell', 'listen-word'], new Map<string, number>(), 12, () => 0);
+      let spell = 0;
+      let word = 0;
+      for (const type of picked) {
+        if (type === 'listen-spell') {
+          spell += 1;
+        }
+        if (type === 'listen-word') {
+          word += 1;
+        }
+      }
+      expect(spell).assertEqual(6);
+      expect(word).assertEqual(6);
+    });
   });
 }

@@ -58,7 +58,6 @@ import {
   enabledTypes,
   ensureTypeScore,
   graduatedOf,
-  isNA,
   itemStateOf,
   materializeWord,
   nextGraduationScore,
@@ -66,8 +65,6 @@ import {
   recordFallback,
   resetFallback,
   tallyAttempt,
-  typeDayTallies,
-  typeOrder,
   typeScoreOf
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
@@ -156,48 +153,6 @@ export class LearningStore {
   }
 
   // 取冻结题型：补考沿用 last_check_type，其余取最低分的未通过题型
-  // 按轮换顺序挑题型，跳过已记 N/A 的题型
-  private pickRotatingType(state: AppState, userId: string, key: string, allowed: string[],
-    start: number): string {
-    for (let k = 0; k < allowed.length; k++) {
-      const type = allowed[(start + k) % allowed.length];
-      const score = typeScoreOf(state, userId, key, type);
-      if (!score || !isNA(score)) {
-        return type;
-      }
-    }
-    return allowed[start % allowed.length];
-  }
-
-  // 轮次题型：优先当日没练或练得少的题型，其次当日净负的题型
-  private pickDailyType(state: AppState, userId: string, key: string, allowed: string[],
-    day: string, start: number): string {
-    const tallies = typeDayTallies(state, userId, day, key, 'word');
-    let best = '';
-    let bestCount = -1;
-    let bestNet = 0;
-    let bestOrder = 0;
-    for (const type of allowed) {
-      const score = typeScoreOf(state, userId, key, type);
-      if (score && isNA(score)) {
-        continue;
-      }
-      const tally = tallies.get(type);
-      const count = tally === undefined ? 0 : tally.count;
-      const net = tally === undefined ? 0 : tally.net;
-      const order = typeOrder(type);
-      if (best === '' || count < bestCount ||
-        (count === bestCount && net < bestNet) ||
-        (count === bestCount && net === bestNet && order < bestOrder)) {
-        best = type;
-        bestCount = count;
-        bestNet = net;
-        bestOrder = order;
-      }
-    }
-    return best.length > 0 ? best : this.pickRotatingType(state, userId, key, allowed, start);
-  }
-
   private typeFor(userId: string, key: string): string {
     const disabled = this.disabledTypes();
     // 补齐题型行：新增题型对旧词也可立即参与出题
@@ -246,7 +201,8 @@ export class LearningStore {
     return unavailableQuestionOf(this.host.state, entry);
   }
 
-  // 一组词的一次性题型分配：当天练得少的题型优先，次数相同随机
+  // 一组词的一次性题型分配：当天练得少的题型优先，次数相同随机。
+  // 学习轮与练习轮共用；补考词的冻结题型由调用方覆盖。
   private practiceTypes(userId: string, count: number, allowed: string[]): string[] {
     const pool = allowed.length > 0 ? allowed : WORD_QUIZ_TYPES;
     const counts = dayTypeCounts(this.host.state, userId, todayKey(), 'word');
@@ -672,11 +628,12 @@ export class LearningStore {
       const pending = state.itemStates.some((row: ItemState) => row.userId === userId);
       return { cards: [], reason: pending ? REASON_DAY_DONE : REASON_NO_CARDS };
     }
-    // 同一轮内按可用题型轮换，避免整轮都是同一种题型；跨轮次继续轮换。
-    // 补考词例外：沿用挂补考时的题型，换题型会让用户重新猜��试规则。
+    // 整轮一次性分配题型：按当日题型练次升序、平手随机，保证一轮内题型分散。
+    // 旧实现逐词独立挑，平手时按固定题型顺序取第一个，于是整轮退化成单一题型。
+    // 补考词例外：沿用挂补考时的题型，换题型会让用户重新猜测试规则。
     const allowed = enabledTypes(this.disabledTypes());
     const disabled = this.disabledTypes();
-    const types: string[] = [];
+    const types: string[] = this.practiceTypes(userId, plan.words.length, allowed);
     for (let i = 0; i < plan.words.length; i++) {
       const key = plan.words[i];
       for (const type of WORD_QUIZ_TYPES) {
@@ -687,14 +644,12 @@ export class LearningStore {
       }
       const frozen = recheckTypeOf(state, userId, key);
       if (frozen.length > 0 && !disabled.includes(frozen)) {
-        types.push(frozen);
+        types[i] = frozen;
         continue;
       }
       if (allowed.length === 0) {
-        types.push('audio');
-        continue;
+        types[i] = 'audio';
       }
-      types.push(this.pickDailyType(state, userId, key, allowed, day, i + roundIndex - 1));
     }
     // 出题计数只做一次：放弃后重开同一轮不会重复加 show_count；建行不受此限制
     const countedRound = claimRoundCount(state, userId, day, roundIndex, 'normal', 'plan');

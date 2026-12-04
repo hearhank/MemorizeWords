@@ -80,7 +80,8 @@ export const PHONEME_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS phoneme_sta
 export const DAY_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS day_score (
   user_id TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, item_key TEXT NOT NULL,
   type TEXT NOT NULL, correct INTEGER NOT NULL DEFAULT 0, wrong INTEGER NOT NULL DEFAULT 0,
-  settled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day, kind, item_key, type))`;
+  settled INTEGER NOT NULL DEFAULT 0, round_index INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day, kind, item_key, type, round_index))`;
 
 export const ROUND_LOG_DDL: string = `CREATE TABLE IF NOT EXISTS round_log (
   id TEXT, user_id TEXT, started_at INTEGER, items TEXT, PRIMARY KEY (id))`;

@@ -271,6 +271,15 @@ export default function rowConsistencyTest() {
       }
     });
 
+    // 轮次必须落库：同一词同一题型在不同轮次是两行，丢了这一列重启后会合并
+    it('day_score_row_carries_round_index', 0, () => {
+      const score = dayScore();
+      score.roundIndex = 3;
+      expect(dayScoreRow(score)['round_index']).assertEqual(3);
+      const noRound = dayScore();
+      expect(dayScoreRow(noRound)['round_index']).assertEqual(0);
+    });
+
     it('pinned_row_covers_every_column', 0, () => {
       const row = pinnedRow('u1', 'apple', 0);
       expect(sorted(Object.keys(row)).join(',')).assertEqual(sorted(PINNED_COLUMNS).join(','));
