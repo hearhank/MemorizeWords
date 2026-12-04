@@ -5,6 +5,7 @@ import {
   canPlayPhoneme,
   containsPhoneme,
   displayPhoneme,
+  ipaHasUnrecognized,
   ipaNeedsNotationReview,
   ipaSegments,
   ipaPhonemes,
@@ -18,6 +19,8 @@ import {
   phonemeUkText
 } from '../main/ets/data/PhonemeData';
 
+import { DictEntry, ipaFor } from '../main/ets/model/Models';
+
 export default function phonemeTest() {
   describe('phonemes', () => {
     it('splits_ipa_into_symbols', 0, () => {
@@ -26,6 +29,28 @@ export default function phonemeTest() {
       expect(symbols.includes('k')).assertTrue();
       expect(symbols.includes('æ')).assertTrue();
       expect(symbols.includes('t')).assertTrue();
+    });
+
+    // 美式字段的简写：toy /tɔːɪ/ 归一到 /tɔɪ/，裸 ɑ 补成长音
+    it('normalizes_us_ipa_shortcuts', 0, () => {
+      expect(ipaPhonemes('/tɔːɪ/').join(',')).assertEqual('t,ɔɪ');
+      expect(ipaPhonemes('/ˈɡrændpɑ/').includes('ɑː')).assertTrue();
+      expect(ipaHasUnrecognized('/grandpa/')).assertTrue();
+      expect(ipaHasUnrecognized('/tɔːɪ/')).assertFalse();
+    });
+
+    // 美式字段把拼写当音标时回退英式
+    it('falls_back_when_us_ipa_is_a_spelling', 0, () => {
+      const entry: DictEntry = {
+        word: 'grandpa', ipa: '/ˈgrænpɑː/', ipaUs: '/grandpa/', pos: 'noun',
+        meaning: 'grandfather', meaningCn: '', example: '', builtin: true
+      };
+      expect(ipaFor(entry, 'us')).assertEqual('/ˈgrænpɑː/');
+      const ok: DictEntry = {
+        word: 'grandpa', ipa: '/ˈgrænpɑː/', ipaUs: '/ˈgrændpɑ/', pos: 'noun',
+        meaning: 'grandfather', meaningCn: '', example: '', builtin: true
+      };
+      expect(ipaFor(ok, 'us')).assertEqual('/ˈgrændpɑ/');
     });
 
     // 解析结果有进程内缓存，但必须返回副本：调用方会就地加工这个数组

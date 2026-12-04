@@ -543,6 +543,8 @@ function normalizeNotation(ipa: string): string {
     .replace(/ɔi/g, 'ɔɪ')
     // 词典里的 boy /bɒɪ/ 系列写法，不归一会拆成 ɒ + ɪ，导致 /ɔɪ/ 漏词、loyal 误算进 /ɪə/
     .replace(/ɒɪ/g, 'ɔɪ')
+    // 词典把 toy 的美式 /tɔɪ/ 写成 /tɔːɪ/，不归一会拆成 ɔː + ɪ
+    .replace(/ɔːɪ/g, 'ɔɪ')
     // KK 只有一个 /ɑ/，英式的 ɒ 全部归到 ɑː
     .replace(/ɒ/g, 'ɑː')
     .replace(/iə/g, 'ɪə')
@@ -555,6 +557,8 @@ function normalizeNotation(ipa: string): string {
     // 其他元音 / 卷舌写法
     .replace(/əː/g, 'ɜː')
     .replace(/aː/g, 'ɑː')
+    // 美式字段常用裸 ɑ 表示 ɑː（grandpa /ˈgændpɑ/）
+    .replace(/ɑ(?!ː)/g, 'ɑː')
     .replace(/ɛː/g, 'eə')
     .replace(/ɔr/g, 'ɔːr')
     .replace(/ɑr/g, 'ɑːr')
@@ -717,6 +721,32 @@ export function ipaPhonemes(ipa: string): string[] {
 
 export function containsPhoneme(ipa: string, symbol: string): boolean {
   return ipaPhonemes(ipa).includes(symbol);
+}
+
+// 词典美式字段偶尔把单词拼写直接当音标（grandpa 写作 /grandpa/）。
+// 归一后仍有未识别字符，说明这一栏不能用，调用方应回退到另一个音标字段
+export function ipaHasUnrecognized(ipa: string): boolean {
+  const text = normalizeIpa(ipa);
+  let i = 0;
+  while (i < text.length) {
+    let matched = '';
+    for (const symbol of SORTED_SYMBOLS) {
+      if (text.startsWith(symbol, i)) {
+        matched = symbol;
+        break;
+      }
+    }
+    if (matched.length > 0) {
+      i += matched.length;
+      continue;
+    }
+    const ch = text.charAt(i);
+    if (ch !== 'ˈ' && ch !== 'ˌ' && ch !== ' ') {
+      return true;
+    }
+    i += 1;
+  }
+  return false;
 }
 
 export interface IpaSegment {

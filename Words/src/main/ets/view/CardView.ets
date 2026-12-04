@@ -4,7 +4,8 @@ import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phon
   phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
-import { userLibraries, findEntry } from '../logic/Scheduler';
+import { userLibraries, findEntry, ipaSourceOf } from '../logic/Scheduler';
+import { phonemesForWord } from '../logic/PhonemeSplit';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
@@ -16,6 +17,9 @@ import { cardTr } from '../common/I18n';
 import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
 import { WordLine } from './WordLine';
+import { WordLookupDialog } from './WordLookupDialog';
+import { GateDialog } from './GateDialog';
+import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 
 // 音标卡的示例单词最多展示几个
 const EXAMPLE_LIMIT: number = 4;
@@ -47,6 +51,8 @@ export struct CardView {
   @State onlineMeaningCn: string = '';
   @State onlineExample: string = '';
   private lookupKey: string = '';
+  private lookupDialog: CustomDialogController | null = null;
+  private gateDialog: CustomDialogController | null = null;
   onRoot: () => void = () => {};
   onClose: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
@@ -566,9 +572,7 @@ export struct CardView {
         if (this.inLibrary()) {
           Tag({ label: this.t('In your library', '已在词库中') })
         }
-        if (this.practiceCount() > 0) {
-          Tag({ label: this.practiceLabel() })
-        }
+        Tag({ label: this.practiceLabel() })
         Blank()
         SpeakerButton({
           canPlay: !this.audioBusy,
@@ -597,6 +601,7 @@ export struct CardView {
           WordLine({
             word: this.wordTitle(),
             ipa: this.wordIpa(),
+            symbols: phonemesForWord(this.wordTitle(), this.wordIpa(), ipaSourceOf(this.store.state)),
             expanded: this.ipaExpanded,
             lines: 2,
             onToggle: (expanded: boolean) => {
@@ -763,6 +768,17 @@ export struct CardView {
         }
         .width('100%')
       }
+
+      if (this.isWord() && !this.isLetterCard()) {
+        Text(this.t('Edit this entry', '编辑此词条'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+          .width('100%')
+          .textAlign(TextAlign.Center)
+          .padding({ top: 10 })
+          .onClick(() => this.editWord())
+      }
     }
     .width('100%')
     .padding(22)
@@ -781,9 +797,7 @@ export struct CardView {
           .backgroundColor(Palette.surface)
           .borderRadius(8)
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
-        if (this.practiceCount() > 0) {
-          Tag({ label: this.practiceLabel() })
-        }
+        Tag({ label: this.practiceLabel() })
         Blank()
         SpeakerButton({
           canPlay: this.soundPlayable() && !this.audioBusy,
@@ -954,6 +968,58 @@ export struct CardView {
   private wordIpa(): string {
     const entry = this.entry();
     return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
+  // 编辑词条：有 PIN 保护时先验证，通过后再打开编辑弹窗
+  private editWord(): void {
+    const settings = this.store.settings();
+    const mode = gateMode(settings.pinSettings, settings.pinDisabled);
+    if (mode === GATE_NONE) {
+      this.openEditDialog();
+      return;
+    }
+    const dialog = new CustomDialogController({
+      builder: GateDialog({
+        title: this.t('Edit this entry', '编辑此词条'),
+        message: this.t('Editing changes the shared dictionary. Enter your PIN to continue.',
+          '编辑会修改共享词典，请输入密码后继续。'),
+        needPin: mode === GATE_PIN,
+        onDone: () => this.openEditDialog(),
+        onClosed: () => {
+          if (this.gateDialog !== null) {
+            this.gateDialog.close();
+            this.gateDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.gateDialog = dialog;
+    dialog.open();
+  }
+
+  private openEditDialog(): void {
+    this.lookupDialog = new CustomDialogController({
+      builder: WordLookupDialog({
+        initialWord: this.wordTitle(),
+        editOriginal: this.cardKey,
+        onSaved: () => {
+          this.onChanged();
+        },
+        onClosed: () => {
+          if (this.lookupDialog !== null) {
+            this.lookupDialog.close();
+          }
+        },
+        onToast: (message: string) => this.onToast(message)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.lookupDialog.open();
   }
 
   private entryPos(): string {

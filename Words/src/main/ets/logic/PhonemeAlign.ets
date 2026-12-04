@@ -23,6 +23,34 @@ function isLowerLetters(text: string): boolean {
   return true;
 }
 
+// 允许撇号、连字符：它们不参与对齐，但不应阻止整词打散
+function isWordChars(text: string): boolean {
+  if (text.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if ((code >= 97 && code <= 122) || code === 39 || code === 45) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function isAsciiLetterText(text: string): boolean {
+  if (text.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 97 || code > 122) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function appendUnique(list: string[], value: string): void {
   if (!list.includes(value)) {
     list.push(value);
@@ -66,7 +94,9 @@ function allSilent(pieces: WordPiece[]): boolean {
 // 把单词切成「音标 ↔ 字母块」，按音标顺序对齐；对不上的字母单独成块并标记不发音。
 // 多词短语按空格拆开逐词对齐，词间插入一个空格块；音标分段数量对不上或带标点的词
 // 返回空数组，调用方退回整词显示。
-export function wordPieces(word: string, ipa: string): WordPiece[] {
+// preSplit 是已按词素边界拆好的音素序列（phonemesForWord），用于把 bedroom 的 dr
+// 拆成 d + r；不传时按整条音标串最长匹配
+export function wordPieces(word: string, ipa: string, preSplit?: string[]): WordPiece[] {
   const source: string = word.trim();
   const parts: string[] = source.split(/\s+/);
   if (parts.length > 1) {
@@ -89,9 +119,9 @@ export function wordPieces(word: string, ipa: string): WordPiece[] {
     }
     return merged;
   }
-  const symbols: string[] = ipaPhonemes(ipa);
+  const symbols: string[] = preSplit !== undefined && preSplit.length > 0 ? preSplit : ipaPhonemes(ipa);
   const lower: string = source.toLowerCase();
-  if (!isLowerLetters(lower) || symbols.length === 0 || symbols.length > MAX_SYMBOLS) {
+  if (!isWordChars(lower) || symbols.length === 0 || symbols.length > MAX_SYMBOLS) {
     return [];
   }
   const letters: number = lower.length;
@@ -204,6 +234,13 @@ export function wordPieces(word: string, ipa: string): WordPiece[] {
         silent: symbol < 0
       });
       start = k;
+    }
+  }
+  // 撇号、连字符不发音也不加删除线：保留原样，用正文色
+  for (const piece of pieces) {
+    if (piece.silent && !isAsciiLetterText(piece.text)) {
+      piece.silent = false;
+      piece.symbol = '';
     }
   }
   if (pieces.length === 0 || allSilent(pieces)) {

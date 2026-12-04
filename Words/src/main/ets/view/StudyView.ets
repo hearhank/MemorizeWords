@@ -14,7 +14,10 @@ import { IpaLine } from './IpaLine';
 import { WordLine } from './WordLine';
 import { WordLookupDialog } from './WordLookupDialog';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, specStateOf } from '../logic/SpecMark';
-import { findEntry } from '../logic/Scheduler';
+import { findEntry, ipaSourceOf } from '../logic/Scheduler';
+import { phonemesForWord } from '../logic/PhonemeSplit';
+import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
+import { GateDialog } from './GateDialog';
 
 @Component
 export struct StudyView {
@@ -51,6 +54,7 @@ export struct StudyView {
 
   private timerId: number = -1;
   private lookupDialog: CustomDialogController | null = null;
+  private gateDialog: CustomDialogController | null = null;
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
@@ -104,8 +108,37 @@ export struct StudyView {
     return this.t(`Today ×${this.practiceCount()}`, `今天 ${this.practiceCount()} 次`);
   }
 
-  // 点标记直接改词条：手动编辑或在线查询回填，保存后标记转为已规范
-  private openSpecEdit(): void {
+  // 编辑词条：有 PIN 保护时先验证，通过后再打开编辑弹窗
+  private editWord(): void {
+    const settings = this.store.settings();
+    const mode = gateMode(settings.pinSettings, settings.pinDisabled);
+    if (mode === GATE_NONE) {
+      this.openEditDialog();
+      return;
+    }
+    const dialog = new CustomDialogController({
+      builder: GateDialog({
+        title: this.t('Edit this entry', '编辑此词条'),
+        message: this.t('Editing changes the shared dictionary. Enter your PIN to continue.',
+          '编辑会修改共享词典，请输入密码后继续。'),
+        needPin: mode === GATE_PIN,
+        onDone: () => this.openEditDialog(),
+        onClosed: () => {
+          if (this.gateDialog !== null) {
+            this.gateDialog.close();
+            this.gateDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.gateDialog = dialog;
+    dialog.open();
+  }
+
+  private openEditDialog(): void {
     this.lookupDialog = new CustomDialogController({
       builder: WordLookupDialog({
         initialWord: this.cardWord,
@@ -452,6 +485,7 @@ export struct StudyView {
                     WordLine({
                       word: this.cardWord,
                       ipa: this.displayIpa(),
+                      symbols: phonemesForWord(this.cardWord, this.displayIpa(), ipaSourceOf(this.store.state)),
                       expanded: this.expanded,
                       onToggle: (open: boolean) => {
                         this.expanded = open;
@@ -509,7 +543,7 @@ export struct StudyView {
                   .padding({ left: 10, right: 10, top: 3, bottom: 3 })
                   .backgroundColor(Palette.primarySoft)
                   .borderRadius(8)
-                  .onClick(() => this.openSpecEdit())
+                  .onClick(() => this.editWord())
               }
 
               // 变形词（studies 等）标注与原形的关系，点击打开原形卡片
@@ -596,6 +630,16 @@ export struct StudyView {
               isEnabled: !this.audioBusy,
               onTap: () => this.advance()
             })
+
+            if (this.isWordCard && this.cardKey.length > 0) {
+              Text(this.t('Edit this entry', '编辑此词条'))
+                .fontSize(12)
+                .fontColor(Palette.primary)
+                .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                .textAlign(TextAlign.Center)
+                .width('100%')
+                .onClick(() => this.editWord())
+            }
 
             Text(this.t('Tap Next or swipe the card to continue.', '点“下一步”或滑动卡片继续。'))
               .fontSize(12)

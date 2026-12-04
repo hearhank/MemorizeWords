@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
+import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import {
   RoundAttempts,
   WORD_QUIZ_TYPES,
@@ -15,7 +15,10 @@ import {
   resetFallback,
   settleDay,
   tallyAttempt,
-  typeScoreOf
+  typeDayTallies,
+  typeScoreOf,
+  countGraduatedPractice,
+  graduatedPracticeCountToday
 } from '../main/ets/logic/Score';
 
 const USER = 'u1';
@@ -277,6 +280,47 @@ export default function scoreTest() {
       }
       expect(allTypesNA(state.typeScores, [])).assertTrue();
       expect(allRequiredPassed(state.typeScores, [])).assertFalse();
+    });
+
+    // 当日题型统计：次数与净分按（词、题型）聚合，跨词跨天隔离
+    it('type_day_tallies_sum_attempts_and_net', 0, () => {
+      const state = createEmptyState();
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', true);
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', true);
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'audio', false);
+      tallyAttempt(state, USER, DAY, 'word', 'cat', 'meaning', false);
+      tallyAttempt(state, USER, DAY, 'word', 'dog', 'audio', true);
+      tallyAttempt(state, USER, DAY2, 'word', 'cat', 'audio', true);
+      const tallies = typeDayTallies(state, USER, DAY, 'cat', 'word');
+      const audio = tallies.get('audio');
+      expect(audio === undefined).assertFalse();
+      if (audio) {
+        expect(audio.count).assertEqual(3);
+        expect(audio.net).assertEqual(1);
+      }
+      const meaning = tallies.get('meaning');
+      expect(meaning === undefined).assertFalse();
+      if (meaning) {
+        expect(meaning.count).assertEqual(1);
+        expect(meaning.net).assertEqual(-1);
+      }
+      expect(tallies.get('spelling') === undefined).assertTrue();
+    });
+    // 毕业词也要按会话计当日练次
+    it('graduated_practice_counts_once_per_session', 0, () => {
+      const word: GraduatedWord = {
+        userId: USER, wordKey: 'cat', graduated: 1, fiveTypesDoneAt: 0, graduatedAt: 0,
+        checkCount: 0, lastCheckAt: 0, lastCheckType: '', pendingRecheck: 0, failCount: 0,
+        errorCount: 0, correctStreak: 0, correctCount: 0, wrongStreak: 0
+      };
+      expect(graduatedPracticeCountToday(word, DAY)).assertEqual(0);
+      countGraduatedPractice(word, DAY, 7);
+      expect(graduatedPracticeCountToday(word, DAY)).assertEqual(1);
+      countGraduatedPractice(word, DAY, 7);
+      expect(graduatedPracticeCountToday(word, DAY)).assertEqual(1);
+      countGraduatedPractice(word, DAY, 8);
+      expect(graduatedPracticeCountToday(word, DAY)).assertEqual(2);
+      expect(graduatedPracticeCountToday(word, DAY2)).assertEqual(0);
     });
   });
 }

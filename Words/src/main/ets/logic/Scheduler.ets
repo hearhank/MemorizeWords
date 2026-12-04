@@ -44,7 +44,7 @@ import {
   spotCandidates
 } from './Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
-import { IpaSource, wordHasPhoneme } from './PhonemeSplit';
+import { IpaSource, phonemesForWord, wordHasPhoneme } from './PhonemeSplit';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -547,31 +547,27 @@ export function alignPhonemeChunks(word: string, symbols: string[]): string[] | 
 // 音标分块填空：一个可发音字母块一个选项，保留的提示块不进选项池
 // practiceCount 越大提示越少，实现同一个词「先易后难」
 export function buildPhonemeFillPlan(word: string, ipa: string,
-  random: () => number = Math.random, practiceCount: number = 0): FillPlan | null {
-  // 短语只做展示打散，不参与音标填空出题
-  if (word.trim().split(/\s+/).length > 1) {
-    return null;
-  }
-  const pieces = wordPieces(word, ipa);
+  random: () => number = Math.random, practiceCount: number = 0,
+  preSplit?: string[]): FillPlan | null {
+  const pieces = wordPieces(word, ipa, preSplit);
   if (pieces.length === 0) {
     return null;
   }
   const fillable: number[] = [];
   for (let i = 0; i < pieces.length; i++) {
-    if (!pieces[i].silent) {
+    if (!pieces[i].silent && pieces[i].symbol.length > 0 && pieces[i].text.trim().length > 0) {
       fillable.push(i);
     }
   }
+  // 少于两个可填块出不了有意义的选择题，交给上层降级
   if (fillable.length < 2) {
     return null;
   }
-  // 提示块上限 30%；练得越熟留得越少，同一个词随复习次数变难
-  const hintBudget = Math.floor(fillable.length * 0.3);
-  const ease = Math.max(0, 3 - practiceCount) / 3;
+  // 可填块 ≤3 全填；更多时随机固定约 30%，并至少留一个空
   let keep = 0;
-  if (hintBudget > 0 && ease > 0) {
-    keep = Math.floor(hintBudget * ease * (0.5 + 0.5 * random()));
-    keep = Math.min(hintBudget, Math.max(0, keep));
+  if (fillable.length > 3) {
+    keep = Math.max(1, Math.round(fillable.length * 0.3));
+    keep = Math.min(keep, fillable.length - 1);
   }
   const order = shuffleIndexes(fillable, random);
   const kept = new Set<number>();
@@ -583,7 +579,8 @@ export function buildPhonemeFillPlan(word: string, ipa: string,
   const blanks: FillTile[] = [];
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
-    if (!piece.silent && !kept.has(i)) {
+    const isSpace = piece.text.trim().length === 0;
+    if (!piece.silent && !isSpace && !kept.has(i)) {
       masked += '_';
       maskSymbols.push('');
       blanks.push({ text: piece.text, symbol: piece.symbol });
@@ -970,8 +967,9 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
   }
   if (type === 'listen-spell') {
     // 选项一律按音标分块：每块对应一个音标，不发音字母不挖空
-    const plan = buildPhonemeFillPlan(entry.word, ipaFor(entry, state.settings.ipaAccent),
-      Math.random, practiceCountOf(state, key));
+    const fillIpa = ipaFor(entry, state.settings.ipaAccent);
+    const plan = buildPhonemeFillPlan(entry.word, fillIpa, Math.random, practiceCountOf(state, key),
+      phonemesForWord(entry.word, fillIpa, ipaSourceOf(state)));
     if (plan !== null) {
       return {
         kind: ItemKind.WORD,
@@ -986,18 +984,12 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
         maskSymbols: plan.maskSymbols
       };
     }
-    return {
-      kind: ItemKind.WORD,
-      type: 'listen-spell',
-      key: key,
-      prompt: entry.word,
-      hint: '',
-      options: [],
-      correctIndex: -1
-    };
+    // 生成不了音标填空就不出这道题，避免退回文字输入
+    return wordQuestionOfType(state, entry, 'meaning');
   }
-  const fill = buildPhonemeFillPlan(entry.word, ipaFor(entry, state.settings.ipaAccent),
-    Math.random, practiceCountOf(state, key));
+  const spellIpa = ipaFor(entry, state.settings.ipaAccent);
+  const fill = buildPhonemeFillPlan(entry.word, spellIpa, Math.random, practiceCountOf(state, key),
+    phonemesForWord(entry.word, spellIpa, ipaSourceOf(state)));
   if (fill !== null) {
     return {
       kind: ItemKind.WORD,
@@ -1012,15 +1004,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       maskSymbols: fill.maskSymbols
     };
   }
-  return {
-    kind: ItemKind.WORD,
-    type: 'spelling',
-    key: key,
-    prompt: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage)),
-    hint: ipaFor(entry, state.settings.ipaAccent),
-    options: [],
-    correctIndex: -1
-  };
+  // 生成不了音标填空就不出这道题，避免退回文字输入
+  return wordQuestionOfType(state, entry, 'meaning');
 }
 
 export function buildWordQuestion(state: AppState, key: string, typeIndex: number,

@@ -307,6 +307,30 @@ export function tallyAttempt(
   return row;
 }
 
+export interface TypeDayTally {
+  count: number;
+  net: number;
+}
+
+// 某词当日各题型的练习次数与净分。出题时优先未覆盖或净负的题型
+export function typeDayTallies(state: AppState, userId: string, day: string, itemKey: string,
+  kind: string): Map<string, TypeDayTally> {
+  const out: Map<string, TypeDayTally> = new Map<string, TypeDayTally>();
+  for (const row of state.dayScores) {
+    if (row.userId !== userId || row.day !== day || row.itemKey !== itemKey || row.kind !== kind) {
+      continue;
+    }
+    const existing = out.get(row.type);
+    if (existing === undefined) {
+      out.set(row.type, { count: row.correct + row.wrong, net: row.correct - row.wrong });
+    } else {
+      existing.count += row.correct + row.wrong;
+      existing.net += row.correct - row.wrong;
+    }
+  }
+  return out;
+}
+
 // 一轮 = 一次考查：每词每天常态两轮，用完不再进新轮（只做兑底回填）
 export const ROUNDS_PER_WORD_PER_DAY: number = 2;
 
@@ -443,6 +467,28 @@ export function countDailyPractice(item: ItemState, day: string, mark: number): 
   }
   item.dayPracticeMark = mark;
   item.dayPracticeCount = (item.dayPracticeCount === undefined ? 0 : item.dayPracticeCount) + 1;
+}
+
+// 毕业词也按会话计当日练次：毕业后 ItemState 已删除，只能记在毕业表上
+export function graduatedPracticeCountToday(word: GraduatedWord, day: string): number {
+  if (word.dayPracticeDay !== day) {
+    return 0;
+  }
+  return word.dayPracticeCount === undefined ? 0 : word.dayPracticeCount;
+}
+
+export function countGraduatedPractice(word: GraduatedWord, day: string, mark: number): void {
+  if (word.dayPracticeDay !== day) {
+    word.dayPracticeDay = day;
+    word.dayPracticeCount = 0;
+    word.dayPracticeMark = -1;
+  }
+  const last = word.dayPracticeMark === undefined ? -1 : word.dayPracticeMark;
+  if (mark === last) {
+    return;
+  }
+  word.dayPracticeMark = mark;
+  word.dayPracticeCount = (word.dayPracticeCount === undefined ? 0 : word.dayPracticeCount) + 1;
 }
 
 // 普通轮的成功/失败轮次：旧数据缺字段时按 0

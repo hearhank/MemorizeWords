@@ -77,7 +77,10 @@ const GRADUATED_WORD_EXTRA_COLUMNS: string[] = [
   'error_count INTEGER NOT NULL DEFAULT 0',
   'correct_streak INTEGER NOT NULL DEFAULT 0',
   'correct_count INTEGER NOT NULL DEFAULT 0',
-  'wrong_streak INTEGER NOT NULL DEFAULT 0'
+  'wrong_streak INTEGER NOT NULL DEFAULT 0',
+  'day_practice_day TEXT NOT NULL DEFAULT \'\'',
+  'day_practice_count INTEGER NOT NULL DEFAULT 0',
+  'day_practice_mark INTEGER NOT NULL DEFAULT -1'
 ];
 
 const DAY_EXTRA_COLUMNS: string[] = [
@@ -1766,6 +1769,9 @@ export class AppDatabase {
       const iStreak = rs.getColumnIndex('correct_streak');
       const iCorrect = rs.getColumnIndex('correct_count');
       const iWrongStreak = rs.getColumnIndex('wrong_streak');
+      const iDayPracticeDay = rs.getColumnIndex('day_practice_day');
+      const iDayPracticeCount = rs.getColumnIndex('day_practice_count');
+      const iDayPracticeMark = rs.getColumnIndex('day_practice_mark');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1781,7 +1787,10 @@ export class AppDatabase {
           errorCount: rs.getLong(iError),
           correctStreak: rs.getLong(iStreak),
           correctCount: rs.getLong(iCorrect),
-          wrongStreak: rs.getLong(iWrongStreak)
+          wrongStreak: rs.getLong(iWrongStreak),
+          dayPracticeDay: iDayPracticeDay >= 0 ? rs.getString(iDayPracticeDay) : '',
+          dayPracticeCount: iDayPracticeCount >= 0 ? rs.getLong(iDayPracticeCount) : 0,
+          dayPracticeMark: iDayPracticeMark >= 0 ? rs.getLong(iDayPracticeMark) : -1
         });
       }
     } finally {

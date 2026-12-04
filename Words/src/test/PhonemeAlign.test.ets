@@ -39,6 +39,17 @@ export default function phonemeAlignTest() {
       expect(render('box', '/bɒks/')).assertEqual('b:b o:ɑː x:k');
     });
 
+    // 传入按词素边界拆好的音素，bedroom 的 dr 拆成 d + r
+    it('uses_presplit_symbols_for_clusters', 0, () => {
+      const pieces: WordPiece[] = wordPieces('bedroom', '/ˈbedrum/', ['b', 'e', 'd', 'r', 'uː', 'm']);
+      const texts: string[] = [];
+      for (const piece of pieces) {
+        texts.push(piece.text);
+      }
+      expect(texts.includes('dr')).assertFalse();
+      expect(texts.join('')).assertEqual('bedroom');
+    });
+
     // 短语按空格逐词打散，词间保留一个空格块；音标分段对不上时不拆
     it('splits_phrases_word_by_word', 0, () => {
       const pieces: WordPiece[] = wordPieces('give up', '/ɡɪv ʌp/');

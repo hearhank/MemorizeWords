@@ -19,6 +19,8 @@ const ANSWER_SPELLING: string = 'spelling';
 @Component
 export struct PracticeView {
   store: AppStore = AppStore.get();
+  // 答题会改写当日练次等状态：订阅版本号，避免界面停在旧值
+  @StorageProp('stateRev') revision: number = 0;
   // 卡片示例：只影响结果页文案，不参与判分与落库
   demo: boolean = false;
   @State typed: string = '';
@@ -29,6 +31,7 @@ export struct PracticeView {
   @State qPrompt: string = '';
   @State qHint: string = '';
   @State qKey: string = '';
+  @State todayCount: number = 0;
   @State qOptions: string[] = [];
   @State qAnswered: boolean = false;
   @State qCorrectIndex: number = -1;
@@ -84,6 +87,20 @@ export struct PracticeView {
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
+  }
+
+  // 答题后 sync() 会刷新：不依赖 stateRev 的异步通知，避免界面停在旧值
+  private refreshTodayCount(): void {
+    if (this.qKey.length === 0) {
+      this.todayCount = 0;
+      return;
+    }
+    const kind = this.qKind === 'phoneme' ? ItemKind.PHONEME : ItemKind.WORD;
+    this.todayCount = this.store.practiceCountOf(kind, this.qKey);
+  }
+
+  private practiceLabel(): string {
+    return this.t(`Today ×${this.todayCount}`, `今天 ${this.todayCount} 次`);
   }
 
   private roundText(): string {
@@ -173,6 +190,7 @@ export struct PracticeView {
       this.qDone = true;
       this.qEmpty = true;
       this.reviewing = false;
+      this.todayCount = 0;
       return;
     }
     this.qTotal = quiz.items.length;
@@ -196,6 +214,7 @@ export struct PracticeView {
       this.qKind = item.question.kind === ItemKind.PHONEME ? 'phoneme' : 'word';
       this.qType = item.question.type;
       this.qKey = item.question.key;
+      this.refreshTodayCount();
       this.qOptions = item.question.options;
       this.qCorrectIndex = item.question.correctIndex;
       this.qPicked = quiz.picked;
@@ -228,6 +247,7 @@ export struct PracticeView {
     this.qPrompt = question.prompt;
     this.qHint = question.hint;
     this.qKey = question.key;
+    this.refreshTodayCount();
     this.qOptions = question.options;
     this.qAnswered = quiz.answered;
     this.qCorrectIndex = question.correctIndex;
@@ -707,20 +727,6 @@ export struct PracticeView {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.ink)
-        // 徽标槽位常驻：作答瞬间 pendingRecheck / graduated 会被改写，
-        // 若让徽标条件渲染，右侧的进度与关闭会横向跳动
-        Stack() {
-          if (this.roundBadge().length > 0) {
-            Text(this.roundBadge())
-              .fontSize(10)
-              .fontColor(Palette.primary)
-              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-              .backgroundColor(Palette.primarySoft)
-              .borderRadius(6)
-          }
-        }
-        .constraintSize({ minWidth: 46 })
-        .margin({ left: 8 })
         Blank()
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
@@ -736,6 +742,24 @@ export struct PracticeView {
       Scroll() {
         Column({ space: 16 }) {
           Column({ space: 12 }) {
+            Row({ space: 6 }) {
+              if (this.roundBadge().length > 0) {
+                Text(this.roundBadge())
+                  .fontSize(10)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(6)
+              }
+              Text(this.practiceLabel())
+                .fontSize(10)
+                .fontColor(Palette.primary)
+                .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                .backgroundColor(Palette.primarySoft)
+                .borderRadius(6)
+            }
+            .width('100%')
+
             Text(this.promptTitle())
               .fontSize(12)
               .fontColor(Palette.sub)

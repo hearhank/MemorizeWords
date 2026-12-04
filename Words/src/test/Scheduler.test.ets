@@ -473,6 +473,27 @@ export default function schedulerTest() {
       }
     });
 
+    // 短语也要按音标块拼：空格固定，其余可填
+    it('phrases_use_phoneme_fill', 0, () => {
+      const plan = buildPhonemeFillPlan('pencil box', '/ˈpɛnsl bəks/', () => 0.5, 0);
+      expect(plan !== null).assertTrue();
+      if (plan === null) {
+        return;
+      }
+      expect(plan.maskedWord.includes(' ')).assertTrue();
+      expect(plan.maskedWord.includes('_')).assertTrue();
+    });
+
+    // ≤3 个可填块全部要填，不固定
+    it('three_or_fewer_fillable_blocks_are_all_blanks', 0, () => {
+      const plan = buildPhonemeFillPlan('cat', '/kæt/', () => 0.5, 0);
+      expect(plan !== null).assertTrue();
+      if (plan === null) {
+        return;
+      }
+      expect(plan.maskedWord).assertEqual('___');
+    });
+
     // 从卡片返回时题卡会重建：得能把已提交的字母块重新摆回空位
     it('restores_fill_tiles_from_submitted_answer', 0, () => {
       const plan = buildPhonemeFillPlan('listen', '/ˈlɪs(ə)n/', () => 0.5, 0);
@@ -480,15 +501,13 @@ export default function schedulerTest() {
       if (plan === null) {
         return;
       }
-      expect(plan.maskedWord).assertEqual('___t__');
+      // 5 个可填块固定 2 个（约 30%），剩 3 个空
       const tiles = restoreFillTiles(plan.maskedWord, plan.options, 'listen');
       expect(tiles !== null).assertTrue();
       if (tiles === null) {
         return;
       }
-      expect(tiles.length).assertEqual(5);
-      expect(plan.options[tiles[0]]).assertEqual('l');
-      expect(plan.options[tiles[4]]).assertEqual('n');
+      expect(tiles.length).assertEqual(3);
       // 对不上的答案不造假，返回 null 让界面空着
       expect(restoreFillTiles(plan.maskedWord, plan.options, 'xxxxxxx') === null).assertTrue();
       expect(restoreFillTiles(plan.maskedWord, plan.options, '') === null).assertTrue();
@@ -512,26 +531,15 @@ export default function schedulerTest() {
       expect(silent > 0).assertTrue();
     });
 
-    // 练得越熟提示越少：同一个词先易后难
-    it('hints_shrink_as_the_word_is_practised', 0, () => {
-      let easy = 0;
-      let hard = 0;
+    // 可填块超过 3 时固定约 30%，与练习次数无关
+    it('hints_follow_the_thirty_percent_budget', 0, () => {
       const fresh = buildPhonemeFillPlan('comfortable', '/ˈkʌmftəbl/', () => 0.9, 0);
       const practised = buildPhonemeFillPlan('comfortable', '/ˈkʌmftəbl/', () => 0.9, 5);
+      expect(fresh !== null).assertTrue();
+      expect(practised !== null).assertTrue();
       if (fresh !== null && practised !== null) {
-        for (let i = 0; i < fresh.maskedWord.length; i++) {
-          if (fresh.maskedWord.charAt(i) !== '_' && fresh.maskSymbols[i] !== '#') {
-            easy += 1;
-          }
-        }
-        for (let i = 0; i < practised.maskedWord.length; i++) {
-          if (practised.maskedWord.charAt(i) !== '_' && practised.maskSymbols[i] !== '#') {
-            hard += 1;
-          }
-        }
+        expect(fresh.maskedWord).assertEqual(practised.maskedWord);
       }
-      expect(easy >= hard).assertTrue();
-      expect(hard).assertEqual(0);
     });
 
     it('spelling_question_uses_fill_tiles', 0, () => {

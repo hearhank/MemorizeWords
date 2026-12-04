@@ -1,3 +1,5 @@
+import { ipaHasUnrecognized } from '../data/PhonemeData';
+
 export enum ItemKind {
   WORD = 'word',
   PHONEME = 'phoneme',
@@ -78,9 +80,9 @@ export interface DictEntry {
   origin?: string;
 }
 
-// accent 为 us 时优先美式音标，没有美式时退回英式
+// accent 为 us 时优先美式音标；美式字段不可用（如直接写了单词拼写）时退回英式
 export function ipaFor(entry: DictEntry, accent: string): string {
-  if (accent === 'us' && entry.ipaUs.length > 0) {
+  if (accent === 'us' && entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs)) {
     return entry.ipaUs;
   }
   return entry.ipa;
@@ -219,6 +221,10 @@ export interface GraduatedWord {
   correctStreak: number;
   correctCount: number;
   wrongStreak: number;
+  // 当日练次：今天在练习里出现过几次（与 ItemState 同一口径）
+  dayPracticeDay?: string;
+  dayPracticeCount?: number;
+  dayPracticeMark?: number;
 }
 
 export interface PhonemeState {

@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
   phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
-import { DictEntry, SessionCard, ipaFor, normWord } from '../model/Models';
+import { DictEntry, ItemKind, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { indexExampleWords, indexWordPool, isExampleWord } from '../logic/PhonemeIndex';
 import { AudioFacade } from '../service/AudioFacade';
@@ -37,6 +37,12 @@ export struct SoundPracticeView {
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
+  }
+
+  // 当前音标今天已经练了几次
+  private practiceLabel(): string {
+    const count = this.store.practiceCountOf(ItemKind.PHONEME, this.currentSymbol());
+    return this.t(`Today ×${count}`, `今天 ${count} 次`);
   }
   // 已经出现过的选项单词，尽量让 5 道题不重复
   private usedWords: string[] = [];
@@ -346,6 +352,13 @@ export struct SoundPracticeView {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.ink)
+          Text(this.practiceLabel())
+            .fontSize(10)
+            .fontColor(Palette.primary)
+            .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(6)
+            .margin({ left: 6 })
           Blank()
           Text(`${this.questionIndex + 1} / ${this.total}`)
             .fontSize(12)

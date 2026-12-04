@@ -73,7 +73,7 @@ import {
 } from '../logic/Scheduler';
 import { ProgressSpread, RealProgress, pendingProgressSpread, realProgressOf, weakCount } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemePracticeCountToday, phonemeStateOf } from '../logic/PhonemePlan';
-import { itemStateOf, practiceCountToday } from '../logic/Score';
+import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday } from '../logic/Score';
 
 export type ImportReport = LibraryImportReport;
 
@@ -635,6 +635,10 @@ export class AppStore implements StoreHost, ReminderContext {
     const day = todayKey();
     if (kind === ItemKind.PHONEME) {
       return phonemePracticeCountToday(phonemeStateOf(this.state, user.id, key), day);
+    }
+    const graduated = graduatedOf(this.state, user.id, key);
+    if (graduated !== undefined && graduated.graduated === 1) {
+      return graduatedPracticeCountToday(graduated, day);
     }
     const item = itemStateOf(this.state, user.id, key);
     return item === undefined ? 0 : practiceCountToday(item, day);

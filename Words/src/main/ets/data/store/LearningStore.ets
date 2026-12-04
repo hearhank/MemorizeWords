@@ -51,6 +51,7 @@ import {
 import {
   WORD_QUIZ_TYPES,
   countDailyPractice,
+  countGraduatedPractice,
   enabledTypes,
   ensureTypeScore,
   graduatedOf,
@@ -61,6 +62,8 @@ import {
   recordFallback,
   resetFallback,
   tallyAttempt,
+  typeDayTallies,
+  typeOrder,
   typeScoreOf
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, markWordShown } from '../../logic/RoundPlanner';
@@ -160,6 +163,35 @@ export class LearningStore {
       }
     }
     return allowed[start % allowed.length];
+  }
+
+  // 轮次题型：优先当日没练或练得少的题型，其次当日净负的题型
+  private pickDailyType(state: AppState, userId: string, key: string, allowed: string[],
+    day: string, start: number): string {
+    const tallies = typeDayTallies(state, userId, day, key, 'word');
+    let best = '';
+    let bestCount = -1;
+    let bestNet = 0;
+    let bestOrder = 0;
+    for (const type of allowed) {
+      const score = typeScoreOf(state, userId, key, type);
+      if (score && isNA(score)) {
+        continue;
+      }
+      const tally = tallies.get(type);
+      const count = tally === undefined ? 0 : tally.count;
+      const net = tally === undefined ? 0 : tally.net;
+      const order = typeOrder(type);
+      if (best === '' || count < bestCount ||
+        (count === bestCount && net < bestNet) ||
+        (count === bestCount && net === bestNet && order < bestOrder)) {
+        best = type;
+        bestCount = count;
+        bestNet = net;
+        bestOrder = order;
+      }
+    }
+    return best.length > 0 ? best : this.pickRotatingType(state, userId, key, allowed, start);
   }
 
   // 练习题型：优先用本轮冻结题型；不可用时按可用题型轮换，保证整轮题型分散
@@ -624,7 +656,7 @@ export class LearningStore {
         types.push('audio');
         continue;
       }
-      types.push(this.pickRotatingType(state, userId, key, allowed, i + roundIndex - 1));
+      types.push(this.pickDailyType(state, userId, key, allowed, day, i + roundIndex - 1));
     }
     // 出题计数只做一次：放弃后重开同一轮不会重复加 show_count
     if (claimRoundCount(state, userId, day, roundIndex, 'normal', 'plan')) {
@@ -959,6 +991,8 @@ export class LearningStore {
     const key = item.question.key;
     const word = graduatedOf(state, userId, key);
     if (word && word.graduated === 1) {
+      countGraduatedPractice(word, day, mark);
+      this.host.markGraduatedWordsDirty();
       return;
     }
     const wordItem = itemStateOf(state, userId, key);

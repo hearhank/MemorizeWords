@@ -7,13 +7,14 @@ import { Palette } from '../common/Ui';
 export struct WordLine {
   @Prop word: string = '';
   @Prop ipa: string = '';
+  @Prop symbols: string[] = [];
   @Prop expanded: boolean = false;
   // 整词状态下允许的行数：学习卡固定一行，浏览卡片可以折行
   lines: number = 1;
   onToggle: (expanded: boolean) => void = () => {};
 
   private pieces(): WordPiece[] {
-    return wordPieces(this.word, this.ipa);
+    return wordPieces(this.word, this.ipa, this.symbols);
   }
 
   build() {
