@@ -14,13 +14,17 @@ accepted（2026-12-05）。取代 [0006](0006-round-plan-and-graduation-spec.md)
 
 ### 1. 单次作答的分值
 
-| 题型 | 答对 | 答错 |
-|---|---|---|
-| `audio`（听音选义）、`meaning`（看义选词）、`listen-word`（听音选词） | +40 | −40 |
-| `spelling`（看义拼词）、`listen-spell`（听音拼词） | +60 | −60 |
-| `sound`（音标辩词） | 不参与 | 不参与 |
+每个题型自己一个有分值，用户可在设置里按题型调到 **1–99**（`Score.clampQuizPoints`）；未设置时用默认值：
 
-分值由 `Score.quizPointsOf` 决定（`Score.ets:17-22`），**每次作答都计分**，不限于首答（`LearningStore.answerChoice`）。
+| 题型 | 默认分值（答对 / 答错） |
+|---|---|
+| `audio`（听音选义）、`meaning`（看义选词）、`listen-word`（听音选词） | +40 / −40 |
+| `spelling`（看义拼词）、`listen-spell`（听音拼词） | +60 / −60 |
+| `sound`（音标辩词） | 不参与 |
+
+毕业进度以 100 为分母，所以分值直接决定一次答对推进多少；上限 99 保证至少需要两次答对才能毕业。已存的 `graduation_score` 不因改分值而重算，只影响之后的增减。
+
+**每次作答都计分**，不限于首答（`LearningStore.answerChoice`）。
 
 ### 2. 分数的边界
 
@@ -60,7 +64,7 @@ accepted（2026-12-05）。取代 [0006](0006-round-plan-and-graduation-spec.md)
 
 ### 5. 「将毕业」提示
 
-`NEARING_SCORE = 60`（`Score.ets:46-48`）。`graduationScore >= 60` 即算「将毕业」，用于首页文案；这不是毕业条件，只是提示阈值。旧文档里的「进度 > 90%」口径已失效。
+代码里有 `NEARING_SCORE = 60`（`Score.ets:46-52`），但**当前没有任何界面或逻辑读它**（全仓只有定义）。首页没有「将毕业」这个提示，旧文档里的「进度 > 90%」口径也不对应任何实现。如果以后要加这个提示，用分数 ≥ 60 判断，不要用百分比。
 
 ## 后果
 

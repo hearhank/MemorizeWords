@@ -15,6 +15,10 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.dictionary) {
     state.dictionary = [];
   }
+  // 旧存档没有题型分值表：按空表处理，取值时回退默认分
+  if (state.quizPoints === undefined || state.quizPoints === null) {
+    state.quizPoints = {};
+  }
   if (!state.dictionaryEdits) {
     state.dictionaryEdits = [];
   }

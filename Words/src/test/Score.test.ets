@@ -6,14 +6,19 @@ import {
   allRequiredPassed,
   allTypesNA,
   balancedTypes,
+  clampNearingProgress,
+  clampQuizPoints,
   dayTypeCounts,
   ensureTypeScore,
   isNA,
   itemStateOf,
+  nextGraduationScore,
+  nearingProgressOf,
   pickType,
   recordFallback,
   recordRoundOutcome,
   requiredTypes,
+  quizPointsOf,
   resetFallback,
   settleDay,
   tallyAttempt,
@@ -389,6 +394,58 @@ export default function scoreTest() {
       }
       expect(spell).assertEqual(6);
       expect(word).assertEqual(6);
+    });
+
+    // 题型分值：默认选择 40 / 拼写 60，可由用户改到 1–99
+    it('quiz_points_default_to_choice_40_and_fill_60', 0, () => {
+      const state = createEmptyState();
+      expect(quizPointsOf(state, 'audio')).assertEqual(40);
+      expect(quizPointsOf(state, 'meaning')).assertEqual(40);
+      expect(quizPointsOf(state, 'listen-word')).assertEqual(40);
+      expect(quizPointsOf(state, 'spelling')).assertEqual(60);
+      expect(quizPointsOf(state, 'listen-spell')).assertEqual(60);
+    });
+
+    it('quiz_points_use_the_configured_value', 0, () => {
+      const state = createEmptyState();
+      state.quizPoints['meaning'] = 25;
+      expect(quizPointsOf(state, 'meaning')).assertEqual(25);
+      // 未配置的题型仍用默认值
+      expect(quizPointsOf(state, 'audio')).assertEqual(40);
+    });
+
+    it('quiz_points_are_clamped_to_1_99', 0, () => {
+      expect(clampQuizPoints(0)).assertEqual(1);
+      expect(clampQuizPoints(1)).assertEqual(1);
+      expect(clampQuizPoints(99)).assertEqual(99);
+      expect(clampQuizPoints(150)).assertEqual(99);
+      expect(clampQuizPoints(37.9)).assertEqual(37);
+      const state = createEmptyState();
+      state.quizPoints['audio'] = 500;
+      expect(quizPointsOf(state, 'audio')).assertEqual(99);
+    });
+
+    // 毕业进度以 100 为分母，所以分值直接决定一次答对推进多少
+    it('custom_points_drive_graduation_progress', 0, () => {
+      expect(nextGraduationScore(0, 'meaning', true, 30)).assertEqual(30);
+      expect(nextGraduationScore(30, 'meaning', true, 30)).assertEqual(60);
+      expect(nextGraduationScore(60, 'meaning', false, 30)).assertEqual(30);
+      expect(nextGraduationScore(90, 'meaning', true, 30)).assertEqual(100);
+      expect(nextGraduationScore(-90, 'meaning', false, 30)).assertEqual(-100);
+    });
+
+    // 「即将毕业」阈值可调，范围 50–99；缺省与越界都回退默认 80
+    it('nearing_progress_is_clamped_to_50_99', 0, () => {
+      expect(clampNearingProgress(10)).assertEqual(50);
+      expect(clampNearingProgress(50)).assertEqual(50);
+      expect(clampNearingProgress(99)).assertEqual(99);
+      expect(clampNearingProgress(120)).assertEqual(99);
+      const settings = createEmptyState().settings;
+      expect(nearingProgressOf(settings)).assertEqual(80);
+      settings.nearingProgress = 60;
+      expect(nearingProgressOf(settings)).assertEqual(60);
+      settings.nearingProgress = 10;
+      expect(nearingProgressOf(settings)).assertEqual(80);
     });
   });
 }

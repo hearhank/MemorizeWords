@@ -1,4 +1,4 @@
-import { AppState, DayScore, GraduatedWord, ItemState, TypeScore } from '../model/Models';
+import { AppState, DayScore, GraduatedWord, ItemState, Settings, TypeScore } from '../model/Models';
 
 // 五个词题型及其固定顺序，分数并列时按此顺序取舍。
 // 音标辩词（sound）只用于音标卡，不进单词的题型与毕业判定
@@ -17,15 +17,45 @@ export const SCORE_MIN: number = -100;
 const CHOICE_POINTS: number = 40;
 const FILL_POINTS: number = 60;
 
-export function quizPointsOf(type: string): number {
+// 用户可调的分值范围：单次作答最多 99 分，所以满分 100 至少要答对两次
+export const QUIZ_POINTS_MIN: number = 1;
+export const QUIZ_POINTS_MAX: number = 99;
+
+// 未配置时的默认分值，也是新装库的初始值
+export function defaultQuizPoints(type: string): number {
   return type === 'spelling' || type === 'listen-spell' ? FILL_POINTS : CHOICE_POINTS;
 }
 
+// 用户设置的分值，越界或未设置时回退到默认值
+export function clampQuizPoints(value: number): number {
+  if (!(value >= QUIZ_POINTS_MIN)) {
+    return QUIZ_POINTS_MIN;
+  }
+  if (value > QUIZ_POINTS_MAX) {
+    return QUIZ_POINTS_MAX;
+  }
+  return Math.floor(value);
+}
+
+export function quizPointsOf(state: AppState, type: string): number {
+  const table = state.quizPoints;
+  if (table === undefined) {
+    return defaultQuizPoints(type);
+  }
+  const value = table[type];
+  if (value === undefined) {
+    return defaultQuizPoints(type);
+  }
+  return clampQuizPoints(value);
+}
+
 // 单次作答后的分数：答对加分、答错扣分，两端夹住
-// cur 缺省（旧数据）按 0 起算
-export function nextGraduationScore(cur: number | undefined, type: string, correct: boolean): number {
+// cur 缺省（旧数据）按 0 起算；points 为该题型的分值
+// 毕业进度以 100 为分母，所以分值越大，一次答对推进越多
+export function nextGraduationScore(cur: number | undefined, type: string, correct: boolean,
+  points: number = defaultQuizPoints(type)): number {
   const base = cur === undefined ? 0 : cur;
-  const delta = quizPointsOf(type);
+  const delta = points;
   const next = correct ? base + delta : base - delta;
   if (next > SCORE_MAX) {
     return SCORE_MAX;
@@ -43,8 +73,36 @@ export function graduationScoreOf(row: ItemState | GraduatedWord | undefined): n
   return row.graduationScore;
 }
 
+// 即将毕业：毕业分达到阈值的词，再对一次就到手，组卡时优先回收。
+// 用 > 会漏掉阈值本身：默认每次 ±40，分数只落在 0/40/80/100，
+// 所以判断一律用 >=。阈值可调，范围 50–99。
+export const NEARING_PROGRESS_MIN: number = 50;
+export const NEARING_PROGRESS_MAX: number = 99;
+export const NEARING_PROGRESS_DEFAULT: number = 80;
+
+export function clampNearingProgress(value: number): number {
+  if (!(value >= NEARING_PROGRESS_MIN)) {
+    return NEARING_PROGRESS_MIN;
+  }
+  if (value > NEARING_PROGRESS_MAX) {
+    return NEARING_PROGRESS_MAX;
+  }
+  return Math.floor(value);
+}
+
+// 读取用户阈值：旧存档没有这个字段（或值越界）时用默认值
+export function nearingProgressOf(settings: Settings): number {
+  const value = settings.nearingProgress;
+  if (value === undefined || !(value >= NEARING_PROGRESS_MIN) || value > NEARING_PROGRESS_MAX) {
+    return NEARING_PROGRESS_DEFAULT;
+  }
+  return Math.floor(value);
+}
+
 // 将毕业：再答对一个 40 分选择题就能满 100。分数台阶是 20 的倍数，
 // 用百分比阈值会卡在永远触发不了的值上
+// ⚠️ 无引用（pre-dead）：目前没有任何界面读它，保留备查，接入前不要当现行口径
+// 引用。首页没有「将毕业」提示，文档与 ADR 0010 的描述以本条为准。
 export const NEARING_SCORE: number = 60;
 
 // 毕业进度：分数映射到 0–1，负分统一显示 0
@@ -139,6 +197,7 @@ export function enabledTypes(disabled: string[]): string[] {
   return result;
 }
 
+// ⚠️ 无引用（pre-dead）：现有调用方都用 enabledTypes() + includes()，此函数暂未使用
 export function isTypeEnabled(type: string, disabled: string[]): boolean {
   return WORD_QUIZ_TYPES.includes(type) && !disabled.includes(type);
 }
@@ -458,6 +517,7 @@ export function balancedTypes(allowed: string[], counts: Map<string, number>, co
 }
 
 // 一轮 = 一次考查：每词每天常态两轮，用完不再进新轮（只做兑底回填）
+// ⚠️ 无引用（pre-dead）：当前没有代码读它，两轮的实际约束写在组卡与练次上限里。
 export const ROUNDS_PER_WORD_PER_DAY: number = 2;
 
 export interface DayRounds {

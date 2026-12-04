@@ -10,7 +10,8 @@ import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MI
 import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
 import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
-import { ROUNDS_PER_WORD_PER_DAY, WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
+import { WORD_QUIZ_TYPES, clampNearingProgress, nearingProgressOf, quizTypeLabelEn,
+  quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
 import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
@@ -61,6 +62,8 @@ export struct SettingsView {
   @State phonemesPerDay: number = 3;
   @State spotRatio: number = 20;
   @State poolMultiplier: number = 10;
+  // 即将毕业阈值：毕业分达到这个百分比就优先回收，50–99
+  @State nearingProgress: number = 80;
   @State refillGraduated: boolean = true;
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
@@ -296,6 +299,7 @@ export struct SettingsView {
     this.phonemesPerDay = cfg.phonemesPerDay;
     this.spotRatio = cfg.spotRatio;
     this.poolMultiplier = poolMultiplierOf(this.store.state.settings);
+    this.nearingProgress = nearingProgressOf(this.store.state.settings);
     this.refillGraduated = this.store.state.settings.refillPreference !== 'new';
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
@@ -502,6 +506,9 @@ export struct SettingsView {
     if (kind === 'poolMultiplier') {
       return `${this.poolMultiplier}×`;
     }
+    if (kind === 'nearingProgress') {
+      return `${this.nearingProgress}%`;
+    }
     return `${this.phonemesPerDay}`;
   }
 
@@ -563,6 +570,14 @@ export struct SettingsView {
         this.poolMultiplier = value;
         this.savePoolMultiplier(value);
       }
+      return;
+    }
+    if (kind === 'nearingProgress') {
+      // 阈值按 5% 一档，夹在 50–99
+      const value = clampNearingProgress(this.nearingProgress + delta * 5);
+      if (value !== this.nearingProgress) {
+        this.saveNearingProgress(value);
+      }
     }
   }
 
@@ -579,6 +594,14 @@ export struct SettingsView {
     this.poolMultiplier = value;
     const next = this.store.settings();
     next.poolMultiplier = value;
+    this.saveSettings(next);
+  }
+
+  // 「即将毕业」阈值：毕业分达到这个百分比就优先回收
+  private saveNearingProgress(value: number): void {
+    this.nearingProgress = value;
+    const next = this.store.settings();
+    next.nearingProgress = value;
     this.saveSettings(next);
   }
 
@@ -1372,6 +1395,7 @@ export struct SettingsView {
             SectionTitle({ title: this.t('Spot-check ratio', '抽查比例') })
             this.stepper(this.t('Share of cards to check', '抽查占比'), 'spotRatio')
             this.stepper(this.t('Daily pool size', '每日学习池容量'), 'poolMultiplier')
+            this.stepper(this.t('Almost-graduated threshold', '即将毕业阈值'), 'nearingProgress')
             Row({ space: 12 }) {
               Column({ space: 3 }) {
                 Text(this.t('Refill with graduated words first', '补位优先用已毕业词'))
@@ -1407,8 +1431,8 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice types', '练习题型') })
-            Text(this.t('Hidden types are not asked, scored, or counted for graduation. At least one word type stays on.',
-              '隐藏的题型不出题、不计分、不计入毕业；至少保留一个词题型。'))
+            Text(this.t('Hidden types are not asked, scored, or counted for graduation. At least one word type stays on.\nEach type earns its own points for a correct answer and loses the same for a wrong one; 100 points graduates a word.',
+              '隐藏的题型不出题、不计分、不计入毕业；至少保留一个词题型。\n每个题型自己定分值：答对加、答错扣同一个数，累到 100 分就毕业。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .lineHeight(17)
@@ -1960,6 +1984,33 @@ export struct SettingsView {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
       .onClick(() => this.onOpenCardDemo(`quiz-${type}`))
+      // 分值调节：步进 5，越界由 store 夹到 1–99
+      Row({ space: 1 }) {
+        Text('\u2212')
+          .fontSize(15)
+          .fontColor(Palette.primary)
+          .textAlign(TextAlign.Center)
+          .width(22)
+          .height(22)
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(6)
+          .onClick(() => this.stepQuizPoints(type, -5))
+        Text(`${this.store.quizPointsFor(type)}`)
+          .fontSize(13)
+          .fontColor(Palette.ink)
+          .textAlign(TextAlign.Center)
+          .width(26)
+        Text('+')
+          .fontSize(15)
+          .fontColor(Palette.primary)
+          .textAlign(TextAlign.Center)
+          .width(22)
+          .height(22)
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(6)
+          .onClick(() => this.stepQuizPoints(type, 5))
+      }
+      .alignItems(VerticalAlign.Center)
       Toggle({ type: ToggleType.Switch, isOn: !this.disabledTypes.includes(type) })
         .onChange((isOn: boolean) => {
           this.toggleQuizType(type, isOn);
@@ -1969,6 +2020,12 @@ export struct SettingsView {
     .padding(14)
     .backgroundColor(Palette.surface)
     .borderRadius(14)
+  }
+
+  private stepQuizPoints(type: string, delta: number): void {
+    const next = this.store.quizPointsFor(type) + delta;
+    this.store.updateQuizPoints(type, next);
+    this.onChange();
   }
 
   // 题型名与说明直接取卡片示例的同一条目，两处不会再说两套话

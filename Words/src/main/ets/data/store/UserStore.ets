@@ -20,7 +20,7 @@ import {
 } from '../../model/Models';
 import { dropCountedRoundsOf, dailySettings, dayEndOf, dayStartOf, getDayState } from '../../logic/Scheduler';
 import { repickDailyPhonemes } from '../../logic/PhonemePlan';
-import { WORD_QUIZ_TYPES } from '../../logic/Score';
+import { WORD_QUIZ_TYPES, clampQuizPoints } from '../../logic/Score';
 import { FIRST_PACK_ID } from '../../logic/LibraryPacks';
 import { StoreHost } from './StoreHost';
 
@@ -170,6 +170,15 @@ export class UserStore {
     if (this.host.cardConfigChanged()) {
       this.host.publishCard();
     }
+  }
+
+  // 题型单次分值：只接受合法题型，值夹在 1–99（满分 100 至少需要两次答对）
+  async updateQuizPoints(type: string, value: number): Promise<void> {
+    if (!WORD_QUIZ_TYPES.includes(type)) {
+      return;
+    }
+    this.host.state.quizPoints[type] = clampQuizPoints(value);
+    this.host.save();
   }
 
   recallSecondsFor(userId: string): number {

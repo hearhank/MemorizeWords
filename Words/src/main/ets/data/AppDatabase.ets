@@ -17,6 +17,7 @@ import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, LIBRARY_DDL
   PHONEME_STATE_DDL, PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL, CLEANUP_DONE_DDL, CURSOR_DDL,
   MESSAGE_DDL, MILESTONE_DDL, ROUND_LOG_DDL, DICT_EDIT_DDL, USER_WORD_DDL } from './TableDdl';
 import { persistedEntries } from '../logic/DictionaryMerge';
+import { QUIZ_POINTS_MAX, QUIZ_POINTS_MIN, WORD_QUIZ_TYPES } from '../logic/Score';
 import { reportError } from '../common/ErrorReporter';
 
 const DB_NAME: string = 'memorize.db';
@@ -606,6 +607,7 @@ export class AppDatabase {
       quizSnapshot: text(meta.get('quiz_snapshot')),
       practiceSnapshot: text(meta.get('practice_snapshot')),
       disabledQuizTypes: csvList(meta.get('disabledQuizTypes')),
+      quizPoints: this.parseQuizPoints(meta.get('quiz_points')),
       countedRounds: jsonStringList(meta.get('countedRounds'))
     };
     this.rebuildSnapshots(state);
@@ -913,6 +915,7 @@ export class AppDatabase {
     meta.set('practice_snapshot', state.practiceSnapshot);
     // 隐藏题型与当天轮次计数都是小数组，直接放 meta
     meta.set('disabledQuizTypes', state.disabledQuizTypes.join(','));
+    meta.set('quiz_points', JSON.stringify(state.quizPoints));
     meta.set('countedRounds', JSON.stringify(state.countedRounds));
     // 巩固链按用户各存一个 meta 键，跨用户互不覆盖
     for (const chain of state.consolidation) {
@@ -2056,6 +2059,26 @@ export class AppDatabase {
       rs.close();
     }
     return list;
+  }
+
+  // 题型分值表：只保留合法题型与 1–99 的整数，其余交回调用方用默认值
+  private parseQuizPoints(raw: string | undefined): Record<string, number> {
+    const table: Record<string, number> = {};
+    if (raw === undefined || raw.length === 0) {
+      return table;
+    }
+    try {
+      const parsed = JSON.parse(raw) as Record<string, number>;
+      for (const type of WORD_QUIZ_TYPES) {
+        const value = parsed[type];
+        if (typeof value === 'number' && value >= QUIZ_POINTS_MIN && value <= QUIZ_POINTS_MAX) {
+          table[type] = Math.floor(value);
+        }
+      }
+    } catch (error) {
+      // 损坏就全部回退默认值
+    }
+    return table;
   }
 
   private parseSettings(raw: string | undefined): Settings {

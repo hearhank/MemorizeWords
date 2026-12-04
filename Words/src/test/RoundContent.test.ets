@@ -7,12 +7,15 @@ import {
   QuizSession,
   REASON_NO_LEARNED,
   REASON_NONE,
+  REASON_ROUNDS_DONE,
   Session,
   UserProfile,
-  createEmptyState
+  createEmptyState,
+  todayKey
 } from '../main/ets/model/Models';
 import { LearningStore } from '../main/ets/data/store/LearningStore';
 import { StoreHost } from '../main/ets/data/store/StoreHost';
+import { getDayState } from '../main/ets/logic/Scheduler';
 import { chainsOf, firstPromptDue } from '../main/ets/logic/Consolidation';
 
 const USER = 'u1';
@@ -370,6 +373,19 @@ export default function roundContentTest() {
       // 没有“刚学完的那一轮”时，不应回退去练习其它轮的词
       expect(reason).assertEqual(REASON_NO_LEARNED);
       expect(host.quiz === null).assertTrue();
+    });
+
+    // 当日轮次用完就不再开新轮；巩固、弱项、列表练习不落 store 的轮次，不受影响
+    it('rounds_are_capped_by_daily_setting', 0, () => {
+      const state = createEmptyState();
+      const user = addUser(state);
+      user.maxSessionsPerDay = 1;
+      const hs = makeHost(state);
+      const day = getDayState(state, USER, todayKey());
+      day.studyRounds = 1;
+      const plan = hs.store.startStudy(USER, false);
+      expect(plan.reason).assertEqual(REASON_ROUNDS_DONE);
+      expect(plan.cards.length).assertEqual(0);
     });
   });
 }

@@ -504,17 +504,13 @@ export struct TodayView {
           }
         }
         .width('100%')
-        // 副标题右侧带学习报告入口：不占额外行高
+        // 学习报告入口在下方「待复习」数字上，副标题不再单独放链接
         Row({ space: 8 }) {
           Text(this.t('Learn a little every day, and the words will stay.',
             '每天学一点，单词就会留下来。'))
             .fontSize(13)
             .fontColor(Palette.sub)
             .layoutWeight(1)
-          Text(this.t('Report ›', '学习报告 ›'))
-            .fontSize(12)
-            .fontColor(Palette.primary)
-            .onClick(() => this.onOpenReport())
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
@@ -569,25 +565,32 @@ export struct TodayView {
           Column() {
             Column() {
               if (this.realProgressEnabled() && this.realProgress.total > 0) {
-                Stack() {
-                  Progress({ value: this.ringPercent(0), total: 100, type: ProgressType.Ring })
-                    .width(150)
-                    .height(150)
-                    .color(RING_COLORS[0])
-                    .backgroundColor(Palette.line)
-                    .style({ strokeWidth: 10 })
-                  Progress({ value: this.ringPercent(1), total: 100, type: ProgressType.Ring })
-                    .width(130)
-                    .height(130)
-                    .color(RING_COLORS[1])
-                    .backgroundColor(Palette.line)
-                    .style({ strokeWidth: 10 })
-                  Progress({ value: this.ringPercent(2), total: 100, type: ProgressType.Ring })
-                    .width(110)
-                    .height(110)
-                    .color(RING_COLORS[2])
-                    .backgroundColor(Palette.line)
-                    .style({ strokeWidth: 10 })
+                Stack({ alignContent: Alignment.Center }) {
+                  // Ring 不支持起始角度：整组旋转 180° 让进度从 6 点方向开始，
+                  // 中间百分比放在旋转层外面，否则数字会倒过来
+                  Stack({ alignContent: Alignment.Center }) {
+                    Progress({ value: this.ringPercent(0), total: 100, type: ProgressType.Ring })
+                      .width(150)
+                      .height(150)
+                      .color(RING_COLORS[0])
+                      .backgroundColor(Palette.line)
+                      .style({ strokeWidth: 10 })
+                    Progress({ value: this.ringPercent(1), total: 100, type: ProgressType.Ring })
+                      .width(130)
+                      .height(130)
+                      .color(RING_COLORS[1])
+                      .backgroundColor(Palette.line)
+                      .style({ strokeWidth: 10 })
+                    Progress({ value: this.ringPercent(2), total: 100, type: ProgressType.Ring })
+                      .width(110)
+                      .height(110)
+                      .color(RING_COLORS[2])
+                      .backgroundColor(Palette.line)
+                      .style({ strokeWidth: 10 })
+                  }
+                  .width(150)
+                  .height(150)
+                  .rotate({ angle: 180 })
                   Text(`${this.realProgressPercent()}%`)
                     .fontSize(22)
                     .fontWeight(FontWeight.Bold)
@@ -632,7 +635,7 @@ export struct TodayView {
           }
           .layoutWeight(1)
           .width('100%')
-          .padding({ left: 20, right: 20, top: 24, bottom: 14 })
+          .padding({ left: 20, right: 20, top: 12, bottom: 14 })
           .border({ width: 2, color: this.rounds() > 0 ? Palette.success : Palette.line })
           .borderRadius(20)
           .backgroundColor(Palette.surface)

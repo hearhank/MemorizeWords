@@ -57,12 +57,12 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 | 主题 | 结论 | 位置 |
 |---|---|---|
-| 毕业 | 分数制：选择 ±40、拼写 ±60，夹在 [−100,100]，≥100 毕业 | `Score.ets:12-37`、`Graduation.ets:69-90` |
+| 毕业 | 分数制：每个题型分值可在设置里调到 1–99（默认选择 40 / 拼写 60），夹在 [−100,100]，≥100 毕业 | `Score.ets:17-52`、`Graduation.ets:69-90` |
 | 降级 | 毕业词跌到 −100 → 归零 + `graduateCount−1`；减到 0 退回旧词 | `Graduation.ets:299-320` |
 | 断档 | 连续 5 天未练成功，或学习起点起 15 天未毕业 → 归零重学 | `Graduation.ets:167-211` |
 | 学习池 | `wordsPerSession × poolMultiplier`（默认 12×10=120），词与音标共用容量 | `RoundPlanner.ets:19-36, 274-367` |
 | 池填充顺序 | 新词名额 → 补考 → 到期抽查 → 未毕业旧词按难度 → 超名额继续引新词 | `RoundPlanner.ets:304-361` |
-| 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底 | `RoundPlanner.ets:400-629` |
+| 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 即将毕业 0~2（仅第一轮以外，分数 ≥ 设置阈值，默认 80） → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底；「抽查 + 即将毕业 + 负分」合计不超过卡位一半 | `RoundPlanner.ets:400-660` |
 | 题型 | 5 个词题型；素材不足只在「已启用题型」内降级；全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-11` |
 | 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
 | 每词每日上限 | 3 次练习 / 每天常态 2 轮 | `Score.ets:461, 568` |
@@ -108,6 +108,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 |---|---|
 | `AppStore.get()` / `init(context)` / `persist()` | 单例、启动装配、强制落盘 |
 | `AppStore.beginDay(userId)` | 幂等日初始化：音标天数结算 + 定当天音标集合 + 建池 |
+| `AppStore.updateQuizPoints(type, value)` | 设置题型单次分值（1–99），写 `app_meta.quiz_points` |
 | `LearningStore.startStudy(userId, allowResume)` → `PlanResult` | 开学习轮或恢复快照 |
 | `LearningStore.startPractice(userId)` → `string` | 练刚学完那一轮（种子优先） |
 | `LearningStore.answerChoice(i)` / `answerSpelling(text)` | 作答入口 |

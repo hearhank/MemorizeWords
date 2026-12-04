@@ -629,5 +629,71 @@ export default function queueTest() {
       ensureRoundRows(state, USER, ['done'], [], DAY);
       expect(itemStateOf(state, USER, 'done') === undefined).assertTrue();
     });
+
+    // 第一轮以外：分数超过 80 的词优先回收，分数高的先，每轮最多 2 个；
+    // 高分词不能从「其余按练次升序」那一步挤回来，否则配额形同虚设
+    it('nearing_words_lead_rounds_after_the_first', 0, () => {
+      const state = createEmptyState();
+      const low1 = addItem(state, 'a');
+      low1.graduationScore = 50;
+      const low2 = addItem(state, 'b');
+      low2.graduationScore = 50;
+      const high1 = addItem(state, 'x');
+      high1.graduationScore = 90;
+      const high2 = addItem(state, 'y');
+      high2.graduationScore = 85;
+      const high3 = addItem(state, 'z');
+      high3.graduationScore = 82;
+      const second = buildRound(makeCtx(state, 2));
+      // 分数降序：90 与 85 占前两位
+      expect(second.words[0]).assertEqual('x');
+      expect(second.words[1]).assertEqual('y');
+      // 第三高的 82 不能绕过配额混进来
+      expect(second.words.includes('z')).assertFalse();
+      expect(second.words.length).assertEqual(12);
+    });
+
+    // 第一轮不加「即将毕业」档：高分词和其他词一样按字母序/练次排
+    it('nearing_quota_is_skipped_on_the_first_round', 0, () => {
+      const state = createEmptyState();
+      const low1 = addItem(state, 'a');
+      low1.graduationScore = 50;
+      const high = addItem(state, 'z');
+      high.graduationScore = 95;
+      const first = buildRound(makeCtx(state, 1));
+      // 第一轮不保护：两者都按 key 字母序，a 在 z 前面
+      expect(first.words[0]).assertEqual('a');
+      expect(first.words.includes('z')).assertTrue();
+    });
+
+    // 默认分值下分数只会落在 0/40/80/100，80 必须算「即将毕业」，
+    // 用 > 会把整档漏空
+    it('nearing_includes_exactly_80_points', 0, () => {
+      const state = createEmptyState();
+      const low1 = addItem(state, 'a');
+      low1.graduationScore = 40;
+      const low2 = addItem(state, 'b');
+      low2.graduationScore = 40;
+      const edge = addItem(state, 'z');
+      edge.graduationScore = 80;
+      const second = buildRound(makeCtx(state, 2));
+      expect(second.words[0]).assertEqual('z');
+    });
+
+    // 阈值可调（50–99）：调低到 50 后，60 分与 50 分的词都算即将毕业
+    it('nearing_threshold_follows_the_setting', 0, () => {
+      const state = createEmptyState();
+      state.settings.nearingProgress = 50;
+      const low1 = addItem(state, 'a');
+      low1.graduationScore = 50;
+      const low2 = addItem(state, 'b');
+      low2.graduationScore = 40;
+      const mid = addItem(state, 'c');
+      mid.graduationScore = 60;
+      const second = buildRound(makeCtx(state, 2));
+      // 都达阈值，按分数降序：60 在 50 前面
+      expect(second.words[0]).assertEqual('c');
+      expect(second.words[1]).assertEqual('a');
+    });
   });
 }

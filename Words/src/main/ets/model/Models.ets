@@ -233,7 +233,7 @@ export interface GraduatedWord {
   correctStreak: number;
   correctCount: number;
   wrongStreak: number;
-  // 毕业等级：毕业时 2 级，抽查重新毕业 +1，当天净负 -1，减到 0 退回旧词
+  // 毕业等级：毕业时置 2，此后只减不增（降一级减 1，减到 0 退回旧词）；没有「抽查重新毕业 +1」
   graduateCount?: number;
   // 当日练次：今天在练习里出现过几次（与 ItemState 同一口径）
   dayPracticeDay?: string;
@@ -339,6 +339,8 @@ export interface Settings {
   studyIpaExpanded?: boolean;
   // 学习池容量 = 每轮词数 × 倍率（3–12）
   poolMultiplier?: number;
+  // 「即将毕业」的毕业分阈值（50–99）：达到这个百分比的词组卡时优先回收
+  nearingProgress?: number;
   // 卡位不足时优先补新词还是已毕业词：'new' | 'graduated'
   refillPreference?: string;
   // 打开学习卡时自动发声
@@ -412,13 +414,15 @@ export interface AppState {
   milestones: string[];
   // 24 小时内的应用内消息，过期自动清理
   messages: AppMessage[];
-  // 未完成学习/练习的内容快照（JSON），30 分钟内重新进入沿用同一批内容、进度从头
+  // 未完成学习/练习的内容快照（JSON）：同一自然日内重新进入沿用同一批内容，进度从头
   sessionSnapshot: string;
   quizSnapshot: string;
   // 学完但尚未开始练习的待练内容，避免进程退出后练习换成另一批词
   practiceSnapshot: string;
   // 管理模式里关闭的题型，落库为 app_meta 的逗号分隔字符串
   disabledQuizTypes: string[];
+  // 每个题型的单次分值（1–99），缺省取默认值；落库为 app_meta 的 JSON
+  quizPoints: Record<string, number>;
   // 当天已计数的轮次键（含用户与日期前缀），跨日自动清理
   countedRounds: string[];
 }
@@ -525,6 +529,7 @@ export const REASON_NO_USER = 'no-user';
 export const REASON_NO_LIBRARY = 'no-library';
 export const REASON_ALL_DONE = 'all-done';
 export const REASON_DAY_DONE = 'day-done';
+export const REASON_ROUNDS_DONE = 'rounds-done';
 export const REASON_NO_CARDS = 'no-cards';
 export const REASON_NO_LEARNED = 'no-learned';
 
@@ -542,6 +547,7 @@ export function defaultSettings(): Settings {
     realProgress: false,
     studyIpaExpanded: false,
     poolMultiplier: 10,
+    nearingProgress: 80,
     refillPreference: 'graduated',
     autoSpeakOnCard: true,
     reminderEnabled: false,
@@ -583,7 +589,8 @@ export function copySettings(source: Settings): Settings {
     pinReset: source.pinReset,
     pinDisabled: source.pinDisabled,
     lookupUrl: source.lookupUrl,
-    lookupHosts: source.lookupHosts
+    lookupHosts: source.lookupHosts,
+    nearingProgress: source.nearingProgress
   };
 }
 
@@ -618,6 +625,7 @@ export function createEmptyState(): AppState {
     quizSnapshot: '',
     practiceSnapshot: '',
     disabledQuizTypes: [],
+    quizPoints: {},
     countedRounds: []
   };
 }

@@ -73,7 +73,8 @@ import {
 import { ProgressSpread, RealProgress, WordStatusCounts, pendingProgressSpread, realProgressOf, statusCountsOf,
   weakCount } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemePracticeCountToday, phonemeStateOf } from '../logic/PhonemePlan';
-import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday } from '../logic/Score';
+import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday,
+  quizPointsOf } from '../logic/Score';
 
 export type ImportReport = LibraryImportReport;
 
@@ -708,6 +709,15 @@ export class AppStore implements StoreHost, ReminderContext {
   // 管理模式隐藏/恢复题型
   async updateDisabledQuizTypes(types: string[]): Promise<void> {
     return this.userStore.updateDisabledQuizTypes(types);
+  }
+
+  // 题型单次分值（1–99）；未设置时用默认值
+  async updateQuizPoints(type: string, value: number): Promise<void> {
+    return this.userStore.updateQuizPoints(type, value);
+  }
+
+  quizPointsFor(type: string): number {
+    return quizPointsOf(this.state, type);
   }
 
   recallSecondsFor(userId: string): number {

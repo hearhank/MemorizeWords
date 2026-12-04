@@ -14,6 +14,7 @@ import {
   REASON_NONE,
   REASON_NO_CARDS,
   REASON_NO_LEARNED,
+  REASON_ROUNDS_DONE,
   RoundLog,
   Session,
   SessionCard,
@@ -64,6 +65,7 @@ import {
   recordRoundOutcome,
   recordFallback,
   resetFallback,
+  quizPointsOf,
   tallyAttempt,
   typeScoreOf
 } from '../../logic/Score';
@@ -209,7 +211,7 @@ export class LearningStore {
     return balancedTypes(pool, counts, count);
   }
 
-  // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新 30 分钟窗口起点
+  // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新快照时间，有效期到当天结束
   private saveStudySnapshot(): void {
     if (this.host.demo) {
       return;
@@ -435,7 +437,7 @@ export class LearningStore {
     return canResumeSnapshot(savedAt, now);
   }
 
-  // 学完那一轮后 30 分钟内再练习：沿用同一批单词与音标，不额外混入弱项词
+  // 学完那一轮后当天内再练习：沿用同一批单词与音标，不额外混入弱项词
   private validPracticeSeed(userId: string): PracticeSeed | null {
     const snapshot = parsePracticeSnapshot(this.host.state.practiceSnapshot);
     if (snapshot === null) {
@@ -505,7 +507,7 @@ export class LearningStore {
     return REASON_NONE;
   }
 
-  // 弱项：整轮做砸过且进度不到 50% 的词，失败轮次多的优先
+  // 弱项：毕业分为负的词，失败轮次多的优先
   private weakWordKeysOf(userId: string, limit: number): string[] {
     const keys: string[] = [];
     for (const key of weakWordKeys(this.host.state, userId, this.disabledTypes(), limit, todayKey())) {
@@ -517,7 +519,7 @@ export class LearningStore {
     return keys;
   }
 
-  // 弱项学习：整轮做砸过且进度不到 50% 的词，不限制学习次数，也不消耗每日轮次
+  // 弱项学习：毕业分为负的词，不限制学习次数，也不消耗每日轮次
   startWeakStudy(userId: string): number {
     if (this.resumeStudy(userId, 'weak') && this.host.session !== null) {
       return this.host.session.cards.length;
@@ -615,6 +617,10 @@ export class LearningStore {
     const dayState = getDayState(state, userId, day);
     const cfg = dailySettings(state, userId);
     const roundIndex = nextRoundIndex(state, userId, day);
+    // 当日轮次上限：用完就不再开新轮。巩固、弱项学习、列表练习不占轮次，不受此限
+    if (roundIndex > cfg.maxSessionsPerDay) {
+      return { cards: [], reason: REASON_ROUNDS_DONE };
+    }
     const candidates: string[] = includeNew ? newWordCandidates(state, userId) : [];
     const plan = buildRoundPlan(state, userId, now, roundIndex, candidates, this.disabledTypes(),
       dayState.phonemes, undefined, dayState.newIntroduced);
@@ -830,6 +836,11 @@ export class LearningStore {
     if (this.resumeQuiz(userId)) {
       return REASON_NONE;
     }
+    // 当日轮次上限：用完就不再开新轮（与 startRound 同口径）
+    const quizRound = nextRoundIndex(this.host.state, userId, todayKey());
+    if (quizRound > dailySettings(this.host.state, userId).maxSessionsPerDay) {
+      return REASON_ROUNDS_DONE;
+    }
     // 只练本轮学过的词：没有本轮内容就明确告知，不再回退到全库出题
     const recent = this.host.lastStudyWords.slice(0, 10);
     if (recent.length === 0) {
@@ -848,7 +859,7 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
-    this.roundIndex = nextRoundIndex(this.host.state, userId, todayKey());
+    this.roundIndex = quizRound;
     this.roundKind = 'normal';
     this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
       this.roundIndex, this.roundKind);
@@ -951,9 +962,11 @@ export class LearningStore {
     }
     const state = this.host.state;
     const key = item.question.key;
+    const points = quizPointsOf(state, item.question.type);
     const graduated = graduatedOf(state, userId, key);
     if (graduated !== undefined && graduated.graduated === 1) {
-      graduated.graduationScore = nextGraduationScore(graduated.graduationScore, item.question.type, correct);
+      graduated.graduationScore =
+        nextGraduationScore(graduated.graduationScore, item.question.type, correct, points);
       this.host.markGraduatedWordsDirty();
       return;
     }
@@ -961,7 +974,7 @@ export class LearningStore {
     if (row === undefined) {
       return;
     }
-    row.graduationScore = nextGraduationScore(row.graduationScore, item.question.type, correct);
+    row.graduationScore = nextGraduationScore(row.graduationScore, item.question.type, correct, points);
     // 作答过就不再是新词
     row.isNew = 0;
     this.host.markItemStatesDirty();

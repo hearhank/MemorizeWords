@@ -31,7 +31,7 @@
 | **毕业判定** | 五题型各通过 + `pass_days ≥ 3` + 当天净胜（`CONTEXT.md` 旧版、`adr/0005`、`adr/0006`、`adr/0007`） | **分数制**：选择 ±40、拼写 ±60，夹 [−100,100]，`≥100` 毕业 | **P0** |
 | 毕业的兜底 | 无 | 全部已启用题型都 N/A 时也毕业 | P2 |
 | 降级 | 补考再错 / 5 天没成功 / 15 天未毕业，清空题型通过**与学习天数** | 分两种：①毕业词跌到 −100 → **归零** + `graduateCount−1`，减到 0 退回旧词；②断档 5 天/15 天归零重学 | **P0** |
-| 「将毕业」 | 进度 > 90%（`adr/0006`） | `NEARING_SCORE = 60`（分数 ≥ 60） | P1 |
+| 「将毕业」 | 进度 > 90%（`adr/0006`） | 只有常量 `NEARING_SCORE = 60`，**全仓零引用**；首页并无此提示 | P1 |
 | 每日轮次默认 | 3 轮（`adr/0005`）；10 轮（`daily-learning-plan`，已归档）；2–6 可调 | **10**（`wordsPerSession 12` × `maxSessionsPerDay 10`） | P1 |
 | 学习池容量 | 120 = 12 × 10，词与音标共用（`adr/0007`） | 同左 | 一致 |
 | 池填充顺序 | `adr/0007` 7 行池内顺序 | 新词名额 → 补考 → 到期抽查 → 未毕业旧词按难度 → 超名额继续引新词 | 文档偏旧 |
@@ -66,7 +66,7 @@
 |---|---|---|---|---|
 | C1 | 毕业与降级 | 天数制 | 分数制 | **已修**：新增 `docs/adr/0010-score-based-graduation.md`，改写 `CONTEXT.md` 的 Unfinished / Graduated / Demotion |
 | C2 | 每日轮次默认值 | 3 轮（0005） | 10 轮 | **待修**：`adr/0005:23` 需加注记指向现行默认 |
-| C3 | 「将毕业」阈值 | 进度 > 90% | 分数 ≥ 60 | **已注记**（0006 文件头）；正文段落仍留旧口径 |
+| C3 | 「将毕业」阈值 | 进度 > 90% | 常量 60 未接入，功能实际不存在 | **已修**：ADR 0010 §5 改写为「定义了但未接入」；不再声称有该提示 |
 | C4 | 抽卡顺序 | 四代并存 | 第五版 | **部分处理**：现行顺序写进 `implementation-reference.md` §3；0006 头部已加「以 0010 与代码为准」 |
 | C5 | 题型降级 / 说明卡 / 题型均衡 | 无文档 | 已实现 | **部分处理**：写进 `implementation-reference.md` §3；缺一篇专题说明 |
 | C6 | 首页三档与四档口径 | 只说「池内」，未提音标 | 含池内音标 | **部分处理**：`implementation-reference.md` §3 已写明；`TODO.md` 段落仍模糊 |
@@ -90,7 +90,7 @@
 | K4 | `spotBacklog()` 恒返回 0，但 `pendingRecheck` 仍活跃 | 「补考挤占抽查额度」的防线是空的 | P2 | `Graduation.ets:362-365` |
 | K5 | 注释与实现不符：快照「30 分钟」、`graduateCount`「抽查重新毕业 +1」、弱项「进度 < 50%」 | 误导后续维护 | P2 | `Models.ets:236,415`、`LearningStore.ets:256,552` |
 | K6 | `ipa_word_index.json` 无消费者 | 45 KB 白打包 | P1 | 全仓 grep 无引用 |
-| K7 | 死代码/死列：`NEARING_SCORE`、`isTypeEnabled`、`ROUNDS_PER_WORD_PER_DAY`、`pause_new_ratio`、`library.ord` | 维护噪音 | P2 | `Score.ets:46`、`Score.ets:138`、`RowShape.ets:25,53` |
+| K7 | 死代码/死列：`NEARING_SCORE`、`isTypeEnabled`、`ROUNDS_PER_WORD_PER_DAY`、`pause_new_ratio`、`library.ord` | 维护噪音 | P2 | 已在源码处加「pre-dead 无引用」标记，未删除（保留备查） |
 
 ---
 
