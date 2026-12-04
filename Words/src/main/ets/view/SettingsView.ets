@@ -7,8 +7,7 @@ import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
-import { DEGRADE_IDLE_DAYS, DEGRADE_MAX_LEARN_DAYS, GRADUATE_DAYS_MAX, GRADUATE_DAYS_MIN, GRADUATE_DAYS_STEP,
-  SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota, graduateDaysOf } from '../logic/Graduation';
+import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
 import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { ROUNDS_PER_WORD_PER_DAY, WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
@@ -61,7 +60,6 @@ export struct SettingsView {
   @State phonemeEnabled: boolean = true;
   @State phonemesPerDay: number = 3;
   @State spotRatio: number = 20;
-  @State graduateDays: number = 3;
   @State poolMultiplier: number = 10;
   @State refillGraduated: boolean = true;
   @State consolidationMode: string = CONSOLIDATION_FULL;
@@ -297,7 +295,6 @@ export struct SettingsView {
     this.phonemeEnabled = cfg.phonemeEnabled;
     this.phonemesPerDay = cfg.phonemesPerDay;
     this.spotRatio = cfg.spotRatio;
-    this.graduateDays = graduateDaysOf(this.store.state.settings);
     this.poolMultiplier = poolMultiplierOf(this.store.state.settings);
     this.refillGraduated = this.store.state.settings.refillPreference !== 'new';
     this.consolidationMode = cfg.consolidationMode;
@@ -502,9 +499,6 @@ export struct SettingsView {
     if (kind === 'spotRatio') {
       return `${this.spotRatio}%`;
     }
-    if (kind === 'graduateDays') {
-      return `${this.graduateDays}`;
-    }
     if (kind === 'poolMultiplier') {
       return `${this.poolMultiplier}×`;
     }
@@ -563,14 +557,6 @@ export struct SettingsView {
       }
       return;
     }
-    if (kind === 'graduateDays') {
-      const value = this.graduateDays + delta * GRADUATE_DAYS_STEP;
-      if (value >= GRADUATE_DAYS_MIN && value <= GRADUATE_DAYS_MAX) {
-        this.graduateDays = value;
-        this.saveGraduateDays(value);
-      }
-      return;
-    }
     if (kind === 'poolMultiplier') {
       const value = this.poolMultiplier + delta;
       if (value >= POOL_MULTIPLIER_MIN && value <= POOL_MULTIPLIER_MAX) {
@@ -588,14 +574,6 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  // 毕业所需答对天数：全局设置，对所有学习者生效
-  private saveGraduateDays(value: number): void {
-    this.graduateDays = value;
-    const next = this.store.settings();
-    next.graduateDays = value;
-    this.saveSettings(next);
-  }
-
   // 学习池容量倍率：每轮词数 × N
   private savePoolMultiplier(value: number): void {
     this.poolMultiplier = value;
@@ -610,12 +588,6 @@ export struct SettingsView {
     const next = this.store.settings();
     next.refillPreference = enabled ? 'graduated' : 'new';
     this.saveSettings(next);
-  }
-
-  // 毕业天数与退化条件挂钩：断档天数、学习天数上限都是固定规则
-  private graduateHint(): string {
-    return this.t(`${this.graduateDays} winning days to graduate. A day counts when the word wins more rounds than it loses (at most ${ROUNDS_PER_WORD_PER_DAY} rounds a day). ${DEGRADE_IDLE_DAYS} idle days in a row, or ${DEGRADE_MAX_LEARN_DAYS} days without graduating, resets the word.`,
-      `${this.graduateDays} 个净胜日毕业：当天该词胜出的轮次多于失败的轮次算一天（每天最多 ${ROUNDS_PER_WORD_PER_DAY} 轮）。连续 ${DEGRADE_IDLE_DAYS} 天没练或学满 ${DEGRADE_MAX_LEARN_DAYS} 天未毕业会退化为新词。`);
   }
 
   // 把比例换算成实际额度：min(2 × 轮数, ceil(比例 × 每轮词 × 轮数))

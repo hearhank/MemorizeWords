@@ -4,21 +4,6 @@ import { allTypesNA, ensureItemState, graduationScoreOf, graduatedOf, itemStateO
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 毕业需要的答对天数（默认值）：当天答对 +1，连续断档超过宽容天数 -1，同一天只算一次
-export const GRADUATE_STUDY_DAYS: number = 3;
-export const GRADUATE_DAYS_MIN: number = 1;
-export const GRADUATE_DAYS_MAX: number = 10;
-export const GRADUATE_DAYS_STEP: number = 1;
-
-// 毕业天数由用户在设置里调，越界取边界；旧存档读默认值
-export function graduateDaysOf(settings: Settings): number {
-  const value = settings.graduateDays;
-  if (value === undefined) {
-    return GRADUATE_STUDY_DAYS;
-  }
-  return Math.min(GRADUATE_DAYS_MAX, Math.max(GRADUATE_DAYS_MIN, Math.floor(value)));
-}
-
 // 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
 

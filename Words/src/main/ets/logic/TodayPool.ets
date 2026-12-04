@@ -3,7 +3,6 @@ import { normWord } from '../model/Models';
 import { allRequiredPassed, graduationScoreOf, graduatedPracticeCountToday, practiceCountToday,
   requiredTypes, roundScoreOf, scoreProgressOf, wordStatusOf, WORD_STATUS_REVIEW,
   WORD_STATUS_WEAK } from './Score';
-import { graduateDaysOf } from './Graduation';
 import { PHONEME_MAX_SCORE, phonemePracticeCountToday, phonemeStateOf } from './PhonemePlan';
 import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
 
@@ -41,9 +40,7 @@ export interface PoolEntry {
   roundFail: number;
   // 薄弱项：出过错，且进度没到「将毕业」阈值
   weak: boolean;
-  // 未毕业词的进度明细：已成功天数 / 要求天数 / 已达标题型 / 必修题型
-  days: number;
-  requiredDays: number;
+  // 已达标题型 / 必修题型（只做展示，不再决定毕业）
   typesPassed: number;
   typesRequired: number;
 }
@@ -126,7 +123,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_RECHECK,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
         lastAt: lastAt, graduatedAt: 0, progress: 1, score: graduationScoreOf(word), roundFail: 0, weak: false,
-        days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
+        typesPassed: 0, typesRequired: 0
       });
       continue;
     }
@@ -136,7 +133,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
         lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, score: graduationScoreOf(word),
         roundFail: 0, weak: false,
-        days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
+        typesPassed: 0, typesRequired: 0
       });
       continue;
     }
@@ -145,7 +142,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_SPOT,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
         lastAt: lastAt, graduatedAt: 0, progress: 1, score: graduationScoreOf(word), roundFail: 0, weak: false,
-        days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
+        typesPassed: 0, typesRequired: 0
       });
     }
   }
@@ -164,11 +161,10 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       lastAt: current ? current.lastAt : 0,
       graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0, score: 0,
       roundFail: 0, weak: false,
-      days: 0, requiredDays: 0, typesPassed: 0, typesRequired: 0
+      typesPassed: 0, typesRequired: 0
     });
   }
 
-  const requiredDays = graduateDaysOf(state.settings);
   for (const item of state.itemStates) {
     if (item.userId !== userId) {
       continue;
@@ -183,8 +179,6 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       score: graduationScoreOf(item),
       roundFail: roundScoreOf(item).fail,
       weak: weakItemOf(item),
-      days: item.passDays > 0 ? item.passDays : 0,
-      requiredDays: requiredDays,
       typesPassed: passedTypeCount(scores, disabled),
       typesRequired: requiredTypes(scores, disabled).length
     });

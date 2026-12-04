@@ -6,9 +6,6 @@ import { SCORE_MAX, SCORE_MIN, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeSc
 import {
   DEGRADE_IDLE_DAYS,
   DEGRADE_MAX_LEARN_DAYS,
-  GRADUATE_DAYS_MAX,
-  GRADUATE_DAYS_MIN,
-  GRADUATE_STUDY_DAYS,
   SPOT_INTERVAL_MS,
   applyRecheckResult,
   applySpotResult,
@@ -17,7 +14,6 @@ import {
   daysBetweenDays,
   degradeStaleWords,
   downgradeToNewWord,
-  graduateDaysOf,
   settleAndGraduate,
   sortSpotCandidates,
   spotBacklog,
@@ -28,6 +24,8 @@ import {
 const USER = 'u1';
 const DAY = '2026-01-01';
 const DAY_MS = 24 * 60 * 60 * 1000;
+// 断档衰减用的累计学习天数，与毕业判定无关
+const STUDY_DAYS = 3;
 
 function addItem(state: AppState, key: string, passDays: number, createdDay: string = DAY): ItemState {
   const item: ItemState = {
@@ -117,7 +115,7 @@ export default function graduationTest() {
 
     it('study_days_graduates_and_removes_item_state', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      addItem(state, 'cat', STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
       const graduated = syncGraduation(state, USER, 'cat', [], 2000);
       expect(graduated).assertTrue();
@@ -141,28 +139,7 @@ export default function graduationTest() {
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
     });
 
-    // 毕业不再看天数：设置里的 graduateDays 不改变结果
-    it('graduate_days_no_longer_gates', 0, () => {
-      const state = createEmptyState();
-      state.settings.graduateDays = 5;
-      addItem(state, 'cat', 0);
-      passAllTypes(state, 'cat', DAY);
-      expect(syncGraduation(state, USER, 'cat', [], 1000)).assertTrue();
-      expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
-    });
-
-    // 越界值一律钳到边界，旧存档读默认值
-    it('clamps_graduation_days_setting', 0, () => {
-      const state = createEmptyState();
-      state.settings.graduateDays = 99;
-      expect(graduateDaysOf(state.settings)).assertEqual(GRADUATE_DAYS_MAX);
-      state.settings.graduateDays = 0;
-      expect(graduateDaysOf(state.settings)).assertEqual(GRADUATE_DAYS_MIN);
-      state.settings.graduateDays = undefined;
-      expect(graduateDaysOf(state.settings)).assertEqual(GRADUATE_STUDY_DAYS);
-    });
-
-    // 连续断档 DEGRADE_IDLE_DAYS 天就退化为新词
+        // 连续断档 DEGRADE_IDLE_DAYS 天就退化为新词
     it('idle_days_degrade_to_new_word', 0, () => {
       const state = createEmptyState();
       const item = addItem(state, 'cat', 2, '2026-01-01');
@@ -339,7 +316,7 @@ export default function graduationTest() {
     // 题型齐全即毕业，不再要求当天净胜
     it('graduation_ignores_today_outcome', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      addItem(state, 'cat', STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
       expect(syncGraduation(state, USER, 'cat', [], 5000)).assertTrue();
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
@@ -426,7 +403,7 @@ export default function graduationTest() {
     // 毕业要删 item_state：当日练次必须先搬到毕业行，否则刚答对的那一次当场归零
     it('graduation_keeps_today_practice_count', 0, () => {
       const state = createEmptyState();
-      const item = addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      const item = addItem(state, 'cat', STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
       countDailyPractice(item, DAY, 7);
       expect(syncGraduation(state, USER, 'cat', [], 5000)).assertTrue();
@@ -459,7 +436,7 @@ export default function graduationTest() {
 
     it('ignored_type_does_not_block_graduation', 0, () => {
       const state = createEmptyState();
-      const item = addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      const item = addItem(state, 'cat', STUDY_DAYS);
       // 一个题型累计降级 3 次记 N/A（忽略），分数满 100 照样毕业
       for (let i = 0; i < WORD_QUIZ_TYPES.length - 1; i++) {
         addScore(state, 'cat', WORD_QUIZ_TYPES[i], 5, DAY);
@@ -482,7 +459,7 @@ export default function graduationTest() {
 
     it('graduation_keeps_type_scores', 0, () => {
       const state = createEmptyState();
-      addItem(state, 'cat', GRADUATE_STUDY_DAYS);
+      addItem(state, 'cat', STUDY_DAYS);
       let index = 1;
       for (const type of WORD_QUIZ_TYPES) {
         addScore(state, 'cat', type, index, DAY);

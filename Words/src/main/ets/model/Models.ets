@@ -320,8 +320,6 @@ export interface Settings {
   consolidationSize: number;
   // 抽查比例（百分比）：每天抽查额度 = 每轮卡位 × 每天轮数 × 比例，再与单轮上限取小
   spotRatio: number;
-  // 毕业所需答对天数，1–10；默认 3
-  graduateDays?: number;
   uiLanguage: string;
   studyMode: string;
   ipaAccent: string;
@@ -529,7 +527,6 @@ export function defaultSettings(): Settings {
     consolidationMode: 'full',
     consolidationSize: 6,
     spotRatio: 20,
-    graduateDays: 3,
     uiLanguage: 'en',
     studyMode: 'mixed',
     ipaAccent: 'us',
@@ -560,7 +557,6 @@ export function copySettings(source: Settings): Settings {
     consolidationMode: source.consolidationMode,
     consolidationSize: source.consolidationSize,
     spotRatio: source.spotRatio,
-    graduateDays: source.graduateDays,
     uiLanguage: source.uiLanguage,
     studyMode: source.studyMode,
     ipaAccent: source.ipaAccent,
