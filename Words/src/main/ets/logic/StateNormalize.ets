@@ -110,6 +110,12 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.realProgress === undefined) {
       state.settings.realProgress = false;
     }
+    if (state.settings.poolMultiplier === undefined) {
+      state.settings.poolMultiplier = 10;
+    }
+    if (state.settings.refillPreference === undefined) {
+      state.settings.refillPreference = 'graduated';
+    }
     if (state.settings.autoSpeakOnCard === undefined) {
       state.settings.autoSpeakOnCard = true;
     }
@@ -299,6 +305,13 @@ export function normalizeState(raw: AppState): AppState {
     }
     if (word.wrongStreak === undefined) {
       word.wrongStreak = 0;
+    }
+    if (word.graduateCount === undefined) {
+      word.graduateCount = word.graduated === 1 ? 2 : 0;
+    }
+    // 补考机制已取消：旧存档里的挂起标记清零，词自然回到抽查候选
+    if (word.pendingRecheck === 1) {
+      word.pendingRecheck = 0;
     }
   }
   for (const phoneme of state.phonemeStates) {

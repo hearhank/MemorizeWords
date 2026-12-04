@@ -1,5 +1,5 @@
 import { AppState, GraduatedWord, ItemState, Settings } from '../model/Models';
-import { allRequiredPassed, allTypesNA, ensureItemState, graduatedOf, itemStateOf, settleDay, typeScoresOf } from './Score';
+import { allRequiredPassed, allTypesNA, ensureItemState, graduatedOf, itemStateOf, requiredTypes, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -49,7 +49,8 @@ export function ensureGraduated(state: AppState, userId: string, wordKey: string
     errorCount: 0,
     correctStreak: 0,
     correctCount: 0,
-    wrongStreak: 0
+    wrongStreak: 0,
+    graduateCount: 0
   };
   state.graduatedWords.push(created);
   return created;
@@ -85,17 +86,16 @@ export function syncGraduation(
   if (!complete && !allNA) {
     return false;
   }
-  const item = itemStateOf(state, userId, wordKey);
-  const passDays = item ? item.passDays : 0;
   const word = ensureGraduated(state, userId, wordKey);
   if (word.fiveTypesDoneAt === 0) {
     word.fiveTypesDoneAt = now;
   }
-  // 题齐全、天数够、且当天答对多于答错：当场毕业
-  if (passDays >= graduateDaysOf(state.settings) && succeededToday) {
+  // 题齐全且当天练成功：当场毕业，不再要求累计天数
+  if (succeededToday) {
     word.graduated = 1;
     word.graduatedAt = now;
     word.pendingRecheck = 0;
+    word.graduateCount = 2;
     removeItemState(state, userId, wordKey);
     return true;
   }
@@ -103,14 +103,11 @@ export function syncGraduation(
   return false;
 }
 
-// 抽查候选：毕业满 7 天、距上次抽查满 7 天、且没有待补考
+// 抽查候选：毕业满 7 天、距上次抽查满 7 天
 export function spotCandidates(state: AppState, userId: string, now: number): GraduatedWord[] {
   const result: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
     if (word.userId !== userId || word.graduated !== 1) {
-      continue;
-    }
-    if (word.pendingRecheck === 1) {
       continue;
     }
     if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
@@ -124,10 +121,15 @@ export function spotCandidates(state: AppState, userId: string, now: number): Gr
   return result;
 }
 
-// 抽查排序：次数少 → 毕业早 → 上次抽查早
+// 抽查排序：毕业等级低 → 抽查次数少 → 毕业早 → 上次抽查早
 export function sortSpotCandidates(words: GraduatedWord[]): GraduatedWord[] {
   const sorted = words.slice();
   sorted.sort((a: GraduatedWord, b: GraduatedWord) => {
+    const ga = a.graduateCount === undefined ? 2 : a.graduateCount;
+    const gb = b.graduateCount === undefined ? 2 : b.graduateCount;
+    if (ga !== gb) {
+      return ga - gb;
+    }
     if (a.checkCount !== b.checkCount) {
       return a.checkCount - b.checkCount;
     }
@@ -265,7 +267,70 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
     word.correctStreak = 0;
     word.correctCount = 0;
     word.wrongStreak = 0;
+    word.graduateCount = 0;
   }
+}
+
+interface GraduatedDayStat {
+  correct: number;
+  wrong: number;
+  // 当天答对过的题型
+  typesCorrect: string[];
+}
+
+// 毕业词当天的作答统计：结算前扫一次，结算后 day_score 会被清零
+function graduatedDayStats(state: AppState, userId: string, day: string): Map<string, GraduatedDayStat> {
+  const map: Map<string, GraduatedDayStat> = new Map<string, GraduatedDayStat>();
+  for (const row of state.dayScores) {
+    if (row.userId !== userId || row.day !== day || row.settled !== 0 || row.kind !== 'word') {
+      continue;
+    }
+    let stat = map.get(row.itemKey);
+    if (stat === undefined) {
+      stat = { correct: 0, wrong: 0, typesCorrect: [] };
+      map.set(row.itemKey, stat);
+    }
+    stat.correct += row.correct;
+    stat.wrong += row.wrong;
+    if (row.correct > 0 && !stat.typesCorrect.includes(row.type)) {
+      stat.typesCorrect.push(row.type);
+    }
+  }
+  return map;
+}
+
+// 毕业词当天：答错多于答对掉一级，减到 0 退回旧词；
+// 答对多于答错且当天把必选题型都重新答对过，升一级（像重新毕业一次）
+function applyGraduatedLevel(state: AppState, userId: string, wordKey: string,
+  stat: GraduatedDayStat, disabled: string[], now: number): boolean {
+  const word = graduatedOf(state, userId, wordKey);
+  if (word === undefined || word.graduated !== 1) {
+    return false;
+  }
+  const current = word.graduateCount === undefined ? 2 : word.graduateCount;
+  if (stat.wrong > stat.correct) {
+    const next = current - 1;
+    if (next <= 0) {
+      downgradeToNewWord(state, userId, wordKey, now);
+      return true;
+    }
+    word.graduateCount = next;
+    return false;
+  }
+  if (stat.correct > stat.wrong) {
+    const required = requiredTypes(typeScoresOf(state, userId, wordKey), disabled);
+    let allCorrect = required.length > 0;
+    for (const type of required) {
+      if (!stat.typesCorrect.includes(type)) {
+        allCorrect = false;
+        break;
+      }
+    }
+    if (allCorrect) {
+      word.graduateCount = current + 1;
+    }
+  }
+  return false;
 }
 
 // 结算当天未结算的作答，并对涉及的词执行毕业判定。
@@ -286,6 +351,7 @@ export function settleAndGraduate(
       touched.push(row.itemKey);
     }
   }
+  const graduatedStats = graduatedDayStats(state, userId, day);
   const settled = settleDay(state, userId, day);
   // 断档太久或学太久的词先回炉，再判毕业
   const downgraded: string[] = degradeStaleWords(state, userId, day, now);
@@ -296,19 +362,23 @@ export function settleAndGraduate(
       graduated.push(key);
     }
   }
+  // 毕业词等级：当天净负掉一级，重新通过全部题型且净胜升一级。
+  // 本次刚毕业的词不参与，否则毕业当天就会 +1
+  for (const key of graduatedStats.keys()) {
+    if (graduated.includes(key)) {
+      continue;
+    }
+    const stat = graduatedStats.get(key);
+    if (stat !== undefined && applyGraduatedLevel(state, userId, key, stat, disabledTypes, now)) {
+      downgraded.push(key);
+    }
+  }
   return { settled: settled.rows, graduated: graduated, downgraded: downgraded };
 }
 
-// 待补考存量：它也占当日抽查名额，先把欠账算进去
-// 从抽卡模块搬入：它只读 graduation 表，属于毕业域
+// 补考机制已取消：不再有待补考积压占额
 export function spotBacklog(state: AppState, userId: string): number {
-  let count = 0;
-  for (const word of state.graduatedWords) {
-    if (word.userId === userId && word.pendingRecheck === 1) {
-      count += 1;
-    }
-  }
-  return count;
+  return 0;
 }
 
 // 当天已抽查个数：以 last_check_at 是否落在当天为准
@@ -319,7 +389,7 @@ export function checksToday(state: AppState, userId: string, dayStart: number, d
     if (word.userId !== userId) {
       continue;
     }
-    if (word.graduated !== 1 || word.pendingRecheck === 1) {
+    if (word.graduated !== 1) {
       continue;
     }
     if (word.lastCheckAt >= dayStart && word.lastCheckAt < dayEnd) {
@@ -351,15 +421,11 @@ export function applySpotResult(
     return;
   }
   word.checkCount += 1;
-  if (correct) {
-    word.lastCheckAt = now;
-    return;
-  }
-  word.failCount += 1;
-  word.pendingRecheck = 1;
   word.lastCheckType = type;
-  // 排序与当日名额判定需要一个"上次抽查作答"的时间锚；挂补考后不会再进抽查候选
   word.lastCheckAt = now;
+  if (!correct) {
+    word.failCount += 1;
+  }
 }
 
 // 补考作答：答对恢复；答错降级，清空分数与通过记录后重新走毕业流程

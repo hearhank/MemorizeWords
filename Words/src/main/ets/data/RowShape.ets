@@ -161,7 +161,7 @@ export const GRADUATED_WORD_COLUMNS: string[] = [
   'user_id', 'word_key', 'graduated', 'five_types_done_at', 'graduated_at', 'check_count',
   'last_check_at', 'last_check_type', 'pending_recheck', 'fail_count', 'error_count',
   'correct_streak', 'correct_count', 'wrong_streak',
-  'day_practice_day', 'day_practice_count', 'day_practice_mark'
+  'day_practice_day', 'day_practice_count', 'day_practice_mark', 'graduate_count'
 ];
 
 export function graduatedWordRow(g: GraduatedWord): Record<string, string | number> {
@@ -182,7 +182,8 @@ export function graduatedWordRow(g: GraduatedWord): Record<string, string | numb
     'wrong_streak': g.wrongStreak === undefined ? 0 : g.wrongStreak,
     'day_practice_day': g.dayPracticeDay === undefined ? '' : g.dayPracticeDay,
     'day_practice_count': g.dayPracticeCount === undefined ? 0 : g.dayPracticeCount,
-    'day_practice_mark': g.dayPracticeMark === undefined ? -1 : g.dayPracticeMark
+    'day_practice_mark': g.dayPracticeMark === undefined ? -1 : g.dayPracticeMark,
+    'graduate_count': g.graduateCount === undefined ? 0 : g.graduateCount
   };
 }
 

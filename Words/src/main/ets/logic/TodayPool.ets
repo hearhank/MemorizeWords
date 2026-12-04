@@ -1,8 +1,8 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { allRequiredPassed, dayWonOf, practiceCountToday, requiredTypes, roundScoreOf, RoundScore } from './Score';
+import { allRequiredPassed, dayWonOf, graduatedPracticeCountToday, practiceCountToday, requiredTypes, roundScoreOf, RoundScore } from './Score';
 import { graduateDaysOf } from './Graduation';
-import { PHONEME_MAX_SCORE, phonemeStateOf } from './PhonemePlan';
+import { PHONEME_MAX_SCORE, phonemePracticeCountToday, phonemeStateOf } from './PhonemePlan';
 import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
 
 // 池内条目的来源，用于行内标识与排查
@@ -277,10 +277,25 @@ export interface RealProgress {
   covered: number;
   total: number;
   percent: number;
+  // 四圈覆盖率：索引 0..3 依次为当日练过 ≥1 / ≥2 / ≥3 / ≥4 次的项数
+  rings: number[];
 }
 
 export function emptyRealProgress(): RealProgress {
-  return { covered: 0, total: 0, percent: 0 };
+  return { covered: 0, total: 0, percent: 0, rings: [0, 0, 0, 0] };
+}
+
+// 池内一个词今天的练次：未毕业看 item_state，已毕业看毕业表
+export function wordPracticeCountOf(state: AppState, userId: string, wordKey: string, day: string): number {
+  const item = state.itemStates.find((row: ItemState) => row.userId === userId && row.wordKey === wordKey);
+  if (item !== undefined) {
+    return practiceCountToday(item, day);
+  }
+  const word = state.graduatedWords.find((row: GraduatedWord) => row.userId === userId && row.wordKey === wordKey);
+  if (word !== undefined) {
+    return graduatedPracticeCountToday(word, day);
+  }
+  return 0;
 }
 
 // 池内一个词今天是否练过；还没引入的新词自然为 false
@@ -315,19 +330,36 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
   }
   const words = dayState.poolWords === undefined ? [] : dayState.poolWords;
   const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
-  let covered = 0;
+  const counts: number[] = [];
   for (const key of words) {
-    if (wordCoveredToday(state, userId, key, day)) {
-      covered += 1;
-    }
+    counts.push(wordPracticeCountOf(state, userId, key, day));
   }
   for (const symbol of phonemes) {
-    if (phonemeCoveredToday(state, userId, symbol, day)) {
+    counts.push(phonemePracticeCountToday(phonemeStateOf(state, userId, symbol), day));
+  }
+  const total = counts.length;
+  let covered = 0;
+  for (const count of counts) {
+    if (count > 0) {
       covered += 1;
     }
   }
-  const total = words.length + phonemes.length;
-  return { covered: covered, total: total, percent: total === 0 ? 0 : Math.round((covered / total) * 100) };
+  const rings: number[] = [];
+  for (let threshold = 1; threshold <= 4; threshold++) {
+    let reached = 0;
+    for (const count of counts) {
+      if (count >= threshold) {
+        reached += 1;
+      }
+    }
+    rings.push(reached);
+  }
+  return {
+    covered: covered,
+    total: total,
+    percent: total === 0 ? 0 : Math.round((covered / total) * 100),
+    rings: rings
+  };
 }
 
 // 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致

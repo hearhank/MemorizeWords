@@ -367,7 +367,7 @@ export default function schedulerFlowTest() {
       expect(stale).assertFalse();
     });
 
-    it('one_word_flows_through_graduate_spot_recheck_downgrade_and_consolidation', 0, () => {
+    it('one_word_graduates_immediately_then_spot_records_failure', 0, () => {
       const state = createEmptyState();
       addUser(state);
       const now = Date.now();
@@ -385,34 +385,18 @@ export default function schedulerFlowTest() {
       }
       recordRoundOutcome(state, USER, day, 0);
 
-      // 3. 结算：首日通过，pass_days = 1
-      settleAndGraduate(state, USER, day, now);
-      let item = itemStateOf(state, USER, word);
-      expect(item === undefined).assertFalse();
-      if (item) {
-        expect(item.passDays).assertEqual(1);
-      }
-
-      // 4. 再通过三个自然日 → 毕业并删除 item_state
-      if (item) {
-        item.passDays = 3;
-        item.lastPassDay = '2020-01-02';
-        item.roundSuccess = 2;
-      }
-      for (const type of WORD_QUIZ_TYPES) {
-        tallyAttempt(state, USER, day, 'word', word, type, true);
-      }
-      recordRoundOutcome(state, USER, day, 0);
+      // 3. 结算：题型全过即毕业，等级 2，item_state 删除
       const outcome = settleAndGraduate(state, USER, day, now);
       expect(outcome.graduated.includes(word)).assertTrue();
       const grad = graduatedOf(state, USER, word);
       expect(grad === undefined).assertFalse();
       if (grad) {
         expect(grad.graduated).assertEqual(1);
+        expect(grad.graduateCount).assertEqual(2);
       }
       expect(itemStateOf(state, USER, word) === undefined).assertTrue();
 
-      // 5. 抽查答错 → 挂补考并冻结题型（抽查需毕业满 7 天）
+      // 4. 抽查答错：只记失败，不再挂补考
       const spotRow = graduatedOf(state, USER, word);
       if (spotRow) {
         spotRow.graduatedAt = 0;
@@ -421,26 +405,11 @@ export default function schedulerFlowTest() {
       const spotted = graduatedOf(state, USER, word);
       expect(spotted === undefined).assertFalse();
       if (spotted) {
-        expect(spotted.pendingRecheck).assertEqual(1);
+        expect(spotted.pendingRecheck).assertEqual(0);
+        expect(spotted.failCount).assertEqual(1);
       }
 
-      // 6. 补考答错 → 降级：清分数、重建 item_state，check_count 保留
-      applyRecheckResult(state, USER, word, false, now);
-      const downgraded = graduatedOf(state, USER, word);
-      expect(downgraded === undefined).assertFalse();
-      if (downgraded) {
-        expect(downgraded.graduated).assertEqual(0);
-        // 降级把统计一并清零，不再保留抽查历史
-        expect(downgraded.checkCount).assertEqual(0);
-      }
-      const rebuilt = itemStateOf(state, USER, word);
-      expect(rebuilt === undefined).assertFalse();
-      if (rebuilt) {
-        expect(rebuilt.passDays).assertEqual(0);
-        expect(rebuilt.createdDay).assertEqual('');
-      }
-
-      // 7. 第 1 轮结束生成巩固链，两次完成进入 done
+      // 5. 第 1 轮结束生成巩固链，两次完成进入 done
       const chain = startConsolidationAfterRound(state, USER, 1, now,
         [{ kind: ItemKind.WORD, key: word }], true, [], () => 0.5);
       expect(chain === null).assertFalse();

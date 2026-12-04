@@ -9,9 +9,11 @@ const SPREAD_LABELS: string[] = ['0-25', '25-50', '50-75', '75-100'];
 // 短时巩固到点后只写一条消息，靠这个轮询把消息推出来（不写盘就不会有 revision）
 const NOTICE_POLL_MS: number = 30000;
 // 首页三个指标：作为 @Builder 的标识传入，显示值在 builder 内读状态
-const METRIC_LEARNING: string = 'learning';
-const METRIC_NEARING: string = 'nearing';
-const METRIC_SPOT: string = 'spot';
+const METRIC_TODO: string = 'todo';
+const METRIC_REVIEW: string = 'review';
+const METRIC_WEAK: string = 'weak';
+// 首页真实进度四圈：由外到内为当日练过 ≥1 / ≥2 / ≥3 / ≥4 次
+const RING_COLORS: string[] = ['#4F7CFF', '#7A5CFF', '#19B5A5', '#F2994A'];
 
 @Component
 export struct TodayView {
@@ -262,11 +264,6 @@ export struct TodayView {
   }
 
   // 指标：未毕业 / 将毕业 / 待抽查
-  private ungraduated(): number {
-    const user = this.store.activeUser();
-    return user ? this.store.ungraduatedTotal(user.id) : 0;
-  }
-
   private refreshSpread(): void {
     const user = this.store.activeUser();
     this.spread = user ? this.store.progressSpread(user.id) : emptyProgressSpread();
@@ -285,8 +282,13 @@ export struct TodayView {
     return this.realProgress.percent;
   }
 
-  private nearing(): number {
-    return this.spread.nearing;
+  private ringPercent(index: number): number {
+    if (this.realProgress.total <= 0) {
+      return 0;
+    }
+    const rings = this.realProgress.rings;
+    const covered = index < rings.length ? rings[index] : 0;
+    return Math.round((covered / this.realProgress.total) * 100);
   }
 
   private spreadShare(index: number): number {
@@ -309,6 +311,11 @@ export struct TodayView {
     return user ? this.store.reviewPendingTotal(user.id) : 0;
   }
 
+  // 今天还要练的池内项数：池总量减已练
+  private todoCount(): number {
+    return Math.max(0, this.realProgress.total - this.realProgress.covered);
+  }
+
   private weakCount(): number {
     const user = this.store.activeUser();
     return user ? this.store.weakTotal(user.id) : 0;
@@ -324,34 +331,37 @@ export struct TodayView {
   }
 
   private metricValue(kind: string): number {
-    if (kind === METRIC_NEARING) {
-      return this.nearing();
-    }
-    if (kind === METRIC_SPOT) {
+    if (kind === METRIC_REVIEW) {
       return this.reviewPending();
     }
-    return this.ungraduated();
+    if (kind === METRIC_WEAK) {
+      return this.weakCount();
+    }
+    return this.todoCount();
   }
 
   private metricLabel(kind: string): string {
-    if (kind === METRIC_NEARING) {
-      return this.t('Nearly done', '将毕业');
-    }
-    if (kind === METRIC_SPOT) {
+    if (kind === METRIC_REVIEW) {
       return this.t('To review', '待复习');
     }
-    return this.t('Learning', '未毕业');
+    if (kind === METRIC_WEAK) {
+      return this.t('Weak items', '薄弱项');
+    }
+    return this.t('To learn', '待学习');
   }
 
   private metricColor(kind: string): string {
-    if (kind === METRIC_SPOT) {
+    if (kind === METRIC_REVIEW) {
       return this.reviewPending() > 0 ? Palette.primary : Palette.ink;
     }
-    return Palette.ink;
+    if (kind === METRIC_WEAK) {
+      return this.weakCount() > 0 ? Palette.primary : Palette.ink;
+    }
+    return this.todoCount() > 0 ? Palette.primary : Palette.ink;
   }
 
   private openMetric(kind: string): void {
-    if (kind === METRIC_SPOT) {
+    if (kind === METRIC_REVIEW) {
       if (this.reviewPending() > 0) {
         this.onReviewDue();
       } else {
@@ -359,7 +369,15 @@ export struct TodayView {
       }
       return;
     }
-    this.onOpenReport();
+    if (kind === METRIC_WEAK) {
+      if (this.weakCount() > 0) {
+        this.onStartWeakStudy();
+      } else {
+        this.onOpenChart();
+      }
+      return;
+    }
+    this.onStudy();
   }
 
   // 数值、颜色、点击去向都在 builder 内读组件状态：
@@ -520,11 +538,11 @@ export struct TodayView {
             this.spreadChart()
 
             Row() {
-              this.metric(METRIC_LEARNING)
+              this.metric(METRIC_TODO)
               Divider().vertical(true).height(30).color(Palette.line)
-              this.metric(METRIC_NEARING)
+              this.metric(METRIC_REVIEW)
               Divider().vertical(true).height(30).color(Palette.line)
-              this.metric(METRIC_SPOT)
+              this.metric(METRIC_WEAK)
             }
             .width('100%')
             .justifyContent(FlexAlign.Center)
@@ -539,19 +557,31 @@ export struct TodayView {
             Column() {
               if (this.realProgressEnabled() && this.realProgress.total > 0) {
                 Stack() {
-                  Progress({ value: this.realProgressPercent(), total: 100, type: ProgressType.Ring })
+                  Progress({ value: this.ringPercent(0), total: 100, type: ProgressType.Ring })
                     .width(150)
                     .height(150)
-                    .color(Palette.primary)
+                    .color(RING_COLORS[0])
+                    .backgroundColor(Palette.line)
+                    .style({ strokeWidth: 10 })
+                  Progress({ value: this.ringPercent(1), total: 100, type: ProgressType.Ring })
+                    .width(130)
+                    .height(130)
+                    .color(RING_COLORS[1])
+                    .backgroundColor(Palette.line)
+                    .style({ strokeWidth: 10 })
+                  Progress({ value: this.ringPercent(2), total: 100, type: ProgressType.Ring })
+                    .width(110)
+                    .height(110)
+                    .color(RING_COLORS[2])
                     .backgroundColor(Palette.line)
                     .style({ strokeWidth: 10 })
                   Text(`${this.realProgressPercent()}%`)
-                    .fontSize(30)
+                    .fontSize(22)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(Palette.ink)
                 }
                 .width('100%')
-                .height(150)
+                .height(160)
               } else {
                 Text(this.statusTitle())
                   .fontSize(60)

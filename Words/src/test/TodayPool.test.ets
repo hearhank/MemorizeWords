@@ -302,12 +302,21 @@ export default function todayPoolTest() {
       // 记录页/巩固这类不计轮次的练习也只写每日练次，照样计入
       countDailyPractice(second, day, -7);
       expect(realProgressOf(state, USER, day).percent).assertEqual(50);
-      // 音标练过（last_at 落在今天）算一项
-      state.phonemeStates.push(phonemeState('aɪ', 2));
+      // 音标练过（当天练次 ≥1）算一项
+      const sound = phonemeState('aɪ', 2);
+      sound.dayPracticeDay = day;
+      sound.dayPracticeCount = 1;
+      state.phonemeStates.push(sound);
       expect(realProgressOf(state, USER, day).percent).assertEqual(75);
       // 第三个词也练完 → 100%
       countDailyPractice(third, day, 1);
       expect(realProgressOf(state, USER, day).percent).assertEqual(100);
+      // 四圈：first 练了 2 次，其余各 1 次
+      const rings = realProgressOf(state, USER, day).rings;
+      expect(rings[0]).assertEqual(4);
+      expect(rings[1]).assertEqual(1);
+      expect(rings[2]).assertEqual(0);
+      expect(rings[3]).assertEqual(0);
       // 空池子不能除零
       const empty = realProgressOf(createEmptyState(), USER, day);
       expect(empty.total).assertEqual(0);

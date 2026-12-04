@@ -221,6 +221,8 @@ export interface GraduatedWord {
   correctStreak: number;
   correctCount: number;
   wrongStreak: number;
+  // 毕业等级：毕业时 2 级，抽查重新毕业 +1，当天净负 -1，减到 0 退回旧词
+  graduateCount?: number;
   // 当日练次：今天在练习里出现过几次（与 ItemState 同一口径）
   dayPracticeDay?: string;
   dayPracticeCount?: number;
@@ -325,6 +327,10 @@ export interface Settings {
   realProgress?: boolean;
   // 学习卡打开时音标与单词（含短语）默认拆成色块；关闭时点击才打散
   studyIpaExpanded?: boolean;
+  // 学习池容量 = 每轮词数 × 倍率（3–12）
+  poolMultiplier?: number;
+  // 卡位不足时优先补新词还是已毕业词：'new' | 'graduated'
+  refillPreference?: string;
   // 打开学习卡时自动发声
   autoSpeakOnCard: boolean;
   // 每日学习提醒
@@ -527,6 +533,8 @@ export function defaultSettings(): Settings {
     showMeaningCn: false,
     realProgress: false,
     studyIpaExpanded: false,
+    poolMultiplier: 10,
+    refillPreference: 'graduated',
     autoSpeakOnCard: true,
     reminderEnabled: false,
     reminderHour: 19,
@@ -557,6 +565,8 @@ export function copySettings(source: Settings): Settings {
     showMeaningCn: source.showMeaningCn,
     realProgress: source.realProgress === true,
     studyIpaExpanded: source.studyIpaExpanded === true,
+    poolMultiplier: source.poolMultiplier,
+    refillPreference: source.refillPreference,
     autoSpeakOnCard: source.autoSpeakOnCard,
     reminderEnabled: source.reminderEnabled,
     reminderHour: source.reminderHour,

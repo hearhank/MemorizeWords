@@ -9,6 +9,7 @@ import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MI
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
 import { DEGRADE_IDLE_DAYS, DEGRADE_MAX_LEARN_DAYS, GRADUATE_DAYS_MAX, GRADUATE_DAYS_MIN, GRADUATE_DAYS_STEP,
   SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota, graduateDaysOf } from '../logic/Graduation';
+import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
 import { NEARING_PERCENT_DEFAULT, NEARING_PERCENT_MAX, NEARING_PERCENT_MIN, NEARING_PERCENT_STEP } from '../logic/TodayPool';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { ROUNDS_PER_WORD_PER_DAY, WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
@@ -63,6 +64,8 @@ export struct SettingsView {
   @State spotRatio: number = 20;
   @State nearingPercent: number = 85;
   @State graduateDays: number = 3;
+  @State poolMultiplier: number = 10;
+  @State refillGraduated: boolean = true;
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
@@ -299,6 +302,8 @@ export struct SettingsView {
     const percent = this.store.state.settings.nearingPercent;
     this.nearingPercent = percent === undefined ? NEARING_PERCENT_DEFAULT : percent;
     this.graduateDays = graduateDaysOf(this.store.state.settings);
+    this.poolMultiplier = poolMultiplierOf(this.store.state.settings);
+    this.refillGraduated = this.store.state.settings.refillPreference !== 'new';
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
@@ -507,6 +512,9 @@ export struct SettingsView {
     if (kind === 'graduateDays') {
       return `${this.graduateDays}`;
     }
+    if (kind === 'poolMultiplier') {
+      return `${this.poolMultiplier}×`;
+    }
     return `${this.phonemesPerDay}`;
   }
 
@@ -576,6 +584,14 @@ export struct SettingsView {
         this.graduateDays = value;
         this.saveGraduateDays(value);
       }
+      return;
+    }
+    if (kind === 'poolMultiplier') {
+      const value = this.poolMultiplier + delta;
+      if (value >= POOL_MULTIPLIER_MIN && value <= POOL_MULTIPLIER_MAX) {
+        this.poolMultiplier = value;
+        this.savePoolMultiplier(value);
+      }
     }
   }
 
@@ -600,6 +616,22 @@ export struct SettingsView {
     this.graduateDays = value;
     const next = this.store.settings();
     next.graduateDays = value;
+    this.saveSettings(next);
+  }
+
+  // 学习池容量倍率：每轮词数 × N
+  private savePoolMultiplier(value: number): void {
+    this.poolMultiplier = value;
+    const next = this.store.settings();
+    next.poolMultiplier = value;
+    this.saveSettings(next);
+  }
+
+  // 卡位不足时优先补已毕业词（开）还是新词（关）
+  private setRefillGraduated(enabled: boolean): void {
+    this.refillGraduated = enabled;
+    const next = this.store.settings();
+    next.refillPreference = enabled ? 'graduated' : 'new';
     this.saveSettings(next);
   }
 
@@ -1390,13 +1422,28 @@ export struct SettingsView {
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Spot-check ratio', '抽查比例') })
             this.stepper(this.t('Share of cards to check', '抽查占比'), 'spotRatio')
-            this.stepper(this.t('Correct days to graduate', '毕业所需答对天数'), 'graduateDays')
+            this.stepper(this.t('Daily pool size', '每日学习池容量'), 'poolMultiplier')
             this.stepper(this.t('Nearly-done threshold', '待毕业阈值'), 'nearing')
-            Text(this.graduateHint())
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .lineHeight(16)
-              .width('100%')
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Refill with graduated words first', '补位优先用已毕业词'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off: new words get the free slots first.', '关闭时优先补新词。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.refillGraduated })
+                .onChange((isOn: boolean) => {
+                  this.setRefillGraduated(isOn);
+                })
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
             Text(this.spotQuotaHint())
               .fontSize(11)
               .fontColor(Palette.sub)

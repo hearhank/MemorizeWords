@@ -1,4 +1,4 @@
-import { AppState, GraduatedWord, ItemState, PhonemeState, TypeScore } from '../model/Models';
+import { AppState, GraduatedWord, ItemState, PhonemeState, Settings, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf, getDayState, newWordCandidates } from './Scheduler';
 import { DAILY_PRACTICE_LIMIT, ROUNDS_PER_WORD_PER_DAY, dayRoundsOf, graduatedOf, itemStateOf,
   practiceCountToday, requiredTypes } from './Score';
@@ -21,9 +21,23 @@ const MISSED_FIRST_PER_ROUND: number = 2;
 // 抽卡（轮次组卡）的唯一实现。入口是 buildRoundPlan，内部按固定顺序组卡。
 // 这里只读 state、不写 state：show_count / last_at 由调用方在计数确认后写。
 
-// 可用学习池总量：每轮词数的 10 倍
-export function learningPoolSize(wordsPerSession: number): number {
-  return Math.max(1, Math.floor(wordsPerSession)) * 10;
+// 池容量倍率：每轮词数 × 倍率，默认 10，可调 3–12
+export const POOL_MULTIPLIER_MIN: number = 3;
+export const POOL_MULTIPLIER_MAX: number = 12;
+export const POOL_MULTIPLIER_DEFAULT: number = 10;
+
+export function poolMultiplierOf(settings: Settings): number {
+  const value = settings.poolMultiplier;
+  if (value === undefined) {
+    return POOL_MULTIPLIER_DEFAULT;
+  }
+  return Math.min(POOL_MULTIPLIER_MAX, Math.max(POOL_MULTIPLIER_MIN, Math.floor(value)));
+}
+
+// 可用学习池总量：每轮词数 × 倍率
+export function learningPoolSize(wordsPerSession: number,
+  multiplier: number = POOL_MULTIPLIER_DEFAULT): number {
+  return Math.max(1, Math.floor(wordsPerSession)) * Math.max(1, Math.floor(multiplier));
 }
 
 // 一轮的输入：调用方负责日期边界、用户设置与候选新词
@@ -252,7 +266,7 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   const phonemes = cfg.phonemeEnabled
     ? dayState.phonemes.slice(0, Math.max(0, Math.floor(cfg.phonemesPerDay)))
     : [];
-  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession) - phonemes.length);
+  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOf(state.settings)) - phonemes.length);
   const frozen = frozenKeys(state);
   const picked: string[] = [];
   const seen: Set<string> = new Set<string>();
@@ -553,7 +567,10 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   // 6. 已毕业词随机补位，保证每轮卡位数。
   // 仍符合抽查条件的词不参与补位：它们该由抽查段按额度抽，
   // 混进补位会变成事实上的抽查，绕过 7 天闸门与当日额度。
-  if (words.length < wordSlots) {
+  const fillWithGraduated = (): void => {
+    if (words.length >= wordSlots) {
+      return;
+    }
     const graduated: GraduatedWord[] = [];
     for (const word of state.graduatedWords) {
       if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey) &&
@@ -567,6 +584,10 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       }
       pushUnique(words, word.wordKey, wordSlots);
     }
+  };
+  const graduatedFirst = state.settings.refillPreference !== 'new';
+  if (graduatedFirst) {
+    fillWithGraduated();
   }
 
   // 7. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容。
@@ -594,6 +615,10 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       words.push(pool[index % pool.length]);
       index += 1;
     }
+  }
+  // 优先补新词时，已毕业词放到最后才用来补位
+  if (!graduatedFirst) {
+    fillWithGraduated();
   }
   return {
     words: words,

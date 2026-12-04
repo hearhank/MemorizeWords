@@ -545,24 +545,15 @@ export default function queueTest() {
       expect(plan.phonemes[0]).assertEqual('iː');
     });
 
-    it('spot_backlog_eats_the_daily_quota', 0, () => {
-      const build = (backlog: number): string[] => {
-        const state = createEmptyState();
-        // 列表不低于下限（60），抽查才受当日额度约束；也避免毕业词补位干扰断言
-        for (let i = 0; i < 60; i++) {
-          addItem(state, `w${i}`);
-        }
-        for (let i = 0; i < backlog; i++) {
-          addGraduated(state, `r${i}`, 1, NOW - 30 * DAY_MS, NOW - 40 * DAY_MS, 1);
-        }
-        addGraduated(state, 'due', 1, NOW - 30 * DAY_MS, 0, 0);
-        return buildRound(makeCtx(state, 1)).words;
-      };
-      // 额度 = dailySpotQuota(12, 3) = 6：没有欠账时能抽到 due
-      expect(build(0).includes('due')).assertTrue();
+    // 补考机制取消后，待补考不再占抽查额度
+    it('cancelled_rechecks_no_longer_eat_quota', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 60; i++) {
+        addItem(state, `w${i}`);
+      }
+      addGraduated(state, 'due', 1, NOW - 30 * DAY_MS, 0, 0);
+      expect(buildRound(makeCtx(state, 1)).words.includes('due')).assertTrue();
       expect(dailySpotQuota(12, 3)).assertEqual(6);
-      // 待补考占满额度后，当天不再新增抽查
-      expect(build(6).includes('due')).assertFalse();
     });
 
     it('introduced_today_counts_by_created_day_removed', 0, () => {
