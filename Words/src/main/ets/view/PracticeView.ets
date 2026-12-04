@@ -473,7 +473,9 @@ export struct PracticeView {
     }
     this.lockInput();
     this.snapshotAnswer(-1, this.assembledWord());
-    this.store.answerSpelling(this.assembledWord());
+    this.store.answerSpelling(this.assembledWord()).then(() => {
+      this.refreshTodayCount();
+    });
     this.sync();
     this.onChange();
     this.showAnswerLayer();
@@ -580,7 +582,9 @@ export struct PracticeView {
     }
     this.lockInput();
     this.snapshotAnswer(index, '');
-    this.store.answerChoice(index);
+    this.store.answerChoice(index).then(() => {
+      this.refreshTodayCount();
+    });
     this.sync();
     this.onChange();
     this.showAnswerLayer();
@@ -618,7 +622,9 @@ export struct PracticeView {
     }
     this.lockInput();
     this.snapshotAnswer(-1, this.typed);
-    this.store.answerSpelling(this.typed);
+    this.store.answerSpelling(this.typed).then(() => {
+      this.refreshTodayCount();
+    });
     this.sync();
     this.onChange();
     this.showAnswerLayer();

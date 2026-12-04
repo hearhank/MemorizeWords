@@ -327,15 +327,12 @@ export default function graduationTest() {
       expect(item.roundSuccess === undefined ? 0 : item.roundSuccess).assertEqual(1);
     });
 
-    // 天数够了也要当天答对多于答错：否则留到下一个净胜日
-    it('graduation_needs_success_today', 0, () => {
+    // 题型齐全即毕业，不再要求当天净胜
+    it('graduation_ignores_today_outcome', 0, () => {
       const state = createEmptyState();
       addItem(state, 'cat', GRADUATE_STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
-      expect(syncGraduation(state, USER, 'cat', [], 5000, false)).assertFalse();
-      expect(mustGraduated(state, 'cat').graduated).assertEqual(0);
-      expect(itemStateOf(state, USER, 'cat') === undefined).assertFalse();
-      expect(syncGraduation(state, USER, 'cat', [], 5000, true)).assertTrue();
+      expect(syncGraduation(state, USER, 'cat', [], 5000, false)).assertTrue();
       expect(itemStateOf(state, USER, 'cat') === undefined).assertTrue();
     });
 

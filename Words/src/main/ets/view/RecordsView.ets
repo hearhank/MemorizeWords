@@ -747,17 +747,13 @@ export struct RecordsView {
     return `${Math.round(value * 100)}%`;
   }
 
-  // 未毕业词的进度脚注：还差几天、题型还差几个，避免只有条子宽度看不出差多少
+  // 未毕业词的进度脚注：只提示还差几个题型（毕业不再看天数）
   private progressText(entry: PoolEntry): string {
-    if (entry.requiredDays <= 0) {
+    if (entry.typesRequired <= 0 || entry.typesPassed >= entry.typesRequired) {
       return '';
     }
-    const days = this.t(`${entry.days}/${entry.requiredDays} days`, `${entry.days}/${entry.requiredDays} 天`);
-    if (entry.typesRequired > 0 && entry.typesPassed < entry.typesRequired) {
-      return `${days} · ${this.t(`types ${entry.typesPassed}/${entry.typesRequired}`,
-        `题型 ${entry.typesPassed}/${entry.typesRequired}`)}`;
-    }
-    return days;
+    return this.t(`types ${entry.typesPassed}/${entry.typesRequired}`,
+      `题型 ${entry.typesPassed}/${entry.typesRequired}`);
   }
 
   @Builder

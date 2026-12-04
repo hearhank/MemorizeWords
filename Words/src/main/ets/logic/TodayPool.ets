@@ -86,9 +86,9 @@ export function wordProgressOf(item: ItemState | undefined, scores: TypeScore[],
   }
   const days = item && item.passDays > 0 ? item.passDays : 0;
   const credit = dayWon && days < requiredDays ? 0.9 : 0;
+  // 毕业不再看天数：进度只看题型通过率
   const typePart = passed / required.length;
-  const dayPart = Math.min(1, (days + credit) / requiredDays);
-  return Math.floor(clamp01(Math.min(typePart, dayPart)) * 100) / 100;
+  return Math.floor(clamp01(typePart) * 100) / 100;
 }
 
 // 待满日：必修题型全过，只差天数或当日净胜——这类词必须每天出场才能推进

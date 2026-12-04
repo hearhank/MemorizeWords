@@ -26,7 +26,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Front Vowels', type: 'Front Vowels', typeCn: '前元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
 
   // ── 后元音 6 ──
-  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'oor', 'our', 'oar', 'ore', 'ough'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
+  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
   { symbol: 'ʊ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'o', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
   { symbol: 'uː', symbolUs: 'u', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
   { symbol: 'ʌ', group: 'Back Vowels', type: 'Back Vowels', typeCn: '后元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },

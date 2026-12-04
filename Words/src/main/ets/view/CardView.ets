@@ -4,7 +4,7 @@ import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phon
   phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, meaningFor, normWord } from '../model/Models';
-import { userLibraries, findEntry, ipaSourceOf } from '../logic/Scheduler';
+import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { phonemesForWord } from '../logic/PhonemeSplit';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
@@ -416,27 +416,6 @@ export struct CardView {
     return Palette.sub;
   }
 
-  private inLibrary(): boolean {
-    if (this.isLetterCard()) {
-      return false;
-    }
-    const user = this.user();
-    if (!user) {
-      return false;
-    }
-    const key = normWord(this.cardKey);
-    for (const library of userLibraries(this.store.state, user.id)) {
-      for (const unit of library.units) {
-        for (const spelling of unit.words) {
-          if (normWord(spelling) === key) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
-  }
-
   private examples(): SessionCard[] {
     const user = this.user();
     if (!user) {
@@ -568,9 +547,6 @@ export struct CardView {
           Tag({ label: this.t('Letter', '字母'), bg: Palette.surface, fg: Palette.primary })
         } else {
           Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
-        }
-        if (this.inLibrary()) {
-          Tag({ label: this.t('In your library', '已在词库中') })
         }
         Tag({ label: this.practiceLabel() })
         Blank()

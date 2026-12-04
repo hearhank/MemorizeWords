@@ -90,17 +90,13 @@ export function syncGraduation(
   if (word.fiveTypesDoneAt === 0) {
     word.fiveTypesDoneAt = now;
   }
-  // 题齐全且当天练成功：当场毕业，不再要求累计天数
-  if (succeededToday) {
-    word.graduated = 1;
-    word.graduatedAt = now;
-    word.pendingRecheck = 0;
-    word.graduateCount = 2;
-    removeItemState(state, userId, wordKey);
-    return true;
-  }
-  word.graduated = 0;
-  return false;
+  // 题型齐全即毕业：不看天数，也不看当天是否净胜
+  word.graduated = 1;
+  word.graduatedAt = now;
+  word.pendingRecheck = 0;
+  word.graduateCount = 2;
+  removeItemState(state, userId, wordKey);
+  return true;
 }
 
 // 抽查候选：毕业满 7 天、距上次抽查满 7 天
