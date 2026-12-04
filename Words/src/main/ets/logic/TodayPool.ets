@@ -1,6 +1,6 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { allRequiredPassed, NEARING_SCORE, graduationScoreOf, graduatedPracticeCountToday, practiceCountToday,
+import { allRequiredPassed, graduationScoreOf, graduatedPracticeCountToday, practiceCountToday,
   requiredTypes, roundScoreOf, scoreProgressOf, wordStatusOf, WORD_STATUS_REVIEW,
   WORD_STATUS_WEAK } from './Score';
 import { graduateDaysOf } from './Graduation';
@@ -53,21 +53,6 @@ function clamp01(value: number): number {
     return 0;
   }
   return value > 1 ? 1 : value;
-}
-
-// 「将毕业」阈值默认 85%，可在设置页调整（70–95，步长 5）
-export const NEARING_PERCENT_DEFAULT: number = 85;
-export const NEARING_PERCENT_MIN: number = 70;
-export const NEARING_PERCENT_MAX: number = 95;
-export const NEARING_PERCENT_STEP: number = 5;
-
-// 0–1 的阈值：缺省或越界时回落到 85%
-export function nearingThresholdOf(state: AppState): number {
-  const value = state.settings.nearingPercent;
-  if (value === undefined || value < NEARING_PERCENT_MIN || value > NEARING_PERCENT_MAX) {
-    return NEARING_PERCENT_DEFAULT / 100;
-  }
-  return value / 100;
 }
 
 // 毕业进度：直接取分数映射，分数满 100 即 1。负分显示 0。
@@ -229,8 +214,6 @@ export interface ProgressSpread {
   // 四档的待毕业词数，索引 0..3 依次为 0–25 / 25–50 / 50–75 / 75–100
   buckets: number[];
   total: number;
-  // 将毕业：必修题型已全部通过、距毕业只差最后一个自然日
-  nearing: number;
 }
 
 export function emptyProgressSpread(): ProgressSpread {
@@ -238,7 +221,7 @@ export function emptyProgressSpread(): ProgressSpread {
   for (let i = 0; i < PROGRESS_BUCKET_COUNT; i++) {
     buckets.push(0);
   }
-  return { buckets: buckets, total: 0, nearing: 0 };
+  return { buckets: buckets, total: 0 };
 }
 
 // 左闭右开；NaN 与负值归入第一档，超过 1 的脏数据归入最后一档
@@ -359,9 +342,6 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
     const progress = wordProgressOf(item);
     spread.buckets[progressBucketIndex(progress)] += 1;
     spread.total += 1;
-    if (graduationScoreOf(item) >= NEARING_SCORE) {
-      spread.nearing += 1;
-    }
   }
   return spread;
 }

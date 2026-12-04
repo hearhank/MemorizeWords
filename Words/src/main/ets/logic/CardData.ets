@@ -21,7 +21,6 @@ import {
   ungraduatedCount
 } from './Scheduler';
 import { graduatedOf, itemStateOf } from './Score';
-import { pendingProgressSpread } from './TodayPool';
 import { displayIpa } from '../data/PhonemeData';
 
 export const CARD_STATUS_MISSING: string = 'missing';
@@ -142,8 +141,8 @@ export function buildCardSnapshotFor(state: AppState, userId: string, now: numbe
   }
   const counts: number[] = [
     ungraduatedCount(state, user.id),
-    // 与首页同一口径：题型全过且只剩最后一个自然日，不再用旧的「待满日」
-    pendingProgressSpread(state, user.id, state.disabledQuizTypes, todayKey()).nearing,
+    // 将毕业已取消：留 0 占位以维持桌面卡的三段布局
+    0,
     graduated
   ];
 

@@ -507,10 +507,20 @@ export struct TodayView {
           }
         }
         .width('100%')
-        Text(this.t('Learn a little every day, and the words will stay.',
-          '每天学一点，单词就会留下来。'))
-          .fontSize(13)
-          .fontColor(Palette.sub)
+        // 副标题右侧带学习报告入口：不占额外行高
+        Row({ space: 8 }) {
+          Text(this.t('Learn a little every day, and the words will stay.',
+            '每天学一点，单词就会留下来。'))
+            .fontSize(13)
+            .fontColor(Palette.sub)
+            .layoutWeight(1)
+          Text(this.t('Report ›', '学习报告 ›'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+            .onClick(() => this.onOpenReport())
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .alignItems(HorizontalAlign.Start)
       .width('100%')
@@ -599,6 +609,8 @@ export struct TodayView {
             }
             .layoutWeight(1)
             .width('100%')
+            // 给下面那行文字留出一行高度，环形进度在这个区域内垂直居中
+            .padding({ bottom: 22 })
             .justifyContent(FlexAlign.Center)
 
             // 左下角薄弱项入口与短时复习次数，右下角显示轮次

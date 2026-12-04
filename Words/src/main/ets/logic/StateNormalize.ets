@@ -83,10 +83,6 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.spotRatio) {
       state.settings.spotRatio = 20;
     }
-    // 旧存档没有「将毕业」阈值：默认 85%
-    if (!state.settings.nearingPercent) {
-      state.settings.nearingPercent = 85;
-    }
     // 旧存档没有毕业天数：沿用原来的 3 天
     if (!state.settings.graduateDays) {
       state.settings.graduateDays = 3;

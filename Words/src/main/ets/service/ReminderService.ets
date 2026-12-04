@@ -60,9 +60,9 @@ export class ReminderService {
       await store.setReminderId(0);
       return;
     }
-    // 消息条内容带上未毕业与今日待复习数量，不再使用“到期”语义
+    // 消息条内容带上未毕业与今日还没碰的数量，不再使用“到期”语义
     const learning = user ? store.ungraduatedTotal(user.id) : 0;
-    const pendingReview = user ? store.reviewPendingTotal(user.id) : 0;
+    const untouched = user ? store.todoTotal(user.id) : 0;
     const zh = settings.uiLanguage === 'zh';
     const request: reminderAgentManager.ReminderRequestAlarm = {
       reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_ALARM,
@@ -71,8 +71,8 @@ export class ReminderService {
       daysOfWeek: days,
       title: zh ? '该学单词啦' : 'Time to learn your words',
       content: learning > 0
-        ? (zh ? `还有 ${learning} 个词在学，其中 ${pendingReview} 个今天待复习。`
-          : `${learning} words still learning, ${pendingReview} to review today.`)
+        ? (zh ? `还有 ${learning} 个词在学，其中 ${untouched} 个今天还没碰。`
+          : `${learning} words still learning, ${untouched} not touched today.`)
         : (zh ? '完成今天的学习轮次，坚持一点就会记住。'
           : 'Finish today\'s rounds to keep your words.'),
       notificationId: NOTIFICATION_ID,

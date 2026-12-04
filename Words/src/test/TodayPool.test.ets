@@ -539,24 +539,6 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 「将毕业」= 分数 >= 60：再答对一个选择题就能满 100
-    it('nearing_counts_words_ready_to_graduate', 0, () => {
-      const state = createEmptyState();
-      const a = item('a', DAY_START, 0);
-      a.graduationScore = 60;
-      const b = item('b', DAY_START, 0);
-      b.graduationScore = 80;
-      const c = item('c', DAY_START, 0);
-      c.graduationScore = 40;
-      const d = item('d', DAY_START, 0);
-      d.graduationScore = 0;
-      state.itemStates.push(a);
-      state.itemStates.push(b);
-      state.itemStates.push(c);
-      state.itemStates.push(d);
-      expect(pendingProgressSpread(state, USER, []).nearing).assertEqual(2);
-    });
-
     // 三档互斥且穷尽：待学习 + 待复习 + 薄弱 = 全部未毕业词
     it('status_counts_split_ungraduated_words', 0, () => {
       const state = createEmptyState();
@@ -608,7 +590,6 @@ export default function todayPoolTest() {
       state.itemStates.push(other);
       const spread = pendingProgressSpread(state, USER, []);
       expect(spread.total).assertEqual(1);
-      expect(spread.nearing).assertEqual(0);
     });
   });
 }

@@ -650,7 +650,7 @@ export class AppStore implements StoreHost, ReminderContext {
     return weakCount(this.state, userId, this.state.disabledQuizTypes);
   }
 
-  // 今日待复习（旧口径）：旧词里今天还没碰过的数量。提醒文案仍用它
+  // 今日待复习（旧口径）：旧词里今天还没碰过的数量。提醒文案已改用 todoTotal
   reviewPendingTotal(userId: string): number {
     return reviewPendingCount(this.state, userId, Date.now());
   }
@@ -658,6 +658,11 @@ export class AppStore implements StoreHost, ReminderContext {
   // 首页三档：未毕业词的待学习 / 待复习 / 薄弱项
   wordStatusCounts(userId: string): WordStatusCounts {
     return statusCountsOf(this.state, userId, todayKey());
+  }
+
+  // 今天还没碰过的未毕业词（提醒文案用）
+  todoTotal(userId: string): number {
+    return this.wordStatusCounts(userId).todo;
   }
 
   // 音标进度：score 0–5，show_count 表示是否练习过

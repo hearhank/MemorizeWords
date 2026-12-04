@@ -389,7 +389,6 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     consolidationMode: base.consolidationMode,
     consolidationSize: base.consolidationSize,
     spotRatio: base.spotRatio,
-    nearingPercent: base.nearingPercent,
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,

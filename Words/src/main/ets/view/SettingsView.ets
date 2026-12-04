@@ -10,7 +10,6 @@ import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MI
 import { DEGRADE_IDLE_DAYS, DEGRADE_MAX_LEARN_DAYS, GRADUATE_DAYS_MAX, GRADUATE_DAYS_MIN, GRADUATE_DAYS_STEP,
   SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota, graduateDaysOf } from '../logic/Graduation';
 import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
-import { NEARING_PERCENT_DEFAULT, NEARING_PERCENT_MAX, NEARING_PERCENT_MIN, NEARING_PERCENT_STEP } from '../logic/TodayPool';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { ROUNDS_PER_WORD_PER_DAY, WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
@@ -62,7 +61,6 @@ export struct SettingsView {
   @State phonemeEnabled: boolean = true;
   @State phonemesPerDay: number = 3;
   @State spotRatio: number = 20;
-  @State nearingPercent: number = 85;
   @State graduateDays: number = 3;
   @State poolMultiplier: number = 10;
   @State refillGraduated: boolean = true;
@@ -299,8 +297,6 @@ export struct SettingsView {
     this.phonemeEnabled = cfg.phonemeEnabled;
     this.phonemesPerDay = cfg.phonemesPerDay;
     this.spotRatio = cfg.spotRatio;
-    const percent = this.store.state.settings.nearingPercent;
-    this.nearingPercent = percent === undefined ? NEARING_PERCENT_DEFAULT : percent;
     this.graduateDays = graduateDaysOf(this.store.state.settings);
     this.poolMultiplier = poolMultiplierOf(this.store.state.settings);
     this.refillGraduated = this.store.state.settings.refillPreference !== 'new';
@@ -506,9 +502,6 @@ export struct SettingsView {
     if (kind === 'spotRatio') {
       return `${this.spotRatio}%`;
     }
-    if (kind === 'nearing') {
-      return `${this.nearingPercent}%`;
-    }
     if (kind === 'graduateDays') {
       return `${this.graduateDays}`;
     }
@@ -570,14 +563,6 @@ export struct SettingsView {
       }
       return;
     }
-    if (kind === 'nearing') {
-      const value = this.nearingPercent + delta * NEARING_PERCENT_STEP;
-      if (value >= NEARING_PERCENT_MIN && value <= NEARING_PERCENT_MAX) {
-        this.nearingPercent = value;
-        this.saveNearingPercent(value);
-      }
-      return;
-    }
     if (kind === 'graduateDays') {
       const value = this.graduateDays + delta * GRADUATE_DAYS_STEP;
       if (value >= GRADUATE_DAYS_MIN && value <= GRADUATE_DAYS_MAX) {
@@ -600,14 +585,6 @@ export struct SettingsView {
     this.spotRatio = value;
     const next = this.store.settings();
     next.spotRatio = value;
-    this.saveSettings(next);
-  }
-
-  // 「将毕业」阈值：进度超过它才算待满日
-  private saveNearingPercent(value: number): void {
-    this.nearingPercent = value;
-    const next = this.store.settings();
-    next.nearingPercent = value;
     this.saveSettings(next);
   }
 
@@ -1423,7 +1400,6 @@ export struct SettingsView {
             SectionTitle({ title: this.t('Spot-check ratio', '抽查比例') })
             this.stepper(this.t('Share of cards to check', '抽查占比'), 'spotRatio')
             this.stepper(this.t('Daily pool size', '每日学习池容量'), 'poolMultiplier')
-            this.stepper(this.t('Nearly-done threshold', '待毕业阈值'), 'nearing')
             Row({ space: 12 }) {
               Column({ space: 3 }) {
                 Text(this.t('Refill with graduated words first', '补位优先用已毕业词'))
