@@ -419,12 +419,11 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
     return counts;
   }
-  // 三档就是当天池子的划分：池内未引入 = 待学习，已引入 = 按分数分档，
-  // 池内的毕业词（补考 / 抽查）算待复习
+  // 三档只统计「未毕业」的项：池内未引入 = 待学习，已引入 = 按分数分档。
+  // 池里的已毕业词（补考 / 抽查候选）不计入任何一档，否则待复习会把它们也算进去。
   for (const key of pool) {
     const graduated = graduatedOf(state, userId, key);
     if (graduated !== undefined && graduated.graduated === 1) {
-      counts.review += 1;
       continue;
     }
     const item = itemStateOf(state, userId, key);

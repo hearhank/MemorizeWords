@@ -625,6 +625,12 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
+  // 当天毕业的词不再进后续轮次：刚做完一轮就毕业的项已经“交付”了，
+  // 当天又拉回来只会把卡位挤满。历史毕业、进入抽查周期的词照旧参与。
+  const graduatedToday = (word: GraduatedWord): boolean => {
+    return word.graduatedAt > 0 && dayKeyOf(word.graduatedAt) === ctx.day;
+  };
+
   // 7. 已毕业词随机补位，保证每轮卡位数。
   // 仍符合抽查条件的词不参与补位：它们该由抽查段按额度抽，
   // 混进补位会变成事实上的抽查，绕过 7 天闸门与当日额度。
@@ -635,7 +641,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     const graduated: GraduatedWord[] = [];
     for (const word of state.graduatedWords) {
       if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey) &&
-        !spotSet.has(word.wordKey) && !frozen.has(word.wordKey)) {
+        !spotSet.has(word.wordKey) && !frozen.has(word.wordKey) && !graduatedToday(word)) {
         graduated.push(word);
       }
     }
@@ -665,7 +671,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
     for (const word of shuffled(state.graduatedWords, ctx.random)) {
       if (word.userId === ctx.userId && word.graduated === 1 && !words.includes(word.wordKey) &&
-        !frozen.has(word.wordKey)) {
+        !frozen.has(word.wordKey) && !graduatedToday(word)) {
         pool.push(word.wordKey);
       }
     }

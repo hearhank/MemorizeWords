@@ -651,5 +651,22 @@ export default function todayPoolTest() {
       expect(spread.buckets[0]).assertEqual(1);
       expect(spread.buckets[3]).assertEqual(1);
     });
+
+    // 池里的已毕业词（补考/抽查候选）不属于三档：待复习 = 池内未毕业 - 待学习 - 薄弱
+    it('status_counts_skip_graduated_pool_words', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a', 'done'];
+      dayState.poolReady = 1;
+      const answered = item('a', DAY_START + 10, 0);
+      countDailyPractice(answered, day, 1);
+      state.itemStates.push(answered);
+      state.graduatedWords.push(graduated('done', DAY_START, 0, 0, 0));
+      const counts = statusCountsOf(state, USER, day);
+      expect(counts.review).assertEqual(1);
+      expect(counts.todo).assertEqual(0);
+      expect(counts.weak).assertEqual(0);
+    });
   });
 }

@@ -695,5 +695,20 @@ export default function queueTest() {
       expect(second.words[0]).assertEqual('c');
       expect(second.words[1]).assertEqual('a');
     });
+
+    // 当天毕业的词不能再被补位拉回后续轮次；历史毕业（抽查属性）的照旧参与
+    it('words_graduated_today_are_not_refilled', 0, () => {
+      const state = createEmptyState();
+      const todayAt = new Date(2026, 0, 1, 12, 0, 0).getTime();
+      // 池里唯一的未毕业词今天已练满，卡位必然不足，只能靠补位
+      const only = addItem(state, 'a');
+      countDailyPractice(only, DAY, 3);
+      addGraduated(state, 'today', 1, todayAt);
+      addGraduated(state, 'old', 1, NOW);
+      const plan = buildRound(makeCtx(state, 2, ['a', 'today', 'old']));
+      expect(plan.words.includes('today')).assertFalse();
+      expect(plan.words.includes('old')).assertTrue();
+      expect(plan.words.length).assertEqual(12);
+    });
   });
 }
