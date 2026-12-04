@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, ipaFor, normWord, recallSecondsOf, todayKey } from '../model/Models';
+import { ItemKind, ipaAccentOf, ipaFor, normWord, recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
@@ -60,7 +60,6 @@ export struct StudyView {
     return cardTr(this.store, en, zh);
   }
 
-  // 音标跟当前口音走：卡片自带的 ipa 是开卡时的快照，切口音后发音变了而音标不变
   // 音标跟当前口音走：卡片自带的 ipa 是开卡时的快照
   private displayIpa(): string {
     const entry = findEntry(this.store.state, normWord(this.cardKey));
@@ -68,6 +67,17 @@ export struct StudyView {
       return ipaFor(entry, this.store.settings().ipaAccent);
     }
     return this.cardIpa;
+  }
+
+  // 音标注脚：实际显示的是哪一套，由 ipaAccentOf 算，不回退时也是英式
+  private accentLabel(): string {
+    const entry = findEntry(this.store.state, normWord(this.cardKey));
+    if (entry === undefined) {
+      return '';
+    }
+    return ipaAccentOf(entry, this.store.settings().ipaAccent) === 'us'
+      ? this.t('US', '美')
+      : this.t('UK', '英');
   }
 
   // 词条规范结论：待规范 / 已规范，冻结时追加「·冻结」
@@ -522,6 +532,7 @@ export struct StudyView {
               if (this.isWordCard && this.displayIpa().length > 0) {
                 IpaLine({
                   ipa: this.displayIpa(),
+                  accentLabel: this.accentLabel(),
                   expanded: this.expanded,
                   onToggle: (open: boolean) => {
                     this.expanded = open;

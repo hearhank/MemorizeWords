@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { DictEntry, ipaFor } from '../main/ets/model/Models';
+import { DictEntry, ipaAccentOf, ipaFor } from '../main/ets/model/Models';
 import { displayUsIpa, exampleFitsSymbol } from '../main/ets/data/PhonemeData';
 
 function entryOf(ipa: string, ipaUs: string): DictEntry {
@@ -21,6 +21,17 @@ export default function ipaDisplayTest() {
     it('uses_american_ipa', 0, () => {
       expect(ipaFor(entryOf('/ˈbɒstən/', '/ˈbɔːstən/'), 'us')).assertEqual('/ˈbɔːstən/');
       expect(ipaFor(entryOf('/dɒɡ/', '/dɔːɡ/'), 'us')).assertEqual('/dɔːɡ/');
+    });
+
+    // 卡片上的「英 / 美」注脚必须与实际显示的音标同源
+    it('accent_label_follows_the_shown_field', 0, () => {
+      expect(ipaAccentOf(entryOf('/ˈbɒstən/', '/ˈbɔːstən/'), 'us')).assertEqual('us');
+      // 缺美式字段 → 显示的是英式，注脚也得是英式
+      expect(ipaAccentOf(entryOf('/kæt/', ''), 'us')).assertEqual('uk');
+      // 美式字段直接写了拼写（/grandpa/）不可用 → 退回英式
+      expect(ipaAccentOf(entryOf('/ˈgrænpɑː/', '/grandpa/'), 'us')).assertEqual('uk');
+      // 用户选的是英式
+      expect(ipaAccentOf(entryOf('/ˈbɒstən/', '/ˈbɔːstən/'), 'uk')).assertEqual('uk');
     });
 
     it('falls_back_to_british_when_american_is_missing', 0, () => {

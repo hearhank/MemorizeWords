@@ -3,7 +3,7 @@ import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
   phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
-import { ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
+import { ItemKind, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
@@ -523,6 +523,17 @@ export struct PracticeView {
     return displayIpa(raw);
   }
 
+  // 音标注脚：实际显示的是哪一套。查不到词条（回退到题目快照）时不给注脚
+  private accentLabelFor(word: string): string {
+    const entry = findEntry(this.store.state, normWord(word));
+    if (entry === undefined) {
+      return '';
+    }
+    return ipaAccentOf(entry, this.store.settings().ipaAccent) === 'us'
+      ? this.t('US', '美')
+      : this.t('UK', '英');
+  }
+
   private promptPhonemeText(): string {
     return this.qPhoneme.length > 0 ? displayPhoneme(this.qPhoneme) : this.qPrompt;
   }
@@ -910,11 +921,17 @@ export struct PracticeView {
                 .lineHeight(32)
                 .width('100%')
               if (this.displayHint().length > 0) {
-                Text(this.displayHint())
-                  .fontSize(16)
-                  .fontColor(Palette.sub)
-                  .textAlign(TextAlign.Center)
-                  .width('100%')
+                Row({ space: 4 }) {
+                  Text(this.displayHint())
+                    .fontSize(16)
+                    .fontColor(Palette.sub)
+                    .textAlign(TextAlign.Center)
+                  Text(this.accentLabelFor(this.qKey))
+                    .fontSize(10)
+                    .fontColor(Palette.sub)
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.Center)
               }
             }
           }
@@ -1268,11 +1285,17 @@ export struct PracticeView {
             }
 
             if (this.reviewIpaText().length > 0) {
-              Text(this.reviewIpaText())
-                .fontSize(20)
-                .fontColor(Palette.sub)
-                .textAlign(TextAlign.Center)
-                .width('100%')
+              Row({ space: 4 }) {
+                Text(this.reviewIpaText())
+                  .fontSize(20)
+                  .fontColor(Palette.sub)
+                  .textAlign(TextAlign.Center)
+                Text(this.accentLabelFor(this.reviewKey))
+                  .fontSize(10)
+                  .fontColor(Palette.sub)
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
             }
 
             Divider().color(Palette.line)
@@ -1402,6 +1425,10 @@ export struct PracticeView {
         if (this.resultIpa().length > 0) {
           Row() {
             this.ipaLine(this.resultIpa(), 15)
+            Text(this.accentLabelFor(this.resultInfo()))
+              .fontSize(10)
+              .fontColor(Palette.sub)
+              .margin({ left: 4 })
           }
           .width('100%')
           .justifyContent(FlexAlign.Center)

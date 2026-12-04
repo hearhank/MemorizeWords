@@ -5,6 +5,8 @@ import { Palette } from '../common/Ui';
 @Component
 export struct IpaLine {
   @Prop ipa: string = '';
+  // 「英 / 美」注脚：空串不显示。口径由调用方用 ipaAccentOf 算好再传
+  @Prop accentLabel: string = '';
   @Prop expanded: boolean = false;
   onToggle: (expanded: boolean) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
@@ -57,21 +59,35 @@ export struct IpaLine {
               this.mark(segment.text)
             }
           }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+          if (this.accentLabel.length > 0) {
+            Text(this.accentLabel)
+              .fontSize(10)
+              .fontColor(Palette.sub)
+              .margin({ left: 4 })
+          }
         }
         .width('100%')
         .onClick(() => this.onToggle(false))
       } else {
-        Text() {
-          ForEach(this.segments(), (segment: IpaSegment, index: number) => {
-            Span(segment.text)
-              .fontColor(segment.symbol.length > 0 ? phonemeTypeColorFor(segment.symbol) : Palette.sub)
-          }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+        Row({ space: 4 }) {
+          Text() {
+            ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+              Span(segment.text)
+                .fontColor(segment.symbol.length > 0 ? phonemeTypeColorFor(segment.symbol) : Palette.sub)
+            }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+          }
+          .fontSize(20)
+          .textAlign(TextAlign.Center)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.accentLabel.length > 0) {
+            Text(this.accentLabel)
+              .fontSize(10)
+              .fontColor(Palette.sub)
+          }
         }
-        .fontSize(20)
-        .textAlign(TextAlign.Center)
         .width('100%')
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .justifyContent(FlexAlign.Center)
         .onClick(() => this.onToggle(true))
       }
     }

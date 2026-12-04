@@ -80,12 +80,18 @@ export interface DictEntry {
   origin?: string;
 }
 
+// 实际在显示的那套音标：美式字段可用时用美式，否则退回英式。
+// 卡片上的「英 / 美」注脚必须跟这个函数同一个口径，否则会出现标了美式、发的是英式
+export function ipaAccentOf(entry: DictEntry, accent: string): string {
+  if (accent === 'us' && entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs)) {
+    return 'us';
+  }
+  return 'uk';
+}
+
 // accent 为 us 时优先美式音标；美式字段不可用（如直接写了单词拼写）时退回英式
 export function ipaFor(entry: DictEntry, accent: string): string {
-  if (accent === 'us' && entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs)) {
-    return entry.ipaUs;
-  }
-  return entry.ipa;
+  return ipaAccentOf(entry, accent) === 'us' ? entry.ipaUs : entry.ipa;
 }
 
 // 英文释义为空时退回中文释义；都没有时显示 N/A，避免卡片释义空白

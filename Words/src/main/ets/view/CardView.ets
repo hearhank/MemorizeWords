@@ -3,7 +3,7 @@ import { letterEntry } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
   phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
-  ipaFor, meaningFor, normWord } from '../model/Models';
+  ipaFor, ipaAccentOf, meaningFor, normWord } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { phonemesForWord } from '../logic/PhonemeSplit';
 import { graduatedOf, itemStateOf } from '../logic/Score';
@@ -46,6 +46,8 @@ export struct CardView {
   @State activeSpelling: string = '';
   @State onlineIpa: string = '';
   @State onlineIpaUs: string = '';
+  // 在线结果里那行音标实际用的是美式还是英式
+  @State onlineIpaAccent: string = '';
   @State onlinePos: string = '';
   @State onlineMeaning: string = '';
   @State onlineMeaningCn: string = '';
@@ -207,6 +209,7 @@ export struct CardView {
       }
       this.onlineIpa = ipa.length > 0 ? ipa : ipaUs;
       this.onlineIpaUs = ipaUs.length > 0 ? ipaUs : ipa;
+      this.onlineIpaAccent = ipaUs.length > 0 ? 'us' : 'uk';
       this.onlinePos = result.pos;
       this.onlineMeaning = meaning;
       this.onlineMeaningCn = meaningCn;
@@ -598,6 +601,7 @@ export struct CardView {
       if (this.wordIpa().length > 0) {
         IpaLine({
           ipa: this.wordIpa(),
+          accentLabel: this.accentLabel(),
           expanded: this.ipaExpanded,
           onToggle: (expanded: boolean) => {
             this.ipaExpanded = expanded;
@@ -668,11 +672,17 @@ export struct CardView {
               .fontColor(Palette.sub)
               .width('100%')
             if (this.onlineIpaUs.length > 0) {
-              Text(displayIpa(this.onlineIpaUs))
-                .fontSize(16)
-                .fontColor(Palette.sub)
-                .textAlign(TextAlign.Center)
-                .width('100%')
+              Row({ space: 4 }) {
+                Text(displayIpa(this.onlineIpaUs))
+                  .fontSize(16)
+                  .fontColor(Palette.sub)
+                  .textAlign(TextAlign.Center)
+                Text(this.onlineIpaAccent === 'us' ? this.t('US', '美') : this.t('UK', '英'))
+                  .fontSize(10)
+                  .fontColor(Palette.sub)
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
             }
             if (this.onlinePos.length > 0) {
               Text(this.onlinePos)
@@ -944,6 +954,17 @@ export struct CardView {
   private wordIpa(): string {
     const entry = this.entry();
     return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+  }
+
+  // 音标注脚：与 wordIpa 同一口径，美式字段不可用时也是英式
+  private accentLabel(): string {
+    const entry = this.entry();
+    if (!entry) {
+      return '';
+    }
+    return ipaAccentOf(entry, this.store.settings().ipaAccent) === 'us'
+      ? this.t('US', '美')
+      : this.t('UK', '英');
   }
 
   // 编辑词条：有 PIN 保护时先验证，通过后再打开编辑弹窗
