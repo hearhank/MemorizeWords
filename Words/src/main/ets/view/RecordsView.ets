@@ -12,7 +12,8 @@ import {
   POOL_SOURCE_GRAD_TODAY,
   POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
-  POOL_SOURCE_UNFINISHED,
+  POOL_SOURCE_NEW,
+    POOL_SOURCE_UNFINISHED,
   PoolEntry,
   filterByQuery,
   filterEntries,
@@ -390,6 +391,9 @@ export struct RecordsView {
   }
 
   private sourceLabel(source: string): string {
+    if (source === POOL_SOURCE_NEW) {
+      return this.t('New', '新词');
+    }
     if (source === POOL_SOURCE_SPOT) {
       return this.t('Spot', '抽查');
     }

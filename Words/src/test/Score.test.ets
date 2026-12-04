@@ -5,6 +5,8 @@ import {
   WORD_QUIZ_TYPES,
   allRequiredPassed,
   allTypesNA,
+  balancedTypes,
+  dayTypeCounts,
   ensureTypeScore,
   isNA,
   itemStateOf,
@@ -321,6 +323,55 @@ export default function scoreTest() {
       countGraduatedPractice(word, DAY, 8);
       expect(graduatedPracticeCountToday(word, DAY)).assertEqual(2);
       expect(graduatedPracticeCountToday(word, DAY2)).assertEqual(0);
+    });
+
+    it('day_type_counts_aggregates_practiced_types', 0, () => {
+      const state = createEmptyState();
+      state.dayScores.push({ userId: USER, day: DAY, kind: 'word', itemKey: 'cat', type: 'audio',
+        correct: 2, wrong: 1, settled: 0 });
+      state.dayScores.push({ userId: USER, day: DAY, kind: 'word', itemKey: 'dog', type: 'audio',
+        correct: 1, wrong: 0, settled: 0 });
+      state.dayScores.push({ userId: USER, day: DAY, kind: 'word', itemKey: 'cat', type: 'spelling',
+        correct: 0, wrong: 2, settled: 0 });
+      state.dayScores.push({ userId: USER, day: DAY2, kind: 'word', itemKey: 'cat', type: 'meaning',
+        correct: 3, wrong: 0, settled: 0 });
+      const counts = dayTypeCounts(state, USER, DAY, 'word');
+      expect(counts.get('audio')).assertEqual(4);
+      expect(counts.get('spelling')).assertEqual(2);
+      expect(counts.get('meaning') === undefined).assertTrue();
+    });
+
+    it('balanced_types_prefers_the_least_practiced_type', 0, () => {
+      const counts = new Map<string, number>();
+      counts.set('audio', 9);
+      counts.set('meaning', 1);
+      counts.set('spelling', 5);
+      counts.set('listen-spell', 7);
+      counts.set('listen-word', 3);
+      const picked = balancedTypes(WORD_QUIZ_TYPES, counts, 1, () => 0);
+      expect(picked.length).assertEqual(1);
+      expect(picked[0]).assertEqual('meaning');
+    });
+
+    it('balanced_types_spreads_types_across_one_round', 0, () => {
+      const picked = balancedTypes(WORD_QUIZ_TYPES, new Map<string, number>(), WORD_QUIZ_TYPES.length,
+        () => 0);
+      expect(picked.length).assertEqual(WORD_QUIZ_TYPES.length);
+      for (const type of WORD_QUIZ_TYPES) {
+        expect(picked.includes(type)).assertTrue();
+      }
+    });
+
+    it('balanced_types_breaks_ties_randomly', 0, () => {
+      const first = balancedTypes(['audio', 'meaning'], new Map<string, number>(), 1, () => 0);
+      const second = balancedTypes(['audio', 'meaning'], new Map<string, number>(), 1, () => 0.99);
+      expect(first[0]).assertEqual('audio');
+      expect(second[0]).assertEqual('meaning');
+    });
+
+    it('balanced_types_returns_nothing_without_enabled_types', 0, () => {
+      expect(balancedTypes([], new Map<string, number>(), 3).length).assertEqual(0);
+      expect(balancedTypes(['audio'], new Map<string, number>(), 0).length).assertEqual(0);
     });
   });
 }

@@ -5,7 +5,7 @@ import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, ph
   phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { ItemKind, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { graduatedOf, itemStateOf } from '../logic/Score';
+import { graduatedOf, itemStateOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
@@ -28,6 +28,10 @@ export struct PracticeView {
   @State qEmpty: boolean = false;
   @State qKind: string = 'word';
   @State qType: string = '';
+  // 本轮所有已启用题型都凑不出素材时给的说明卡：不计分、不计练习次数
+  @State qUnavailable: boolean = false;
+  @State unavailableMeaning: string = '';
+  @State qScored: number = 0;
   @State qPrompt: string = '';
   @State qHint: string = '';
   @State qKey: string = '';
@@ -197,6 +201,7 @@ export struct PracticeView {
     this.quick = quiz.noRound;
     this.qIndex = Math.min(quiz.index + 1, this.qTotal);
     this.qFirstTry = this.store.quizFirstTryCorrect();
+    this.qScored = this.store.quizScoredTotal();
     const needs = this.store.quizNeedsReviewCards();
     this.qReviewed = needs.length;
     const labels: string[] = [];
@@ -244,6 +249,11 @@ export struct PracticeView {
     const question = quiz.items[quiz.index].question;
     this.qKind = question.kind === ItemKind.PHONEME ? 'phoneme' : 'word';
     this.qType = question.type;
+    this.qUnavailable = question.type === UNAVAILABLE_TYPE;
+    if (this.qUnavailable) {
+      const card = this.store.cardFor(ItemKind.WORD, question.key);
+      this.unavailableMeaning = card ? card.meaning : '';
+    }
     this.qPrompt = question.prompt;
     this.qHint = question.hint;
     this.qKey = question.key;
@@ -714,6 +724,8 @@ export struct PracticeView {
           this.resultView()
         } else if (this.reviewing) {
           this.reviewView()
+        } else if (this.qUnavailable) {
+          this.unavailableView()
         } else {
           this.quizView()
         }
@@ -728,6 +740,88 @@ export struct PracticeView {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+  }
+
+  // 说明卡：这个词本轮一个题都出不了，不静默跳过，告诉用户原因
+  @Builder
+  unavailableView() {
+    Column({ space: 14 }) {
+      Row() {
+        Text(this.t('Practice', '练习'))
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Blank()
+        Text(`${this.qIndex} / ${this.qTotal}`)
+          .fontSize(13)
+          .fontColor(Palette.sub)
+        Text(this.t('  Close', '  关闭'))
+          .fontSize(13)
+          .fontColor(Palette.primary)
+          .onClick(() => this.finish())
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 12, bottom: 4 })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          Column({ space: 10 }) {
+            Text(this.t('Skipped this round', '本轮出不了题'))
+              .fontSize(11)
+              .fontColor(Palette.warning)
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+              .backgroundColor(Palette.warningSoft)
+              .borderRadius(6)
+            Text(this.qPrompt)
+              .fontSize(28)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Palette.ink)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+            if (this.qHint.length > 0) {
+              Row({ space: 4 }) {
+                Text(this.qHint)
+                  .fontSize(16)
+                  .fontColor(Palette.sub)
+                Text(this.accentLabelFor(this.qKey))
+                  .fontSize(10)
+                  .fontColor(Palette.sub)
+              }
+              .justifyContent(FlexAlign.Center)
+              .width('100%')
+            }
+            if (this.unavailableMeaning.length > 0) {
+              Text(this.unavailableMeaning)
+                .fontSize(15)
+                .fontColor(Palette.ink)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+            }
+            Text(this.t('None of your enabled question types have enough material for this word, so it is skipped this round.',
+              '你启用的题型都凑不出这个词的素材，这一轮跳过它。'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          }
+          .width('100%')
+          .padding(24)
+          .backgroundColor(Palette.surface)
+          .borderRadius(22)
+        }
+        .padding({ left: 20, right: 20, top: 10, bottom: 24 })
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+
+      AppButton({
+        label: this.t('Continue', '继续'),
+        onTap: () => this.next(false)
+      })
+        .margin({ left: 20, right: 20, bottom: 20 })
+    }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder
@@ -1475,8 +1569,10 @@ export struct PracticeView {
           : this.roundText())
         .fontSize(13)
         .fontColor(this.demo || this.quick ? Palette.sub : Palette.success)
-      Text(this.t(`${this.qFirstTry} / ${this.qTotal} correct on first try`,
-        `${this.qFirstTry} / ${this.qTotal} 首次答对`))
+      Text(this.qScored > 0
+        ? this.t(`${this.qFirstTry} / ${this.qScored} correct on first try`,
+          `${this.qFirstTry} / ${this.qScored} 首次答对`)
+        : this.t('No questions could be generated', '本轮没能生成任何题目'))
         .fontSize(15)
         .fontColor(Palette.sub)
       if (this.qReviewed > 0) {
@@ -1499,7 +1595,7 @@ export struct PracticeView {
           }, (label: string, index: number) => `${index}_${label}`)
         }
         .width('100%')
-      } else if (this.qTotal > 0) {
+      } else if (this.qScored > 0) {
         Text(this.t('All correct on the first try', '首次全部答对'))
           .fontSize(14)
           .fontColor(Palette.success)

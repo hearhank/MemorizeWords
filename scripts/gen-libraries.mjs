@@ -1,7 +1,10 @@
-// 把系统词库切成 10 个分级词库：PEP 5667 条按课本顺序，其余 ECDICT 补充词按字母序接在后面。
-// 应用同时面向成人与儿童学习者，所以此处有意不做敏感词过滤，全量入库。
+// 按考纲分级把内置词典切成两个分级词库：初中（tag 含 zk）与高中（tag 只含 gk）。
+// 词库只保存拼写引用，释义、音标、词性一律来自系统词典。
+// 库内按词频升序排列（越靠前越常用），每单元约 100 词。
+//
 // 用法：node scripts/gen-libraries.mjs
-// 产物：Words/src/main/resources/rawfile/library_01.json … library_10.json + library_packs.json
+// 产物：rawfile/library_01.json、library_02.json、library_packs.json
+// 旧的多余 library_0N.json 会被删除，避免与索引不一致。
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,25 +12,14 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
-const PEP_FILE = path.join(root, 'dictionary_cleanup', 'pep_dictionary.candidate.json');
-const FULL_FILE = path.join(root, 'Words', 'src', 'main', 'resources', 'rawfile', 'pep_dictionary.json');
+const DICT_FILE = path.join(root, 'Words', 'src', 'main', 'resources', 'rawfile', 'pep_dictionary.json');
 const OUT_DIR = path.join(root, 'Words', 'src', 'main', 'resources', 'rawfile');
 
 const WORDS_PER_UNIT = 100;
-const UNITS_PER_PACK = 10;
-const WORDS_PER_PACK = WORDS_PER_UNIT * UNITS_PER_PACK;
 
-const PACK_NAMES = [
-  ['Level 1 · Basics', '第 1 级 · 入门'],
-  ['Level 2 · Everyday', '第 2 级 · 日常'],
-  ['Level 3 · Building', '第 3 级 · 进阶'],
-  ['Level 4 · Wider', '第 4 级 · 拓展'],
-  ['Level 5 · Deeper', '第 5 级 · 深入'],
-  ['Level 6 · Advanced', '第 6 级 · 高阶'],
-  ['Extra 1', '扩展 1'],
-  ['Extra 2', '扩展 2'],
-  ['Extra 3', '扩展 3'],
-  ['Extra 4', '扩展 4']
+const PACKS = [
+  { id: 'level-01', names: ['Level 1 · Junior High', '第 1 级 · 初中'], match: (tags) => tags.includes('zk') },
+  { id: 'level-02', names: ['Level 2 · Senior High', '第 2 级 · 高中'], match: (tags) => tags.includes('gk') && !tags.includes('zk') }
 ];
 
 function fail(message) {
@@ -35,117 +27,75 @@ function fail(message) {
   process.exit(1);
 }
 
-function key(word) {
-  return word.trim().toLowerCase();
+const dict = JSON.parse(fs.readFileSync(DICT_FILE, 'utf8'));
+if (!Array.isArray(dict) || dict.length === 0) {
+  fail('system dictionary is empty');
 }
 
-const pep = JSON.parse(fs.readFileSync(PEP_FILE, 'utf8'));
-const full = JSON.parse(fs.readFileSync(FULL_FILE, 'utf8'));
-
-if (!Array.isArray(pep) || !Array.isArray(full)) {
-  fail('input json is not an array');
+const tagged = dict.filter((entry) => Array.isArray(entry.tags));
+if (tagged.length !== dict.length) {
+  fail(`BOM: ${dict.length - tagged.length} 条词条没有 tags，词典不是本脚本生成的`);
 }
 
-const pepWords = pep.map((item) => item.word).filter((word) => typeof word === 'string' && word.length > 0);
-const fullWords = full.map((item) => item.word).filter((word) => typeof word === 'string' && word.length > 0);
-
-const pepSeen = new Set();
-for (const word of pepWords) {
-  const id = key(word);
-  if (pepSeen.has(id)) {
-    fail('duplicate spelling inside PEP order: ' + word);
-  }
-  pepSeen.add(id);
-}
-
-const fullSeen = new Set();
-for (const word of fullWords) {
-  const id = key(word);
-  if (fullSeen.has(id)) {
-    fail('duplicate spelling inside system dictionary: ' + word);
-  }
-  fullSeen.add(id);
-}
-
-for (const id of pepSeen) {
-  if (!fullSeen.has(id)) {
-    fail('PEP word missing from system dictionary: ' + id);
-  }
-}
-
-const extras = fullWords.filter((word) => !pepSeen.has(key(word)));
-
-console.log(`PEP ${pepWords.length} 条，系统词库 ${fullWords.length} 条，ECDICT 补充 ${extras.length} 条`);
-
-const pepPacks = Math.floor(pepWords.length / WORDS_PER_PACK);
-const tailPep = pepWords.slice(pepPacks * WORDS_PER_PACK);
-const tailExtra = extras.slice(0, WORDS_PER_PACK - tailPep.length);
-const restExtra = extras.slice(WORDS_PER_PACK - tailPep.length);
-
-console.log(`PEP 占满 ${pepPacks} 个库，第 ${pepPacks + 1} 库 = PEP 尾 ${tailPep.length} + 补充 ${tailExtra.length}`);
-console.log(`补充词剩余 ${restExtra.length} 条`);
-
-const packWords = [];
-for (let i = 0; i < pepPacks; i++) {
-  packWords.push(pepWords.slice(i * WORDS_PER_PACK, (i + 1) * WORDS_PER_PACK));
-}
-packWords.push(tailPep.concat(tailExtra));
-
-if (restExtra.length % WORDS_PER_PACK !== 0) {
-  fail(`remaining ${restExtra.length} words is not a multiple of ${WORDS_PER_PACK}`);
-}
-for (let i = 0; i < restExtra.length; i += WORDS_PER_PACK) {
-  packWords.push(restExtra.slice(i, i + WORDS_PER_PACK));
-}
-
-if (packWords.length !== PACK_NAMES.length) {
-  fail(`pack count ${packWords.length} != ${PACK_NAMES.length}`);
-}
-
-function unitTitleFor(packIndex, slice) {
-  const base = `Unit ${packIndex + 1}`;
-  if (packIndex < pepPacks + 1) {
-    return base;
-  }
-  const first = key(slice[0]).charAt(0);
-  const last = key(slice[slice.length - 1]).charAt(0);
-  return `${base} · ${first}–${last}`;
+function rank(entry) {
+  if (entry.frq > 0) return entry.frq;
+  if (entry.bnc > 0) return entry.bnc + 1000000;
+  return Number.MAX_SAFE_INTEGER;
 }
 
 const index = [];
-const written = new Set();
+const written = [];
+const seen = new Set();
 
-packWords.forEach((words, packIndex) => {
-  const id = `level-${String(packIndex + 1).padStart(2, '0')}`;
-  const names = PACK_NAMES[packIndex];
-  const units = [];
-  for (let u = 0; u < UNITS_PER_PACK; u++) {
-    const slice = words.slice(u * WORDS_PER_UNIT, (u + 1) * WORDS_PER_UNIT);
-    if (slice.length !== WORDS_PER_UNIT) {
-      fail(`${id} unit ${u + 1} has ${slice.length} words`);
-    }
-    units.push({ title: unitTitleFor(u, slice), words: slice });
+PACKS.forEach((pack, packIndex) => {
+  const words = tagged.filter((entry) => pack.match(entry.tags))
+    .sort((a, b) => rank(a) - rank(b) || (a.word.toLowerCase() < b.word.toLowerCase() ? -1 : 1))
+    .map((entry) => entry.word);
+  if (words.length === 0) {
+    fail(`${pack.id} 没有匹配到任何词条`);
   }
-  const pack = { id, nameEn: names[0], nameZh: names[1], units };
-  fs.writeFileSync(path.join(OUT_DIR, `library_${String(packIndex + 1).padStart(2, '0')}.json`),
-    JSON.stringify(pack, null, 1) + '\n', 'utf8');
-
   for (const word of words) {
-    if (written.has(key(word))) {
-      fail(`word appears in two packs: ${word}`);
-    }
-    written.add(key(word));
+    const key = word.toLowerCase();
+    if (seen.has(key)) fail(`word appears in two packs: ${word}`);
+    seen.add(key);
   }
 
-  index.push({ id, nameEn: names[0], nameZh: names[1], units: UNITS_PER_PACK, words: words.length });
-  console.log(`library_${String(packIndex + 1).padStart(2, '0')}.json  ${names[1]}  ${words.length} 词  首词 ${words[0]}  末词 ${words[words.length - 1]}`);
+  const unitCount = Math.max(1, Math.round(words.length / WORDS_PER_UNIT));
+  const size = Math.ceil(words.length / unitCount);
+  const units = [];
+  for (let i = 0; i < words.length; i += size) {
+    units.push({ title: `Unit ${units.length + 1}`, words: words.slice(i, i + size) });
+  }
+
+  const fileName = `library_${String(packIndex + 1).padStart(2, '0')}.json`;
+  const body = { id: pack.id, nameEn: pack.names[0], nameZh: pack.names[1], units };
+  fs.writeFileSync(path.join(OUT_DIR, fileName), JSON.stringify(body, null, 1) + '\n', 'utf8');
+  written.push(fileName);
+
+  index.push({
+    id: pack.id,
+    nameEn: pack.names[0],
+    nameZh: pack.names[1],
+    units: units.length,
+    words: words.length
+  });
+  console.log(`${fileName}  ${pack.names[1]}  ${words.length} 词  ${units.length} 单元  ` +
+    `首词 ${words[0]}  末词 ${words[words.length - 1]}`);
 });
 
-if (written.size !== fullWords.length) {
-  fail(`coverage ${written.size} != ${fullWords.length}`);
+fs.writeFileSync(path.join(OUT_DIR, 'library_packs.json'),
+  JSON.stringify({ packs: index }, null, 1) + '\n', 'utf8');
+
+// 清掉不再使用的旧词库包，否则索引与实际文件对不上
+const stale = fs.readdirSync(OUT_DIR)
+  .filter((name) => /^library_\d+\.json$/.test(name) && !written.includes(name));
+for (const name of stale) {
+  fs.unlinkSync(path.join(OUT_DIR, name));
+  console.log(`removed stale ${name}`);
 }
 
-fs.writeFileSync(path.join(OUT_DIR, 'library_packs.json'), JSON.stringify({ packs: index }, null, 1) + '\n', 'utf8');
-
 const total = index.reduce((sum, item) => sum + item.words, 0);
-console.log(`\n完成：${index.length} 个词库，合计 ${total} 词，覆盖系统词库 ${written.size} / ${fullWords.length}`);
+console.log(`\n完成：${index.length} 个词库，合计 ${total} 词，覆盖系统词典 ${seen.size} / ${dict.length}`);
+if (seen.size !== dict.length) {
+  fail(`coverage ${seen.size} != ${dict.length}，有词条没落进任何词库`);
+}

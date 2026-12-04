@@ -368,11 +368,8 @@ export struct TodayView {
 
   private openMetric(kind: string): void {
     if (kind === METRIC_REVIEW) {
-      if (this.reviewPending() > 0) {
-        this.onReviewDue();
-      } else {
-        this.onOpenChart();
-      }
+      // 待复习直接看学习报告：这里要的是「今天复习了什么」，不是再开一轮
+      this.onOpenReport();
       return;
     }
     if (kind === METRIC_WEAK) {

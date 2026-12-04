@@ -204,7 +204,7 @@ export function demoQuizQuestions(state: AppState, type: string, count: number):
     }
     seen.add(key);
     const question = buildWordQuestionOfType(state, entry, type);
-    if (question.type !== type) {
+    if (question === null || question.type !== type) {
       continue;
     }
     result.push(question);

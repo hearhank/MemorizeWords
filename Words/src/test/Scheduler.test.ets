@@ -26,6 +26,8 @@ import {
   buildQuiz,
   buildSoundQuestion,
   buildWordQuestion,
+  buildWordQuestionOfType,
+  unavailableQuestion,
   completeRound,
   dayKeyOf,
   effectiveSettings,
@@ -45,6 +47,7 @@ import {
   ipaSourceOf
 } from '../main/ets/logic/Scheduler';
 import { wordHasPhoneme } from '../main/ets/logic/PhonemeSplit';
+import { UNAVAILABLE_TYPE } from '../main/ets/logic/Score';
 import { buildPhonemeIndex, clearPhonemeIndex, installPhonemeIndex } from '../main/ets/logic/PhonemeIndex';
 import { wordPieces } from '../main/ets/logic/PhonemeAlign';
 
@@ -648,6 +651,44 @@ export default function schedulerTest() {
       // 旧会话没带链日期时才退回开始时刻的日期
       expect(resolveChainDay(undefined, afterMidnight)).assertEqual(dayKeyOf(afterMidnight));
       expect(resolveChainDay('', afterMidnight)).assertEqual(dayKeyOf(afterMidnight));
+    });
+
+    // 降级只能落在已启用题型里，绝不能越过设置去出关掉的题
+    it('question_fallback_stays_inside_enabled_types', 0, () => {
+      const state = baseState();
+      const entry: DictEntry = {
+        word: 'cat', ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: '', meaningCn: '猫',
+        example: '', builtin: true
+      };
+      // 英文释义为空 → audio 出不了题，只能落到已启用的 meaning
+      const question = buildWordQuestionOfType(state, entry, 'audio', ['meaning', 'spelling']);
+      expect(question !== null).assertTrue();
+      if (question !== null) {
+        expect(question.type).assertEqual('meaning');
+      }
+    });
+
+    it('question_returns_null_when_enabled_types_cannot_build', 0, () => {
+      const state = baseState();
+      const entry: DictEntry = {
+        word: 'zzx', ipa: '', ipaUs: '', pos: '', meaning: '', meaningCn: '无', example: '', builtin: true
+      };
+      // 只启用 audio，而这个词没有英文释义：没有任何可用题型，返回 null
+      expect(buildWordQuestionOfType(state, entry, 'audio', ['audio']) === null).assertTrue();
+    });
+
+    // 出不了题时给的是说明卡，不是某个题型，也不带选项
+    it('unavailable_question_carries_no_options', 0, () => {
+      const state = baseState();
+      const entry: DictEntry = {
+        word: 'zzx', ipa: '/zzx/', ipaUs: '', pos: 'n.', meaning: '', meaningCn: '无',
+        example: '', builtin: true
+      };
+      const question = unavailableQuestion(state, entry);
+      expect(question.type).assertEqual(UNAVAILABLE_TYPE);
+      expect(question.options.length).assertEqual(0);
+      expect(question.correctIndex).assertEqual(-1);
+      expect(question.prompt).assertEqual('zzx');
     });
   });
 }

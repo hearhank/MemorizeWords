@@ -2,73 +2,17 @@
  "packs": [
   {
    "id": "level-01",
-   "nameEn": "Level 1 · Basics",
-   "nameZh": "第 1 级 · 入门",
-   "units": 10,
-   "words": 1000
+   "nameEn": "Level 1 · Junior High",
+   "nameZh": "第 1 级 · 初中",
+   "units": 16,
+   "words": 1603
   },
   {
    "id": "level-02",
-   "nameEn": "Level 2 · Everyday",
-   "nameZh": "第 2 级 · 日常",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-03",
-   "nameEn": "Level 3 · Building",
-   "nameZh": "第 3 级 · 进阶",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-04",
-   "nameEn": "Level 4 · Wider",
-   "nameZh": "第 4 级 · 拓展",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-05",
-   "nameEn": "Level 5 · Deeper",
-   "nameZh": "第 5 级 · 深入",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-06",
-   "nameEn": "Level 6 · Advanced",
-   "nameZh": "第 6 级 · 高阶",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-07",
-   "nameEn": "Extra 1",
-   "nameZh": "扩展 1",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-08",
-   "nameEn": "Extra 2",
-   "nameZh": "扩展 2",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-09",
-   "nameEn": "Extra 3",
-   "nameZh": "扩展 3",
-   "units": 10,
-   "words": 1000
-  },
-  {
-   "id": "level-10",
-   "nameEn": "Extra 4",
-   "nameZh": "扩展 4",
-   "units": 10,
-   "words": 1000
+   "nameEn": "Level 2 · Senior High",
+   "nameZh": "第 2 级 · 高中",
+   "units": 21,
+   "words": 2123
   }
  ]
 }

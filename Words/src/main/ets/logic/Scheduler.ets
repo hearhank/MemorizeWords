@@ -32,7 +32,7 @@ import { frozenKeys } from './SpecMark';
 import { wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
-  WORD_QUIZ_TYPES } from './Score';
+  UNAVAILABLE_TYPE, WORD_QUIZ_TYPES } from './Score';
 import {
   SPOT_RATIO_DEFAULT,
   SPOT_RATIO_MAX,
@@ -855,8 +855,14 @@ function practiceCountOf(state: AppState, key: string): number {
 }
 
 // 按指定题型生成单词练习，选项每次重新洗牌，重试时保持一致题型
-function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): QuizQuestion {
+function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): QuizQuestion | null {
   const key = normWord(entry.word);
+  // 素材不足时返回 null，由 buildWordQuestionOfType 在「已启用题型」里挑下一个，
+  // 不能在这里直接换题型，否则会越过用户在设置里关掉的题型
+  // sound 是音标辩词，只用于音标卡与出题演示，不进题型设置与毕业判定
+  if (!WORD_QUIZ_TYPES.includes(type) && type !== 'sound') {
+    return null;
+  }
   if (type === 'audio') {
     // 选项只用英文释义，避免出现中文；英文释义不足时改用选单词题型
     const correctText = entry.meaning;
@@ -885,7 +891,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
         };
       }
     }
-    return wordQuestionOfType(state, entry, 'meaning');
+    return null;
   }
   if (type === 'meaning') {
     const others = sampleWordDistractors(state.dictionary, key, 3, '');
@@ -935,7 +941,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
         };
       }
     }
-    return wordQuestionOfType(state, entry, 'spelling');
+    return null;
   }
   if (type === 'listen-word') {
     // 听单词发音，从单词选项中选出正确的那个
@@ -962,7 +968,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
         correctIndex: correct
       };
     }
-    return wordQuestionOfType(state, entry, 'meaning');
+    return null;
   }
   if (type === 'listen-spell') {
     // 选项一律按音标分块：每块对应一个音标，不发音字母不挖空
@@ -983,8 +989,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
         maskSymbols: plan.maskSymbols
       };
     }
-    // 生成不了音标填空就不出这道题，避免退回文字输入
-    return wordQuestionOfType(state, entry, 'meaning');
+    // 生成不了音标填空就不出这道题，交给调用方换题型
+    return null;
   }
   const spellIpa = ipaFor(entry, state.settings.ipaAccent);
   const fill = buildPhonemeFillPlan(entry.word, spellIpa, Math.random, practiceCountOf(state, key),
@@ -1003,8 +1009,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       maskSymbols: fill.maskSymbols
     };
   }
-  // 生成不了音标填空就不出这道题，避免退回文字输入
-  return wordQuestionOfType(state, entry, 'meaning');
+  // 生成不了音标填空就不出这道题，交给调用方换题型
+  return null;
 }
 
 export function buildWordQuestion(state: AppState, key: string, typeIndex: number,
@@ -1017,12 +1023,43 @@ export function buildWordQuestion(state: AppState, key: string, typeIndex: numbe
   const pool = allowed.length > 0 ? allowed : WORD_QUIZ_TYPES;
   const size = pool.length;
   const offset = ((typeIndex % size) + size) % size;
-  return wordQuestionOfType(state, entry, pool[offset]);
+  return buildWordQuestionOfType(state, entry, pool[offset], allowed);
 }
 
-// 指定题型的单题生成：返回的 question.type 可能与请求的不同（缺数据时会降级）
-export function buildWordQuestionOfType(state: AppState, entry: DictEntry, type: string): QuizQuestion {
-  return wordQuestionOfType(state, entry, type);
+// 已启用题型全部凑不出素材时的说明卡：不计分、不计练习次数、不进巩固链
+export function unavailableQuestion(state: AppState, entry: DictEntry): QuizQuestion {
+  return {
+    kind: ItemKind.WORD,
+    type: UNAVAILABLE_TYPE,
+    key: normWord(entry.word),
+    prompt: entry.word,
+    hint: ipaFor(entry, state.settings.ipaAccent),
+    options: [],
+    correctIndex: -1
+  };
+}
+
+// 指定题型的单题生成：目标题型凑不出素材时只在 allowed 里换，全都凑不出返回 null。
+// allowed 为空表示不限（旧调用方与测试）
+export function buildWordQuestionOfType(state: AppState, entry: DictEntry, type: string,
+  allowed: string[] = []): QuizQuestion | null {
+  const order: string[] = [];
+  const add = (candidate: string): void => {
+    if (candidate.length > 0 && !order.includes(candidate)) {
+      order.push(candidate);
+    }
+  };
+  add(type);
+  for (const candidate of (allowed.length > 0 ? allowed : WORD_QUIZ_TYPES)) {
+    add(candidate);
+  }
+  for (const candidate of order) {
+    const question = wordQuestionOfType(state, entry, candidate);
+    if (question !== null) {
+      return question;
+    }
+  }
+  return null;
 }
 
 // 音标判定需要拼写：复合词与弱读音节要按词素边界拆开簇
@@ -1288,7 +1325,8 @@ export function rebuildQuestion(state: AppState, userId: string, question: QuizQ
   if (!entry) {
     return question;
   }
-  return wordQuestionOfType(state, entry, question.type);
+  const rebuilt = buildWordQuestionOfType(state, entry, question.type);
+  return rebuilt === null ? question : rebuilt;
 }
 
 export function buildQuizForKeys(state: AppState, userId: string, keys: string[],
@@ -1298,10 +1336,12 @@ export function buildQuizForKeys(state: AppState, userId: string, keys: string[]
   }
   const questions: QuizQuestion[] = [];
   for (let i = 0; i < keys.length; i++) {
-    const question = buildWordQuestion(state, keys[i], i, disabledTypes);
-    if (question) {
-      questions.push(question);
+    const entry = findEntry(state, keys[i]);
+    if (!entry) {
+      continue;
     }
+    const question = buildWordQuestion(state, keys[i], i, disabledTypes);
+    questions.push(question === null ? unavailableQuestion(state, entry) : question);
   }
   return { questions: questions, reason: questions.length > 0 ? REASON_NONE : REASON_NO_LEARNED };
 }

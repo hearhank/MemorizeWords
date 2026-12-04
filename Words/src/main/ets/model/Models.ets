@@ -72,6 +72,8 @@ export interface DictEntry {
   meaningCn: string;
   example: string;
   builtin: boolean;
+  // 考纲分级（zk / gk / zk+gk），随包词典才有，用户自建词条为空
+  level?: string;
   // 未收录的变形词自动挂到的原形（如 studies -> study）；这类派生词条只用于展示，不写入词典
   formOf?: string;
   formEn?: string;

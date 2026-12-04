@@ -1023,6 +1023,11 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.learningStore.quizFirstTryCorrect();
   }
 
+  // 小结准确率分母：出不了题的说明卡不计入
+  quizScoredTotal(): number {
+    return this.learningStore.quizScoredTotal();
+  }
+
   // 首次答错的卡片，用于小结里的需复习列表
   quizNeedsReviewCards(): SessionCard[] {
     return this.learningStore.quizNeedsReviewCards();

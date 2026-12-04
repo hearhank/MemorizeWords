@@ -4,6 +4,10 @@ import { AppState, DayScore, GraduatedWord, ItemState, TypeScore } from '../mode
 // 音标辩词（sound）只用于音标卡，不进单词的题型与毕业判定
 export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'listen-spell', 'listen-word'];
 
+// 占位卡：本轮所有已启用题型都凑不出素材时，给用户一张说明卡，而不是静默少一道题
+// 它不是题型，不计分、不计练习次数、不参与毕业判定
+export const UNAVAILABLE_TYPE: string = 'unavailable';
+
 // ── 毕业分数 ────────────────────────────────────────────────
 // 答对加分、答错扣分，夹在 [SCORE_MIN, SCORE_MAX]。
 // 达到 SCORE_MAX 毕业；跌到 SCORE_MIN 降一级并把分数归零（防止连续降级）。
@@ -400,6 +404,57 @@ export function typeDayTallies(state: AppState, userId: string, day: string, ite
     }
   }
   return out;
+}
+
+// 当天每种题型已经练了多少次（不分词），题型轮换按这个计数做均衡
+export function dayTypeCounts(state: AppState, userId: string, day: string, kind: string): Map<string, number> {
+  const out: Map<string, number> = new Map<string, number>();
+  for (const row of state.dayScores) {
+    if (row.userId !== userId || row.day !== day || row.kind !== kind) {
+      continue;
+    }
+    const used = row.correct + row.wrong;
+    if (used <= 0) {
+      continue;
+    }
+    out.set(row.type, (out.get(row.type) || 0) + used);
+  }
+  return out;
+}
+
+// 一轮的题型分配：练得少的优先，次数相同随机；选中后本地 +1，
+// 保证同一轮里题型也能分散，而不是 12 道题全压在最少的那个上
+// （计数要等作答后才写盘，生成阶段只能靠本地递增模拟）
+export function balancedTypes(allowed: string[], counts: Map<string, number>, count: number,
+  random: () => number = Math.random): string[] {
+  const result: string[] = [];
+  if (allowed.length === 0 || count <= 0) {
+    return result;
+  }
+  const local: Map<string, number> = new Map<string, number>();
+  for (const type of allowed) {
+    local.set(type, counts.get(type) || 0);
+  }
+  for (let i = 0; i < count; i++) {
+    let least = Number.MAX_SAFE_INTEGER;
+    for (const type of allowed) {
+      const value = local.get(type) || 0;
+      if (value < least) {
+        least = value;
+      }
+    }
+    const tied: string[] = [];
+    for (const type of allowed) {
+      if ((local.get(type) || 0) === least) {
+        tied.push(type);
+      }
+    }
+    const index = Math.min(tied.length - 1, Math.max(0, Math.floor(random() * tied.length)));
+    const picked = tied[index];
+    result.push(picked);
+    local.set(picked, (local.get(picked) || 0) + 1);
+  }
+  return result;
 }
 
 // 一轮 = 一次考查：每词每天常态两轮，用完不再进新轮（只做兑底回填）

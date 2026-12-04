@@ -8,6 +8,7 @@ import {
   POOL_GRADUATED,
   POOL_OTHER,
   POOL_SOURCE_GRAD_TODAY,
+  POOL_SOURCE_NEW,
   POOL_SOURCE_PHONEME,
   POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
@@ -555,6 +556,100 @@ export default function todayPoolTest() {
       state.itemStates.push(other);
       const spread = pendingProgressSpread(state, USER, []);
       expect(spread.total).assertEqual(1);
+    });
+
+    // 首页三档是当天池子的划分：池内未引入的也算待学习
+    it('status_counts_cover_the_whole_day_pool', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a', 'b', 'c', 'd'];
+      dayState.poolReady = 1;
+      // a：引入过且今天答过 → 待复习
+      const answered = item('a', DAY_START + 10, 0);
+      countDailyPractice(answered, day, 1);
+      state.itemStates.push(answered);
+      // b：引入过但今天没答 → 待学习
+      state.itemStates.push(item('b', DAY_START + 10, 0));
+      // c：分数为负 → 薄弱项
+      state.itemStates.push(item('c', DAY_START + 10, 0, 0, -40));
+      // d：池内还没引入 → 待学习
+      const counts = statusCountsOf(state, USER, day);
+      expect(counts.todo).assertEqual(2);
+      expect(counts.review).assertEqual(1);
+      expect(counts.weak).assertEqual(1);
+    });
+
+    it('pool_entries_list_unintroduced_pool_words', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a', 'b'];
+      dayState.poolReady = 1;
+      state.itemStates.push(item('a', DAY_START + 10, 0));
+      const entries = poolEntries(state, USER, [], DAY_START, DAY_END, []);
+      expect(entries.length).assertEqual(2);
+      let introduced = 0;
+      let fresh = 0;
+      for (const entry of entries) {
+        if (entry.key === 'a' && entry.source === POOL_SOURCE_UNFINISHED) {
+          introduced += 1;
+        }
+        if (entry.key === 'b' && entry.source === POOL_SOURCE_NEW) {
+          fresh += 1;
+        }
+      }
+      expect(introduced).assertEqual(1);
+      expect(fresh).assertEqual(1);
+    });
+
+    // 池内未引入的词进度就是 0%，必须落在 0–25 档
+    it('spread_counts_untouched_pool_words_as_zero', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a', 'b', 'c', 'd'];
+      dayState.poolReady = 1;
+      // a：已引入但进度 0；b：已引入且进度很高；c、d：未引入
+      state.itemStates.push(item('a', DAY_START + 10, 0));
+      state.itemStates.push(item('b', DAY_START + 10, 0, 0, 90));
+      const spread = pendingProgressSpread(state, USER, [], day);
+      expect(spread.total).assertEqual(4);
+      expect(spread.buckets[0]).assertEqual(3);
+      expect(spread.buckets[3]).assertEqual(1);
+    });
+
+    // 池子容量是「词 + 音标」合起来算的，三档与四档都得把音标算上，
+    // 否则首页数字之和会比记录页少掉当天那几个音标
+    it('status_counts_include_pool_phonemes', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a'];
+      dayState.poolPhonemes = ['aɪ'];
+      dayState.poolReady = 1;
+      const answered = item('a', DAY_START + 10, 0);
+      countDailyPractice(answered, day, 1);
+      state.itemStates.push(answered);
+      const counts = statusCountsOf(state, USER, day);
+      expect(counts.review).assertEqual(1);
+      expect(counts.todo).assertEqual(1);
+      expect(counts.weak).assertEqual(0);
+      expect(counts.todo + counts.review + counts.weak).assertEqual(2);
+    });
+
+    it('spread_includes_pool_phonemes', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a'];
+      dayState.poolPhonemes = ['aɪ'];
+      dayState.poolReady = 1;
+      state.itemStates.push(item('a', DAY_START + 10, 0, 0, 90));
+      const spread = pendingProgressSpread(state, USER, [], day);
+      expect(spread.total).assertEqual(2);
+      expect(spread.buckets[0]).assertEqual(1);
+      expect(spread.buckets[3]).assertEqual(1);
     });
   });
 }

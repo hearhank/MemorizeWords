@@ -58,7 +58,8 @@ export class DictionaryStore {
           meaning: item.meaning ? item.meaning : '',
           meaningCn: item.meaningCn ? item.meaningCn : '',
           example: item.example ? item.example : '',
-          builtin: true
+          builtin: true,
+          level: item.level ? item.level : ''
         });
       }
       return entries;

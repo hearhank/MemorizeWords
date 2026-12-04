@@ -1,7 +1,7 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
-import { allRequiredPassed, graduationScoreOf, graduatedPracticeCountToday, practiceCountToday,
-  requiredTypes, roundScoreOf, scoreProgressOf, wordStatusOf, WORD_STATUS_REVIEW,
+import { allRequiredPassed, graduationScoreOf, graduatedOf, graduatedPracticeCountToday, itemStateOf,
+  practiceCountToday, requiredTypes, roundScoreOf, scoreProgressOf, wordStatusOf, WORD_STATUS_REVIEW,
   WORD_STATUS_WEAK } from './Score';
 import { PHONEME_MAX_SCORE, phonemePracticeCountToday, phonemeStateOf } from './PhonemePlan';
 import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
@@ -11,6 +11,8 @@ export const POOL_SOURCE_UNFINISHED: string = 'unfinished';
 export const POOL_SOURCE_PHONEME: string = 'phoneme';
 export const POOL_SOURCE_SPOT: string = 'spot';
 export const POOL_SOURCE_RECHECK: string = 'recheck';
+// 池子里还没进过学习卡的词：首页三档与记录页都按池子算，它们必须显形
+export const POOL_SOURCE_NEW: string = 'new';
 // 与过滤模式名隔开，避免自动补全误选后静默返回空列表
 export const POOL_SOURCE_GRAD_TODAY: string = 'grad_today';
 
@@ -184,6 +186,18 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     });
   }
 
+  // 当天池子里还没引入的词：学习列表应当就是那个池子的全貌
+  const dayState = getDayState(state, userId, day);
+  const poolWords = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
+  for (const key of poolWords) {
+    push({
+      kind: ItemKind.WORD, key: key, source: POOL_SOURCE_NEW,
+      errorCount: 0, correctCount: 0, lastAt: 0, graduatedAt: 0,
+      progress: 0, score: 0, roundFail: 0, weak: false,
+      typesPassed: 0, typesRequired: requiredTypes([], disabled).length
+    });
+  }
+
   return entries;
 }
 
@@ -326,22 +340,57 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
 }
 
 // 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致
+// 待毕业进度分布：与首页三档同一口径，按当天池子算。
+// 池内还没引入的词进度就是 0%，必须落在 0–25 档，否则「大半没学」在图上完全看不出来。
+// 池内的毕业词（补考 / 抽查）不算待毕业，不参与分布。
 export function pendingProgressSpread(state: AppState, userId: string, disabled: string[],
   day: string = ''): ProgressSpread {
   const spread = emptyProgressSpread();
-  for (const item of state.itemStates) {
-    if (item.userId !== userId) {
+  const targetDay = day.length > 0 ? day : dayKeyOf(Date.now());
+  const dayState = getDayState(state, userId, targetDay);
+  const pool = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
+  // 池子还没建时退回「已引入词」口径，避免整张图空白
+  if (pool.length === 0) {
+    for (const item of state.itemStates) {
+      if (item.userId !== userId) {
+        continue;
+      }
+      const progress = wordProgressOf(item);
+      spread.buckets[progressBucketIndex(progress)] += 1;
+      spread.total += 1;
+    }
+    return spread;
+  }
+  for (const key of pool) {
+    const graduated = graduatedOf(state, userId, key);
+    if (graduated !== undefined && graduated.graduated === 1) {
       continue;
     }
-    const progress = wordProgressOf(item);
+    const item = itemStateOf(state, userId, key);
+    const progress = item === undefined ? 0 : wordProgressOf(item);
     spread.buckets[progressBucketIndex(progress)] += 1;
+    spread.total += 1;
+  }
+  // 音标同样是池子容量的一部分，不进分布的话四档之和会对不上首页三档
+  const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
+  for (const symbol of phonemes) {
+    if (symbol.length === 0) {
+      continue;
+    }
+    const current = phonemeStateOf(state, userId, symbol);
+    const score = current === undefined ? 0 : current.score;
+    if (score >= PHONEME_MAX_SCORE) {
+      continue;
+    }
+    spread.buckets[progressBucketIndex(clamp01(score / PHONEME_MAX_SCORE))] += 1;
     spread.total += 1;
   }
   return spread;
 }
 
-// 未毕业词的三档：当天未答=待学习，已答且分数不为负=待复习，分数为负=薄弱项。
-// 三档互斥且穷尽全部未毕业词；已毕业词不进这三档。
+// 三档：当天未答=待学习，已答且分数不为负=待复习，分数为负=薄弱项。
+// 池子容量是「词 + 音标」合起来算的，所以音标也要计进来，
+// 否则首页三档之和会比记录页少掉当天那几个音标。已毕业（含已掌握音标）不进三档。
 export interface WordStatusCounts {
   todo: number;
   review: number;
@@ -350,14 +399,59 @@ export interface WordStatusCounts {
 
 export function statusCountsOf(state: AppState, userId: string, day: string): WordStatusCounts {
   const counts: WordStatusCounts = { todo: 0, review: 0, weak: 0 };
-  for (const item of state.itemStates) {
-    if (item.userId !== userId) {
+  const dayState = getDayState(state, userId, day);
+  const pool = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
+  // 池子还没建（刚跨天、还没进过学习页）时退回「已引入词」口径，
+  // 否则首页会在建池前显示三个 0
+  if (pool.length === 0) {
+    for (const item of state.itemStates) {
+      if (item.userId !== userId) {
+        continue;
+      }
+      const status = wordStatusOf(item, practiceCountToday(item, day) > 0);
+      if (status === WORD_STATUS_WEAK) {
+        counts.weak += 1;
+      } else if (status === WORD_STATUS_REVIEW) {
+        counts.review += 1;
+      } else {
+        counts.todo += 1;
+      }
+    }
+    return counts;
+  }
+  // 三档就是当天池子的划分：池内未引入 = 待学习，已引入 = 按分数分档，
+  // 池内的毕业词（补考 / 抽查）算待复习
+  for (const key of pool) {
+    const graduated = graduatedOf(state, userId, key);
+    if (graduated !== undefined && graduated.graduated === 1) {
+      counts.review += 1;
+      continue;
+    }
+    const item = itemStateOf(state, userId, key);
+    if (item === undefined) {
+      counts.todo += 1;
       continue;
     }
     const status = wordStatusOf(item, practiceCountToday(item, day) > 0);
     if (status === WORD_STATUS_WEAK) {
       counts.weak += 1;
     } else if (status === WORD_STATUS_REVIEW) {
+      counts.review += 1;
+    } else {
+      counts.todo += 1;
+    }
+  }
+  // 音标与词共用池子容量：今天没练=待学习，练过但未满分=待复习，满分视为已掌握不计
+  const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
+  for (const symbol of phonemes) {
+    if (symbol.length === 0) {
+      continue;
+    }
+    const current = phonemeStateOf(state, userId, symbol);
+    if (current !== undefined && current.score >= PHONEME_MAX_SCORE) {
+      continue;
+    }
+    if (phonemePracticeCountToday(current, day) > 0) {
       counts.review += 1;
     } else {
       counts.todo += 1;

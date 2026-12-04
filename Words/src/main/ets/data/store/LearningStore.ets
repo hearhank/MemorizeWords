@@ -30,7 +30,6 @@ import { buildMixedQuiz } from '../../logic/Records';
 import {
   advanceCursorIfGraduated,
   allUnitsGraduated,
-  buildQuiz,
   buildQuizForKeys,
   buildSoundQuestion,
   buildWordQuestionOfType,
@@ -46,12 +45,16 @@ import {
   rebuildQuestion,
   resolveChainDay,
   startConsolidationAfterRound,
+  unavailableQuestion as unavailableQuestionOf,
   userLibraries
 } from '../../logic/Scheduler';
 import {
+  UNAVAILABLE_TYPE,
   WORD_QUIZ_TYPES,
+  balancedTypes,
   countDailyPractice,
   countGraduatedPractice,
+  dayTypeCounts,
   enabledTypes,
   ensureTypeScore,
   graduatedOf,
@@ -195,18 +198,6 @@ export class LearningStore {
     return best.length > 0 ? best : this.pickRotatingType(state, userId, key, allowed, start);
   }
 
-  // 练习题型：优先用本轮冻结题型；不可用时按可用题型轮换，保证整轮题型分散
-  private practiceType(userId: string, key: string, index: number, allowed: string[]): string {
-    const frozen = index < this.wordTypes.length ? this.wordTypes[index] : '';
-    if (frozen.length > 0 && !this.disabledTypes().includes(frozen)) {
-      return frozen;
-    }
-    if (allowed.length === 0) {
-      return this.typeFor(userId, key);
-    }
-    return this.pickRotatingType(this.host.state, userId, key, allowed, index);
-  }
-
   private typeFor(userId: string, key: string): string {
     const disabled = this.disabledTypes();
     // 补齐题型行：新增题型对旧词也可立即参与出题
@@ -225,13 +216,21 @@ export class LearningStore {
     return allowed.length > 0 ? allowed[0] : 'audio';
   }
 
-  // 按冻结题型生成题目；素材不足触发降级时累计 fallback_count
+  // 按冻结题型生成题目；素材不足触发降级时累计 fallback_count。
+  // 降级只在已启用题型内进行，全都凑不出素材时返回一张说明卡
   private wordQuestionFor(userId: string, key: string, target: string): QuizQuestion | null {
     const entry = findEntry(this.host.state, key);
     if (!entry) {
       return null;
     }
-    const question = buildWordQuestionOfType(this.host.state, entry, target);
+    if (target === UNAVAILABLE_TYPE) {
+      return this.unavailableQuestion(entry);
+    }
+    const allowed = enabledTypes(this.disabledTypes());
+    const question = buildWordQuestionOfType(this.host.state, entry, target, allowed);
+    if (question === null) {
+      return this.unavailableQuestion(entry);
+    }
     const score = typeScoreOf(this.host.state, userId, key, target);
     if (score) {
       const changed = question.type === target ? resetFallback(score) : recordFallback(score);
@@ -240,6 +239,18 @@ export class LearningStore {
       }
     }
     return question;
+  }
+
+  // 已启用题型全部凑不出素材：给一张说明卡，让用户知道这个词这轮出不了题
+  private unavailableQuestion(entry: DictEntry): QuizQuestion {
+    return unavailableQuestionOf(this.host.state, entry);
+  }
+
+  // 一组词的一次性题型分配：当天练得少的题型优先，次数相同随机
+  private practiceTypes(userId: string, count: number, allowed: string[]): string[] {
+    const pool = allowed.length > 0 ? allowed : WORD_QUIZ_TYPES;
+    const counts = dayTypeCounts(this.host.state, userId, todayKey(), 'word');
+    return balancedTypes(pool, counts, count);
   }
 
   // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新 30 分钟窗口起点
@@ -486,6 +497,12 @@ export class LearningStore {
     if (seed.words.length === 0 && seed.sounds.length === 0) {
       return null;
     }
+    // 轮次对不上说明这不是当前这一轮的待练内容（上一轮退出时没清干净），丢弃
+    if (seed.roundIndex !== undefined && seed.roundIndex > 0 &&
+      (seed.roundIndex !== this.roundIndex || seed.roundKind !== this.roundKind)) {
+      this.host.state.practiceSnapshot = '';
+      return null;
+    }
     return seed;
   }
 
@@ -497,6 +514,7 @@ export class LearningStore {
     const questions: QuizQuestion[] = [];
     const frozenTypes = seed.wordTypes;
     const allowed = enabledTypes(this.disabledTypes());
+    const types = this.practiceTypes(userId, seed.words.length, allowed);
     for (let i = 0; i < seed.words.length; i++) {
       const frozen = frozenTypes !== undefined && frozenTypes.length === seed.words.length
         ? frozenTypes[i]
@@ -504,9 +522,7 @@ export class LearningStore {
       const usable = frozen.length > 0 && !this.disabledTypes().includes(frozen);
       const target = usable
         ? frozen
-        : (allowed.length > 0
-          ? this.pickRotatingType(this.host.state, userId, seed.words[i], allowed, i)
-          : this.typeFor(userId, seed.words[i]));
+        : (i < types.length ? types[i] : this.typeFor(userId, seed.words[i]));
       const question = this.wordQuestionFor(userId, seed.words[i], target);
       if (question) {
         questions.push(question);
@@ -691,16 +707,23 @@ export class LearningStore {
     // markRoundWords 与 markPhonemeShown 都会建行或写 show_count/last_at
     this.host.markItemStatesDirty();
     const cards: SessionCard[] = [];
-    for (const key of plan.words) {
+    const shownWords: string[] = [];
+    const shownTypes: string[] = [];
+    for (let i = 0; i < plan.words.length; i++) {
+      const key = plan.words[i];
       const card = this.cardFor(ItemKind.WORD, key);
       if (card) {
         cards.push(card);
+        shownWords.push(key);
+        shownTypes.push(i < types.length ? types[i] : '');
       }
     }
+    const shownSounds: string[] = [];
     for (const symbol of plan.phonemes) {
       const card = this.cardFor(ItemKind.PHONEME, symbol);
       if (card) {
         cards.push(card);
+        shownSounds.push(symbol);
       }
     }
     this.host.session = {
@@ -712,11 +735,13 @@ export class LearningStore {
       results: [],
       startedAt: now
     };
-    this.host.lastStudyWords = plan.words.slice();
-    this.host.lastStudySounds = plan.phonemes.slice();
+    // 练习只允许学本轮真正出过卡的内容：记录卡片而不是计划，
+    // 计划里被丢掉的词不能溜进练习
+    this.host.lastStudyWords = shownWords;
+    this.host.lastStudySounds = shownSounds;
     this.roundIndex = roundIndex;
     this.roundKind = 'normal';
-    this.wordTypes = types;
+    this.wordTypes = shownTypes;
     // 新开一轮学习内容，之前未完成的练习/待练内容都不再适用
     this.host.state.quizSnapshot = '';
     this.host.state.practiceSnapshot = '';
@@ -821,9 +846,10 @@ export class LearningStore {
     }
     const questions: QuizQuestion[] = [];
     const allowed = enabledTypes(this.disabledTypes());
+    const types = this.practiceTypes(userId, words.length, allowed);
     for (let i = 0; i < words.length; i++) {
-      const question = this.wordQuestionFor(userId, words[i],
-        this.practiceType(userId, words[i], i, allowed));
+      const target = i < types.length ? types[i] : this.typeFor(userId, words[i]);
+      const question = this.wordQuestionFor(userId, words[i], target);
       if (question) {
         questions.push(question);
       }
@@ -849,26 +875,23 @@ export class LearningStore {
     if (this.resumeQuiz(userId)) {
       return REASON_NONE;
     }
-    const now = Date.now();
-    // 优先考察刚才学过的那一轮单词，沿用冻结题型
+    // 只练本轮学过的词：没有本轮内容就明确告知，不再回退到全库出题
     const recent = this.host.lastStudyWords.slice(0, 10);
+    if (recent.length === 0) {
+      return REASON_NO_LEARNED;
+    }
     const questions: QuizQuestion[] = [];
     const allowed = enabledTypes(this.disabledTypes());
+    const types = this.practiceTypes(userId, recent.length, allowed);
     for (let i = 0; i < recent.length; i++) {
-      const question = this.wordQuestionFor(userId, recent[i],
-        this.practiceType(userId, recent[i], i, allowed));
+      const target = i < types.length ? types[i] : this.typeFor(userId, recent[i]);
+      const question = this.wordQuestionFor(userId, recent[i], target);
       if (question) {
         questions.push(question);
       }
     }
     if (questions.length === 0) {
-      const built = buildQuiz(this.host.state, userId, now, this.disabledTypes());
-      if (built.questions.length === 0) {
-        return built.reason;
-      }
-      for (const question of built.questions) {
-        questions.push(question);
-      }
+      return REASON_NO_LEARNED;
     }
     this.roundIndex = nextRoundIndex(this.host.state, userId, todayKey());
     this.roundKind = 'normal';
@@ -1192,6 +1215,10 @@ export class LearningStore {
       return true;
     }
     const current = quiz.index < quiz.items.length ? quiz.items[quiz.index] : null;
+    if (current !== null && current.question.type === UNAVAILABLE_TYPE) {
+      // 说明卡只需读完：标成已处理，避免它卡住整轮结算
+      current.resolved = true;
+    }
     if (current !== null && awaitsRetry(quiz.answered, current)) {
       // 答错待重试：当前位置由后一题接手，错题随机插回后面
       quiz.items = requeueAfterWrong(quiz.items, quiz.index, Math.random);
@@ -1226,6 +1253,9 @@ export class LearningStore {
     const items: CardTarget[] = [];
     const seen: Set<string> = new Set<string>();
     for (const item of quiz.items) {
+      if (item.question.type === UNAVAILABLE_TYPE) {
+        continue;
+      }
       const id = `${item.question.kind}|${item.question.key}`;
       if (seen.has(id)) {
         continue;
@@ -1263,6 +1293,10 @@ export class LearningStore {
     const cards: CardTarget[] = [];
     const seen: Set<string> = new Set<string>();
     for (const item of quiz.items) {
+      // 说明卡不是本轮实际练过的内容，不能进巩固链
+      if (item.question.type === UNAVAILABLE_TYPE) {
+        continue;
+      }
       const id = `${item.question.kind}|${item.question.key}`;
       if (seen.has(id)) {
         continue;
@@ -1636,6 +1670,21 @@ export class LearningStore {
     let count = 0;
     for (const item of quiz.items) {
       if (item.firstTry === 1) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  // 小结准确率的分母：出不了题的说明卡不计入
+  quizScoredTotal(): number {
+    const quiz = this.host.quiz;
+    if (!quiz) {
+      return 0;
+    }
+    let count = 0;
+    for (const item of quiz.items) {
+      if (item.question.type !== UNAVAILABLE_TYPE) {
         count += 1;
       }
     }
