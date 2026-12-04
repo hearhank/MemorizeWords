@@ -293,6 +293,12 @@ export struct RecordsView {
     return this.visiblePool.length;
   }
 
+  // 收藏总数：不受搜索过滤影响，与三个分类角标同一口径
+  private favoriteTotal(): number {
+    const id = this.userId();
+    return id.length === 0 ? 0 : this.store.pinnedItems(id).length;
+  }
+
   private pages(): number {
     const count = this.total();
     return count <= 0 ? 1 : Math.ceil(count / PAGE_SIZE);
@@ -618,18 +624,28 @@ export struct RecordsView {
 
   @Builder
   tabChip(key: string, label: string) {
-    Text(label)
-      .fontSize(13)
-      .fontColor(this.tab === key ? Palette.onPrimary : Palette.ink)
-      .padding({ left: 12, right: 12, top: 7, bottom: 7 })
-      .backgroundColor(this.tab === key ? Palette.primary : Palette.surface)
-      .borderRadius(10)
-      .onClick(() => {
-        this.tab = key;
-        this.page = 0;
-        this.resetRows();
-        this.refresh();
-      })
+    Row({ space: 4 }) {
+      Text(label)
+        .fontSize(13)
+        .fontColor(this.tab === key ? Palette.onPrimary : Palette.ink)
+      if (key === TAB_FAVORITE && this.favoriteTotal() > 0) {
+        Text(`${this.favoriteTotal()}`)
+          .fontSize(10)
+          .fontColor(this.tab === key ? Palette.primary : Palette.sub)
+          .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+          .backgroundColor(this.tab === key ? Palette.surface : Palette.chipBg)
+          .borderRadius(6)
+      }
+    }
+    .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+    .backgroundColor(this.tab === key ? Palette.primary : Palette.surface)
+    .borderRadius(10)
+    .onClick(() => {
+      this.tab = key;
+      this.page = 0;
+      this.resetRows();
+      this.refresh();
+    })
   }
 
   // 三个过滤都是开关：一个也不选就是全部
@@ -787,7 +803,7 @@ export struct RecordsView {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           if (entry.errorCount > 0) {
-            Text(`×${entry.errorCount}`)
+            Text(`${entry.errorCount}`)
               .fontSize(11)
               .fontColor(Palette.warning)
               .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -795,7 +811,7 @@ export struct RecordsView {
               .borderRadius(6)
           }
           if (entry.correctCount > 0) {
-            Text(`✓${entry.correctCount}`)
+            Text(`${entry.correctCount}`)
               .fontSize(11)
               .fontColor(Palette.success)
               .padding({ left: 6, right: 6, top: 2, bottom: 2 })

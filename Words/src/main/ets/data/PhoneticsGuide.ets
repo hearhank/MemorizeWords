@@ -6,6 +6,24 @@ export interface PairWord {
   right: string;
 }
 
+export interface PairIpa {
+  uk: string;
+  us: string;
+}
+
+// 考纲词库缺收的例词，只在本页补展示用音标；词典能查到时不走这张表
+export const PAIR_WORD_IPA: Map<string, PairIpa> = new Map<string, PairIpa>([
+  ['men', { uk: '/men/', us: '/men/' }],
+  ['hut', { uk: '/hʌt/', us: '/hʌt/' }],
+  ['forks', { uk: '/fɔːks/', us: '/fɔːrks/' }],
+  ['sin', { uk: '/sin/', us: '/sɪn/' }],
+  ['breeze', { uk: '/briːz/', us: '/briːz/' }],
+  ['clothe', { uk: '/kləʊð/', us: '/kloʊð/' }],
+  ['zen', { uk: '/zen/', us: '/zen/' }],
+  ['vet', { uk: '/vet/', us: '/vet/' }],
+  ['vine', { uk: '/vain/', us: '/vaɪn/' }]
+]);
+
 export interface MinimalPair {
   left: string;
   right: string;

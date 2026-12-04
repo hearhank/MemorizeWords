@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { GuideFaq, MINIMAL_PAIRS, MinimalPair, PairWord, PHONETICS_FAQ } from '../data/PhoneticsGuide';
+import { GuideFaq, MINIMAL_PAIRS, MinimalPair, PAIR_WORD_IPA, PairIpa, PairWord, PHONETICS_FAQ } from '../data/PhoneticsGuide';
 import {
   displayIpa, displayPhoneme, displayUsIpa, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText
 } from '../data/PhonemeData';
@@ -7,7 +7,7 @@ import { normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
 import { wordAudioFile } from '../data/WordAudioFiles';
-import { Palette } from '../common/Ui';
+import { Palette, SpeakerButton } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 import { common } from '@kit.AbilityKit';
 
@@ -18,6 +18,7 @@ export struct PhoneticsGuideView {
   @StorageProp('stateRev') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
+  onOpenWord: (word: string) => void = () => {};
   // 一次只展开一条，避免长答案把整页撑开
   @State openIndex: number = -1;
 
@@ -33,13 +34,26 @@ export struct PhoneticsGuideView {
   // 直接走 displayIpa 会被归一成 /ʃɪp/，和 ship 撞成一样
   private ipaOf(word: string): string {
     const entry = findEntry(this.store.state, normWord(word));
-    if (entry === undefined) {
+    if (entry !== undefined) {
+      if (this.store.settings().ipaAccent === 'us' && entry.ipaUs.length > 0) {
+        const us = displayUsIpa(entry.ipaUs, entry.ipa);
+        if (us.length > 0) {
+          return us;
+        }
+      }
+      const uk = displayIpa(entry.ipa);
+      if (uk.length > 0) {
+        return uk;
+      }
+    }
+    const fallback: PairIpa | undefined = PAIR_WORD_IPA.get(normWord(word));
+    if (fallback === undefined) {
       return '';
     }
-    if (this.store.settings().ipaAccent === 'us' && entry.ipaUs.length > 0) {
-      return displayUsIpa(entry.ipaUs, entry.ipa);
+    if (this.store.settings().ipaAccent === 'us' && fallback.us.length > 0) {
+      return displayUsIpa(fallback.us, fallback.uk);
     }
-    return displayIpa(entry.ipa);
+    return displayIpa(fallback.uk);
   }
 
   private playSymbol(symbol: string): void {
@@ -77,29 +91,44 @@ export struct PhoneticsGuideView {
           .opacity(0.75)
       }
     }
-    .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+    .width(72)
+    .height(54)
+    .justifyContent(FlexAlign.Center)
     .backgroundColor(phonemeTypeBgFor(symbol))
     .borderRadius(12)
     .onClick(() => this.playSymbol(symbol))
   }
 
   @Builder
-  wordChip(word: string) {
-    Column({ space: 2 }) {
-      Text(word)
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Palette.ink)
-      if (this.ipaOf(word).length > 0) {
-        Text(this.ipaOf(word))
-          .fontSize(11)
-          .fontColor(Palette.sub)
+  wordItem(word: string) {
+    Row({ space: 6 }) {
+      Column({ space: 2 }) {
+        Text(word)
+          .fontSize(17)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.primary)
+          .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.ipaOf(word).length > 0) {
+          Text(this.ipaOf(word))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+        }
       }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      .onClick(() => this.onOpenWord(word))
+
+      SpeakerButton({
+        canPlay: !this.audioBusy,
+        diameter: 30,
+        onTap: () => this.speakWord(word)
+      })
     }
-    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-    .backgroundColor(Palette.surface)
-    .borderRadius(10)
-    .onClick(() => this.speakWord(word))
+    .layoutWeight(1)
+    .alignItems(VerticalAlign.Center)
+    .justifyContent(FlexAlign.SpaceBetween)
   }
 
   @Builder
@@ -123,9 +152,9 @@ export struct PhoneticsGuideView {
 
       Column({ space: 8 }) {
         ForEach(pair.words, (item: PairWord) => {
-          Row({ space: 8 }) {
-            this.wordChip(item.left)
-            this.wordChip(item.right)
+          Row({ space: 10 }) {
+            this.wordItem(item.left)
+            this.wordItem(item.right)
           }
           .width('100%')
         }, (item: PairWord) => `${item.left}|${item.right}`)
@@ -198,8 +227,8 @@ export struct PhoneticsGuideView {
               .fontSize(18)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)
-            Text(this.t('Tap a sound to hear it, tap a word to hear the word.',
-              '点音标听单音，点单词听整词。'))
+            Text(this.t('Tap a sound to hear it; tap a word for its card, or the speaker to hear it.',
+              '点音标听单音；点单词看卡片，点喇叭听整词。'))
               .fontSize(12)
               .fontColor(Palette.sub)
           }

@@ -918,7 +918,9 @@ struct Index {
         })
       } else if (this.route === ROUTE_PHONETICS_GUIDE) {
         PhoneticsGuideView({
-          onBack: () => this.back()
+          onBack: () => this.back(),
+          onOpenWord: (word: string) =>
+            this.startCard(ItemKind.WORD, normWord(word), ROUTE_PHONETICS_GUIDE)
         })
       } else if (this.route === ROUTE_FAVORITES) {
         FavoritesView({
