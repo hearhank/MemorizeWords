@@ -103,7 +103,7 @@ const PHONEME_TIPS: string[][] = [
   ['æ', '嘴张得很大，嘴角向两边用力拉开，上下齿间可容纳两指宽度，舌尖紧抵下齿龈发出扁平“哎”音。\n易错：嘴巴如果张不够大，就会混成 /e/；发这个音时能感觉到脸颊两侧轻微用劲。', 'Wide "a": drop the jaw and spread the lips; much more open than /e/.'],
   ['ɛ', '比 /e/ 口型再大一点的「哎」：舌位略低，下巴更开（bed、said）。美式里 /e/ 与 /ɛ/ 是同一个音的两种写法。', 'A slightly opener "e": lower tongue, more jaw; US uses /e/ and /ɛ/ for the same sound.'],
   ['ʌ', '口型半开放松，舌身平放中部偏后，短促有力地从口腔中后部吐出一个短“啊”音。\n易错：不要读得过重过长变成 /ɑː/，也不要混成嘴闭太小的“阿/额”。', 'Short central "u": relaxed lips, tongue in the middle, unrounded and brief.'],
-  ['ɑː', '张大嘴巴、下巴自然下垂，舌身放平并略向后缩，从喉部发出低沉浑厚的长“啊”音。\n易错：口腔后部要充分打开，不要把嘴张太窄而发得像“挨”或发得太短。', 'Open "ah": jaw down, tongue low and back, unrounded; US car, hot and father all use it.'],
+  ['ɑː', '张大嘴巴、下巴自然下垂，舌身放平并略向后缩，从喉部发出低沉浑厚的长“啊”音。\n易错：口腔后部要充分打开，不要把嘴张太窄而发得像“挨”或发得太短。\n英式把那批短 o 词记作 /ɒ/（hot），美式并入本音 /ɑː/，所以本表不单列 /ɒ/。', 'Open "ah": jaw down, tongue low and back, unrounded; US car, hot and father all use it. UK writes hot with /ɒ/, US merges it into this sound.'],
   ['ʊ', '双唇微微收圆放松、不向前用力撅起，舌后部微抬，短促发声。\n易错：常有人误发成汉语“乌”或长音 /uː/；/ʊ/ 的嘴唇松得多、音也短得多。', 'Short "oo": loosely rounded lips, tongue back and high but slacker than /uː/.'],
   ['ə', '整个口腔和舌头完全放松，嘴唇微开不费力，极轻极短地吐出一个模糊中音。\n易错：这是英语出现频率最高的弱读元音，切忌用力或拉长成清晰的“鹅”。', 'The schwa: completely relaxed lips and tongue, light and short, only in unstressed syllables.'],
   ['ɚ', '卷舌的「尔」：舌身放松、舌尖轻轻卷起，只用在轻读音节（teacher、better）。', 'R-colored schwa: relaxed tongue with a light curl, only in unstressed syllables.'],
