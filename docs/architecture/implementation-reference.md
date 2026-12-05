@@ -28,7 +28,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 抽卡与学习池 | `RoundPlanner` | `ensureDailyPool`、`buildRound`、`buildRoundPlan`、`learningPoolSize`、`markRoundWords`、`ensureRoundRows` |
 | 首页与记录统计 | `TodayPool` | `poolEntries`、`statusCountsOf`、`pendingProgressSpread`、`realProgressOf`、`weakWordKeys` |
 | 排程与出题 | `Scheduler` | `findEntry`、`getDayState`、`dailySettings`、`buildWordQuestion`、`buildWordQuestionOfType`、`buildSoundQuestion`、`claimRoundCount`、`newWordCandidates` |
-| 练习队列 | `QuizQueue` | `awaitsRetry`、`requeueAfterWrong` |
+| 练习队列 | `QuizQueue` | `awaitsRetry`、`requeueAfterWrong`、`spaceShadowQuestions` |
 | 巩固链 | `Consolidation` | `startConsolidation`、`chainForRound`、`promptStateOf`、`completeFirst/Second` |
 | 音标 | `PhonemePlan`、`PhonemeIndex`、`PhonemeSplit`、`PhonemeAlign` | `ensureDailyPhonemes`、`applyPhonemeResult`、`wordsForSymbol`、`phonemesForWord`、`wordPieces` |
 | 跟读评分 | `Score`、`ShadowScore` | `shadowRatio/shadowDelta/shadowCorrect`、`parseWavPcm`、`analyzeShadow`、`expectedSpeechMs` |

@@ -125,7 +125,7 @@ import {
   studySnapshotText
 } from '../../logic/SessionResume';
 import { StoreHost } from './StoreHost';
-import { awaitsRetry, requeueAfterWrong } from '../../logic/QuizQueue';
+import { awaitsRetry, requeueAfterWrong, spaceShadowQuestions } from '../../logic/QuizQueue';
 import { indexExampleWords, isExampleWord } from '../../logic/PhonemeIndex';
 
 // 巩固链同时挂在系统通知层的上限：给最近的几轮留位，避免撞上单应用提醒配额
@@ -140,6 +140,11 @@ function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
     copy[j] = tmp;
   }
   return copy;
+}
+
+// 洗牌后把相邻的两道跟读拆开：录音卡连出两张的体验最差
+function shuffleAndSpace(items: QuizQuestion[]): QuizQuestion[] {
+  return spaceShadowQuestions(shuffleQuiz(items));
 }
 
 // 例词只取小写普通单词：跳过 "(be) bound to (do)"、"Alan Turing"
@@ -551,7 +556,7 @@ export class LearningStore {
     const kind = content.roundKind !== undefined && content.roundKind.length > 0
       ? content.roundKind
       : 'normal';
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), content.noRound, index, kind,
+    this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(questions), content.noRound, index, kind,
       content.chainDay === undefined ? '' : content.chainDay);
     this.host.quiz.resumable = true;
     // 恢复题目时同样要保行：同一天从快照接着练是常态，缺行就是整轮「Today ×0」
@@ -643,7 +648,7 @@ export class LearningStore {
     ensureRoundRows(this.host.state, userId, seed.words, seed.sounds, todayKey());
     this.host.markItemStatesDirty();
     this.host.markPhonemeStatesDirty();
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
+    this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(questions), false,
       this.roundIndex, this.roundKind);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
@@ -966,7 +971,7 @@ export class LearningStore {
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
+    this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(questions), false,
       this.roundIndex, this.roundKind);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
@@ -1004,7 +1009,7 @@ export class LearningStore {
     }
     this.roundIndex = quizRound;
     this.roundKind = 'normal';
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false,
+    this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(questions), false,
       this.roundIndex, this.roundKind);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();
@@ -1019,8 +1024,8 @@ export class LearningStore {
     if (built.questions.length === 0) {
       return built.reason;
     }
-    // 弱项练习每次重新出题，不写内容快照
-    this.host.quiz = this.newQuizSession(userId, built.questions);
+    // 弱项练习每次重新出题，不写内容快照；顺序本身无意义，同样把相邻跟读拆开
+    this.host.quiz = this.newQuizSession(userId, spaceShadowQuestions(built.questions));
     return REASON_NONE;
   }
 
@@ -1032,7 +1037,7 @@ export class LearningStore {
       return built.reason;
     }
     // 快捷复习每次重新出题，不写内容快照
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(built.questions), true);
+    this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(built.questions), true);
     return REASON_NONE;
   }
 
@@ -1758,7 +1763,7 @@ export class LearningStore {
       markSecondStarted(chain, now);
     }
     this.dropChainReminder(chain, step);
-    this.host.quiz = this.newQuizSession(userId, shuffleQuiz(questions), false, chainRoundOf(chain),
+    this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(questions), false, chainRoundOf(chain),
       'consolidation', chain.day);
     this.host.quiz.resumable = true;
     this.saveQuizSnapshot();

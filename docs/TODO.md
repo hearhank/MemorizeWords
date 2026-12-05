@@ -290,6 +290,8 @@
 
 ## 已处理的问题（保留根因，避免重复排查）
 
+- [x] 练习轮里两道跟读卡连在一起出 → 根因不是去重失效：`dedupeShadowQuestions` 只保证**同一个词**每轮最多一道跟读（按 `kind|key` 去重），两道不同词的跟读完全合法。真正原因是题型均衡：`WORD_QUIZ_TYPES` 六个题型、一轮 12 卡，`balancedTypes` 给每种题型分 2 道，分配完才 `shuffleQuiz` 洗牌，洗牌只看随机不看题型，12 题里 2 张跟读恰好相邻的概率 `k(k-1)/n = 2/12 ≈ 17%`，每天 10 轮就是约 1.7 次。已在 `logic/QuizQueue.ets` 新增 `spaceShadowQuestions`（洗牌后把相邻的跟读项换到最近的合法空位，`shadow` 与 `sound-shadow` 同属跟读族因为都要开麦），`LearningStore` 的 6 处 `shuffleQuiz` 统一换成 `shuffleAndSpace`，`startWeakQuiz` 也套一层；`startMixedPractice` 明确保留传入顺序，未动。整轮全是跟读或跟读数超过「非跟读 + 1」时无解，原样返回。回归测试直接用了真机快照里的失败序列（`it`/`back` 相邻）。
+
 - [x] 用户信息页内容垂直居中 → 根因不是 `justifyContent`，而是 `view/UserView.ets` 的 `Scroll` 未设 `.align()`，而 Scroll 的内容对齐默认是居中，内容不足一屏时就被推成垂直居中。已补 `.align(Alignment.TopStart)`。
   同类已修：`DictionaryView`、`LibraryDetailView`、`UnitDetailView`、`LibraryManageView`、`ReportView`、`SoundsView`。其余含 `Scroll` 但未加对齐的：`CardView`、`PracticeView`、`SoundPracticeView`、`StudyView`、`PinView`、`WordLookupDialog`——这些是单卡片/答题/弹窗布局，垂直居中是有意设计，未动。
 - [x] 词条页与词库详情页的搜索词、分类、页码改用 `@StorageLink` 存活：点开单词信息会重建视图，之前搜索词与过滤结果全丢；现在返回后原搜索与结果保持，从菜单重新进入时才清零。

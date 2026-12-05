@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { ItemKind, QuizItem, QuizQuestion } from '../main/ets/model/Models';
-import { awaitsRetry, requeueAfterWrong } from '../main/ets/logic/QuizQueue';
+import { awaitsRetry, requeueAfterWrong, spaceShadowQuestions } from '../main/ets/logic/QuizQueue';
 
 function itemOf(key: string, attempts: number, resolved: boolean): QuizItem {
   const question: QuizQuestion = {
@@ -19,8 +19,35 @@ function keysOf(items: QuizItem[]): string {
   return items.map((item: QuizItem) => item.question.key).join(',');
 }
 
+function keysOfItems(items: QuizQuestion[]): string {
+  return items.map((item: QuizQuestion) => item.key).join(',');
+}
+
 function fixed(value: number): () => number {
   return () => value;
+}
+
+function qOf(key: string, type: string): QuizQuestion {
+  return {
+    kind: ItemKind.WORD,
+    type: type,
+    key: key,
+    prompt: key,
+    hint: '',
+    options: [],
+    correctIndex: -1
+  };
+}
+
+function hasAdjacentShadow(items: QuizQuestion[]): boolean {
+  for (let i = 0; i < items.length - 1; i++) {
+    const a = items[i].type;
+    const b = items[i + 1].type;
+    if ((a === 'shadow' || a === 'sound-shadow') && (b === 'shadow' || b === 'sound-shadow')) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export default function quizQueueTest() {
@@ -76,6 +103,74 @@ export default function quizQueueTest() {
       expect(keysOf(requeueAfterWrong(items, 5, fixed(0)))).assertEqual('a');
       expect(keysOf(requeueAfterWrong(items, -1, fixed(0)))).assertEqual('a');
       expect(keysOf(requeueAfterWrong([], 0, fixed(0)))).assertEqual('');
+    });
+
+    // 题型均衡每轮给跟读分两份，洗牌后可能落到相邻位置：12 题里约 17%
+    it('separates_adjacent_shadow_cards', 0, () => {
+      const items = [qOf('a', 'audio'), qOf('b', 'shadow'), qOf('c', 'shadow'),
+        qOf('d', 'meaning'), qOf('e', 'spelling')];
+      const spaced = spaceShadowQuestions(items);
+      expect(spaced.length).assertEqual(5);
+      expect(hasAdjacentShadow(spaced)).assertFalse();
+      const seen = new Set<string>();
+      for (const entry of spaced) {
+        seen.add(entry.key);
+      }
+      expect(seen.size).assertEqual(5);
+    });
+
+    // 音标跟读与单词跟读都要开麦，两者相邻同样要拆
+    it('treats_sound_shadow_as_shadow', 0, () => {
+      const items = [qOf('a', 'audio'), qOf('ʌ', 'sound-shadow'), qOf('b', 'shadow'),
+        qOf('c', 'spelling'), qOf('d', 'audio')];
+      const spaced = spaceShadowQuestions(items);
+      expect(spaced.length).assertEqual(5);
+      expect(hasAdjacentShadow(spaced)).assertFalse();
+    });
+
+    it('leaves_a_lone_shadow_in_place', 0, () => {
+      const items = [qOf('a', 'audio'), qOf('b', 'shadow'), qOf('c', 'audio')];
+      expect(keysOfItems(spaceShadowQuestions(items))).assertEqual('a,b,c');
+    });
+
+    // 整轮都是跟读时无解，不能死循环
+    it('all_shadow_round_is_returned_unchanged', 0, () => {
+      const items = [qOf('a', 'shadow'), qOf('b', 'sound-shadow')];
+      const spaced = spaceShadowQuestions(items);
+      expect(spaced.length).assertEqual(2);
+      expect(keysOfItems(spaced)).assertEqual('a,b');
+    });
+
+    it('spacing_never_loses_or_duplicates_cards', 0, () => {
+      const items: QuizQuestion[] = [];
+      for (let i = 0; i < 12; i++) {
+        items.push(qOf(`w${i}`, i % 4 === 0 ? 'shadow' : 'audio'));
+      }
+      const spaced = spaceShadowQuestions(items);
+      expect(spaced.length).assertEqual(12);
+      const seen = new Set<string>();
+      for (const entry of spaced) {
+        seen.add(entry.key);
+      }
+      expect(seen.size).assertEqual(12);
+      expect(hasAdjacentShadow(spaced)).assertFalse();
+    });
+
+    // 2026-12-05 真机快照：第 8、9 张连着两道单词跟读（it / back）
+    it('real_round_keeps_shadow_cards_apart', 0, () => {
+      const items = [qOf('ʌ', 'sound-shadow'), qOf('at', 'spelling'), qOf('because', 'listen-word'),
+        qOf('as', 'audio'), qOf('also', 'listen-spell'), qOf('after', 'spelling'),
+        qOf('have', 'listen-word'), qOf('all', 'audio'), qOf('it', 'shadow'),
+        qOf('back', 'shadow'), qOf('about', 'meaning'), qOf('any', 'meaning')];
+      expect(hasAdjacentShadow(items)).assertTrue();
+      const spaced = spaceShadowQuestions(items);
+      expect(spaced.length).assertEqual(12);
+      expect(hasAdjacentShadow(spaced)).assertFalse();
+      const seen = new Set<string>();
+      for (const entry of spaced) {
+        seen.add(entry.key);
+      }
+      expect(seen.size).assertEqual(12);
     });
   });
 }
