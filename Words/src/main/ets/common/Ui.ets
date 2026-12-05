@@ -180,9 +180,10 @@ export struct Chip {
 
 @Component
 export struct Tag {
-  label: string = '';
-  bg: string = Palette.primarySoft;
-  fg: string = Palette.primary;
+  // 必须是 @Prop：卡片左右滑动时组件树被复用，普通字段会留在上一张卡的值
+  @Prop label: string = '';
+  @Prop bg: string = Palette.primarySoft;
+  @Prop fg: string = Palette.primary;
 
   build() {
     Text(this.label)
