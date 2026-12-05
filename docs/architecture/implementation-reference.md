@@ -19,7 +19,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 ## 2. 模块职责
 
-### 2.1 `logic/`（34 个文件，按职责分组）
+### 2.1 `logic/`（35 个文件，按职责分组）
 
 | 主题 | 文件 | 关键导出 |
 |---|---|---|
@@ -31,6 +31,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 练习队列 | `QuizQueue` | `awaitsRetry`、`requeueAfterWrong` |
 | 巩固链 | `Consolidation` | `startConsolidation`、`chainForRound`、`promptStateOf`、`completeFirst/Second` |
 | 音标 | `PhonemePlan`、`PhonemeIndex`、`PhonemeSplit`、`PhonemeAlign` | `ensureDailyPhonemes`、`applyPhonemeResult`、`wordsForSymbol`、`phonemesForWord`、`wordPieces` |
+| 跟读评分 | `Score`、`ShadowScore` | `shadowRatio/shadowDelta/shadowCorrect`、`parseWavPcm`、`analyzeShadow`、`expectedSpeechMs` |
 | 词典 | `DictionaryIndex`、`DictionaryMerge`、`DictionaryCsv`、`DictionaryCleanup`、`DictionaryLookup`、`WordForms`、`WordSearch`、`SpecQueue` | `dictionaryIndexFor`、`mergeDictionaryEntries`、`toCsv/parseCsv`、`cleanupReason`、`parseYoudaoJson`、`resolveBaseForm`、`localSearch`、`queueWord/unqueueWord/queueDesc` |
 | 统计与记录 | `Records`、`ErrorStats`、`CardData` | `weekRounds`、`buildMixedQuiz`、`applyToItemState`、`buildCardSnapshotFor` |
 | 会话与路由 | `SessionResume`、`NavState`、`Routes`、`CardStack` | `parse*Snapshot`、`canResumeSnapshot`、`resolveBack`、`ROUTE_*` |
@@ -64,10 +65,10 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 断档 | 连续 5 天未练成功，或学习起点起 15 天未毕业 → 归零重学 | `Graduation.ets:167-211` |
 | 学习池 | `wordsPerSession × poolMultiplier`（默认 12×10=120），词与音标共用容量 | `RoundPlanner.ets:19-36, 274-367` |
 | 池填充顺序 | 新词名额 → 补考 → 到期抽查 → 未毕业旧词按难度 → 超名额继续引新词 | `RoundPlanner.ets:304-361` |
-| 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 即将毕业 0~2（仅第一轮以外，分数 ≥ 设置阈值，默认 80） → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底；「抽查 + 即将毕业 + 负分」合计不超过卡位一半；当天毕业的词不参与补位与重复 | `RoundPlanner.ets:400-700` |
+| 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 即将毕业 0~2（仅第一轮以外，分数 ≥ 设置阈值，默认 80） → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底；「抽查 + 即将毕业 + 负分」合计不超过卡位一半；当天毕业的词不参与补位与重复。尾局（未毕业词总数 ≤ 卡位）不保护高分词，并把当日已练满的词放回来；同轮同词最多 2 份，宁可本轮短一点；单词填不满卡位时用当天还有额度（< 2 轮）的音标补位 | `RoundPlanner.ets:400-740` |
 | 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；素材不足只在「已启用题型」内降级；全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-13` |
 | 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
-| 每词每日上限 | 3 次练习 / 每天常态 2 轮 | `Score.ets:461, 568` |
+| 每词每日上限 | 3 次练习；尾局（未毕业词 ≤ 卡位）放宽到 5 次，否则剩下的词当天毕不了业 | `Score.ets:712-716` |
 | 巩固 | 每轮普通练习建链，+5 分钟首提示、+30 分钟第二提示，题型冻结 | `LearningStore.ets:1379-1388`、`Consolidation.ets:194-230` |
 | 音标 | 每天 3 个集合，每轮最多 1 个，同一音标每天最多 2 轮；分数 −100..100，100 掌握、负分薄弱，不毕业；旧 0–5 分迁移时 ×20 | `PhonemePlan.ets`、`RoundPlanner.ets:259-268, 403-420`、`StateNormalize.ets` |
 | 跟读 | 单词跟读与音标跟读：本地录音回放，四级自评 优 100% / 良 80% / 中 60% / 差 0%，按题型分值折算；总开关关闭则两个题型一起失效；学习卡/词卡入口只做不计分自练 | `ShadowCardView.ets`、`LearningStore.answerShadow`、`Score.shadowDelta` |

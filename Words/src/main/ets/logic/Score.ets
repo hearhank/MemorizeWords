@@ -711,6 +711,9 @@ export function settleDay(state: AppState, userId: string, day: string): DaySett
 
 // 同一自然日内一个词最多练几次（含不计轮次的练习）
 export const DAILY_PRACTICE_LIMIT: number = 3;
+// 尾局放宽后的上限：剩下的未毕业词一轮就能装下时，允许再练几次把当天收尾
+// （否则 40 分与 80 分的词会因为当天次数用完而永远进不了轮次）
+export const DAILY_PRACTICE_LIMIT_TAIL: number = 5;
 
 // 当天已经练过的次数；跨天视为 0
 export function practiceCountToday(item: ItemState, day: string): number {

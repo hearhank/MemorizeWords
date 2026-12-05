@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
-import { DAILY_PRACTICE_LIMIT, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
+import { DAILY_PRACTICE_LIMIT, DAILY_PRACTICE_LIMIT_TAIL, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
 import { phonemeStateOf } from '../main/ets/logic/PhonemePlan';
 import { dailySpotQuota } from '../main/ets/logic/Graduation';
 import {
@@ -180,25 +180,24 @@ export default function queueTest() {
       const plan = buildRound(makeCtx(state, 1));
       expect(plan.words.includes('a')).assertTrue();
       expect(plan.words.includes('b')).assertTrue();
-      // 内容不足卡位时允许重复，保证每轮数量固定
-      expect(plan.words.length).assertEqual(12);
+      // 卡位不足时允许同轮重复，但每个词最多两份：2 词 → 4 张，不会铺满 12 格
+      expect(plan.words.length).assertEqual(4);
     });
 
-    // 当天练满 3 次的词不再进新轮；跨天重新计数
+    // 卡位充足时，当天练满 3 次的词不再进新轮；跨天重新计数
     it('daily_practice_limit_skips_word_in_new_round', 0, () => {
       const state = createEmptyState();
       const cat = addItem(state, 'cat');
-      addItem(state, 'dog');
-      seedTypes(state, 'cat', 0, 0);
-      seedTypes(state, 'dog', 0, 0);
+      for (let i = 0; i < 13; i++) {
+        addItem(state, `w${i}`);
+      }
       countDailyPractice(cat, DAY, 1);
       countDailyPractice(cat, DAY, 2);
-      countDailyPractice(cat, DAY, 3);
       countDailyPractice(cat, DAY, 3);
       expect(practiceCountToday(cat, DAY)).assertEqual(3);
       const plan = buildRound(makeCtx(state, 4));
       expect(plan.words.includes('cat')).assertFalse();
-      expect(plan.words.includes('dog')).assertTrue();
+      expect(plan.words.length).assertEqual(12);
       // 换天：昨天的 3 次不压今天的抽卡
       const nextDay = '2026-01-02';
       expect(practiceCountToday(cat, nextDay)).assertEqual(0);
@@ -289,15 +288,19 @@ export default function queueTest() {
 
     it('first_three_rounds_guarantee_one_phoneme', 0, () => {
       const state = createEmptyState();
-      const first = makeCtx(state, 1, [], ['aɪ', 'iː', 'uː']);
+      const keys: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        keys.push(`w${i}`);
+      }
+      const first = makeCtx(state, 1, keys, ['aɪ', 'iː', 'uː']);
       first.phonemeEnabled = true;
       first.random = () => 0;
       // 随机到 0 个，但前三轮保底 1 个
       expect(buildRound(first).phonemes.length).assertEqual(1);
-      const later = makeCtx(state, 4, [], ['aɪ', 'iː', 'uː']);
+      const later = makeCtx(state, 4, keys, ['aɪ', 'iː', 'uː']);
       later.phonemeEnabled = true;
       later.random = () => 0;
-      // 第四轮起允许 0 个
+      // 第四轮起允许 0 个（单词足够填满卡位时不再用音标补位）
       expect(buildRound(later).phonemes.length).assertEqual(0);
     });
 
@@ -382,8 +385,9 @@ export default function queueTest() {
         addGraduated(state, `g${i}`, 1, NOW - 30 * DAY_MS);
       }
       const plan = buildRound(makeCtx(state, 5));
-      // 只剩已毕业词时用重复条目把卡位补满
-      expect(plan.words.length).assertEqual(12);
+      // 只剩已毕业词时用重复条目补位，但每个词最多两份
+      expect(plan.words.length >= 3).assertTrue();
+      expect(plan.words.length <= 6).assertTrue();
       expect(plan.words.includes('g0')).assertTrue();
       expect(plan.words.includes('g2')).assertTrue();
     });
@@ -497,7 +501,11 @@ export default function queueTest() {
 
     it('phoneme_quota_is_at_most_one_per_round', 0, () => {
       const state = createEmptyState();
-      const ctx = makeCtx(state, 1, [], ['aɪ', 'iː', 'uː']);
+      const keys: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        keys.push(`w${i}`);
+      }
+      const ctx = makeCtx(state, 1, keys, ['aɪ', 'iː', 'uː']);
       ctx.phonemeEnabled = true;
       // random 接近 1 → 每轮上限仍是 1 个
       ctx.random = () => 0.99;
@@ -515,14 +523,53 @@ export default function queueTest() {
       expect(plan.phonemeQuota).assertEqual(0);
       expect(plan.wordSlots).assertEqual(12);
       expect(plan.phonemes.length).assertEqual(0);
-      expect(plan.words.length).assertEqual(12);
-      const on = makeCtx(state, 1, ['a', 'b'], ['aɪ', 'iː', 'uː']);
+      // 只有 2 个词：每个词最多两份，不会再铺满 12 张
+      expect(plan.words.length).assertEqual(4);
+      // 词量足够时，音标仍按每轮 0~1 个抽，不会被拿来填空
+      const keys: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        keys.push(`w${i}`);
+      }
+      const on = makeCtx(state, 1, keys, ['aɪ', 'iː', 'uː']);
       on.phonemeEnabled = true;
       const planOn = buildRound(on);
       // 每轮最多 1 个音标：random = 0.5 → 1 个
       expect(planOn.phonemeQuota).assertEqual(1);
       expect(planOn.wordSlots).assertEqual(11);
       expect(planOn.phonemes.length).assertEqual(1);
+    });
+
+    // 单词填不满卡位时，音标要把剩下的位置填进来（否则尾局只剩几个词反复出现）
+    it('phonemes_fill_the_round_when_words_run_short', 0, () => {
+      const state = createEmptyState();
+      const will = addItem(state, 'will');
+      will.graduationScore = 40;
+      const plan = makeCtx(state, 6, ['will'], ['θ', 'dr', 'ts']);
+      plan.phonemeEnabled = true;
+      const round = buildRound(plan);
+      expect(round.phonemes.length).assertEqual(3);
+      expect(round.phonemes.includes('θ')).assertTrue();
+      expect(round.phonemes.includes('dr')).assertTrue();
+      expect(round.phonemes.includes('ts')).assertTrue();
+      // 音标占住卡位后，单词去重填充的目标同步缩小
+      expect(round.wordSlots).assertEqual(9);
+      expect(round.phonemeQuota).assertEqual(3);
+    });
+
+    // 当日额度用光的音标不再补位：不能靠填空绕过每天 2 轮
+    it('phonemes_at_daily_cap_do_not_fill_the_round', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'will');
+      for (const symbol of ['θ', 'dr']) {
+        state.phonemeStates.push({
+          userId: USER, symbol: symbol, score: 0, showCount: 2, lastAt: DAY_START + 10,
+          lastResult: 0, errorCount: 0, correctStreak: 0, correctCount: 0, wrongStreak: 0, studyDays: 0,
+          dayRoundDay: DAY, dayRoundCount: 2
+        });
+      }
+      const ctx = makeCtx(state, 6, ['will'], ['θ', 'dr']);
+      ctx.phonemeEnabled = true;
+      expect(buildRound(ctx).phonemes.length).assertEqual(0);
     });
 
     it('phonemes_come_only_from_the_daily_set', 0, () => {
@@ -638,6 +685,11 @@ export default function queueTest() {
       low1.graduationScore = 50;
       const low2 = addItem(state, 'b');
       low2.graduationScore = 50;
+      // 补足词量，让本轮不进入尾局（尾局不保护高分词）
+      for (let i = 0; i < 8; i++) {
+        const filler = addItem(state, `f${i}`);
+        filler.graduationScore = 50;
+      }
       const high1 = addItem(state, 'x');
       high1.graduationScore = 90;
       const high2 = addItem(state, 'y');
@@ -700,7 +752,7 @@ export default function queueTest() {
     it('words_graduated_today_are_not_refilled', 0, () => {
       const state = createEmptyState();
       const todayAt = new Date(2026, 0, 1, 12, 0, 0).getTime();
-      // 池里唯一的未毕业词今天已练满，卡位必然不足，只能靠补位
+      // 池里唯一的未毕业词今天已练满，尾局会把它放回来（上限抬到 TAIL），但不复制成 12 格
       const only = addItem(state, 'a');
       countDailyPractice(only, DAY, 3);
       addGraduated(state, 'today', 1, todayAt);
@@ -708,7 +760,75 @@ export default function queueTest() {
       const plan = buildRound(makeCtx(state, 2, ['a', 'today', 'old']));
       expect(plan.words.includes('today')).assertFalse();
       expect(plan.words.includes('old')).assertTrue();
+      expect(plan.words.includes('a')).assertTrue();
+      expect(plan.words.length).assertEqual(4);
+    });
+
+    // 尾局：三个词都打满了当日 3 次，仍要被排出来（上限抬到 TAIL），且每词最多两份
+    it('tail_round_brings_back_limit_reached_words', 0, () => {
+      const state = createEmptyState();
+      const at = new Date(2026, 0, 1, 12, 0, 0).getTime();
+      for (let i = 0; i < 114; i++) {
+        addGraduated(state, `g${i}`, 1, at);
+      }
+      const will = addItem(state, 'will');
+      will.graduationScore = 40;
+      const year = addItem(state, 'year');
+      year.graduationScore = 80;
+      const also = addItem(state, 'also');
+      also.graduationScore = 80;
+      for (const item of [will, year, also]) {
+        countDailyPractice(item, DAY, 1);
+        countDailyPractice(item, DAY, 2);
+        countDailyPractice(item, DAY, 3);
+      }
+      const plan = buildRound(makeCtx(state, 22, ['will', 'year', 'also']));
+      // 3 个词 × 最多两份 = 6 张，而不是把 3 个词铺满 12 格
+      expect(plan.words.length).assertEqual(6);
+      expect(plan.words.includes('will')).assertTrue();
+      expect(plan.words.includes('year')).assertTrue();
+      expect(plan.words.includes('also')).assertTrue();
+      const counts: Map<string, number> = new Map<string, number>();
+      for (const key of plan.words) {
+        const used = counts.get(key);
+        counts.set(key, used === undefined ? 1 : used + 1);
+      }
+      counts.forEach((value: number) => {
+        expect(value <= 2).assertTrue();
+      });
+    });
+
+    // 尾局上限也有底：练满 TAIL 次后当天收工，不再无限续
+    it('tail_limit_still_stops_the_day', 0, () => {
+      const state = createEmptyState();
+      const at = new Date(2026, 0, 1, 12, 0, 0).getTime();
+      for (let i = 0; i < 114; i++) {
+        addGraduated(state, `g${i}`, 1, at);
+      }
+      const will = addItem(state, 'will');
+      will.graduationScore = 40;
+      for (let i = 1; i <= DAILY_PRACTICE_LIMIT_TAIL; i++) {
+        countDailyPractice(will, DAY, i);
+      }
+      const plan = buildRound(makeCtx(state, 22, ['will']));
+      expect(plan.words.length).assertEqual(0);
+    });
+
+    // 尾局不再保护高分词：未毕业词一轮装得下时，80 分以上的词也能进补齐段
+    it('tail_round_lets_nearing_words_fill_the_round', 0, () => {
+      const state = createEmptyState();
+      const keys: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        const key = `w${i}`;
+        const item = addItem(state, key);
+        item.graduationScore = i === 0 ? 40 : 80;
+        keys.push(key);
+      }
+      const plan = buildRound(makeCtx(state, 22, keys));
       expect(plan.words.length).assertEqual(12);
+      for (const key of keys) {
+        expect(plan.words.includes(key)).assertTrue();
+      }
     });
   });
 }

@@ -1,6 +1,6 @@
 import { AppState, GraduatedWord, ItemState, PhonemeState, Settings, TypeScore } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf, findEntry, getDayState, newWordCandidates } from './Scheduler';
-import { DAILY_PRACTICE_LIMIT, graduationScoreOf, graduatedOf, itemStateOf, materializeWord,
+import { DAILY_PRACTICE_LIMIT, DAILY_PRACTICE_LIMIT_TAIL, graduationScoreOf, graduatedOf, itemStateOf, materializeWord,
   nearingProgressOf, practiceCountToday, requiredTypes } from './Score';
 import { phonemeStateOf, ensurePhonemeState } from './PhonemePlan';
 import { frozenKeys } from './SpecMark';
@@ -372,6 +372,8 @@ const WEAK_PER_ROUND: number = 2;
 const NEARING_PER_ROUND: number = 2;
 // 「抽查 + 即将毕业 + 薄弱项」合计最多占卡位的多少（避免进阶词挤掉常规复习）
 const BONUS_SHARE: number = 0.5;
+// 同一轮里同一个词最多出现几次：宁肯本轮短一点，也不要一个词铺满整轮
+const MAX_DUPLICATE_PER_WORD: number = 2;
 
 // 组卡候选：练习次数升序排序用
 interface RoundCandidate {
@@ -444,7 +446,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     phonemeQuota = Math.min(phonemeQuota, ctx.wordsPerSession, phonemeCandidates.length);
   }
   const phonemes = shuffled(phonemeCandidates, ctx.random).slice(0, phonemeQuota);
-  const wordSlots = Math.max(0, ctx.wordsPerSession - phonemes.length);
+  let wordSlots = Math.max(0, ctx.wordsPerSession - phonemes.length);
   const words: string[] = [];
   const recheckWords: string[] = [];
   const newWords: string[] = [];
@@ -469,6 +471,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     spotSet.add(candidate.wordKey);
   }
   const items: ItemState[] = [];
+  // 今天已练满上限的未毕业词：尾局时会被放回来，其余情况不提
+  const cappedItems: ItemState[] = [];
   const freshKeys: string[] = [];
   const weakItems: ItemState[] = [];
   const rechecks: GraduatedWord[] = [];
@@ -492,12 +496,31 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       continue;
     }
     // 冻结与当天练满上限的词不再进新轮
-    if (frozen.has(key) || practiceCountToday(item, ctx.day) >= DAILY_PRACTICE_LIMIT) {
+    if (frozen.has(key)) {
+      continue;
+    }
+    if (practiceCountToday(item, ctx.day) >= DAILY_PRACTICE_LIMIT) {
+      cappedItems.push(item);
       continue;
     }
     items.push(item);
     if (graduationScoreOf(item) < 0) {
       weakItems.push(item);
+    }
+  }
+
+  // 尾局：所有未毕业词一轮就能装下时，把今天已练满的词放回来（上限抬到 TAIL）。
+  // 否则剩下这几个词当天再也进不了轮次，只能挂着毕不了业。
+  const tailMode = items.length + cappedItems.length <= wordSlots;
+  if (tailMode) {
+    for (const item of cappedItems) {
+      if (practiceCountToday(item, ctx.day) >= DAILY_PRACTICE_LIMIT_TAIL) {
+        continue;
+      }
+      items.push(item);
+      if (graduationScoreOf(item) < 0) {
+        weakItems.push(item);
+      }
     }
   }
 
@@ -577,7 +600,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   // 6. 其余按当天练习次数升序补满；没引入过的新词次数视为 0，自然排在最前
   // 第一轮以外，高分词只能走「即将毕业」那一档，否则会绕过每轮 2 个的配额，
   // 让一轮里堆满差一点的词。库里全是这种词（或只剩新词）时不保护，否则没题可出。
-  let nearingGuarded = ctx.roundIndex > 1;
+  // 尾局（未毕业词一轮就能装下）同样不保护：此时没有常规复习可被挤掉。
+  let nearingGuarded = ctx.roundIndex > 1 && !tailMode;
   if (nearingGuarded) {
     let others = 0;
     for (const item of items) {
@@ -657,8 +681,25 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     fillWithGraduated();
   }
 
-  // 8. 仍然不足（词库总量少于卡位）时允许同轮重复，确保每轮都有固定数量的内容。
-  // 先重复本轮还没出现的词，提高单轮覆盖面
+  // 7.5 单词填不满卡位时用音标补位：后面几轮只剩几个词时，音标明明还有当日额度
+  // 却因为「每轮 0~1 个」进不来，整轮就只剩几个词反复出现
+  if (ctx.phonemeEnabled && words.length + phonemes.length < ctx.wordsPerSession) {
+    for (const symbol of shuffled(phonemeCandidates, ctx.random)) {
+      if (words.length + phonemes.length >= ctx.wordsPerSession) {
+        break;
+      }
+      if (phonemes.includes(symbol)) {
+        continue;
+      }
+      phonemes.push(symbol);
+    }
+    // 补进来的音标占卡位，单词去重填充的目标同步缩小
+    wordSlots = Math.max(0, ctx.wordsPerSession - phonemes.length);
+    phonemeQuota = phonemes.length;
+  }
+
+  // 8. 仍然不足（词库总量少于卡位）时允许同轮重复，但每个词最多两份：
+  // 宁可本轮短一点，也不要同一个词铺满整轮（尾局 3 个词铺 12 格就是这么来的）
   if (words.length < wordSlots) {
     const pool: string[] = [];
     for (const item of shuffled(items, ctx.random)) {
@@ -680,10 +721,28 @@ export function buildRound(ctx: RoundContext): RoundPlan {
         pool.push(key);
       }
     }
-    let index = 0;
-    while (words.length < wordSlots && pool.length > 0) {
-      words.push(pool[index % pool.length]);
-      index += 1;
+    // 先按词轮转，每个词最多补到 MAX_DUPLICATE_PER_WORD 份；凑不够就让本轮短一点
+    const counts: Map<string, number> = new Map<string, number>();
+    for (const key of words) {
+      const used = counts.get(key);
+      counts.set(key, used === undefined ? 1 : used + 1);
+    }
+    let grown = true;
+    while (words.length < wordSlots && grown && pool.length > 0) {
+      grown = false;
+      for (const key of pool) {
+        if (words.length >= wordSlots) {
+          break;
+        }
+        const current = counts.get(key);
+        const used = current === undefined ? 0 : current;
+        if (used >= MAX_DUPLICATE_PER_WORD) {
+          continue;
+        }
+        words.push(key);
+        counts.set(key, used + 1);
+        grown = true;
+      }
     }
   }
   // 优先补新词时，已毕业词放到最后才用来补位
