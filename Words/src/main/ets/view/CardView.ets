@@ -884,12 +884,49 @@ export struct CardView {
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
         Tag({ label: this.practiceLabel() })
         Blank()
-        SpeakerButton({
-          canPlay: this.soundPlayable() && !this.audioBusy,
-          onTap: () => this.listenSound()
-        })
+        Column({ space: 8 }) {
+          SpeakerButton({
+            canPlay: this.soundPlayable() && !this.audioBusy,
+            onTap: () => this.listenSound()
+          })
+          Row({ space: 8 }) {
+            Row() {
+              Text('?')
+                .fontSize(17)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Palette.primary)
+            }
+            .width(36)
+            .height(36)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(18)
+            .opacity(this.tipText().length > 0 ? 1 : 0.4)
+            .onClick(() => {
+              if (this.tipText().length > 0) {
+                this.showTip = true;
+              }
+            })
+            if (this.shadowAvailable()) {
+              Row() {
+                Image($r('app.media.ic_mic'))
+                  .width(18)
+                  .height(18)
+                  .fillColor(Palette.primary)
+              }
+              .width(36)
+              .height(36)
+              .justifyContent(FlexAlign.Center)
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(18)
+              .onClick(() => this.openShadowDialog())
+            }
+          }
+        }
+        .alignItems(HorizontalAlign.End)
       }
       .width('100%')
+      .alignItems(VerticalAlign.Top)
 
       Stack({ alignContent: Alignment.TopEnd }) {
         Row({ space: 8 }) {
