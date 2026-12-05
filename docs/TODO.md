@@ -290,6 +290,8 @@
 
 ## 已处理的问题（保留根因，避免重复排查）
 
+- [x] 部分短时（巩固）提醒不响、消息中心只看到最新的那条 → 根因有四层：① `recoverQuota()` 撞上 1700002 时直接 `cancelAllReminders()`，把**其它轮次已经排好的**短时提醒一并干掉，而 `chain.firstReminderId` 还留着旧 id，`dropOrphanReminders` 认为它仍被引用，永远不会补发；② `MAX_CHAIN_REMINDERS = 6` 对一天 10 轮来说太小，第 4 轮起就会取消最早的提醒；③ `scheduleOnce()` 在 `at <= now + 60s` 时直接返回 0，轮次晚结算（杀掉应用后隔一阵才做完最后一题）就整条不排；④ 消息按自然日清空，跨 0 点把未完成的提醒记录一起删了。已改：`recoverQuota` 改为只取消 `staleReminderIds(valid, liveReminderIds())` 里那些无人引用的；链提醒上限改成 `maxSessionsPerDay × 2`（随设置变）；过点改为立即发（`Math.max(1, secondsUntil(at))`，删掉 `MIN_LEAD_MS`）；消息不再按时间清除，只留 `MESSAGE_KEEP_LIMIT = 500` 条兜底。新增 `ConsolidationNotice.test`（3 条链 → 3 条提醒）与 `ReminderQuota.test`（保留集合不被动）。
+
 - [x] `tr / dr / ts / dz` 四段音标录音与其余 44 段不搭 → 根因是这四段先后换过两次源：`11141e5` 把 48 段统一到 pronounceonline（但它没有这四音），`70191a0` 从 wxaiway 补了四段。wxaiway 那套实测只有 **0.36–0.46 s**（tr 358 / dr 400 / ts 379 / dz 462 ms），而其余 44 段是 **1.0–2.1 s**，是带首尾静音的整段，剪辑风格差太多。已改用 `dd220ad`（symboldb.org 48 音套）里的 `consonant-tr/dr/ts/dz.mp3`，时长 944–2238 ms，与 44 段同形态。文件仍叫 `phoneme-tr.mp3` 等，`PhonemeData` 的映射不需要改。
 
 - [x] 音标标签写着「48 个国际音标」但列表里全是 KK 美式 → 根因是 `displayPhoneme()` 无条件 `/${symbolUsOf(symbol)}/`，而 `PHONEMES.symbol` 本来就是国际写法，只有展示层反了。已改为国际写法为主，小字备注 `美 /…/`（写法相同的音不标），`ɚ` 这种只在美式存在的音小字只标 `US`；`phonemeUkText` 与 `UK_SYMBOLS` 随之删除。单词与例词的音标串**仍显示美式**，因为随包录音只有美式；词典的英式字段 `ipa` 保留不动。另：小字标签要走 UI 语言的 `tr()`，卡面用的 `cardTr()` 会跟着卡内容语言走，会把「美」写成 `US`。

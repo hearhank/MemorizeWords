@@ -1,19 +1,16 @@
 import { AppMessage, AppState, newId } from '../model/Models';
-import { dayKeyOf } from '../logic/Scheduler';
 
-// 消息只保留当天：跨过 0 点全部清空（与轮次、进度等口径一致）
-export function pruneMessages(state: AppState, now: number): boolean {
-  const today = dayKeyOf(now);
-  const kept: AppMessage[] = [];
-  for (const message of state.messages) {
-    if (dayKeyOf(message.createdAt) === today) {
-      kept.push(message);
-    }
-  }
-  if (kept.length === state.messages.length) {
+// 消息不按时间失效：提醒只有「解决」才会被删掉，跨天也照旧保留。
+// 只留条数上限兜底，防止长年累积把 state 撑大（500 条约等于一个月的量）
+export const MESSAGE_KEEP_LIMIT: number = 500;
+
+export function pruneMessages(state: AppState): boolean {
+  if (state.messages.length <= MESSAGE_KEEP_LIMIT) {
     return false;
   }
-  state.messages = kept;
+  const ordered = state.messages.slice();
+  ordered.sort((a: AppMessage, b: AppMessage) => a.createdAt - b.createdAt);
+  state.messages = ordered.slice(ordered.length - MESSAGE_KEEP_LIMIT);
   return true;
 }
 
@@ -22,7 +19,7 @@ export function pruneMessages(state: AppState, now: number): boolean {
 // 按内容去重会把今天的新记录当成重复吞掉 —— 表现就是“丢了一轮记录”。
 export function appendMessage(state: AppState, kind: string, userId: string, title: string,
   body: string, now: number): boolean {
-  pruneMessages(state, now);
+  pruneMessages(state);
   // error 与 error-notify 都是自动上报的异常，同内容要合并，否则会反复刷屏
   if (kind.indexOf('error') === 0) {
     for (const message of state.messages) {
@@ -143,7 +140,7 @@ export function upsertNotice(state: AppState, spec: NoticeSpec, now: number): bo
 
 // 按时间倒序返回当天的消息（会顺手清理过期项）
 export function sortedMessages(state: AppState, now: number): AppMessage[] {
-  pruneMessages(state, now);
+  pruneMessages(state);
   const list = state.messages.slice();
   list.sort((a: AppMessage, b: AppMessage) => b.createdAt - a.createdAt);
   return list;

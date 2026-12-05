@@ -13,6 +13,8 @@ export interface ReminderContext {
   // 今日待抽查：毕业满 7 天的词
   spotDueTotal(userId: string): number;
   bundleName(): string;
+  // 仍被链引用的系统提醒 id（含每日提醒）：配额自愈时只能取消不在这个集合里的
+  liveReminderIds(): number[];
   notificationEnabled(): Promise<boolean>;
   // 短时巩固没有明显的「开启提醒」入口，需要在真正要发时主动申请一次
   requestNotificationPermission(): Promise<boolean>;

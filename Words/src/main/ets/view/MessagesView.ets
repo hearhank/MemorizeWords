@@ -5,7 +5,7 @@ import { ERROR_NOTIFY_KIND } from '../data/store/MessageStore';
 import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
-// 24 小时消息中心：到期复习、备份、学习进度和操作结果
+// 消息中心：到期复习、备份、学习进度和操作结果，不再按时间清除
 @Component
 export struct MessagesView {
   store: AppStore = AppStore.get();
@@ -152,12 +152,12 @@ export struct MessagesView {
       Scroll() {
         Column({ space: 16 }) {
           Column({ space: 4 }) {
-            Text(this.t('Messages in the last 24 hours', '24 小时内的消息'))
+            Text(this.t('Messages', '消息'))
               .fontSize(24)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)
-            Text(this.t('Messages older than 24 hours are cleared automatically.',
-              '超过 24 小时的消息会自动清除。'))
+            Text(this.t('Alerts stay until you finish them; newest first.',
+              '提醒会一直保留，直到完成；最新的在最上面。'))
               .fontSize(12)
               .fontColor(Palette.sub)
           }

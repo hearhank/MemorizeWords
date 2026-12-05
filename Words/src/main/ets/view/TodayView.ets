@@ -482,7 +482,7 @@ export struct TodayView {
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.ink)
             .layoutWeight(1)
-          // 24 小时内有消息时才显示气泡入口
+          // 有消息时才显示气泡入口
           if (this.store.todayMessages().length > 0) {
             Stack({ alignContent: Alignment.TopEnd }) {
               Image($r('app.media.ic_message'))

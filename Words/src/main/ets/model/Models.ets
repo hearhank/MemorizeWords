@@ -379,7 +379,7 @@ export interface SpecQueueItem {
   source?: string;
 }
 
-// 应用内消息：只在 24 小时内保留，用于 Today 页消息条和消息中心
+// 应用内消息：不再按时间清除，只在完成/解决时删除，另有条数上限兜底
 export interface AppMessage {
   id: string;
   // review / backup / progress / consolidation-done / result / error；
@@ -432,7 +432,7 @@ export interface AppState {
   lastSavedAt: number;
   // 已经提示过的里程碑，格式 userId|type|value
   milestones: string[];
-  // 24 小时内的应用内消息，过期自动清理
+  // 应用内消息（不按时间过期，见 MessageCenter.MESSAGE_KEEP_LIMIT）
   messages: AppMessage[];
   // 未完成学习/练习的内容快照（JSON）：同一自然日内重新进入沿用同一批内容，进度从头
   sessionSnapshot: string;

@@ -15,8 +15,20 @@ const EXTRAS_NONE: number = 0;
 const EXTRAS_AGENT: number = 1;
 const EXTRAS_FULL: number = 2;
 const EXTRA_LABELS: string[] = ['id', 'agent', 'full'];
-// 一次性提醒的提前量：比这更近就不发了，发布那一刻可能已经过点
-const MIN_LEAD_MS: number = 60 * 1000;
+
+// 配额自愈时该取消哪些：系统里存在、但已经没有任何链引用的。
+// 保留集合里的 id 绝对不能动——它们的提醒还没到点，链上又存着同一个 id
+// 当「已排上」的证据，一旦被清就不会再补发。
+export function staleReminderIds(valid: number[], keep: number[]): number[] {
+  const stale: number[] = [];
+  for (const id of valid) {
+    if (keep.includes(id)) {
+      continue;
+    }
+    stale.push(id);
+  }
+  return stale;
+}
 // 通知权限只在每次启动里主动申请一次：系统本来也只弹有限次，重复调用没意义
 let permissionAsked: boolean = false;
 // 配额满了只能整包清理：系统侧的计数不会因 cancelReminder 而释放
@@ -99,13 +111,12 @@ export class ReminderService {
   // 一次性提醒（短时巩固）：一律用 Timer（相对秒数）。
   // 原来用 Calendar 传绝对时间，真机上报 `Parameter error.`（401），而我们的
   // 场景本来就是「距现在 N 秒」，Timer 既贴合语义也少一堆日期换算。
-  // 返回提醒 id；0 表示没发（时间太近 / 通知未开启 / 发布失败）
+  // 返回提醒 id；0 表示没发（通知未开启 / 发布失败）
   static async scheduleOnce(store: ReminderContext, title: string, content: string,
-    at: number, minLeadMs: number = MIN_LEAD_MS): Promise<number> {
-    const seconds = ReminderService.secondsUntil(at);
-    if (seconds <= 0 || at <= Date.now() + minLeadMs) {
-      return 0;
-    }
+    at: number): Promise<number> {
+    // 到点已过（轮次晚结算、应用被杀很久才回来）也要发：换算成「立即」而不是不排。
+    // 提醒的语义是「过了这个时间就该被叫回来」，静默丢弃会让那一轮永远没有锁屏提醒。
+    const seconds = Math.max(1, ReminderService.secondsUntil(at));
     // 权限未开时主动申请一次：短时巩固没有单独的「开启提醒」开关，
     // 用户不会主动去系统设置里找，不发一个请求就永远收不到
     let allowed = await store.notificationEnabled();
@@ -278,12 +289,28 @@ export class ReminderService {
     }
   }
 
-  // 配额被历史提醒占住时的自愈：整包清空后按当前设置重建每日提醒
+  // 配额被历史提醒占住时的自愈：只取消「已经没有链引用」的提醒，
+  // 再重建每日提醒。整包 cancelAllReminders 会把其它轮次还没到点的短时提醒
+  // 一起干掉，而那些链上还留着旧 id，永远不会补发——表现为「部分轮次的提醒不响」。
   private static async recoverQuota(store: ReminderContext): Promise<void> {
-    await ReminderService.cancelAll();
+    const keep = store.liveReminderIds();
+    let valid: number[] = [];
+    try {
+      const all = await reminderAgentManager.getAllValidReminders();
+      for (const info of all) {
+        valid.push(info.reminderId);
+      }
+    } catch (error) {
+      // 拿不到列表时退到最小动作：只重建每日提醒，不清其它槽位
+      reportError('reminder', 'quota-list', ReminderService.describe(error));
+    }
+    for (const id of staleReminderIds(valid, keep)) {
+      await ReminderService.cancel(id);
+    }
     await ReminderService.reschedule(store);
   }
 
+  // 设置页「消息测试」用到的整包清理：只在诊断时手动触发，不进入生产路径
   private static async cancelAll(): Promise<void> {
     try {
       await reminderAgentManager.cancelAllReminders();

@@ -49,6 +49,8 @@ import specQueueTest from './SpecQueue.test';
 import shadowScoreTest from './ShadowScore.test';
 import phonemeIndexTest from './PhonemeIndex.test';
 import phoneticsGuideTest from './PhoneticsGuide.test';
+import noticeProbeTest from './ConsolidationNotice.test';
+import reminderQuotaTest from './ReminderQuota.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -102,4 +104,6 @@ export default function testsuite() {
   shadowScoreTest();
   phonemeIndexTest();
   phoneticsGuideTest();
+  noticeProbeTest();
+  reminderQuotaTest();
 }

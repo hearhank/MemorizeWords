@@ -468,6 +468,22 @@ export class AppStore implements StoreHost, ReminderContext {
     return ReminderService.cancel(id);
   }
 
+  // 仍被引用的系统提醒：每日提醒 + 当前学习者的短时巩固链
+  liveReminderIds(): number[] {
+    const ids: number[] = [];
+    const daily = this.settings().reminderId;
+    if (daily > 0) {
+      ids.push(daily);
+    }
+    const userId = this.state.activeUserId;
+    if (userId.length > 0) {
+      for (const id of this.learningStore.liveReminderIds(userId)) {
+        ids.push(id);
+      }
+    }
+    return ids;
+  }
+
   // 设置页的「消息测试」：5 秒后发一条一次性系统通知，用来验证权限与锁屏显示。
   // 返回空串 = 已排上；否则是诊断信息（两种提醒类型的错误码 + 当前有效提醒数）。
   // 用户主动点击，所以总是重新请求一次权限。

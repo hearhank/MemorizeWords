@@ -31,8 +31,8 @@ export class MessageStore {
     this.host = host;
   }
 
-  private pruneMessages(now: number): boolean {
-    return pruneMessageList(this.host.state, now);
+  private pruneMessages(): boolean {
+    return pruneMessageList(this.host.state);
   }
 
   // 只给当前学习者看自己的消息；userId 为空的（自动上报的异常）与账号无关，对谁都可见
@@ -40,7 +40,7 @@ export class MessageStore {
     return message.userId.length === 0 || message.userId === this.host.state.activeUserId;
   }
 
-  // 当天消息：跨 0 点由 pruneMessages 清空
+  // 消息列表：不再按天清空，只留条数兑底（见 MessageCenter.MESSAGE_KEEP_LIMIT）
   todayMessages(): AppMessage[] {
     return sortedMessages(this.host.state, Date.now()).filter((message: AppMessage) =>
       this.visibleToActive(message));
@@ -59,7 +59,7 @@ export class MessageStore {
 
   // 只看自己的：否则进一次消息中心会把另一个学习者的未读一并标读，首页提醒随之消失
   markMessagesRead(): void {
-    let changed = this.pruneMessages(Date.now());
+    let changed = this.pruneMessages();
     for (const message of this.host.state.messages) {
       if (!message.read && this.visibleToActive(message)) {
         message.read = true;
@@ -113,7 +113,7 @@ export class MessageStore {
   syncNotices(): void {
     const now = Date.now();
     const zh = this.host.state.settings.uiLanguage === 'zh';
-    let changed = this.pruneMessages(now);
+    let changed = this.pruneMessages();
     const user = this.activeUser();
     if (!user) {
       return;

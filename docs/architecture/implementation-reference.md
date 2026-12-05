@@ -71,7 +71,9 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；素材不足只在「已启用题型」内降级；全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-13` |
 | 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
 | 每词每日上限 | 3 次练习；尾局（未毕业词 ≤ 卡位）放宽到 5 次，否则剩下的词当天毕不了业 | `Score.ets:712-716` |
-| 巩固 | 每轮普通练习建链，+5 分钟首提示、+30 分钟第二提示，题型冻结 | `LearningStore.ets:1379-1388`、`Consolidation.ets:194-230` |
+| 巩固 | 每轮普通练习建链，+5 分钟首提示、+30 分钟第二提示，题型冻结；链不过期，未完成就一直提醒（跨天也保留），开屏到点即出应用内消息；系统提醒上限 = 当日轮数 × 2，不写死常量 | `LearningStore.ets:1379-1388, trimChainReminders`、`Consolidation.ets:194-230` |
+| 应用内消息 | 不按时间清除：只在解决时删（`removeWhenResolved`），另留 500 条保底 | `MessageCenter.pruneMessages`、`MESSAGE_KEEP_LIMIT` |
+| 一次性提醒 | 到点已过也发（换算成立即），不再因提前量不足静默丢弃；配额自愈只取消「已无链引用」的提醒（`staleReminderIds`） | `ReminderService.scheduleOnce / recoverQuota` |
 | 音标 | 每天 3 个集合，每轮最多 1 个，同一音标每天最多 2 轮；分数 −100..100，100 掌握、负分薄弱，不毕业；旧 0–5 分迁移时 ×20 | `PhonemePlan.ets`、`RoundPlanner.ets:259-268, 403-420`、`StateNormalize.ets` |
 | 跟读 | 单词跟读与音标跟读：本地录音回放，四级自评 优 100% / 良 80% / 中 60% / 差 0%，按题型分值折算；总开关关闭则两个题型一起失效；学习卡/词卡入口只做不计分自练 | `ShadowCardView.ets`、`LearningStore.answerShadow`、`Score.shadowDelta` |
 | 首页三档 | 池内：已毕业→不计入任何一档；未引入→待学习；分数<0→薄弱；今日已练→待复习。**含池内音标** | `TodayPool.ets:385-470` |

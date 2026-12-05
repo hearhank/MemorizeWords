@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppMessage, AppState, createEmptyState } from '../main/ets/model/Models';
-import { NoticeSpec, appendMessage, dropNotice, pruneMessages, sortedMessages, unreadCount,
-  upsertNotice } from '../main/ets/data/MessageCenter';
+import { MESSAGE_KEEP_LIMIT, NoticeSpec, appendMessage, dropNotice, pruneMessages, sortedMessages,
+  unreadCount, upsertNotice } from '../main/ets/data/MessageCenter';
 
 const USER = 'u1';
 const OTHER = 'u2';
@@ -30,14 +30,29 @@ function notice(kind: string, active: boolean, title: string, userId: string = U
 
 export default function messageCenterTest() {
   describe('MessageCenter', () => {
-    it('prunes_messages_older_than_24h', 0, () => {
+    // 提醒不按时间失效：只留条数兜底，跨天也照旧保留
+    it('keeps_messages_regardless_of_age', 0, () => {
       const now = 1000000000;
       const state = stateWith([message('old', now - 25 * 3600 * 1000), message('fresh', now - 3600 * 1000)]);
-      expect(pruneMessages(state, now)).assertTrue();
-      expect(state.messages.length).assertEqual(1);
-      expect(state.messages[0].kind).assertEqual('fresh');
-      // 无过期项时返回 false
-      expect(pruneMessages(state, now)).assertFalse();
+      expect(pruneMessages(state)).assertFalse();
+      expect(state.messages.length).assertEqual(2);
+      const yearsAgo = stateWith([message('ancient', now - 400 * 24 * 3600 * 1000)]);
+      expect(pruneMessages(yearsAgo)).assertFalse();
+      expect(yearsAgo.messages.length).assertEqual(1);
+    });
+
+    // 无界增长会拖慢每次落盘：超过条数上限时裁掉最老的
+    it('trims_to_the_newest_when_over_the_limit', 0, () => {
+      const list: AppMessage[] = [];
+      for (let i = 0; i < MESSAGE_KEEP_LIMIT + 5; i++) {
+        list.push(message(`m${i}`, 1000 + i));
+      }
+      const state = stateWith(list);
+      expect(pruneMessages(state)).assertTrue();
+      expect(state.messages.length).assertEqual(MESSAGE_KEEP_LIMIT);
+      const kinds = state.messages.map((m: AppMessage) => m.kind);
+      expect(kinds.includes('m0')).assertFalse();
+      expect(kinds.includes(`m${MESSAGE_KEEP_LIMIT + 4}`)).assertTrue();
     });
 
     it('appends_with_dedupe', 0, () => {

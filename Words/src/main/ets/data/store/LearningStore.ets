@@ -128,8 +128,8 @@ import { StoreHost } from './StoreHost';
 import { awaitsRetry, requeueAfterWrong, spaceShadowQuestions } from '../../logic/QuizQueue';
 import { indexExampleWords, isExampleWord } from '../../logic/PhonemeIndex';
 
-// 巩固链同时挂在系统通知层的上限：给最近的几轮留位，避免撞上单应用提醒配额
-const MAX_CHAIN_REMINDERS: number = 6;
+// 巩固链不设固定条数上限：每轮最多两条（+5 分钟 / +30 分钟），
+// 上限跟当日轮数走（见 trimChainReminders），不再写死常量
 
 function shuffleQuiz(items: QuizQuestion[]): QuizQuestion[] {
   const copy = items.slice();
@@ -1639,6 +1639,12 @@ export class LearningStore {
     return ids;
   }
 
+  // 仍被链引用的系统提醒 id：配额自愈时只能取消不在这个集合里的，
+  // 否则会把其它轮次已排好的短时提醒一并干掉，而链上还留着旧 id，永远不会补发
+  liveReminderIds(userId: string): number[] {
+    return this.chainReminderIds(userId);
+  }
+
   private async dropOrphanReminders(userId: string, before: number[]): Promise<void> {
     if (before.length === 0) {
       return;
@@ -1654,7 +1660,10 @@ export class LearningStore {
   // 系统对单应用可持有的提醒数量有上限（超出后 publishReminder 报 1700002，
   // 之后所有提醒都会静默失败）。短时巩固每轮最多两条，不完成就会一路累积，
   // 所以只给最近的几轮留系统通知，更早的只在应用内提醒（消息中心 + 首页消息条）。
+  // 上限是「每轮两条」：maxSessionsPerDay × 2，随设置变。
+  // 不写死常量，也不留无上限：系统侧提醒槽位有限，超出后 publishReminder 报 1700002
   private trimChainReminders(userId: string): void {
+    const limit = Math.max(2, dailySettings(this.host.state, userId).maxSessionsPerDay * 2);
     const chains = chainsOf(this.host.state, userId);
     let count = 0;
     for (const chain of chains) {
@@ -1666,13 +1675,13 @@ export class LearningStore {
       }
     }
     // chainsOf 是新的在前，所以从尾部（最老的轮次）开始砍
-    for (let i = chains.length - 1; i >= 0 && count > MAX_CHAIN_REMINDERS; i--) {
+    for (let i = chains.length - 1; i >= 0 && count > limit; i--) {
       const chain = chains[i];
       if (chain.secondReminderId !== undefined && chain.secondReminderId > 0) {
         this.dropChainReminder(chain, 2);
         count -= 1;
       }
-      if (count <= MAX_CHAIN_REMINDERS) {
+      if (count <= limit) {
         break;
       }
       if (chain.firstReminderId !== undefined && chain.firstReminderId > 0) {
