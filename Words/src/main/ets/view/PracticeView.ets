@@ -540,6 +540,10 @@ export struct PracticeView {
     });
   }
 
+  private isShadowQuestion(): boolean {
+    return this.qType === 'shadow' || this.qType === 'sound-shadow';
+  }
+
   @Builder
   shadowQuestion() {
     Column({ space: 10 }) {
@@ -954,8 +958,13 @@ export struct PracticeView {
               .fontColor(Palette.sub)
               .width('100%')
 
-            if (this.qType === 'shadow' || this.qType === 'sound-shadow') {
-              this.shadowQuestion()
+            // 跟读卡的卡片单独渲染在这层下方：塞进来会被多套一层内边距，
+            // 两侧按钮就会比学习卡弹层窄一圈
+            if (this.isShadowQuestion()) {
+              Column() {
+              }
+              .width('100%')
+              .height(0)
             } else if (this.qKind === 'phoneme') {
               Row({ space: 12 }) {
                 Column({ space: 2 }) {
@@ -1116,18 +1125,24 @@ export struct PracticeView {
             }
           }
           .width('100%')
-          .padding(24)
+          // 跟读题的卡片自带白底与内边距，外面这层只包住标题：内边距给 16，
+          // 下边那张跟读卡才能拿到整页宽度，与学习卡弹层同宽
+          .padding(this.isShadowQuestion() ? 16 : 24)
           .backgroundColor(Palette.surface)
-          .borderRadius(22)
+          .borderRadius(this.isShadowQuestion() ? 16 : 22)
 
-          if (this.qType === 'shadow' || this.qType === 'sound-shadow') {
-            // 跟读题的操作与下一题都在 shadowQuestion 里
+          if (this.isShadowQuestion()) {
+            // 跟读卡单独渲染在标题卡下方，不放进这层卡片里（否则两侧按钮会窄一圈）
           } else if ((this.qType === 'spelling' || this.qType === 'listen-spell') && this.qMasked.length > 0) {
             this.fillArea()
           } else if (this.qType === 'spelling' || this.qType === 'listen-spell') {
             this.spellingArea()
           } else {
             this.choiceArea()
+          }
+
+          if (this.isShadowQuestion()) {
+            this.shadowQuestion()
           }
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })

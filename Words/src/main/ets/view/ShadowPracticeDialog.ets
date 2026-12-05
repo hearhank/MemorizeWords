@@ -21,7 +21,8 @@ export struct ShadowPracticeDialog {
       })
     }
     .width('100%')
-    .padding(16)
+    // 与练习页的页面边距（20）对齐，两侧才会同宽同大小的按钮
+    .padding(20)
     .backgroundColor(Palette.bg)
     .borderRadius(20)
   }

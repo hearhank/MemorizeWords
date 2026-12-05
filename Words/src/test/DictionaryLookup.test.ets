@@ -22,6 +22,29 @@ export default function dictionaryLookupTest() {
       }
     });
 
+    it('reads_uk_and_us_ipa_separately', 0, () => {
+      const text = '{"ec":{"word":[{"ukphone":"təˈmɑːtəʊ","usphone":"təˈmeɪtoʊ","trs":' +
+        '[{"tr":[{"l":{"i":["n. 西红柿"]}}]}]}]}}';
+      const result = parseYoudaoJson(text, 'tomato');
+      expect(result !== null).assertTrue();
+      if (result !== null) {
+        expect(result.ipa).assertEqual('/təˈmɑːtəʊ/');
+        expect(result.ipaUs).assertEqual('/təˈmeɪtoʊ/');
+      }
+    });
+
+    // 源数据只有英式时，美式必须留空：不能拿英式顶上，否则两栏显示一样
+    it('keeps_us_ipa_empty_when_source_has_none', 0, () => {
+      const text = '{"ec":{"word":[{"ukphone":"təˈmɑːtəʊ","trs":' +
+        '[{"tr":[{"l":{"i":["n. 西红柿"]}}]}]}]}}';
+      const result = parseYoudaoJson(text, 'tomato');
+      expect(result !== null).assertTrue();
+      if (result !== null) {
+        expect(result.ipa).assertEqual('/təˈmɑːtəʊ/');
+        expect(result.ipaUs).assertEqual('');
+      }
+    });
+
     it('rejects_invalid_payload', 0, () => {
       expect(parseYoudaoJson('not json', 'stand')).assertEqual(null);
       expect(parseYoudaoJson('{"simple":{}}', 'stand')).assertEqual(null);

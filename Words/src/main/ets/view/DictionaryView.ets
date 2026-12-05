@@ -588,9 +588,9 @@ export struct DictionaryView {
       return;
     }
     if (this.mode === 'add') {
-      // 表单只有一个音标输入框，另一个音标沿用同一个值
+      // 表单只有一个音标输入框：只写英式，美式留空由发音回退到英式，不做无依据的复制
       const ok = await this.store.addWord(this.formWord, this.formIpa, this.formPos, this.formMeaning,
-        this.formExample, '', this.formIpa);
+        this.formExample, '', '');
       if (!ok) {
         this.onToast(this.t('This word already exists', '该词条已存在'));
         return;

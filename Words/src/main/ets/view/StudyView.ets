@@ -104,8 +104,8 @@ export struct StudyView {
     if (this.store.settings().shadowEnabled === false || this.empty || this.cardKey.length === 0) {
       return false;
     }
-    // 字母卡不进入跟读：跟读覆盖单词与短语
-    return !this.isWordCard || this.cardKey.length > 1;
+    // 单词与音标卡都能跟读；单字母词（a / I）也是词，不能按字母卡排除
+    return true;
   }
 
   private openShadowDialog(): void {

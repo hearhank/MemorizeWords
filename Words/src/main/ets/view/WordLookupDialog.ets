@@ -90,17 +90,6 @@ export struct WordLookupDialog {
     this.targetExists = word.trim().length > 0 && findEntry(this.store.state, word) !== undefined;
   }
 
-  // 只有一个音标时自动补到另一侧，避免查询结果缺音标导致无法保存
-  private fillIpa(): void {
-    const uk = this.formIpa.trim();
-    const us = this.formIpaUs.trim();
-    if (uk.length === 0 && us.length > 0) {
-      this.formIpa = this.formIpaUs;
-    } else if (us.length === 0 && uk.length > 0) {
-      this.formIpaUs = this.formIpa;
-    }
-  }
-
   private async lookup(): Promise<void> {
     const word = this.query.trim();
     if (word.length === 0 || this.busy) {
@@ -125,7 +114,6 @@ export struct WordLookupDialog {
     this.formMeaningCn = result.meaningCn;
     this.formExample = result.example;
     this.found = true;
-    this.fillIpa();
     this.refreshExisting(this.formWord);
   }
 
@@ -150,7 +138,6 @@ export struct WordLookupDialog {
       this.onToast(this.t('Enter a word first', '请先填写单词'));
       return;
     }
-    this.fillIpa();
     if (!this.hasIpa()) {
       this.onToast(this.t('Add at least one IPA (UK or US)', '请至少填写一个音标（英式或美式）'));
       return;

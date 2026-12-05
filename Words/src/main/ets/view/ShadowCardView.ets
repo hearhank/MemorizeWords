@@ -518,7 +518,7 @@ export struct ShadowCardView {
 
         Column() {
           AppButton({
-            label: this.t('Hear mine', '听我的录音'),
+            label: this.t('Hear mine', '听我的'),
             bg: Palette.primarySoft,
             fg: Palette.primary,
             buttonHeight: 44,
