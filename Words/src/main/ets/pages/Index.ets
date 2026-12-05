@@ -659,6 +659,8 @@ struct Index {
     if (!this.ready) {
       return;
     }
+    // 语音引擎可能因为来电、语音包下载中断等原因被杀；回前台重新试一次
+    AudioFacade.rearm();
     this.store.onForeground();
     this.bump();
   }

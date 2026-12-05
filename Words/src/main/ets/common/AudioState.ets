@@ -6,11 +6,17 @@ export const AUDIO_BUSY_KEY: string = 'audioBusy';
 export const AUDIO_OWNER_TTS: string = 'tts';
 export const AUDIO_OWNER_PHONEME: string = 'phoneme';
 export const AUDIO_OWNER_VOICE: string = 'voice';
+// 语音引擎不可用：界面据此给出提示，而不是让按钮“点了没反应”
+export const AUDIO_TTS_UNAVAILABLE_KEY: string = 'ttsUnavailable';
 
 const lock: AudioLock = new AudioLock();
 
 export function markAudioBusy(owner: string, busy: boolean): void {
   AppStorage.setOrCreate<boolean>(AUDIO_BUSY_KEY, lock.mark(owner, busy));
+}
+
+export function markTtsUnavailable(unavailable: boolean): void {
+  AppStorage.setOrCreate<boolean>(AUDIO_TTS_UNAVAILABLE_KEY, unavailable);
 }
 
 // 播放器异常时强制解锁

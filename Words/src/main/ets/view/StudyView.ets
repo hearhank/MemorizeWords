@@ -33,6 +33,8 @@ export struct StudyView {
   // 设置变更（切口音、改语言）要重建音标：学习卡的 ipa 是开卡时的快照
   @StorageProp('stateRev') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
+  // 语音引擎不可用：卡片上提示原因，否则按钮“点了没反应”
+  @StorageProp('ttsUnavailable') ttsUnavailable: boolean = false;
   @State finished: boolean = false;
   // 学完后先进入闭眼回想的倒计时，再提示进入练习
   @State recalling: boolean = false;
@@ -244,13 +246,17 @@ export struct StudyView {
     this.stopTimer();
   }
 
-  // 单词卡读单词；音标卡播音标录音
-  private speakCard(): void {
+  // 单词卡读单词；音标卡播音标录音。force 用于用户主动点喇叭
+  private speakCard(force: boolean = false): void {
     if (this.empty || this.finished) {
       return;
     }
     if (this.isWordCard) {
-      AudioFacade.speak(this.cardWord);
+      if (force) {
+        AudioFacade.speakUser(this.cardWord);
+      } else {
+        AudioFacade.speak(this.cardWord);
+      }
       return;
     }
     if (canPlayPhoneme(this.cardKey)) {
@@ -503,10 +509,18 @@ export struct StudyView {
                 Blank()
                 SpeakerButton({
                   canPlay: this.canListen(),
-                  onTap: () => this.speakCard()
+                  onTap: () => this.speakCard(true)
                 })
               }
               .width('100%')
+
+              if (this.ttsUnavailable && this.isWordCard) {
+                Text(this.t('Speech engine unavailable. Install the English voice pack in system settings.',
+                  '语音引擎不可用，请在系统设置中安装英语语音包'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+              }
 
               // 所有卡片都保留图片位：有配图显示简笔画，没有配图留空，切卡时不跳动
               Column({ space: 2 }) {

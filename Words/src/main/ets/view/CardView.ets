@@ -49,6 +49,8 @@ export struct CardView {
   @State activeSpelling: string = '';
   // 发音技巧弹层
   @State showTip: boolean = false;
+  // 语音引擎不可用（无英语语音包/创建失败），界面要给提示而不是静默
+  @StorageProp('ttsUnavailable') ttsUnavailable: boolean = false;
   @State onlineIpa: string = '';
   @State onlineIpaUs: string = '';
   // 在线结果里那行音标实际用的是美式还是英式
@@ -467,7 +469,7 @@ export struct CardView {
 
   private listenWord(): void {
     const entry = this.entry();
-    AudioFacade.speak(entry ? entry.word : this.cardKey);
+    AudioFacade.speakUser(entry ? entry.word : this.cardKey);
   }
 
   // 示例单词：按选中的常见拼写过滤，最多 4 个
@@ -646,6 +648,14 @@ export struct CardView {
         })
       }
       .width('100%')
+
+      if (this.ttsUnavailable) {
+        Text(this.t('Speech engine unavailable. Install the English voice pack in system settings.',
+          '语音引擎不可用，请在系统设置中安装英语语音包'))
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .width('100%')
+      }
 
       // 所有单词卡都保留图片位：有配图显示简笔画，没有配图留空，切卡时不跳动
       Column({ space: 2 }) {
@@ -1058,7 +1068,7 @@ export struct CardView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
-        onTap: () => AudioFacade.speak(example.word)
+        onTap: () => AudioFacade.speakUser(example.word)
       })
     }
     .width('100%')

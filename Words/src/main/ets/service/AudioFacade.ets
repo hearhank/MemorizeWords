@@ -18,12 +18,31 @@ export class AudioFacade {
   }
 
   // 空白文本不发声：拼写题的题干在少数题型里可能是空串
-  static speak(text: string): void {
+  // 返回 false 表示引擎不可用、本次根本没发出去
+  static speak(text: string): boolean {
     const trimmed = text.trim();
     if (trimmed.length === 0) {
-      return;
+      return false;
     }
-    TtsService.get().speak(text);
+    return TtsService.get().speak(text);
+  }
+
+  // 用户主动点播放：跳过 30 秒冷却，立即重新创建一次引擎
+  static speakUser(text: string): boolean {
+    const trimmed = text.trim();
+    if (trimmed.length === 0) {
+      return false;
+    }
+    return TtsService.get().speak(text, true);
+  }
+
+  // 回前台/切页时重新武装引擎：一次失败不再意味着本进程永久静音
+  static rearm(): void {
+    TtsService.get().rearm();
+  }
+
+  static ttsUnavailable(): boolean {
+    return TtsService.get().isUnavailable();
   }
 
   static playPhoneme(context: common.Context, symbol: string): void {

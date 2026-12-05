@@ -2,7 +2,7 @@ import { textToSpeech } from '@kit.CoreSpeechKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { reportError } from '../common/ErrorReporter';
-import { AUDIO_OWNER_TTS, markAudioBusy } from '../common/AudioState';
+import { AUDIO_OWNER_TTS, markAudioBusy, markTtsUnavailable } from '../common/AudioState';
 import { DeadlineQueue } from '../common/DeadlineQueue';
 import { clampTtsRate } from '../model/Models';
 import { TtsVoice } from '../logic/VoiceOrder';
@@ -61,6 +61,8 @@ export class TtsService {
   private submitted: Map<string, number> = new Map<string, number>();
   private watch: DeadlineQueue = new DeadlineQueue(WATCHDOG_MARGIN_MS);
   private timer: number = -1;
+  // 判死后到点自动重试，避免一次失败让整场会话从此静音
+  private retryTimer: number = -1;
   private preferredPerson: number = 8;
   // requestedPerson 为 0 表示自动选择；activePerson 是当前引擎实际使用的音色
   private requestedPerson: number = 0;
@@ -76,10 +78,48 @@ export class TtsService {
     return this.engine !== null;
   }
 
+  // 引擎不可用（创建失败或语音包缺失）：界面据此显示提示
+  isUnavailable(): boolean {
+    return this.unavailable;
+  }
+
   // 引擎恢复可用：顺带允许下一次不可用重新上报
   private markAvailable(): void {
     this.unavailable = false;
     this.unavailableReported = false;
+    markTtsUnavailable(false);
+  }
+
+  // 重新武装引擎：手动点播放、回前台、到点自动重试都走这里
+  rearm(): void {
+    this.clearRetry();
+    if (this.creating) {
+      return;
+    }
+    if (this.engine !== null && !this.unavailable) {
+      return;
+    }
+    this.markAvailable();
+    this.autoTried = false;
+    this.createAttempt += 1;
+    this.ensure();
+  }
+
+  private scheduleRetry(): void {
+    if (this.retryTimer !== -1) {
+      return;
+    }
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = -1;
+      this.rearm();
+    }, ENGINE_RETRY_COOLDOWN_MS);
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer !== -1) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = -1;
+    }
   }
 
   private suspendWatchdog(): void {
@@ -353,23 +393,31 @@ export class TtsService {
       });
   }
 
-  speak(text: string): void {
+  // force 用于用户主动点击：跳过冷却与“不再重试”的封印，立刻重建一次
+  speak(text: string, force: boolean = false): boolean {
     const value = text.trim();
     if (value.length === 0) {
-      return;
+      return false;
     }
-    // 引擎确认不可用时直接放弃，避免界面一直停留在“播放中”
+    // 引擎确认不可用时，自动播可以等，用户主动点必须真试一次
     if (this.unavailable) {
-      if (Date.now() - this.unavailableAt < ENGINE_RETRY_COOLDOWN_MS || this.creating) {
+      if (force) {
+        this.markAvailable();
+        this.autoTried = false;
+        if (this.engine === null && !this.creating) {
+          this.ensure();
+        }
+      } else if (Date.now() - this.unavailableAt < ENGINE_RETRY_COOLDOWN_MS || this.creating) {
         // 只上报一次，避免每次点击都刷消息中心
         if (!this.unavailableReported) {
           this.unavailableReported = true;
           reportError('media', 'tts-unavailable', 'speech engine unavailable, playback skipped');
         }
         this.releaseAll();
-        return;
+        return false;
+      } else {
+        this.markAvailable();
       }
-      this.markAvailable();
     }
     this.sequence += 1;
     const requestId = `m${this.sequence}`;
@@ -377,9 +425,10 @@ export class TtsService {
     if (this.engine === null) {
       this.ensure();
       this.enqueue(requestId, value);
-      return;
+      return true;
     }
     this.speakNow(requestId, value);
+    return true;
   }
 
   // 录音前需要立刻静音：清空待播队列并停掉当前朗读，但保留引擎供下一题自动播放。
@@ -479,6 +528,8 @@ export class TtsService {
     this.suspended = false;
     this.pending = [];
     this.releaseAll();
+    markTtsUnavailable(true);
+    this.scheduleRetry();
   }
 
   private removePending(requestId: string): void {
