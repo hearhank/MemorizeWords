@@ -3,13 +3,15 @@ export interface PhonemeInfo {
   symbol: string;
   // 小字备注用的美式写法；与主符号相同时留空
   symbolUs?: string;
-  // 首页音标 Tab 分组：按美式音标表的九类
+  // 首页音标 Tab 分组：按 48 音标表的十类（加卷舌单独一组）
   group: string;
   // 发音类型：与 group 同值，供详情卡显示与配色
   type: string;
   typeCn: string;
-  // 常见字母拼写形式
+  // 内部匹配用的常见拼写：例词索引与字母-音素对齐都靠它，宁可宽
   spellings: string[];
+  // 展示给学习者的常见拼写：人工整理过，比 spellings 窄；缺省时回退到 spellings
+  displaySpellings?: string[];
   description: string;
   fallback: string[];
 }
@@ -23,74 +25,74 @@ export const PHONEME_GROUPS: string[] = ['Long Vowels', 'Short Vowels', 'Closing
 
 export const PHONEMES: PhonemeInfo[] = [
   // ── 长单元音 5 ──
-  { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
-  { symbol: 'ɜː', symbolUs: 'ɝ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['er', 'ir', 'ur', 'ear', 'or', 'our'], description: 'as in bird', fallback: ['bird', 'girl', 'nurse'] },
-  { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
-  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
-  { symbol: 'uː', symbolUs: 'u', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
+  { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y'], displaySpellings: ['ee', 'ea', 'e', 'ie'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
+  { symbol: 'ɜː', symbolUs: 'ɝ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['er', 'ir', 'ur', 'ear', 'or', 'our'], displaySpellings: ['ir', 'ur', 'er', 'ear', 'or'], description: 'as in bird', fallback: ['bird', 'girl', 'nurse'] },
+  { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], displaySpellings: ['ar', 'a', 'ear', 'au', 'o'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
+  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough'], displaySpellings: ['or', 'al', 'au', 'aw', 'oor'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
+  { symbol: 'uː', symbolUs: 'u', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], displaySpellings: ['oo', 'u', 'ue', 'ui', 'ou'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
 
   // ── 短单元音 6 ──
-  { symbol: 'ɪ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['i', 'y', 'e', 'u', 'o', 'ui'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
-  { symbol: 'e', symbolUs: 'ɛ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['e', 'ea', 'a', 'ai'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
-  { symbol: 'æ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
-  { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
-  { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
-  { symbol: 'ʊ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['oo', 'u', 'o', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
+  { symbol: 'ɪ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['i', 'y', 'e', 'u', 'o', 'ui'], displaySpellings: ['i', 'y', 'e', 'ey'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
+  { symbol: 'e', symbolUs: 'ɛ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['e', 'ea', 'a', 'ai'], displaySpellings: ['e', 'ea'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
+  { symbol: 'æ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a'], displaySpellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
+  { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
+  { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo'], displaySpellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
+  { symbol: 'ʊ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['oo', 'u', 'o', 'ou'], displaySpellings: ['oo', 'u', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
 
   // ── 合口双元音 5 ──
-  { symbol: 'eɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['a', 'ai', 'ay', 'ei', 'ey', 'eigh', 'ea'], description: 'as in cake', fallback: ['cake', 'train', 'play'] },
-  { symbol: 'aɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['i', 'y', 'igh', 'ie', 'uy', 'i-e'], description: 'as in five', fallback: ['five', 'bike', 'tiger'] },
-  { symbol: 'ɔɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['oi', 'oy'], description: 'as in boy', fallback: ['boy', 'toy', 'coin'] },
-  { symbol: 'əʊ', symbolUs: 'oʊ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou', 'ough'], description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
-  { symbol: 'aʊ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['ou', 'ow'], description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
+  { symbol: 'eɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['a', 'ai', 'ay', 'ei', 'ey', 'eigh', 'ea'], displaySpellings: ['a', 'ai', 'ay', 'ey'], description: 'as in cake', fallback: ['cake', 'train', 'play'] },
+  { symbol: 'aɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['i', 'y', 'igh', 'ie', 'uy', 'i-e'], displaySpellings: ['i', 'y', 'igh', 'ie'], description: 'as in five', fallback: ['five', 'bike', 'tiger'] },
+  { symbol: 'ɔɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['oi', 'oy'], displaySpellings: ['oy', 'oi'], description: 'as in boy', fallback: ['boy', 'toy', 'coin'] },
+  { symbol: 'əʊ', symbolUs: 'oʊ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['o', 'oa', 'ow', 'oe', 'ou', 'ough'], displaySpellings: ['o', 'oa', 'ow', 'oe'], description: 'as in nose', fallback: ['nose', 'home', 'snow'] },
+  { symbol: 'aʊ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['ou', 'ow'], displaySpellings: ['ou', 'ow'], description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
 
   // ── 集中双元音 3 ──
-  { symbol: 'ɪə', symbolUs: 'ɪr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['eer', 'ere', 'ear', 'ier', 'eir'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
-  { symbol: 'eə', symbolUs: 'ɛr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['air', 'are', 'ear', 'eir'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
-  { symbol: 'ʊə', symbolUs: 'ʊr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['oor', 'our', 'ure'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
+  { symbol: 'ɪə', symbolUs: 'ɪr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['eer', 'ere', 'ear', 'ier', 'eir'], displaySpellings: ['ear', 'eer', 'ere'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
+  { symbol: 'eə', symbolUs: 'ɛr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['air', 'are', 'ear', 'eir'], displaySpellings: ['air', 'ear', 'are', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
+  { symbol: 'ʊə', symbolUs: 'ʊr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['oor', 'our', 'ure'], displaySpellings: ['our', 'oor', 'ure'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
 
   // ── 卷舌元音 1 ──
   { symbol: 'ɚ', symbolUs: 'ɚ', group: 'R-colored Vowels', type: 'R-colored Vowels', typeCn: '卷舌元音', spellings: ['er', 'or', 'ar', 'ure'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
 
   // ── 爆破音 6 ──
-  { symbol: 'p', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['p', 'pp'], description: 'as in pen', fallback: ['pen', 'apple', 'panda'] },
-  { symbol: 'b', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['b', 'bb'], description: 'as in book', fallback: ['book', 'bag', 'big'] },
-  { symbol: 't', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['t', 'tt', 'ed', 'th'], description: 'as in tiger', fallback: ['tiger', 'cat', 'ten'] },
-  { symbol: 'd', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['d', 'dd', 'ed'], description: 'as in dog', fallback: ['dog', 'desk', 'door'] },
-  { symbol: 'k', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['k', 'c', 'ck', 'ch', 'q', 'que', 'x', 'cc'], description: 'as in cat', fallback: ['cat', 'cake', 'school'] },
-  { symbol: 'ɡ', symbolUs: 'g', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['g', 'gg', 'gu', 'gh', 'x'], description: 'as in good', fallback: ['good', 'green', 'dog'] },
+  { symbol: 'p', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['p', 'pp'], displaySpellings: ['p', 'pp'], description: 'as in pen', fallback: ['pen', 'apple', 'panda'] },
+  { symbol: 'b', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['b', 'bb'], displaySpellings: ['b', 'bb'], description: 'as in book', fallback: ['book', 'bag', 'big'] },
+  { symbol: 't', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['t', 'tt', 'ed', 'th'], displaySpellings: ['t', 'tt'], description: 'as in tiger', fallback: ['tiger', 'cat', 'ten'] },
+  { symbol: 'd', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['d', 'dd', 'ed'], displaySpellings: ['d', 'dd'], description: 'as in dog', fallback: ['dog', 'desk', 'door'] },
+  { symbol: 'k', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['k', 'c', 'ck', 'ch', 'q', 'que', 'x', 'cc'], displaySpellings: ['k', 'c', 'ck', 'ch'], description: 'as in cat', fallback: ['cat', 'cake', 'school'] },
+  { symbol: 'ɡ', symbolUs: 'g', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['g', 'gg', 'gu', 'gh', 'x'], displaySpellings: ['g', 'gg', 'gu'], description: 'as in good', fallback: ['good', 'green', 'dog'] },
 
   // ── 摩擦音 10 ──
-  { symbol: 'f', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['f', 'ff', 'ph', 'gh', 'lf'], description: 'as in fish', fallback: ['fish', 'five', 'foot'] },
-  { symbol: 'v', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['v', 've'], description: 'as in five', fallback: ['five', 'river', 'love'] },
-  { symbol: 'θ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th'], description: 'as in three', fallback: ['three', 'mouth', 'thank you'] },
-  { symbol: 'ð', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th', 'the'], description: 'as in father', fallback: ['father', 'mother', 'brother'] },
-  { symbol: 's', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['s', 'ss', 'c', 'sc', 'ps', 'ce'], description: 'as in sun', fallback: ['sun', 'school', 'bus'] },
-  { symbol: 'z', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['z', 's', 'zz', 'se', 'x'], description: 'as in nose', fallback: ['nose', 'zoo', 'zero'] },
-  { symbol: 'ʃ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['sh', 'ti', 'ci', 'ch', 's', 'ssi', 'ss'], description: 'as in fish', fallback: ['fish', 'ship', 'she'] },
-  { symbol: 'ʒ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['si', 's', 'ge', 'gi'], description: 'as in measure', fallback: ['measure', 'television', 'usually'] },
-  { symbol: 'h', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['h', 'wh'], description: 'as in hand', fallback: ['hand', 'happy', 'horse'] },
-  { symbol: 'r', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['r', 'rr', 'wr', 'rh'], description: 'as in red', fallback: ['red', 'run', 'rain'] },
+  { symbol: 'f', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['f', 'ff', 'ph', 'gh', 'lf'], displaySpellings: ['f', 'ff', 'ph', 'gh'], description: 'as in fish', fallback: ['fish', 'five', 'foot'] },
+  { symbol: 'v', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['v', 've'], displaySpellings: ['v', 've'], description: 'as in five', fallback: ['five', 'river', 'love'] },
+  { symbol: 'θ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th'], displaySpellings: ['th'], description: 'as in three', fallback: ['three', 'mouth', 'thank you'] },
+  { symbol: 'ð', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th', 'the'], displaySpellings: ['th'], description: 'as in father', fallback: ['father', 'mother', 'brother'] },
+  { symbol: 's', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['s', 'ss', 'c', 'sc', 'ps', 'ce'], displaySpellings: ['s', 'ss', 'c', 'sc'], description: 'as in sun', fallback: ['sun', 'school', 'bus'] },
+  { symbol: 'z', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['z', 's', 'zz', 'se', 'x'], displaySpellings: ['z', 'zz', 's', 'se'], description: 'as in nose', fallback: ['nose', 'zoo', 'zero'] },
+  { symbol: 'ʃ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['sh', 'ti', 'ci', 'ch', 's', 'ssi', 'ss'], displaySpellings: ['sh', 'ti', 'ci', 's', 'ch'], description: 'as in fish', fallback: ['fish', 'ship', 'she'] },
+  { symbol: 'ʒ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['si', 's', 'ge', 'gi'], displaySpellings: ['s', 'si', 'ge'], description: 'as in measure', fallback: ['measure', 'television', 'usually'] },
+  { symbol: 'h', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['h', 'wh'], displaySpellings: ['h', 'wh'], description: 'as in hand', fallback: ['hand', 'happy', 'horse'] },
+  { symbol: 'r', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['r', 'rr', 'wr', 'rh'], displaySpellings: ['r', 'rr', 'wr'], description: 'as in red', fallback: ['red', 'run', 'rain'] },
 
   // ── 破擦音 6 ──
-  { symbol: 'tʃ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ch', 'tch', 't'], description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
-  { symbol: 'dʒ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['j', 'g', 'ge', 'dge'], description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
-  { symbol: 'tr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['tr'], description: 'as in tree', fallback: ['tree', 'train', 'try'] },
-  { symbol: 'dr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['dr'], description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
-  { symbol: 'ts', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ts', 'tes'], description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
-  { symbol: 'dz', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ds'], description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
+  { symbol: 'tʃ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ch', 'tch', 't'], displaySpellings: ['ch', 'tch', 'tu'], description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
+  { symbol: 'dʒ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['j', 'g', 'ge', 'dge'], displaySpellings: ['j', 'g', 'ge', 'dge'], description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
+  { symbol: 'tr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['tr'], displaySpellings: ['tr'], description: 'as in tree', fallback: ['tree', 'train', 'try'] },
+  { symbol: 'dr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['dr'], displaySpellings: ['dr'], description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
+  { symbol: 'ts', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ts', 'tes'], displaySpellings: ['ts', 'tes'], description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
+  { symbol: 'dz', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ds'], displaySpellings: ['ds', 'des'], description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
 
   // ── 鼻音 3 ──
-  { symbol: 'm', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['m', 'mm', 'mb'], description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },
-  { symbol: 'n', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['n', 'nn', 'kn', 'gn', 'pn'], description: 'as in nose', fallback: ['nose', 'night', 'sun'] },
-  { symbol: 'ŋ', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['ng', 'n', 'nk'], description: 'as in sing', fallback: ['sing', 'morning', 'evening'] },
+  { symbol: 'm', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['m', 'mm', 'mb'], displaySpellings: ['m', 'mm', 'mb'], description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },
+  { symbol: 'n', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['n', 'nn', 'kn', 'gn', 'pn'], displaySpellings: ['n', 'nn', 'kn'], description: 'as in nose', fallback: ['nose', 'night', 'sun'] },
+  { symbol: 'ŋ', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['ng', 'n', 'nk'], displaySpellings: ['ng', 'n'], description: 'as in sing', fallback: ['sing', 'morning', 'evening'] },
 
   // ── 舌边音 1 ──
-  { symbol: 'l', group: 'Lateral', type: 'Lateral', typeCn: '舌边音', spellings: ['l', 'll', 'le'], description: 'as in lion', fallback: ['lion', 'milk', 'school'] },
+  { symbol: 'l', group: 'Lateral', type: 'Lateral', typeCn: '舌边音', spellings: ['l', 'll', 'le'], displaySpellings: ['l', 'll', 'le'], description: 'as in lion', fallback: ['lion', 'milk', 'school'] },
 
   // ── 半元音 2 ──
-  { symbol: 'j', group: 'Glides', type: 'Glides', typeCn: '半元音', spellings: ['y', 'i', 'u'], description: 'as in yellow', fallback: ['yellow', 'yes', 'you'] },
-  { symbol: 'w', group: 'Glides', type: 'Glides', typeCn: '半元音', spellings: ['w', 'wh', 'u'], description: 'as in water', fallback: ['water', 'wind', 'window'] },
+  { symbol: 'j', group: 'Glides', type: 'Glides', typeCn: '半元音', spellings: ['y', 'i', 'u'], displaySpellings: ['y', 'u', 'ew'], description: 'as in yellow', fallback: ['yellow', 'yes', 'you'] },
+  { symbol: 'w', group: 'Glides', type: 'Glides', typeCn: '半元音', spellings: ['w', 'wh', 'u'], displaySpellings: ['w', 'wh'], description: 'as in water', fallback: ['water', 'wind', 'window'] },
 ];
 
 
@@ -98,56 +100,56 @@ const SORTED_SYMBOLS: string[] = PHONEMES.map((p: PhonemeInfo) => p.symbol).sort
 
 // 发音技巧：口型与舌位 + 中国学习者最常见的错读。与 PHONEMES 一一对应
 const PHONEME_TIPS: string[][] = [
-  ['ɪ', '短促「衣」：嘴角微展，舌前部略抬但不紧张，别拉成 /iː/（sit 不是 seat）。', 'Short relaxed "i": the front of the tongue mid-high, no tension, never stretched into /iː/.'],
-  ['e', '短促「哎」：上下齿间约一根手指，舌前部半抬，别滑成双元音。', 'Short "e": jaw half open, tongue front mid-high, keep it a pure vowel.'],
-  ['æ', '张大嘴的「啊」：下巴放低、嘴角向两边拉，比 /e/ 更开（cat 不是 ket）。', 'Wide "a": drop the jaw and spread the lips; much more open than /e/.'],
+  ['ɪ', '嘴唇微张放松，比发 /iː/ 时开口略大、舌尖略低，声音短促轻快地从口腔前中部发出。\n易错：最常见误区是发成缩短版的“衣”(/iː/)；/ɪ/ 的音色更放松低沉，带一点接近“诶”的质感。', 'Short relaxed "i": the front of the tongue mid-high, no tension, never stretched into /iː/.'],
+  ['e', '嘴唇向两侧微展，上下齿间留约一根食指尖的空隙，舌尖抵住下齿，短促干脆发音。\n易错：不要张得太大变成 /æ/（如把 bed 读成 bad），也不要嘴唇不张发成“ei”。', 'Short "e": jaw half open, tongue front mid-high, keep it a pure vowel.'],
+  ['æ', '嘴张得很大，嘴角向两边用力拉开，上下齿间可容纳两指宽度，舌尖紧抵下齿龈发出扁平“哎”音。\n易错：嘴巴如果张不够大，就会混成 /e/；发这个音时能感觉到脸颊两侧轻微用劲。', 'Wide "a": drop the jaw and spread the lips; much more open than /e/.'],
   ['ɛ', '比 /e/ 口型再大一点的「哎」：舌位略低，下巴更开（bed、said）。美式里 /e/ 与 /ɛ/ 是同一个音的两种写法。', 'A slightly opener "e": lower tongue, more jaw; US uses /e/ and /ɛ/ for the same sound.'],
-  ['ʌ', '短促「阿」：嘴唇放松、舌位居中，既不圆唇也不拉长。', 'Short central "u": relaxed lips, tongue in the middle, unrounded and brief.'],
-  ['ɑː', '张大嘴的「啊」：下巴放低、舌身后缩、不圆唇；美式 car、hot、father 都是它。', 'Open "ah": jaw down, tongue low and back, unrounded; US car, hot and father all use it.'],
-  ['ʊ', '短促「乌」：圆唇但不前突，舌后部抬起，比 /uː/ 低而松（book 不是 boo）。', 'Short "oo": loosely rounded lips, tongue back and high but slacker than /uː/.'],
-  ['ə', '弱读的「呃」：唇舌完全放松、又轻又短，只在非重读音节出现。', 'The schwa: completely relaxed lips and tongue, light and short, only in unstressed syllables.'],
+  ['ʌ', '口型半开放松，舌身平放中部偏后，短促有力地从口腔中后部吐出一个短“啊”音。\n易错：不要读得过重过长变成 /ɑː/，也不要混成嘴闭太小的“阿/额”。', 'Short central "u": relaxed lips, tongue in the middle, unrounded and brief.'],
+  ['ɑː', '张大嘴巴、下巴自然下垂，舌身放平并略向后缩，从喉部发出低沉浑厚的长“啊”音。\n易错：口腔后部要充分打开，不要把嘴张太窄而发得像“挨”或发得太短。', 'Open "ah": jaw down, tongue low and back, unrounded; US car, hot and father all use it.'],
+  ['ʊ', '双唇微微收圆放松、不向前用力撅起，舌后部微抬，短促发声。\n易错：常有人误发成汉语“乌”或长音 /uː/；/ʊ/ 的嘴唇松得多、音也短得多。', 'Short "oo": loosely rounded lips, tongue back and high but slacker than /uː/.'],
+  ['ə', '整个口腔和舌头完全放松，嘴唇微开不费力，极轻极短地吐出一个模糊中音。\n易错：这是英语出现频率最高的弱读元音，切忌用力或拉长成清晰的“鹅”。', 'The schwa: completely relaxed lips and tongue, light and short, only in unstressed syllables.'],
   ['ɚ', '卷舌的「尔」：舌身放松、舌尖轻轻卷起，只用在轻读音节（teacher、better）。', 'R-colored schwa: relaxed tongue with a light curl, only in unstressed syllables.'],
-  ['iː', '长「衣」：嘴角向两边拉开，舌前部抬高，音要长而稳（seat）。', 'Long "ee": lips spread, front of the tongue high, hold it long and steady.'],
-  ['ɔː', '圆唇的「哦」：双唇收圆、舌身后缩，美式 door、law 都用它。', 'Rounded "aw": lips rounded, tongue back; US door and law both use it.'],
+  ['iː', '嘴角向两侧微微拉扁像微笑，舌尖轻抵下齿背，舌前部尽量抬高，气息拉长饱满。\n易错：避免只发短促的“衣”，读长元音时肌肉要保持紧张并拉足长度，注意与短音 /ɪ/ 区分。', 'Long "ee": lips spread, front of the tongue high, hold it long and steady.'],
+  ['ɔː', '双唇明显收圆并略微向前突出，舌后部抬高，发出深沉饱满的长“奥”音。\n易错：口型不能太大或咧开，嘴唇一定要收圆定型，注意与短音 /ɒ/ 的长短和圆唇度区别。', 'Rounded "aw": lips rounded, tongue back; US door and law both use it.'],
   ['o', '圆唇的「欧」：双唇收圆、舌后部抬起，比双元音 /oʊ/ 更短更纯（go）。', 'Rounded "o": lips rounded, back of the tongue high; shorter and purer than /oʊ/.'],
-  ['uː', '长「乌」：嘴唇用力收圆前突，舌后部高抬（moon）。', 'Long "oo": lips firmly rounded and forward, back of the tongue high.'],
-  ['ɜː', '长「呃」：唇形中性、舌位居中，音要长；英式不卷舌，美式要卷。', 'Long central vowel: neutral lips, mid tongue, held long; rhotic in US.'],
-  ['eɪ', '从 /e/ 滑到 /ɪ/：前重后轻，别读成单音「哎」（cake）。', 'Glide from /e/ to /ɪ/: strong first half, light second half.'],
-  ['aɪ', '从张大的 /a/ 滑到 /ɪ/：第二个音又轻又短（five）。', 'Glide from open /a/ to /ɪ/; the second element is short and weak.'],
-  ['ɔɪ', '从圆唇 /ɔ/ 滑到 /ɪ/：起点要圆，别从「呃」开始（boy）。', 'Glide from rounded /ɔ/ to /ɪ/; start rounded.'],
-  ['əʊ', '从 /ə/ 滑到 /ʊ/：嘴唇由松到圆；美式 /oʊ/ 起点更靠后。', 'Glide from /ə/ to /ʊ/, lips closing into a round shape; US /oʊ/ starts further back.'],
-  ['aʊ', '从张大的 /a/ 滑到 /ʊ/：口型从开到圆（house）。', 'Glide from open /a/ to /ʊ/, mouth going from wide to round.'],
-  ['ɪə', '从 /ɪ/ 滑到 /ə/：第二个音很轻；美式读 /ɪr/ 带卷舌。', 'Glide from /ɪ/ down to /ə/; US adds an r-colour.'],
-  ['eə', '从 /e/ 滑到 /ə/：开口逐渐变小；美式读 /ɛr/ 卷舌。', 'Glide from /e/ to /ə/; US uses /ɛr/.'],
-  ['ʊə', '从 /ʊ/ 滑到 /ə/：嘴唇由圆到松；美式读 /ʊr/ 卷舌。', 'Glide from /ʊ/ to /ə/, lips relaxing; US uses /ʊr/.'],
-  ['p', '双唇紧闭再突然放开，送气要强；词尾不要额外加「普」的元音。', 'Close both lips, then release with a strong puff; no extra vowel at the end.'],
-  ['b', '位置同 /p/，但不送气、声带振动。', 'Same lip closure as /p/, but unaspirated with vocal-cord vibration.'],
-  ['t', '舌尖抵上齿龈后弹开，送气；美式词中常淡化成弹音（water）。', 'Tongue tip on the ridge behind the teeth, then release with a puff.'],
-  ['d', '位置同 /t/，但不送气、声带振动（bed）。', 'Same place as /t/, unaspirated and voiced.'],
-  ['k', '舌后部抵住软腭再放开，送气；/sk/ 后不送气（sky）。', 'Back of the tongue against the soft palate, then release with a puff.'],
+  ['uː', '双唇收得圆而小并明显向前突出，舌后部高高抬起，声音饱满拉长。\n易错：嘴唇不能松垮摊平，不要偷懒发成短音 /ʊ/ 或汉语平唇的“乌”。', 'Long "oo": lips firmly rounded and forward, back of the tongue high.'],
+  ['ɜː', '双唇微张呈自然扁平状，舌身平放中央、中部微隆，美式发音需同步轻卷舌尖。\n易错：不要撅嘴读成汉语“饿”，发音全程口型保持稳定不动。', 'Long central vowel: neutral lips, mid tongue, held long; rhotic in US.'],
+  ['eɪ', '从 /e/ 的口型出发，平滑向上滑向 /ɪ/，口型由半开逐渐收窄，前重后轻一气呵成。\n易错：不要拆成“诶-衣”两个断音，也不要懒滑成单一的长“诶”或汉语字母“A”的硬声。', 'Glide from /e/ to /ɪ/: strong first half, light second half.'],
+  ['aɪ', '从开口较大的前“啊”起始，迅速滑向 /ɪ/，嘴巴从大变小，尾音轻收。\n易错：避免起音嘴巴打不开而读得发闷，或结尾停在过于生硬的“衣”。', 'Glide from open /a/ to /ɪ/; the second element is short and weak.'],
+  ['ɔɪ', '先收圆嘴唇发 /ɔ/ 的音位，紧接着嘴角微展滑向 /ɪ/，口型由圆变扁、前重后轻。\n易错：起点嘴唇要收圆饱满，不要直接发成平唇的“奥衣”。', 'Glide from rounded /ɔ/ to /ɪ/; start rounded.'],
+  ['əʊ', '英音从放松的 /ə/ 起音、美音从圆唇 /o/ 起音，随后嘴唇迅速收小圆拢滑向 /ʊ/。\n易错：中国学习者常发成不滑动的单音汉语“欧”，一定记得结尾嘴唇收小收圆。', 'Glide from /ə/ to /ʊ/, lips closing into a round shape; US /oʊ/ starts further back.'],
+  ['aʊ', '张大嘴从响亮的“啊”起音，很快收圆双唇滑向 /ʊ/，像自然发出感叹词“嗷”。\n易错：起音嘴要张大、尾音嘴要收圆；很多人结尾嘴没收圆，听起来像直发“啊”。', 'Glide from open /a/ to /ʊ/, mouth going from wide to round.'],
+  ['ɪə', '从轻松的短音 /ɪ/ 起音，舌身回落中央滑向 /ə/（美式带明显卷舌 /r/ 尾音）。\n易错：不要发得太像“衣-鹅”两个断开音节，要连贯自然滑过。', 'Glide from /ɪ/ down to /ə/; US adds an r-colour.'],
+  ['eə', '从略开阔的 /e/ 起音，自然放松滑向中央 /ə/（美式舌尖轻卷带 /r/ 尾音）。\n易错：注意与 /ɪə/ 区分，起音开口明显比 /ɪə/ 大，不要把 bear 读成 beer。', 'Glide from /e/ to /ə/; US uses /ɛr/.'],
+  ['ʊə', '从圆唇放松的 /ʊ/ 起音，快速松开口型滑向中央 /ə/（美式带卷舌 /r/ 尾音）。\n易错：起音不用把嘴撅得像长音 /uː/ 那么紧，滑到后半段口腔要完全放松。', 'Glide from /ʊ/ to /ə/, lips relaxing; US uses /ʊr/.'],
+  ['p', '双唇紧闭蓄气，随后突然放开冲出强气流，声带完全不振动。\n易错：单音示范本身不带“泼”的韵母，放单词末尾时轻送气即可，别额外拖出一个“呃”尾音。', 'Close both lips, then release with a strong puff; no extra vowel at the end.'],
+  ['b', '口型与 /p/ 相同先紧闭双唇，爆破时声带明显振动、向外吐气远弱于 /p/。\n易错：别直接读成带响亮元音的汉语拼音“波”，感受喉咙振动而非嘴前吹风。', 'Same lip closure as /p/, but unaspirated with vocal-cord vibration.'],
+  ['t', '舌尖紧抵上齿龈憋住气流，然后猛然弹开送出强气流，声带不振动。\n易错：处于词尾（如 cat）时只需要轻弹舌尖，不要重读出“特”字的韵母。', 'Tongue tip on the ridge behind the teeth, then release with a puff.'],
+  ['d', '舌尖抵上齿龈后弹开，同时振动声带发声，送气很弱。\n易错：不要当成汉语“得”拖泥带水，词尾只轻轻做舌位弹动即可。', 'Same place as /t/, unaspirated and voiced.'],
+  ['k', '舌后部隆起紧贴软腭堵住气流，随后突然放开送出较强气流，声带不振动。\n易错：结尾读 book / milk 时不要在 /k/ 后硬加一个“克”字拖尾音。', 'Back of the tongue against the soft palate, then release with a puff.'],
   ['ɡ', '位置同 /k/，不送气、声带振动；注意 /ɡz/ 里的 x（exam）。', 'Same place as /k/, unaspirated and voiced.'],
-  ['f', '上齿轻触下唇，气流从缝隙擦出；别读成 /h/。', 'Top teeth lightly on the lower lip, air hissing through the gap.'],
-  ['v', '位置同 /f/，但声带振动；别读成 /w/（very 不是 wery）。', 'Same as /f/ with voicing; not a /w/.'],
-  ['θ', '舌尖轻放在上下齿之间送气；别读成 /s/、/t/ 或 /f/。', 'Tongue tip lightly between the teeth, air escaping; never /s/ or /t/.'],
-  ['ð', '位置同 /θ/，但声带振动；别读成 /z/ 或 /d/（this）。', 'Same as /θ/ with voicing; never /z/ or /d/.'],
-  ['s', '舌尖靠近齿龈留窄缝，气流细细挤出，声带不动。', 'Tongue tip near the ridge with a narrow groove, voiceless hiss.'],
-  ['z', '位置同 /s/，声带振动；复数 -s 很多读 /z/（dogs）。', 'Same as /s/ but voiced; many plural -s endings are /z/.'],
-  ['ʃ', '舌前部靠近硬腭、嘴唇略圆，气流摩擦而出（ship）。', 'Front of the tongue near the hard palate with slightly rounded lips.'],
-  ['ʒ', '位置同 /ʃ/，但声带振动（measure）。', 'Same as /ʃ/ but voiced.'],
-  ['h', '纯气流从喉部呼出，声带不动，别摩擦太重。', 'A light breath of air from the throat; do not over-constrict.'],
-  ['tʃ', '/t/ 堵住后立刻转 /ʃ/，先堵后擦（chair）。', 'Block with /t/, then release straight into /ʃ/.'],
-  ['dʒ', '/d/ 堵住后转 /ʒ/，声带振动（jump）。', 'Block with /d/, then release into /ʒ/ with voicing.'],
-  ['tr', '/t/ 紧跟 /r/，两个音几乎同时，嘴唇略圆（tree）。', 'Blend /t/ straight into /r/ with slightly rounded lips.'],
-  ['dr', '/d/ 紧跟 /r/（draw）。', 'Blend /d/ straight into /r/.'],
-  ['ts', '/t/ 紧跟 /s/，像汉语「次」的尾音（cats）。', 'Blend /t/ into /s/.'],
-  ['dz', '/d/ 紧跟 /z/，声带振动（beds）。', 'Blend /d/ into /z/ with voicing.'],
-  ['m', '双唇闭合、气流从鼻出，可以持续哼鸣。', 'Lips closed, air through the nose; it can be hummed.'],
-  ['n', '舌尖抵上齿龈、气流从鼻出（no）。', 'Tongue tip on the ridge, air through the nose.'],
-  ['ŋ', '舌后部抵软腭、气流从鼻出，后面的 g 不发音（sing）。', 'Back of the tongue on the soft palate, air through the nose; no /ɡ/ after it.'],
-  ['l', '舌尖抵上齿龈，气流从舌两侧出；词尾的 l 舌后部要抬起（milk）。', 'Tongue tip on the ridge, air over the sides; the dark l at the end lifts the back of the tongue.'],
-  ['r', '舌尖卷起但不碰上腭；英式只在元音前发音，美式都要卷（car）。', 'Tip curled back without touching the palate; silent after a vowel in British.'],
-  ['j', '舌前部抬近硬腭，快速滑向后面的元音（yes）。', 'Front of the tongue close to the hard palate, gliding into the vowel.'],
-  ['w', '双唇收紧前突，快速滑向后面的元音（we）。', 'Lips rounded and pushed forward, gliding into the vowel.']
+  ['f', '上齿轻轻咬住或轻触下唇内侧，留出细缝让气流持续擦出，声带不振动。\n易错：一定要用上齿轻触下唇发声，不要用双唇吹气代替。', 'Top teeth lightly on the lower lip, air hissing through the gap.'],
+  ['v', '上齿轻抵下唇保持明显接触，让气流与声带振动同时从唇齿缝擦出，下唇会有麻麻的震动感。\n易错：高频错音是把 /v/ 读成圆唇不咬唇的 /w/（如 very 读成 wery）；发 /v/ 必须上齿触下唇！', 'Same as /f/ with voicing; not a /w/.'],
+  ['θ', '舌尖轻轻伸出、夹在上下门牙之间，留一丝空隙持续吹出清气流，声带不振动。\n易错：绝对不能用平舌 /s/ 替代（否则 think 会变成 sink）；舌尖必须轻微接触门牙边缘。', 'Tongue tip lightly between the teeth, air escaping; never /s/ or /t/.'],
+  ['ð', '舌尖同样轻夹在上下门牙之间，吹气的同时强力振动声带，能感觉到舌尖微震。\n易错：避免缩回舌头读成 /z/ 或 /d/（如把 this 读成 zis / dis）。', 'Same as /θ/ with voicing; never /z/ or /d/.'],
+  ['s', '舌尖接近上齿龈（不咬舌），嘴唇微咧，让清凉的气流从窄缝稳定丝丝吹出。\n易错：发单音时保持单纯气流摩擦声，不要夹带出 /θ/ 的咬舌音或汉语“思”的尾元音。', 'Tongue tip near the ridge with a narrow groove, voiceless hiss.'],
+  ['z', '舌位与 /s/ 完全相同，收在齿龈后不咬舌，同时振动声带发出“嗡嗡”的持续浊摩擦音。\n易错：不要像汉语拼音 z 那样先堵住舌头再爆发，而是像蜜蜂扇翅一样持续吹气震声带。', 'Same as /s/ but voiced; many plural -s endings are /z/.'],
+  ['ʃ', '舌尖与舌叶抬起靠近硬腭前部，双唇微微收圆向外翻出，发出清朗的“嘘—”声。\n易错：区别于汉语“师”：英语 /ʃ/ 嘴唇更圆略前突、舌尖不卷翘后缩。', 'Front of the tongue near the hard palate with slightly rounded lips.'],
+  ['ʒ', '口型和舌位与 /ʃ/ 一致微圆唇，同时充分振动声带，发出柔润的持续浊摩擦音。\n易错：不要读成卷舌很重的汉语“日”，它更接近带声带振动的持续 /ʃ/ 音。', 'Same as /ʃ/ but voiced.'],
+  ['h', '嘴唇自然张开，舌头保持后续元音的准备位置，直接从声门轻柔地“哈”出一口气。\n易错：英语 /h/ 是纯呼吸送气音，舌根不靠近软腭摩擦，绝不能读成汉语很重的“喝”。', 'A light breath of air from the throat; do not over-constrict.'],
+  ['tʃ', '舌端抵住上齿龈后部堵气，双唇略收圆向前突，随后像 /ʃ/ 一样有力冲出强气流。\n易错：口型要略微嘟唇，别用嘴角扁平的汉语“吃”代替，词尾别拖带“呃”音。', 'Block with /t/, then release straight into /ʃ/.'],
+  ['dʒ', '口型与 /tʃ/ 相同双唇微圆突出，堵气后在释放的瞬间清晰振动声带。\n易错：注意与汉语翘舌“知”和舌面“鸡”区分，双唇微前突、发声位置更靠前且声带强烈振动。', 'Block with /d/, then release into /ʒ/ with voicing.'],
+  ['tr', '双唇收圆略突出，舌尖向上齿龈后部顶紧蓄气，放开时随 /r/ 的口型呼出强气流。\n易错：不是分开读“t-r”，也不是汉语“戳”，气流冲出时保持 /r/ 的微翘舌态。', 'Blend /t/ straight into /r/ with slightly rounded lips.'],
+  ['dr', '舌位与 /tr/ 相同双唇略圆、舌尖翘抵齿龈后部，释放气流同时清晰振动声带。\n易错：不要拆开念“得-弱”，也别念成汉语扁口的“桌”，收圆嘴唇会立刻变地道。', 'Blend /d/ straight into /r/.'],
+  ['ts', '舌尖紧抵上齿龈憋气，瞬间微松形成缝隙，向齿缝干脆送出一股短促清气流。\n易错：不要像汉语“次”一样后面拖长声，发英语名词复数词尾时短促清亮即可。', 'Blend /t/ into /s/.'],
+  ['dz', '舌位同 /ts/ 抵上齿龈后瞬间开缝，全程保持声带浑厚振动，常见于浊辅音后加 s。\n易错：注意结尾声带要振动，不要把 beds 听起来像 bets。', 'Blend /d/ into /z/ with voicing.'],
+  ['m', '双唇轻闭成一条直线，振动声带让全部声音从鼻腔共鸣传出。\n易错：当 /m/ 在词尾（如 home）时，读完最后一定要把上下嘴唇闭严实！', 'Lips closed, air through the nose; it can be hummed.'],
+  ['n', '嘴巴微张，舌尖用力抵紧上齿龈堵住口腔通道，让声音振动从鼻腔流出。\n易错：词尾（如 sun）一定要让舌尖顶到上齿龈才算完成，避免只发元音鼻化偷懒。', 'Tongue tip on the ridge, air through the nose.'],
+  ['ŋ', '舌尖保持放平在口腔底部不抬起，舌后部高高抬起贴紧软腭，发出共鸣强烈的后鼻音。\n易错：常与前鼻音 /n/ 混淆或误加 /ɡ/；注意 /ŋ/ 全程舌尖不碰上齿龈，且词尾通常不带爆破“哥”。', 'Back of the tongue on the soft palate, air through the nose; no /ɡ/ after it.'],
+  ['l', '在元音前，舌尖清晰抵住上齿龈让气流从舌头两侧流出；在词尾或辅音前，舌尖轻顶齿龈同时舌后微隆。\n易错：南方学习者注意别和鼻音 /n/ 混淆（捂住鼻子能清晰发出声就是 /l/）；词尾 ball 的 /l/ 别丢掉成“包”。', 'Tongue tip on the ridge, air over the sides; the dark l at the end lifts the back of the tongue.'],
+  ['r', '舌尖向上齿龈后部微微翘起（不接触上腭），双唇自然略收圆，振动声带滑向后面的元音。\n易错：舌尖千万不要抵死上腭摩擦成汉语“日”；如果发现声音很粗糙，多半是舌头挤得太紧了。', 'Tip curled back without touching the palate; silent after a vowel in British.'],
+  ['j', '嘴唇扁平微张，舌前部向硬腭大幅抬高近似 /iː/，然后声带振动迅速滑向后面的元音。\n易错：切记这不是字母 j 的 /dʒ/，读音近似轻快的汉语“耶/衣”滑动声。', 'Front of the tongue close to the hard palate, gliding into the vowel.'],
+  ['w', '先像吹小蜡烛一样把双唇收得很小很圆向前突，绝不让上齿碰下唇，随后声带振动立刻展开滑向元音。\n易错：切勿让上齿碰到下唇（否则就变成 /v/ 了），嘴唇全程是纯双唇动作。', 'Lips rounded and pushed forward, gliding into the vowel.']
 ];
 
 export function phonemeTip(symbol: string, zh: boolean): string {
@@ -298,6 +300,16 @@ export function phonemeSampleWord(symbol: string): string {
     return '';
   }
   return info.fallback[0];
+}
+
+// 展示用的常见拼写：优先人工整理的那份，没有时退回内部匹配表
+export function spellingChips(symbol: string): string[] {
+  const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
+  if (info === undefined) {
+    return [];
+  }
+  const listed = info.displaySpellings;
+  return listed !== undefined && listed.length > 0 ? listed : info.spellings;
 }
 
 interface PhonemeAudioItem {

@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeHasUsNote,
-  phonemeSampleWord, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeSampleWord, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, ipaAccentOf, meaningFor, normWord } from '../model/Models';
@@ -358,10 +358,9 @@ export struct CardView {
     return phonemeTypeBgFor(this.cardKey);
   }
 
-  // 常见字母拼写
+  // 常见字母拼写（展示用人工整理的列表）
   private spellings(): string[] {
-    const info = this.phoneme();
-    return info ? info.spellings : [];
+    return spellingChips(this.cardKey);
   }
 
   // 单词的毕业行：未学过时为空

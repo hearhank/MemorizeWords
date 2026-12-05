@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
-  phonemeHasUsNote, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeHasUsNote, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { DictEntry, ItemKind, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
@@ -85,8 +85,7 @@ export struct SoundPracticeView {
   }
 
   private detailSpellings(): string[] {
-    const info = this.detailInfo();
-    return info ? info.spellings : [];
+    return spellingChips(this.currentSymbol());
   }
 
   private detailTip(): string {
