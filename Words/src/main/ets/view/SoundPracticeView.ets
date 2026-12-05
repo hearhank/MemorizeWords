@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
-  phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
+  phonemeNoteText, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { DictEntry, ItemKind, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
@@ -421,11 +421,10 @@ export struct SoundPracticeView {
               .fontColor(this.detailColor())
               .textAlign(TextAlign.Center)
               .width('100%')
-            if (phonemeUkText(this.currentSymbol()).length > 0) {
-              Text(`${this.t('UK', '英')} ${phonemeUkText(this.currentSymbol())}`)
-                .fontSize(24)
-                .fontColor(this.detailColor())
-                .opacity(0.75)
+            if (phonemeNoteText(this.currentSymbol()).length > 0) {
+              Text(phonemeNoteText(this.currentSymbol()))
+                .fontSize(10)
+                .fontColor(Palette.sub)
                 .textAlign(TextAlign.Center)
                 .width('100%')
             }
@@ -563,11 +562,10 @@ export struct SoundPracticeView {
                     this.showDetail = true;
                   }
                 })
-              if (phonemeUkText(this.currentSymbol()).length > 0) {
-                Text(`${this.t('UK', '英')} ${phonemeUkText(this.currentSymbol())}`)
-                  .fontSize(18)
-                  .fontColor(this.detailColor())
-                  .opacity(0.75)
+              if (phonemeNoteText(this.currentSymbol()).length > 0) {
+                Text(phonemeNoteText(this.currentSymbol()))
+                  .fontSize(10)
+                  .fontColor(Palette.sub)
               }
             }
             SpeakerButton({

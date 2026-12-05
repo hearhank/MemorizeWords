@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { GuideFaq, MINIMAL_PAIRS, MinimalPair, PAIR_WORD_IPA, PairIpa, PairWord, PHONETICS_FAQ } from '../data/PhoneticsGuide';
 import {
-  displayIpa, displayPhoneme, displayUsIpa, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText
+  displayIpa, displayPhoneme, displayUsIpa, phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor
 } from '../data/PhonemeData';
 import { normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
@@ -84,10 +84,10 @@ export struct PhoneticsGuideView {
         .fontSize(22)
         .fontWeight(FontWeight.Bold)
         .fontColor(phonemeTypeColorFor(symbol))
-      if (phonemeUkText(symbol).length > 0) {
-        Text(phonemeUkText(symbol))
+      if (phonemeNoteText(symbol).length > 0) {
+        Text(phonemeNoteText(symbol))
           .fontSize(10)
-          .fontColor(phonemeTypeColorFor(symbol))
+          .fontColor(Palette.sub)
           .opacity(0.75)
       }
     }

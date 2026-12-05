@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { DictEntry, ipaAccentOf, ipaFor } from '../main/ets/model/Models';
-import { displayUsIpa, exampleFitsSymbol } from '../main/ets/data/PhonemeData';
+import { displayUsIpa, exampleMatchesUk, exampleMatchesUs } from '../main/ets/data/PhonemeData';
 
 function entryOf(ipa: string, ipaUs: string): DictEntry {
   return {
@@ -54,38 +54,51 @@ export default function ipaDisplayTest() {
       expect(displayUsIpa('/ˈæbɪ,gel/', '/ˈæbɪgeɪl/')).assertEqual('/ˈæbɪˌgeɪl/');
     });
 
-    // 标题是美式符号，例词必须真的含这个音，而且展示串里看得到这个符号
-    it('matches_examples_against_the_symbol_the_card_shows', 0, () => {
-      // 卷舌双元音：美式没有 r 的不能当 /ʊr/、/ɪr/ 的例词
-      expect(exampleFitsSymbol('/ˈjuːʒʊəlɪ/', '/juʒəlɪ/', 'ʊə')).assertFalse();
-      expect(exampleFitsSymbol('/ˈæktʃʊəl/', '/ˈæktʃuəl/', 'ʊə')).assertFalse();
-      expect(exampleFitsSymbol('/ˈdʒænjʊ(ə)rɪ/', '/ˈdʒænjʊˈeri/', 'ʊə')).assertFalse();
-      expect(exampleFitsSymbol('/ˌtʊəˈpɑːn/', '/tʊrˈpɑːn/', 'ʊə')).assertTrue();
-      expect(exampleFitsSymbol('/tʊə/', '/tʊr/', 'ʊə')).assertTrue();
-      // 英式把 sure / poor / your 记成 ɔː，美式才是 ʊr，身份校验交给美式那一侧
-      expect(exampleFitsSymbol('/ʃɔː(r)/', '/ʃʊrr/', 'ʊə')).assertTrue();
-      expect(exampleFitsSymbol('/pɔː(r)/', '/pʊrr/', 'ʊə')).assertTrue();
-      expect(exampleFitsSymbol('/jɔː(r)/', '/jʊrr/', 'ʊə')).assertTrue();
+    // 第一步：词的类式字段里真的看得到这个符号
+    it('matches_examples_against_the_american_field_first', 0, () => {
+      // 卷舌双元音：类式没有 r 的不能当 /ʊr/、/ɪr/ 的例词
+      expect(exampleMatchesUs('/ˈjuːʒʊəlɪ/', '/juʒəlɪ/', 'ʊə')).assertFalse();
+      expect(exampleMatchesUs('/ˈæktʃʊəl/', '/ˈæktʃuəl/', 'ʊə')).assertFalse();
+      expect(exampleMatchesUs('/ˈdʒænjʊ(ə)rɪ/', '/ˈdʒænjʊˈeri/', 'ʊə')).assertFalse();
+      expect(exampleMatchesUs('/ˌtʊəˈpɑːn/', '/tʊrˈpɑːn/', 'ʊə')).assertTrue();
+      expect(exampleMatchesUs('/tʊə/', '/tʊr/', 'ʊə')).assertTrue();
+      // 英式把 sure / poor / your 记成 ɔː，类式才是 ʊr
+      expect(exampleMatchesUs('/ʃɔː(r)/', '/ʃʊrr/', 'ʊə')).assertTrue();
+      expect(exampleMatchesUs('/pɔː(r)/', '/pʊrr/', 'ʊə')).assertTrue();
+      expect(exampleMatchesUs('/jɔː(r)/', '/jʊrr/', 'ʊə')).assertTrue();
       // aʊr 是 /aʊ/ + r，不是卷舌双元音
-      expect(exampleFitsSymbol('/ˈflaʊə/', '/ˈflaʊr/', 'ʊə')).assertFalse();
-      expect(exampleFitsSymbol('/ˈaʊə/', '/ˈaʊr/', 'ʊə')).assertFalse();
-      expect(exampleFitsSymbol('/nɪə/', '/nɪr/', 'ɪə')).assertTrue();
-      expect(exampleFitsSymbol('/aɪˈdɪə/', '/aɪˈdiə/', 'ɪə')).assertFalse();
-      expect(exampleFitsSymbol('/tʃeə/', '/tʃer/', 'eə')).assertTrue();
-      expect(exampleFitsSymbol('/ˈtiːtʃə/', '/ˈtitʃə/', 'eə')).assertFalse();
-      // ɚ 在英式里写作 ə，只靠美式字段认
-      expect(exampleFitsSymbol('/ˈbetə/', '/ˈbetɚ/', 'ɚ')).assertTrue();
-      expect(exampleFitsSymbol('/ˈtiːtʃə/', '/ˈtitʃə/', 'ɚ')).assertFalse();
-      // KK 里 e/ɛ、o/oʊ 同一个音，例词共享
-      expect(exampleFitsSymbol('/bed/', '/bed/', 'ɛ')).assertTrue();
-      expect(exampleFitsSymbol('/ɡəʊ/', '/ɡoʊ/', 'o')).assertTrue();
-      expect(exampleFitsSymbol('/kæt/', '/kæt/', 'o')).assertFalse();
-      // ɒ 并入 /ɑ/（KK 只有这一个），标题就是 /ɑ/
-      expect(exampleFitsSymbol('/hɒt/', '/hɑːt/', 'ɑː')).assertTrue();
-      expect(exampleFitsSymbol('/dɒg/', '/dɔːɡ/', 'ɑː')).assertFalse();
+      expect(exampleMatchesUs('/ˈflaʊə/', '/ˈflaʊr/', 'ʊə')).assertFalse();
+      expect(exampleMatchesUs('/ˈaʊə/', '/ˈaʊr/', 'ʊə')).assertFalse();
+      expect(exampleMatchesUs('/nɪə/', '/nɪr/', 'ɪə')).assertTrue();
+      expect(exampleMatchesUs('/aɪˈdɪə/', '/aɪˈdiə/', 'ɪə')).assertFalse();
+      expect(exampleMatchesUs('/tʃeə/', '/tʃer/', 'eə')).assertTrue();
+      expect(exampleMatchesUs('/ˈtiːtʃə/', '/ˈtitʃə/', 'eə')).assertFalse();
+      // ɚ 在英式里写作 ə，只靠类式字段认
+      expect(exampleMatchesUs('/ˈbetə/', '/ˈbetɚ/', 'ɚ')).assertTrue();
+      expect(exampleMatchesUs('/ˈtiːtʃə/', '/ˈtitʃə/', 'ɚ')).assertFalse();
+      // e/ɛ、o/oʊ 在美式里是同一个音，例词共享
+      expect(exampleMatchesUs('/bed/', '/bed/', 'ɛ')).assertTrue();
+      expect(exampleMatchesUs('/ɡəʊ/', '/ɡoʊ/', 'o')).assertTrue();
+      expect(exampleMatchesUs('/kæt/', '/kæt/', 'o')).assertFalse();
+      // ɒ 并入 /ɑ/
+      expect(exampleMatchesUs('/hɒt/', '/hɑːt/', 'ɑː')).assertTrue();
+      expect(exampleMatchesUs('/dɒg/', '/dɔːɡ/', 'ɑː')).assertFalse();
       // eɪ 卡不收只有 /e/ 的词
-      expect(exampleFitsSymbol('/neɪm/', '/nem/', 'eɪ')).assertTrue();
-      expect(exampleFitsSymbol('/hed/', '/hed/', 'eɪ')).assertFalse();
+      expect(exampleMatchesUs('/neɪm/', '/nem/', 'eɪ')).assertTrue();
+      expect(exampleMatchesUs('/hed/', '/hed/', 'eɪ')).assertFalse();
+    });
+
+    // 第二步：美式一个都找不到时，退回英式字段确认音素身份
+    it('falls_back_to_the_british_field', 0, () => {
+      // dog 的类式是 /dɔːɡ/，看不到 ɑ；英式 /dɒɡ/ 归一后就是 ɑː
+      expect(exampleMatchesUs('/dɒg/', '/dɔːɡ/', 'ɑː')).assertFalse();
+      expect(exampleMatchesUk('/dɒg/', 'ɑː')).assertTrue();
+      expect(exampleMatchesUk('/hɒt/', 'ɑː')).assertTrue();
+      expect(exampleMatchesUk('/tʊə/', 'ʊə')).assertTrue();
+      // ɚ 不在英式体系里，兜底也找不到
+      expect(exampleMatchesUk('/ˈbetə/', 'ɚ')).assertFalse();
+      expect(exampleMatchesUk('/bed/', 'e')).assertTrue();
+      expect(exampleMatchesUk('/kæt/', 'e')).assertFalse();
     });
   });
 }

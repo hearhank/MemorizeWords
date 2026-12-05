@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
-  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
+  phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, graduationScoreOf, itemStateOf, UNAVAILABLE_TYPE } from '../logic/Score';
@@ -979,11 +979,10 @@ export struct PracticeView {
                         this.openPhonemeCard();
                       }
                     })
-                  if (phonemeUkText(this.qKey).length > 0) {
-                    Text(`${this.t('UK', '英')} ${phonemeUkText(this.qKey)}`)
-                      .fontSize(18)
-                      .fontColor(phonemeTypeColorFor(this.qKey))
-                      .opacity(0.75)
+                  if (phonemeNoteText(this.qKey).length > 0) {
+                    Text(phonemeNoteText(this.qKey))
+                      .fontSize(10)
+                      .fontColor(Palette.sub)
                   }
                 }
                 .padding({ left: 20, right: 20, top: 6, bottom: 6 })

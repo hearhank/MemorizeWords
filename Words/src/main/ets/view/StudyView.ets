@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { ItemKind, ipaAccentOf, ipaFor, normWord, recallSecondsOf, todayKey } from '../model/Models';
-import { canPlayPhoneme, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
+import { canPlayPhoneme, phonemeNoteText, phonemeTypeColorFor } from '../data/PhonemeData';
 import { graduatedOf, itemStateOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
@@ -548,9 +548,9 @@ export struct StudyView {
                         .constraintSize({ maxWidth: '100%' })
                         .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
                         .onClick(() => this.onOpenPhoneme(this.cardKey))
-                      if (phonemeUkText(this.cardKey).length > 0) {
-                        Text(`${this.t('UK', '英')} ${phonemeUkText(this.cardKey)}`)
-                          .fontSize(16)
+                      if (phonemeNoteText(this.cardKey).length > 0) {
+                        Text(phonemeNoteText(this.cardKey))
+                          .fontSize(10)
                           .fontColor(Palette.sub)
                       }
                     }

@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry } from '../data/AlphabetData';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
-  phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeNoteText,
+  phonemeSampleWord, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, ipaAccentOf, meaningFor, normWord } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
@@ -842,11 +842,10 @@ export struct CardView {
               .fontWeight(FontWeight.Bold)
               .fontColor(this.typeColor())
               .onClick(() => this.listenSound())
-            if (phonemeUkText(this.cardKey).length > 0) {
-              Text(`${this.t('UK', '英')} ${phonemeUkText(this.cardKey)}`)
-                .fontSize(20)
-                .fontColor(this.typeColor())
-                .opacity(0.75)
+            if (phonemeNoteText(this.cardKey).length > 0) {
+              Text(phonemeNoteText(this.cardKey))
+                .fontSize(10)
+                .fontColor(Palette.sub)
             }
           }
         }

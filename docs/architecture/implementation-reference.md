@@ -30,7 +30,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 排程与出题 | `Scheduler` | `findEntry`、`getDayState`、`dailySettings`、`buildWordQuestion`、`buildWordQuestionOfType`、`buildSoundQuestion`、`claimRoundCount`、`newWordCandidates` |
 | 练习队列 | `QuizQueue` | `awaitsRetry`、`requeueAfterWrong`、`spaceShadowQuestions` |
 | 巩固链 | `Consolidation` | `startConsolidation`、`chainForRound`、`promptStateOf`、`completeFirst/Second` |
-| 音标 | `PhonemePlan`、`PhonemeIndex`、`PhonemeSplit`、`PhonemeAlign` | `ensureDailyPhonemes`、`applyPhonemeResult`、`wordsForSymbol`、`phonemesForWord`、`wordPieces` |
+| 音标 | `PhonemePlan`、`PhonemeIndex`、`PhonemeSplit`、`PhonemeAlign` | `ensureDailyPhonemes`、`applyPhonemeResult`、`wordsForSymbol`、`exampleMatchesUs/Uk`、`phonemesForWord`、`wordPieces` |
 | 跟读评分 | `Score`、`ShadowScore` | `shadowRatio/shadowDelta/shadowCorrect`、`parseWavPcm`、`analyzeShadow`、`expectedSpeechMs` |
 | 词典 | `DictionaryIndex`、`DictionaryMerge`、`DictionaryCsv`、`DictionaryCleanup`、`DictionaryLookup`、`WordForms`、`WordSearch`、`SpecQueue` | `dictionaryIndexFor`、`mergeDictionaryEntries`、`toCsv/parseCsv`、`cleanupReason`、`parseYoudaoJson`、`resolveBaseForm`、`localSearch`、`queueWord/unqueueWord/queueDesc` |
 | 统计与记录 | `Records`、`ErrorStats`、`CardData` | `weekRounds`、`buildMixedQuiz`、`applyToItemState`、`buildCardSnapshotFor` |
@@ -87,8 +87,8 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `library_packs.json` | 9 个词库包元数据（level-01..09：初中×2 / 高中×2 / 四级×2 / 六级×2 / 短语×1） | `LibraryPacks.ets:28`、`LibraryStore.ets:106-117` |
 | `library_01.json` … `library_09.json` | 单元 + 拼写清单；单级 > 1200 词才切分，切完每库 700–1200 词 | `LibraryStore.ets:119-137` |
 | `meaning_review.json` | 机翻英文释义待润色清单（238 条 `{word, reason}`）；首次启动并入「词条规范」，标「机翻待润色」 | `DictionaryStore.ets:seedMeaningReview` |
-| `phoneme_index.json` | 音标 → 例词索引（31 KB） | `AppStore.ets:216-235` |
-| `audio/phoneme-*.mp3` | 48 个音标示范录音 | `PhonemeData.phonemeAudioFile` |
+| `phoneme_index.json` | 音标 → 例词索引（38 KB，version 2）：英式 ∪ 美式双来源候选，48 个音标都有词 | `AppStore.ets:216-235`、`PhonemeIndex.parsePhonemeIndexAsset` |
+| `audio/phoneme-*.mp3` | 48 个音标示范录音（44 段 pronounceonline + `tr/dr/ts/dz` 四段 symboldb） | `PhonemeData.phonemeAudioFile` |
 | `words/*.mp3` + `audio-words.json` | 单词真人录音清单 | `WordAudioFiles.ets` |
 | `wordart/*.png` | 289 张单词简笔画 | `common/WordArt.ets` |
 

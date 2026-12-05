@@ -1,5 +1,5 @@
 // 易混音对比与国际音标常见问题：讲解口径参考 julebu.co/learn/phonetics，
-// 音标用本应用的内部符号，界面统一走 displayPhoneme（美式写法 + 英式小字）。
+// 音标用本应用的内部符号，界面统一走 displayPhoneme（国际写法 + 美式小字）。
 
 export interface PairWord {
   left: string;

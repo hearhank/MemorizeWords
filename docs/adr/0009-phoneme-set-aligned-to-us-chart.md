@@ -34,9 +34,12 @@ accepted（2026-12-03）。取代 [0008](0008-phoneme-example-index.md) 里关�
 
 - 44 个录音以站点表序号命名（`audio/phoneme-01.mp3` … `phoneme-46.mp3`），
   由 `scripts/fetch-phoneme-audio.py` 下载，共约 920 KB
-- 站点表里没有的 `tr / dr / ts / dz` 从 wxaiway 的音标表补（`audio/phoneme-tr.mp3` 等，
-  静态文件且无需鉴权），共约 24 KB；至此 48 个音全部有单音录音
-- 旧 48 段录音（`vowel-*` / `consonant-*` / `diphthong-*`）全部删除
+- 站点表里没有的 `tr / dr / ts / dz`：**2026-12-05 起改用早期 symboldb.org 那套**
+  （`dd220ad` 里的 `consonant-tr/dr/ts/dz.mp3`，48 音同一来源）。
+  原因：wxaiway 的四段只有 0.36–0.46 s，而其余 44 段是 1.0–2.1 s，
+  剪辑风格差得太远，切换音标时长短跳变明显；symboldb 的四段是 0.9–2.2 s，与 44 段同形态
+- 旧 48 段录音（`vowel-*` / `consonant-*` / `diphthong-*`）中其余 44 段已删除，
+  只保留这四个作为 `tr / dr / ts / dz` 的音源
 - 播放链路不变：`PhonemeAudio.play()` 直接从 rawfile 取文件，`canPlayPhoneme()` 决定按钮是否可点
 
 ## 三、不再用 TTS 读例词
@@ -75,7 +78,7 @@ accepted（2026-12-03）。取代 [0008](0008-phoneme-example-index.md) 里关�
 | 使用 | 只在易混音页生效；其余 6 万词仍走用户选的 TTS，不混入另一套音量 |
 
 注意：页面的**音标单音示范**走它自己的 `api.julebu.co/api/audio`，未登录返回 401 MISSING_TOKEN，
-拿不到；音标录音仍是 pronounceonline 的 44 段。
+拿不到；音标录音仍是 pronounceonline 的 44 段 + symboldb 的 tr/dr/ts/dz。
 
 ## 六、连带影响
 

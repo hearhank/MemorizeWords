@@ -16,7 +16,9 @@ import {
   phonemeBgFor,
   phonemeSampleWord,
   phonemeTip,
-  phonemeUkText
+  phonemeNoteText,
+  phonemeUsOnly,
+  phonemeUsText
 } from '../main/ets/data/PhonemeData';
 
 import { DictEntry, ipaFor } from '../main/ets/model/Models';
@@ -332,13 +334,16 @@ export default function phonemeTest() {
       }
     });
 
-    it('display_phoneme_has_slashes', 0, () => {
-      expect(displayPhoneme('iː')).assertEqual('/i/');
-      expect(displayPhoneme('əʊ')).assertEqual('/oʊ/');
-      expect(displayPhoneme('ɑː')).assertEqual('/ɑ/');
-      expect(displayPhoneme('eə')).assertEqual('/ɛr/');
+    // 卡片与列表的主展示统一是国际音标写法
+    it('display_phoneme_uses_international_symbols', 0, () => {
+      expect(displayPhoneme('iː')).assertEqual('/iː/');
+      expect(displayPhoneme('əʊ')).assertEqual('/əʊ/');
+      expect(displayPhoneme('ɑː')).assertEqual('/ɑː/');
+      expect(displayPhoneme('eə')).assertEqual('/eə/');
+      expect(displayPhoneme('e')).assertEqual('/e/');
+      expect(displayPhoneme('ɜː')).assertEqual('/ɜː/');
       expect(displayPhoneme('k')).assertEqual('/k/');
-      expect(displayPhoneme('ɡ')).assertEqual('/g/');
+      expect(displayPhoneme('ɡ')).assertEqual('/ɡ/');
     });
 
     // 英式短音 ɒ 与美式 ɑ 是同一个发音，归一阶段直接并掉，音标表里不留独立的 ɒ
@@ -352,21 +357,27 @@ export default function phonemeTest() {
       }
     });
 
-    // 英式（DJ）写法只在与美式不同时给，用于界面上的小字标注
-    it('labels_british_symbols_only_when_they_differ', 0, () => {
-      expect(phonemeUkText('iː')).assertEqual('/iː/');
-      expect(phonemeUkText('ɜː')).assertEqual('/ɜː/');
-      expect(phonemeUkText('əʊ')).assertEqual('/əʊ/');
-      expect(phonemeUkText('eə')).assertEqual('/eə/');
-      expect(phonemeUkText('e')).assertEqual('/e/');
-      // 英式 car 写 ɑː、hot 写 ɒ，美式都是 ɑ，两个都标
-      expect(phonemeUkText('ɑː')).assertEqual('/ɑː/ /ɒ/');
-      // ɚ 是美式卷舌，英式记作 ə
-      expect(phonemeUkText('ɚ')).assertEqual('/ə/');
-      // 写法相同的音不标
-      expect(phonemeUkText('p')).assertEqual('');
-      expect(phonemeUkText('ʌ')).assertEqual('');
-      expect(phonemeUkText('tr')).assertEqual('');
+    // 小字备注：先美式写法，后面跟 US；美式专用音（ɚ）只标 US
+    it('notes_the_american_symbol_only_when_it_differs', 0, () => {
+      expect(phonemeNoteText('iː')).assertEqual('/i/ US');
+      expect(phonemeNoteText('e')).assertEqual('/ɛ/ US');
+      expect(phonemeNoteText('ɑː')).assertEqual('/ɑ/ US');
+      expect(phonemeNoteText('əʊ')).assertEqual('/oʊ/ US');
+      expect(phonemeNoteText('eə')).assertEqual('/ɛr/ US');
+      expect(phonemeNoteText('ʊə')).assertEqual('/ʊr/ US');
+      expect(phonemeNoteText('ɜː')).assertEqual('/ɝ/ US');
+      // 写法相同的音不备注
+      expect(phonemeNoteText('p')).assertEqual('');
+      expect(phonemeNoteText('ʌ')).assertEqual('');
+      expect(phonemeNoteText('tr')).assertEqual('');
+      // ɚ 只在美式里存在
+      expect(phonemeNoteText('ɚ')).assertEqual('US');
+      expect(phonemeUsOnly('ɚ')).assertTrue();
+      expect(phonemeUsOnly('ə')).assertFalse();
+      // 底层的写法串：与主符号相同则空串
+      expect(phonemeUsText('iː')).assertEqual('/i/');
+      expect(phonemeUsText('p')).assertEqual('');
+      expect(phonemeUsText('ɚ')).assertEqual('');
     });
 
     it('every_phoneme_has_type_and_spellings', 0, () => {

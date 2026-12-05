@@ -290,6 +290,11 @@
 
 ## 已处理的问题（保留根因，避免重复排查）
 
+- [x] `tr / dr / ts / dz` 四段音标录音与其余 44 段不搭 → 根因是这四段先后换过两次源：`11141e5` 把 48 段统一到 pronounceonline（但它没有这四音），`70191a0` 从 wxaiway 补了四段。wxaiway 那套实测只有 **0.36–0.46 s**（tr 358 / dr 400 / ts 379 / dz 462 ms），而其余 44 段是 **1.0–2.1 s**，是带首尾静音的整段，剪辑风格差太多。已改用 `dd220ad`（symboldb.org 48 音套）里的 `consonant-tr/dr/ts/dz.mp3`，时长 944–2238 ms，与 44 段同形态。文件仍叫 `phoneme-tr.mp3` 等，`PhonemeData` 的映射不需要改。
+
+- [x] 音标标签写着「48 个国际音标」但列表里全是 KK 美式 → 根因是 `displayPhoneme()` 无条件 `/${symbolUsOf(symbol)}/`，而 `PHONEMES.symbol` 本来就是国际写法，只有展示层反了。已改为国际写法为主，小字备注 `美 /…/`（写法相同的音不标），`ɚ` 这种只在美式存在的音小字只标 `US`；`phonemeUkText` 与 `UK_SYMBOLS` 随之删除。单词与例词的音标串**仍显示美式**，因为随包录音只有美式；词典的英式字段 `ipa` 保留不动。另：小字标签要走 UI 语言的 `tr()`，卡面用的 `cardTr()` 会跟着卡内容语言走，会把「美」写成 `US`。
+- [x] 音标详情卡与音标练习卡找不到 `ɚ` / `ʊə` 的例词 → 根因有两层：① `exampleFitsSymbol` 要求英式与美式两侧同时命中；② `scripts/build-phoneme-index.py` 只用 `entry['ipa']`（英式）分词，而 `ɚ` 在英式里写作 `ə`，`ʊə` 在美式里写作 `ʊr`，两个字段都凑不出完整符号，所以索引里这两个音一行候选都没有。已改成两段式：先 `exampleMatchesUs`（美式），一个都找不到才退 `exampleMatchesUk`（英式）；脚本改为英式 ∪ 美式双来源，并补 `ʊr/ɪr/er → ʊə/ɪə/eə` 映射。`INDEX_VERSION` 提到 2，重生成后 48 个音标全部有候选（`ɚ` 0→80，`ʊə` 0→23）。详见 ADR 0011。
+
 - [x] 练习轮里两道跟读卡连在一起出 → 根因不是去重失效：`dedupeShadowQuestions` 只保证**同一个词**每轮最多一道跟读（按 `kind|key` 去重），两道不同词的跟读完全合法。真正原因是题型均衡：`WORD_QUIZ_TYPES` 六个题型、一轮 12 卡，`balancedTypes` 给每种题型分 2 道，分配完才 `shuffleQuiz` 洗牌，洗牌只看随机不看题型，12 题里 2 张跟读恰好相邻的概率 `k(k-1)/n = 2/12 ≈ 17%`，每天 10 轮就是约 1.7 次。已在 `logic/QuizQueue.ets` 新增 `spaceShadowQuestions`（洗牌后把相邻的跟读项换到最近的合法空位，`shadow` 与 `sound-shadow` 同属跟读族因为都要开麦），`LearningStore` 的 6 处 `shuffleQuiz` 统一换成 `shuffleAndSpace`，`startWeakQuiz` 也套一层；`startMixedPractice` 明确保留传入顺序，未动。整轮全是跟读或跟读数超过「非跟读 + 1」时无解，原样返回。回归测试直接用了真机快照里的失败序列（`it`/`back` 相邻）。
 
 - [x] 用户信息页内容垂直居中 → 根因不是 `justifyContent`，而是 `view/UserView.ets` 的 `Scroll` 未设 `.align()`，而 Scroll 的内容对齐默认是居中，内容不足一屏时就被推成垂直居中。已补 `.align(Alignment.TopStart)`。

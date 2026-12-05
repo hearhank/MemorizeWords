@@ -24,7 +24,7 @@ import {
   normWord,
   todayKey
 } from '../../model/Models';
-import { PHONEMES, PhonemeInfo, displayUsIpa, exampleFitsSymbol } from '../../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, displayUsIpa, exampleMatchesUk, exampleMatchesUs } from '../../data/PhonemeData';
 import { needsUsIpaReview } from '../../data/IpaUsReview';
 import { weakWordKeys } from '../../logic/TodayPool';
 import { buildMixedQuiz } from '../../logic/Records';
@@ -1997,37 +1997,54 @@ export class LearningStore {
       }
     }
     const result: SessionCard[] = [];
-    // 标题显示的是美式符号，例词必须真的含这个音、且展示串里看得到这个符号，
-    // 判定逻辑见 exampleFitsSymbol；美式音标已知有噪声的词直接不用
-    const hasSymbol = (entry: DictEntry): boolean =>
-      !needsUsIpaReview(entry.word, entry.ipaUs) && exampleFitsSymbol(entry.ipa, entry.ipaUs, symbol);
-    for (const key of libraryKeys) {
-      const entry = findEntry(this.host.state, key);
-      if (entry && hasSymbol(entry)) {
-        result.push(this.toExample(entry));
+    // 例词查找两段式：先看美式字段里有没有这个符号（录音只有美式，要对应），
+    // 美式一个都找不到时才退回英式字段确认音素身份
+    const collect = (byUs: boolean): SessionCard[] => {
+      const out: SessionCard[] = [];
+      const hasSymbol = (entry: DictEntry): boolean => {
+        if (!byUs) {
+          return exampleMatchesUk(entry.ipa, symbol);
+        }
+        // 美式音标已知有噪声的词不用，否则会显示成错误例词
+        if (needsUsIpaReview(entry.word, entry.ipaUs)) {
+          return false;
+        }
+        return exampleMatchesUs(entry.ipa, entry.ipaUs, symbol);
+      };
+      for (const key of libraryKeys) {
+        const entry = findEntry(this.host.state, key);
+        if (entry && hasSymbol(entry)) {
+          out.push(this.toExample(entry));
+        }
       }
-    }
-    // 词典兜底要封顶：hasSymbol 要把整条音标串拆一遍，扫完 6 万词会卡死主线程
-    let scanned = 0;
-    for (const entry of this.host.state.dictionary) {
-      if (result.length >= 5 || scanned >= EXAMPLE_SCAN_LIMIT) {
-        break;
-      }
-      scanned += 1;
-      if (!isExampleWord(entry.word)) {
-        continue;
-      }
-      if (hasSymbol(entry)) {
+      // 词典兜底要封顶：hasSymbol 要把整条音标串拆一遍，扫完 6 万词会卡死主线程
+      let scanned = 0;
+      for (const entry of this.host.state.dictionary) {
+        if (out.length >= 5 || scanned >= EXAMPLE_SCAN_LIMIT) {
+          break;
+        }
+        scanned += 1;
+        if (!isExampleWord(entry.word)) {
+          continue;
+        }
+        if (!hasSymbol(entry)) {
+          continue;
+        }
         let exists = false;
-        for (const item of result) {
+        for (const item of out) {
           if (item.key === normWord(entry.word)) {
             exists = true;
           }
         }
         if (!exists) {
-          result.push(this.toExample(entry));
+          out.push(this.toExample(entry));
         }
       }
+      return out;
+    };
+    result.push(...collect(true));
+    if (result.length === 0) {
+      result.push(...collect(false));
     }
     if (result.length < 3) {
       const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);

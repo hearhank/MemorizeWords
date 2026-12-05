@@ -2,10 +2,11 @@
 """生成音标例词索引 Words/src/main/resources/rawfile/phoneme_index.json。
 
 索引的搬运和校验都在运行时由 logic/PhonemeIndex.ets 完成，这里只负责"粗筛"：
-只要词条音标里含该音素、且拼写命中该音标的一条常见拼写，就列为候选。
+只要词的英式或美式音标里含该音素、且拼写命中该音标的一条常见拼写，就列为候选。
+两侧都分词是必要的：运行时先按美式找例词，美式一个都没有才退英式。
 
 粗筛故意放宽（每个拼写最多留 2x 配额），因为运行时会用
-exampleFitsSymbol / needsUsIpaReview 再做一次精确校验并按配额裁剪。
+exampleMatchesUs / exampleMatchesUk / needsUsIpaReview 再做一次精确校验并按配额裁剪。
 两份实现不必完全一致：偏严只会少几个例词，偏松会被运行时滤掉，都不会出错。
 
 输入是随包资产（pep_dictionary.json + library_0N.json 分级教材词表），
@@ -157,10 +158,22 @@ def main():
             continue
         if suspects.get(word) == entry['ipaUs'].strip():
             continue
+        # 两个字段都分词：运行时先查美式，美式没有时才退英式，
+        # 候选池必须两侧都装，否则 ɚ / ʊə 这类只在美式出现的音永远没有例词
         present = set(tokenize(normalize(entry['ipa'])))
+        present_us = set(tokenize(normalize(entry.get('ipaUs', ''))))
+        # 美式把卷舌双元音写成 ʊr / ɪr / er，分词只会得到「单元音 + r」；
+        # 这里补上对应音素，否则 ʊə 在索引里永远没有候选
+        us_text = normalize(entry.get('ipaUs', ''))
+        if 'ʊr' in us_text:
+            present_us.add('ʊə')
+        if 'ɪr' in us_text:
+            present_us.add('ɪə')
+        if 'er' in us_text:
+            present_us.add('eə')
         for sym in symbols:
             target = SYMBOL_ALIAS.get(sym, sym)
-            if target not in present:
+            if target not in present and target not in present_us:
                 continue
             for spelling in spellings_of[sym]:
                 if matches_spelling(word, spelling):
@@ -175,7 +188,7 @@ def main():
                 rows.append({'symbol': sym, 'spelling': spelling, 'words': words})
                 total += len(words)
 
-    payload = {'version': 1, 'rows': rows}
+    payload = {'version': 2, 'rows': rows}
     with open(OUT, 'w', encoding='utf-8', newline='\n') as handle:
         json.dump(payload, handle, ensure_ascii=False, separators=(',', ':'))
         handle.write('\n')

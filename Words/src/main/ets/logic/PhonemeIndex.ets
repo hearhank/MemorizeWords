@@ -1,5 +1,5 @@
 import { DictEntry } from '../model/Models';
-import { PHONEMES, exampleFitsSymbol, ipaPhonemes, matchSymbolOf } from '../data/PhonemeData';
+import { PHONEMES, exampleMatchesUk, exampleMatchesUs } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { dictionaryIndexFor } from './DictionaryIndex';
 
@@ -9,7 +9,7 @@ export const PER_SPELLING_TARGET: number = 6;
 export const PER_SPELLING_MAX: number = 10;
 export const TOTAL_FACTOR: number = 6;
 
-export const INDEX_VERSION: number = 1;
+export const INDEX_VERSION: number = 2;
 
 // 音标 -> 拼写 -> 例词。词按「简单优先」（词短优先，同长按字母序）排好
 export type PhonemeIndex = Map<string, Map<string, string[]>>;
@@ -148,31 +148,16 @@ class IndexBuilder {
     bucket.splice(at, 0, word);
   }
 
-  // 单条词条的贡献：音素身份、美式展示串、拼写三条都命中才入桶
+  // 单条词条的贡献：美式或英式任一侧命中即可进候选池，取舍留给运行时的两段式校验
   offerEntry(entry: DictEntry): void {
     const word = entry.word;
     if (!isIndexWord(word)) {
       return;
     }
-    if (needsUsIpaReview(word, entry.ipaUs)) {
-      return;
-    }
-    const tokens = ipaPhonemes(entry.ipa);
-    if (tokens.length === 0) {
-      return;
-    }
-    const present: Set<string> = new Set<string>();
-    for (const token of tokens) {
-      present.add(token);
-    }
     for (const info of PHONEMES) {
-      const target = matchSymbolOf(info.symbol);
-      // ʊə 与 ɚ 在英式音标里没有对应写法，身份校验只能看美式那一侧
-      const byUsOnly = target === 'ʊə' || target === 'ɚ';
-      if (!byUsOnly && !present.has(target)) {
-        continue;
-      }
-      if (!exampleFitsSymbol(entry.ipa, entry.ipaUs, info.symbol)) {
+      const usHit = !needsUsIpaReview(word, entry.ipaUs) &&
+        exampleMatchesUs(entry.ipa, entry.ipaUs, info.symbol);
+      if (!usHit && !exampleMatchesUk(entry.ipa, info.symbol)) {
         continue;
       }
       const per = this.index.get(info.symbol);
@@ -429,7 +414,8 @@ function spellingsFor(symbol: string): string[] {
   return [];
 }
 
-// 取某个音标的例词：随包候选 → 精确校验 → 按配额裁剪，结果按音标缓存。
+// 取某个音标的例词：随包候选 → 两段式精确校验 → 按配额裁剪，结果按音标缓存。
+// 先只收美式字段里真有这个符号的词；一个都没有时才退回英式字段。
 // 校验会排掉词典改过的词（词条被删、音标被修），所以附带的索引永远不会给出错误答案
 export function wordsForSymbol(entries: DictEntry[], symbol: string): string[] {
   const source = phonemeIndexFor(entries);
@@ -445,35 +431,53 @@ export function wordsForSymbol(entries: DictEntry[], symbol: string): string[] {
     return [];
   }
   const dict = dictionaryIndexFor(entries);
-  const buckets: Map<string, string[]> = new Map<string, string[]>();
-  let any = false;
-  for (const spelling of spellingsFor(symbol)) {
-    const candidates = per.get(spelling);
-    const kept: string[] = [];
-    if (candidates !== undefined) {
-      for (const word of candidates) {
-        if (!isIndexWord(word) || !matchesSpelling(word, spelling)) {
-          continue;
+  const spellings = spellingsFor(symbol);
+  const collect = (byUs: boolean): Map<string, string[]> => {
+    const buckets: Map<string, string[]> = new Map<string, string[]>();
+    for (const spelling of spellings) {
+      const candidates = per.get(spelling);
+      const kept: string[] = [];
+      if (candidates !== undefined) {
+        for (const word of candidates) {
+          if (!isIndexWord(word) || !matchesSpelling(word, spelling)) {
+            continue;
+          }
+          const entry = dict.find(word);
+          if (entry === undefined) {
+            continue;
+          }
+          if (byUs) {
+            // 美式音标已知有噪声的词不当例词，否则会显示成错误答案
+            if (needsUsIpaReview(word, entry.ipaUs)) {
+              continue;
+            }
+            if (!exampleMatchesUs(entry.ipa, entry.ipaUs, symbol)) {
+              continue;
+            }
+          } else if (!exampleMatchesUk(entry.ipa, symbol)) {
+            continue;
+          }
+          kept.push(word);
         }
-        const entry = dict.find(word);
-        if (entry === undefined) {
-          continue;
-        }
-        if (needsUsIpaReview(word, entry.ipaUs)) {
-          continue;
-        }
-        if (!exampleFitsSymbol(entry.ipa, entry.ipaUs, symbol)) {
-          continue;
-        }
-        kept.push(word);
       }
+      buckets.set(spelling, kept);
     }
-    buckets.set(spelling, kept);
-    if (kept.length > 0) {
-      any = true;
-    }
+    return buckets;
+  };
+  const hasAny = (buckets: Map<string, string[]>): boolean => {
+    let any = false;
+    buckets.forEach((words: string[]) => {
+      if (words.length > 0) {
+        any = true;
+      }
+    });
+    return any;
+  };
+  let buckets = collect(true);
+  if (!hasAny(buckets)) {
+    buckets = collect(false);
   }
-  if (!any) {
+  if (!hasAny(buckets)) {
     return [];
   }
   const single: PhonemeIndex = new Map<string, Map<string, string[]>>();

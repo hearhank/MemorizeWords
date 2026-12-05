@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { DictEntry, ItemKind, ipaFor, normWord } from '../model/Models';
-import { canPlayPhoneme, displayIpa, displayPhoneme, phonemeSampleWord, phonemeUkText } from '../data/PhonemeData';
+import { canPlayPhoneme, displayIpa, displayPhoneme, phonemeNoteText, phonemeSampleWord } from '../data/PhonemeData';
 import { findEntry } from '../logic/Scheduler';
 import { SHADOW_EXCELLENT, SHADOW_FAIR, SHADOW_GOOD, SHADOW_POOR, shadowDelta } from '../logic/Score';
 import { AudioFacade } from '../service/AudioFacade';
@@ -94,7 +94,7 @@ export struct ShadowCardView {
 
   private ipaText(): string {
     if (this.kind === ItemKind.PHONEME) {
-      return phonemeUkText(this.itemKey);
+      return phonemeNoteText(this.itemKey);
     }
     const entry: DictEntry | undefined = findEntry(this.store.state, normWord(this.itemKey));
     if (entry !== undefined) {

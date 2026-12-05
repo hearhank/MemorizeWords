@@ -24,7 +24,7 @@ import {
   meaningFor,
   normWord
 } from '../model/Models';
-import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, usDisplayHasSymbol, ipaPhonemes } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, exampleMatchesUk, exampleMatchesUs, ipaPhonemes } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { wordsForSymbol, indexWordPool } from './PhonemeIndex';
@@ -44,7 +44,7 @@ import {
   spotCandidates
 } from './Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
-import { IpaSource, phonemesForWord, wordHasPhoneme } from './PhonemeSplit';
+import { IpaSource, phonemesForWord } from './PhonemeSplit';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -1130,21 +1130,13 @@ function indexedSoundWords(state: AppState, symbol: string): string[] {
 
 export function buildSoundQuestion(state: AppState, userId: string, symbol: string): QuizQuestion | null {
   const candidates: string[] = [];
-  const source: IpaSource = ipaSourceOf(state);
-  // 音标卡统一按美式显示，判定也要落在同一串上：
-  // 英式字段只用来确认音素身份，美式展示串里必须真的看得到标题上的那个符号，
-  // 否则会把 usually /ˈjuːʒʊəlɪ/ 当成 /ʊr/ 的正确答案。
-  // ʊə 例外：英式把 sure /ˈʃɔː(r)/ 记成 ɔː，身份校验交给美式那一侧。
-  // 美式音标已知有噪声的词不进选项，否则会成为错误答案。
-  const hasSymbol = (entry: DictEntry): boolean => {
-    if (needsUsIpaReview(entry.word, entry.ipaUs)) {
-      return false;
-    }
-    if (symbol !== 'ʊə' && !wordHasPhoneme(entry.word, entry.ipa, symbol, source)) {
-      return false;
-    }
-    return usDisplayHasSymbol(entry.ipa, entry.ipaUs, symbol);
-  };
+  // 正确答案的例词同样是两段式：先看美式字段里有没有这个符号，
+  // 美式一个都找不到时才退回英式字段。美式音标已知有噪声的词不当正确答案。
+  const hasSymbolUs = (entry: DictEntry): boolean =>
+    !needsUsIpaReview(entry.word, entry.ipaUs) && exampleMatchesUs(entry.ipa, entry.ipaUs, symbol);
+  const hasSymbolUk = (entry: DictEntry): boolean => exampleMatchesUk(entry.ipa, symbol);
+  // 干扰项要排除两侧都算在内的词：只要含这个音就不能当错误选项
+  const hasSymbol = (entry: DictEntry): boolean => hasSymbolUs(entry) || hasSymbolUk(entry);
   const libraryKeys: string[] = [];
   for (const library of userLibraries(state, userId)) {
     for (const unit of library.units) {
@@ -1159,44 +1151,50 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
       candidates.push(key);
     }
   }
-  // 索引没就绪（或这个音标在索引里没词）时才走库内抽样
-  if (candidates.length === 0 && libraryKeys.length > 0) {
-    const seen = new Set<string>();
-    const tries = Math.min(libraryKeys.length, SOUND_SCAN_LIMIT);
-    for (let i = 0; i < tries; i++) {
-      if (candidates.length >= SOUND_CANDIDATES) {
-        break;
-      }
-      const key = normWord(libraryKeys[Math.floor(Math.random() * libraryKeys.length)]);
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      const entry = findEntry(state, key);
-      if (entry && hasSymbol(entry)) {
-        candidates.push(key);
+  // 索引没就绪（或这个音标在索引里没词）时才走库内与词典抽样
+  const fill = (accept: (entry: DictEntry) => boolean): void => {
+    if (candidates.length === 0 && libraryKeys.length > 0) {
+      const seen = new Set<string>();
+      const tries = Math.min(libraryKeys.length, SOUND_SCAN_LIMIT);
+      for (let i = 0; i < tries; i++) {
+        if (candidates.length >= SOUND_CANDIDATES) {
+          break;
+        }
+        const key = normWord(libraryKeys[Math.floor(Math.random() * libraryKeys.length)]);
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        const entry = findEntry(state, key);
+        if (entry && accept(entry)) {
+          candidates.push(key);
+        }
       }
     }
-  }
+    if (candidates.length === 0) {
+      const total = state.dictionary.length;
+      for (let tries = 0; tries < SOUND_SAMPLE_TRIES && total > 0; tries++) {
+        if (candidates.length >= SOUND_CANDIDATES) {
+          break;
+        }
+        const at = Math.floor(Math.random() * total);
+        if (at >= total) {
+          continue;
+        }
+        const entry: DictEntry = state.dictionary[at];
+        const key = normWord(entry.word);
+        if (candidates.includes(key)) {
+          continue;
+        }
+        if (accept(entry)) {
+          candidates.push(key);
+        }
+      }
+    }
+  };
+  fill(hasSymbolUs);
   if (candidates.length === 0) {
-    const total = state.dictionary.length;
-    for (let tries = 0; tries < SOUND_SAMPLE_TRIES && total > 0; tries++) {
-      if (candidates.length >= SOUND_CANDIDATES) {
-        break;
-      }
-      const at = Math.floor(Math.random() * total);
-      if (at >= total) {
-        continue;
-      }
-      const entry: DictEntry = state.dictionary[at];
-      const key = normWord(entry.word);
-      if (candidates.includes(key)) {
-        continue;
-      }
-      if (hasSymbol(entry)) {
-        candidates.push(key);
-      }
-    }
+    fill(hasSymbolUk);
   }
   if (candidates.length === 0) {
     const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);

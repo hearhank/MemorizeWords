@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
-  phonemeGroupColor, phonemeUkText } from '../data/PhonemeData';
+  phonemeGroupColor, phonemeNoteText } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { isChinese, tr } from '../common/I18n';
@@ -158,11 +158,10 @@ export struct SoundsView {
                         .textAlign(TextAlign.Center)
                         .maxLines(2)
                         .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
-                      if (phonemeUkText(info.symbol).length > 0) {
-                        Text(phonemeUkText(info.symbol))
+                      if (phonemeNoteText(info.symbol).length > 0) {
+                        Text(phonemeNoteText(info.symbol))
                           .fontSize(10)
-                          .fontColor(this.groupColor(info.group))
-                          .opacity(0.75)
+                          .fontColor(Palette.sub)
                           .maxLines(1)
                       }
                     }

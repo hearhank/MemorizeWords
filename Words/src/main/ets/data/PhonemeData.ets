@@ -1,8 +1,9 @@
 export interface PhonemeInfo {
+  // 国际音标写法，也是卡片与列表的主展示
   symbol: string;
-  // 展示用的美式符号（KK 音标）；与内部符号相同时留空
+  // 小字备注用的美式写法；与主符号相同时留空
   symbolUs?: string;
-  // 首页音标 Tab 分组：按 KK 音标的九类
+  // 首页音标 Tab 分组：按美式音标表的九类
   group: string;
   // 发音类型：与 group 同值，供详情卡显示与配色
   type: string;
@@ -152,26 +153,35 @@ export function phonemeTip(symbol: string, zh: boolean): string {
 }
 
 export function displayPhoneme(symbol: string): string {
-  // 统一展示 KK 美式写法：əʊ→oʊ、ɪə→ɪr、eə→ɛr、ɜː→ɝ、ɒ→ɑ 等
-  return `/${symbolUsOf(symbol)}/`;
+  return `/${symbol}/`;
 }
 
-// 英式（DJ）写法：只登记与美式写法真的不同的音。
-// ɑ 在英式里分两个音（car 的 ɑː 与 hot 的 ɒ），美式都用 ɑ，因此两个都标出来。
-// ɚ 是美式卷舌，英式记作 ə。
-const UK_SYMBOLS: Map<string, string> = new Map<string, string>([
-  ['iː', '/iː/'], ['ɔː', '/ɔː/'], ['uː', '/uː/'], ['ɑː', '/ɑː/ /ɒ/'],
-  ['ɜː', '/ɜː/'], ['e', '/e/'], ['əʊ', '/əʊ/'],
-  ['ɪə', '/ɪə/'], ['eə', '/eə/'], ['ʊə', '/ʊə/'], ['ɚ', '/ə/']
-]);
+// 美式写法；与主符号相同时返回空串
+export function phonemeUsText(symbol: string): string {
+  const us = symbolUsOf(symbol);
+  return us === symbol ? '' : `/${us}/`;
+}
 
-// 英式写法，展示串；没有差异的音返回空串
-export function phonemeUkText(symbol: string): string {
-  const item = UK_SYMBOLS.get(symbol);
-  return item === undefined ? '' : item;
+// 只在美式里存在的音，没有对立的国际写法可备注
+const US_ONLY_SYMBOLS: string[] = ['ɚ'];
+
+export function phonemeUsOnly(symbol: string): boolean {
+  return US_ONLY_SYMBOLS.includes(symbol);
+}
+
+// 音标卡与列表的小字：先给美式写法，后面跟 US 标记（与单词音标旁的口音标签一致）
+const US_BADGE: string = 'US';
+
+export function phonemeNoteText(symbol: string): string {
+  const us = phonemeUsText(symbol);
+  if (us.length > 0) {
+    return `${us} ${US_BADGE}`;
+  }
+  return phonemeUsOnly(symbol) ? US_BADGE : '';
 }
 
 // 把词典里的任意音标写法归一成内部音标，再按美式写法输出。
+// 单词与例词仍然显示美式：随包录音只有美式，要跟录音对应。
 // 界面直接打印原始 ipa 会出现 /kloz/、/o/ 这类与音标表不一致的写法
 export function displayIpa(ipa: string): string {
   return segmentsText(ipa);
@@ -243,18 +253,16 @@ export function usDisplayHasSymbol(ipaUk: string, ipaUs: string, symbol: string)
   return displayUsIpa(ipaUs, ipaUk).includes(us);
 }
 
-// 音标卡的例词判定：英式字段确认音素身份，展示串里再确认符号，两条都要满足。
-// 只查英式字段会出现标题 /ʊr/ 而例词 usually /ˈjuːʒʊəlɪ/ 的情况；
-// 只查美式会出现 actual /ˈæktʃuəl/ 被当成卷舌音。
-// ʊə 例外：英式把 sure /ˈʃɔː(r)/、poor /ˈpɔː(r)/ 记成 ɔː，身份校验交给美式那一侧。
-export function exampleFitsSymbol(ipaUk: string, ipaUs: string, symbol: string): boolean {
-  const target = matchSymbolOf(symbol);
-  // ʊə 与 ɚ 在英式里没有对应写法（sure /ʃɔː/、better /ˈbetə/），身份校验交给美式那一侧
-  const byUsOnly = target === 'ʊə' || target === 'ɚ';
-  if (!byUsOnly && !ipaPhonemes(ipaUk).includes(target)) {
-    return false;
-  }
+// 音标卡的例词查找，两步：先看美式字段里有没有这个符号，
+// 美式一个都找不到时才退回英式字段确认音素身份。
+// 标题现在展示国际写法，但录音只有美式，所以美式命中优先。
+export function exampleMatchesUs(ipaUk: string, ipaUs: string, symbol: string): boolean {
   return usDisplayHasSymbol(ipaUk, ipaUs, symbol);
+}
+
+// 第二步兜底：英式字段里有这个音素
+export function exampleMatchesUk(ipaUk: string, symbol: string): boolean {
+  return ipaPhonemes(ipaUk).includes(matchSymbolOf(symbol));
 }
 
 // 对应的美式符号；没有差异时返回英式本身
@@ -266,9 +274,9 @@ export function symbolUsOf(symbol: string): string {
   return symbol;
 }
 
-// 双字符音标（oʊ / ɪr / ɛr / ʊr / eɪ …）在大字展示时缩一档，避免溢出
+// 双字符音标（iː / eɪ / əʊ / ɪə …）在大字展示时缩一档，避免溢出
 export function phonemeFontSize(symbol: string, base: number): number {
-  return symbolUsOf(symbol).length > 1 ? Math.floor(base * 0.62) : base;
+  return symbol.length > 1 ? Math.floor(base * 0.62) : base;
 }
 
 // TTS 无法朗读音标字符，用该音标的代表例词来代替发音
@@ -288,7 +296,7 @@ interface PhonemeAudioItem {
 // 音标录音来自 pronounceonline.com/usa-pronounce 的美式音标表，
 // 文件以站点表的序号命名（phoneme-01 … phoneme-46），由
 // scripts/fetch-phoneme-audio.py 下载。站点没有 tr / dr / ts / dz，
-// 这四个音保留在音标表里但没有录音（canPlayPhoneme 返回 false，Listen 置灰）。
+// 这四个音见下面的 PHONEME_CLIP_EXTRA。
 const PHONEME_AUDIO: PhonemeAudioItem[] = [
   { symbol: 'iː', file: 'phoneme-01' }, { symbol: 'ɪ', file: 'phoneme-02' },
   { symbol: 'ə', file: 'phoneme-03' }, { symbol: 'e', file: 'phoneme-04' },
@@ -314,8 +322,10 @@ const PHONEME_AUDIO: PhonemeAudioItem[] = [
   { symbol: 'j', file: 'phoneme-45' }, { symbol: 'l', file: 'phoneme-46' }
 ];
 
-// 站点音标表没有 tr / dr / ts / dz 的单音示范（它的 api/audio 要登录令牌），
-// 这四段从 wxaiway 的音标表补，静态文件无需鉴权
+// 站点音标表没有 tr / dr / ts / dz 的单音示范（它的 api/audio 要登录令牌）。
+// 这四段改用早期 symboldb.org 的 48 音套（提交 dd220ad 里的 consonant-*.mp3）：
+// 时长 0.9–2.2 s，与其余 44 段（1.0–2.1 s）同形态；
+// 后来替补的 wxaiway 版本只有 0.36–0.46 s，剪辑风格与其余 44 段不一致，已弃用。
 const PHONEME_CLIP_EXTRA: Map<string, string> = new Map<string, string>([
   ['tr', 'audio/phoneme-tr.mp3'],
   ['dr', 'audio/phoneme-dr.mp3'],

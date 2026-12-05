@@ -23,7 +23,7 @@ phonemesForWord → ipaPhonemes → normalizeNotation`）。
 |---|---|
 | 生成 | `scripts/build-phoneme-index.py` 扫 `pep_dictionary.json` + `library_0N.json`，输出 `rawfile/phoneme_index.json`（约 43 KB） |
 | 运行时 | 启动读 JSON 并 `parsePhonemeIndexAsset()`，不做任何词典扫描 |
-| 校验 | 每个音标第一次被用到时，用 `exampleFitsSymbol` 等精确谓词把候选复核一遍，按音标缓存 |
+| 校验 | 每个音标第一次被用到时，用 `exampleMatchesUs` / `exampleMatchesUk` 两段式谓词把候选复核一遍，按音标缓存 |
 | 失效 | 词典改过（词条删除、音标修订）时复核阶段当场丢弃，不会给出错误答案 |
 
 生成器与运行时**故意允许不一致**：生成器只做粗筛（音素身份 + 拼写命中 + 教材层级），

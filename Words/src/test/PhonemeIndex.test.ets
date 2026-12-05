@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { DictEntry } from '../main/ets/model/Models';
-import { PHONEMES, exampleFitsSymbol } from '../main/ets/data/PhonemeData';
+import { PHONEMES, exampleMatchesUk, exampleMatchesUs } from '../main/ets/data/PhonemeData';
 import {
   PER_SPELLING_MAX,
   PhonemeIndex,
@@ -156,7 +156,7 @@ export default function phonemeIndexTest() {
     });
 
     it('encodes_and_decodes_round_trip', 0, () => {
-      const payload = '{"version":1,"rows":[' +
+      const payload = '{"version":2,"rows":[' +
         '{"symbol":"ʃ","spelling":"sh","words":["she","ship","fish"]},' +
         '{"symbol":"ʃ","spelling":"ti","words":["nation"]}]}';
       const parsed = parsePhonemeIndexAsset(payload);
@@ -165,10 +165,10 @@ export default function phonemeIndexTest() {
         expect(flatWordsForSymbol(parsed, 'ʃ').join(',')).assertEqual('she,nation,ship,fish');
       }
       // 版本不对、空串、非 JSON 都必须判废，不能拿脏数据出题
-      expect(parsePhonemeIndexAsset('{"version":2,"rows":[]}') === null).assertTrue();
+      expect(parsePhonemeIndexAsset('{"version":1,"rows":[]}') === null).assertTrue();
       expect(parsePhonemeIndexAsset('') === null).assertTrue();
       expect(parsePhonemeIndexAsset('not json') === null).assertTrue();
-      expect(parsePhonemeIndexAsset('{"version":1,"rows":[]}') === null).assertTrue();
+      expect(parsePhonemeIndexAsset('{"version":2,"rows":[]}') === null).assertTrue();
     });
 
     it('installed_index_survives_dictionary_changes', 0, () => {
@@ -234,7 +234,7 @@ export default function phonemeIndexTest() {
       expect(total).assertLarger(0);
     });
 
-    // 入桶的词必须同时满足音素身份和拼写规则
+    // 入桶的词必须满足拼写规则，且至少一侧音标命中
     it('every_indexed_word_passes_the_same_predicate_as_the_quiz', 0, () => {
       const index = buildPhonemeIndex(FIXTURE);
       let checked = 0;
@@ -248,12 +248,36 @@ export default function phonemeIndexTest() {
               }
             }
             expect(matchesSpelling(word, spelling)).assertTrue();
-            expect(exampleFitsSymbol(ipa, ipa, symbol)).assertTrue();
+            const hit = exampleMatchesUs(ipa, ipa, symbol) || exampleMatchesUk(ipa, symbol);
+            expect(hit).assertTrue();
             checked += 1;
           }
         });
       });
       expect(checked).assertLarger(0);
+    });
+
+    // 两段式：美式先找；美式一个都没有时才退英式
+    it('prefers_american_examples_and_falls_back_to_british', 0, () => {
+      const hot: DictEntry = {
+        word: 'hot', ipa: '/hɒt/', ipaUs: '/hɑːt/', pos: 'adj.', meaning: 'hot',
+        meaningCn: '', example: '', builtin: true
+      };
+      const dog: DictEntry = {
+        word: 'dog', ipa: '/dɒɡ/', ipaUs: '/dɔːɡ/', pos: 'n.', meaning: 'dog',
+        meaningCn: '', example: '', builtin: true
+      };
+      // hot 的类式 /hɑːt/ 看得到 ɑ，dog 的类式 /dɔːɡ/ 看不到，只能靠英式兕
+      const both: DictEntry[] = [hot, dog];
+      installPhonemeIndex(both, buildPhonemeIndex(both));
+      const mixed = wordsForSymbol(both, 'ɑː');
+      expect(mixed.includes('hot')).assertTrue();
+      expect(mixed.includes('dog')).assertFalse();
+      // 只剩英式能命中的词时，兕底生效
+      const only: DictEntry[] = [dog];
+      installPhonemeIndex(only, buildPhonemeIndex(only));
+      expect(wordsForSymbol(only, 'ɑː').includes('dog')).assertTrue();
+      clearPhonemeIndex();
     });
   });
 }
