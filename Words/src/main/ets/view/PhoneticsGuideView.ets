@@ -84,8 +84,8 @@ export struct PhoneticsGuideView {
         .fontSize(22)
         .fontWeight(FontWeight.Bold)
         .fontColor(phonemeTypeColorFor(symbol))
-      if (phonemeNoteText(symbol).length > 0) {
-        Text(phonemeNoteText(symbol))
+      if (phonemeNoteText(symbol, this.t('US form', '美式写法')).length > 0) {
+        Text(phonemeNoteText(symbol, this.t('US form', '美式写法')))
           .fontSize(10)
           .fontColor(Palette.sub)
           .opacity(0.75)

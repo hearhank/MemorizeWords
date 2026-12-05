@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeHasUsNote,
-  phonemeSampleWord, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
+  phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
   ipaFor, ipaAccentOf, meaningFor, normWord } from '../model/Models';
@@ -14,7 +14,7 @@ import { common } from '@kit.AbilityKit';
 import { LookupService } from '../service/LookupService';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
-import { cardTr } from '../common/I18n';
+import { cardTr, isChinese } from '../common/I18n';
 import { ShadowPracticeDialog } from './ShadowPracticeDialog';
 import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
@@ -47,6 +47,8 @@ export struct CardView {
   @State lookupText: string = '';
   // 选中的常见拼写；单选，再点一下取消
   @State activeSpelling: string = '';
+  // 发音技巧弹层
+  @State showTip: boolean = false;
   @State onlineIpa: string = '';
   @State onlineIpaUs: string = '';
   // 在线结果里那行音标实际用的是美式还是英式
@@ -143,6 +145,11 @@ export struct CardView {
     return cardTr(this.store, en, zh);
   }
 
+  // 发音技巧：口腔舌位 + 易错，与练习浮层同一份数据
+  private tipText(): string {
+    return phonemeTip(this.cardKey, isChinese(this.store));
+  }
+
   private soundPlayable(): boolean {
     return canPlayPhoneme(this.cardKey);
   }
@@ -160,6 +167,7 @@ export struct CardView {
   private onCardChanged(): void {
     this.ipaExpanded = false;
     this.activeSpelling = '';
+    this.showTip = false;
     this.resetLookup();
     if (this.isSoundCard()) {
       this.autoSpeak();
@@ -494,6 +502,55 @@ export struct CardView {
       .justifyContent(FlexAlign.SpaceBetween)
       .alignItems(VerticalAlign.Center)
       .hitTestBehavior(HitTestMode.Transparent)
+      if (this.showTip) {
+        this.tipSheet()
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  tipSheet() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showTip = false;
+        })
+      Column({ space: 12 }) {
+        Row() {
+          Text(this.t('How to make it', '发音技巧'))
+            .fontSize(16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.ink)
+          Blank()
+          Text(this.t('Close', '关闭'))
+            .fontSize(14)
+            .fontColor(Palette.primary)
+            .onClick(() => {
+              this.showTip = false;
+            })
+        }
+        .width('100%')
+        Scroll() {
+          Text(this.tipText())
+            .fontSize(14)
+            .fontColor(Palette.ink)
+            .lineHeight(23)
+            .width('100%')
+        }
+        .constraintSize({ maxHeight: 420 })
+        .width('100%')
+        .scrollBar(BarState.Off)
+        .align(Alignment.TopStart)
+      }
+      .margin({ left: 24, right: 24 })
+      .padding(20)
+      .backgroundColor(Palette.surface)
+      .borderRadius(18)
     }
     .width('100%')
     .height('100%')
@@ -843,7 +900,8 @@ export struct CardView {
               .fontColor(this.typeColor())
               .onClick(() => this.listenSound())
             if (phonemeHasUsNote(this.cardKey)) {
-              PhonemeNote({ symbol: this.cardKey, ipaSize: 26, ipaColor: this.typeColor() })
+              PhonemeNote({ symbol: this.cardKey, ipaSize: 26, ipaColor: this.typeColor(),
+                label: this.t('US form', '美式写法') })
             }
           }
         }
@@ -892,6 +950,25 @@ export struct CardView {
           .width('100%')
         }
         .width('100%')
+      }
+
+      if (this.tipText().length > 0) {
+        Row({ space: 6 }) {
+          Text(this.t('How to make it', '发音技巧'))
+            .fontSize(13)
+            .fontColor(this.typeColor())
+          Text('\u203a')
+            .fontSize(13)
+            .fontColor(this.typeColor())
+          Blank()
+        }
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+        .backgroundColor(Palette.surface)
+        .borderRadius(10)
+        .onClick(() => {
+          this.showTip = true;
+        })
       }
 
       Divider().color(Palette.line)

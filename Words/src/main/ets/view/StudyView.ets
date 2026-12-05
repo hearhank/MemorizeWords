@@ -550,7 +550,8 @@ export struct StudyView {
                         .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
                         .onClick(() => this.onOpenPhoneme(this.cardKey))
                       if (phonemeHasUsNote(this.cardKey)) {
-                        PhonemeNote({ symbol: this.cardKey, ipaSize: 18, ipaColor: Palette.sub })
+                        PhonemeNote({ symbol: this.cardKey, ipaSize: 18, ipaColor: Palette.sub,
+                          label: this.t('US form', '美式写法') })
                       }
                     }
                   }
