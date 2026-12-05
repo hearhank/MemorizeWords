@@ -13,7 +13,8 @@ import {
   normWord
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo } from '../data/PhonemeData';
-import { buildWordQuestionOfType, phonemeCard } from './Scheduler';
+import { buildPhonemeQuestionOfType, buildWordQuestionOfType, phonemeCard } from './Scheduler';
+import { PHONEME_SHADOW_TYPE } from './Score';
 
 export const DEMO_STUDY_WORD: string = 'study-word';
 export const DEMO_STUDY_PHONEME: string = 'study-phoneme';
@@ -23,6 +24,8 @@ export const DEMO_QUIZ_SPELLING: string = 'quiz-spelling';
 export const DEMO_QUIZ_SOUND: string = 'quiz-sound';
 export const DEMO_QUIZ_LISTEN_WORD: string = 'quiz-listen-word';
 export const DEMO_QUIZ_LISTEN_SPELL: string = 'quiz-listen-spell';
+export const DEMO_QUIZ_SHADOW: string = 'quiz-shadow';
+export const DEMO_QUIZ_SOUND_SHADOW: string = 'quiz-sound-shadow';
 export const DEMO_SOUND_CARD: string = 'sound-card';
 export const DEMO_WORD_CARD: string = 'word-card';
 // 音标卡：CardView 的音标形态，浏览用，带常见拼写与示例单词
@@ -113,6 +116,24 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     noteZh: '一个音标一个字母块，无需键盘'
   },
   {
+    id: DEMO_QUIZ_SHADOW,
+    aliasEn: 'Sound→Sound',
+    aliasZh: '音音',
+    labelEn: 'Word shadowing',
+    labelZh: '单词跟读',
+    noteEn: 'Hear the word, record yourself and rate the take',
+    noteZh: '听原词，录音回放，自评优/良/中/差'
+  },
+  {
+    id: DEMO_QUIZ_SOUND_SHADOW,
+    aliasEn: 'Sound→Sound',
+    aliasZh: '音音',
+    labelEn: 'Sound shadowing',
+    labelZh: '音标跟读',
+    noteEn: 'Hear the sound, or its example word when there is no recording',
+    noteZh: '听音标；没有录音时听例词，录音回放并自评'
+  },
+  {
     id: DEMO_WORD_CARD,
     aliasEn: '',
     aliasZh: '',
@@ -195,7 +216,22 @@ export function demoQuizQuestions(state: AppState, type: string, count: number):
   if (pool.length === 0 || type.length === 0 || count <= 0) {
     return result;
   }
-  const seen = new Set<string>();
+  if (type === PHONEME_SHADOW_TYPE) {
+    const seenSymbols = new Set<string>();
+    for (let tries = 0; tries < DEMO_PICK_TRIES && result.length < count; tries++) {
+      const symbol = PHONEMES[Math.floor(Math.random() * PHONEMES.length)].symbol;
+      if (seenSymbols.has(symbol)) {
+        continue;
+      }
+      seenSymbols.add(symbol);
+      const question = buildPhonemeQuestionOfType(state, 'demo', symbol, PHONEME_SHADOW_TYPE);
+      if (question !== null) {
+        result.push(question);
+      }
+    }
+    return result;
+  }
+  const seen: Set<string> = new Set<string>();
   for (let tries = 0; tries < DEMO_PICK_TRIES && result.length < count; tries++) {
     const entry = pool[Math.floor(Math.random() * pool.length)];
     const key = normWord(entry.word);

@@ -3,6 +3,7 @@ import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor, phonemeUkText } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
+import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { isChinese, tr } from '../common/I18n';
 
 // 瓦片尺寸：音标格与字母格共用一套，四列布局的高度按行数算
@@ -59,7 +60,7 @@ export struct SoundsView {
     }
     let count = 0;
     for (const info of PHONEMES) {
-      if (this.store.phonemeScore(user.id, info.symbol) >= 5) {
+      if (this.store.phonemeScore(user.id, info.symbol) >= PHONEME_MAX_SCORE) {
         count += 1;
       }
     }
@@ -91,7 +92,7 @@ export struct SoundsView {
     if (!user) {
       return false;
     }
-    return this.store.phonemeScore(user.id, symbol) >= 5;
+    return this.store.phonemeScore(user.id, symbol) >= PHONEME_MAX_SCORE;
   }
 
   private hasProgress(symbol: string): boolean {

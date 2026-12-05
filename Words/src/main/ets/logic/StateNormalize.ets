@@ -1,10 +1,12 @@
 import { AppState, RoundLog, defaultSettings, normWord } from '../model/Models';
+import { PHONEME_SHADOW_TYPE, WORD_SHADOW_TYPE } from './Score';
 
-export const STATE_VERSION: number = 2;
+export const STATE_VERSION: number = 4;
 
 // 兼容旧版本存档：补齐缺失字段与默认值，保证后续逻辑不必到处判空
 export function normalizeState(raw: AppState): AppState {
   const state = raw;
+  const oldVersion = state.version === undefined || state.version <= 0 ? 1 : state.version;
   if (!state.version) {
     state.version = 1;
   }
@@ -30,6 +32,9 @@ export function normalizeState(raw: AppState): AppState {
   }
   if (!state.frozenWords) {
     state.frozenWords = [];
+  }
+  if (!state.specQueue) {
+    state.specQueue = [];
   }
   if (!state.libraries) {
     state.libraries = [];
@@ -115,6 +120,9 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.autoSpeakOnCard === undefined) {
       state.settings.autoSpeakOnCard = true;
     }
+    if (state.settings.shadowEnabled === undefined) {
+      state.settings.shadowEnabled = true;
+    }
     if (state.settings.reminderHour === undefined) {
       state.settings.reminderHour = 19;
     }
@@ -178,6 +186,14 @@ export function normalizeState(raw: AppState): AppState {
   }
   if (!state.disabledQuizTypes) {
     state.disabledQuizTypes = [];
+  }
+  // v3 新增两个跟读题型：默认关闭，避免旧用户的毕业条件被突然加题
+  if (oldVersion < 4) {
+    for (const type of [WORD_SHADOW_TYPE, PHONEME_SHADOW_TYPE]) {
+      if (!state.disabledQuizTypes.includes(type)) {
+        state.disabledQuizTypes.push(type);
+      }
+    }
   }
   if (!state.countedRounds) {
     state.countedRounds = [];
@@ -311,6 +327,10 @@ export function normalizeState(raw: AppState): AppState {
     }
   }
   for (const phoneme of state.phonemeStates) {
+    // v2 及以前音标分是 0–5，v3 起改为 -100..100；只在旧版本乘 20 一次
+    if (oldVersion < 3) {
+      phoneme.score = (phoneme.score === undefined ? 0 : phoneme.score) * 20;
+    }
     if (phoneme.errorCount === undefined) {
       phoneme.errorCount = 0;
     }

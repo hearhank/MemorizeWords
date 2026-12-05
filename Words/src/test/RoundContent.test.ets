@@ -17,6 +17,8 @@ import { LearningStore } from '../main/ets/data/store/LearningStore';
 import { StoreHost } from '../main/ets/data/store/StoreHost';
 import { getDayState } from '../main/ets/logic/Scheduler';
 import { chainsOf, firstPromptDue } from '../main/ets/logic/Consolidation';
+import { isShadowType } from '../main/ets/logic/Score';
+import { PracticeSeed, practiceSnapshotText } from '../main/ets/logic/SessionResume';
 
 const USER = 'u1';
 const WORD_COUNT = 12;
@@ -373,6 +375,46 @@ export default function roundContentTest() {
       // 没有“刚学完的那一轮”时，不应回退去练习其它轮的词
       expect(reason).assertEqual(REASON_NO_LEARNED);
       expect(host.quiz === null).assertTrue();
+    });
+
+    // 组卡池子小于卡位时同一个词会占多个卡位，题型冻结后可能每个卡位都是跟读；
+    // 同一轮里同一个词最多只能有一道跟读题，否则用户会连着录同一个词好几遍
+    it('repeated_word_keeps_only_one_shadow_question', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      addEntry(state, 'w0');
+      addEntry(state, 'w1');
+      const seed: PracticeSeed = {
+        userId: USER,
+        words: ['w0', 'w0', 'w0', 'w1', 'w1'],
+        sounds: [],
+        roundIndex: 1,
+        roundKind: 'normal',
+        wordTypes: ['shadow', 'shadow', 'shadow', 'shadow', 'shadow']
+      };
+      state.practiceSnapshot = practiceSnapshotText(seed, Date.now());
+      const hs = makeHost(state);
+      expect(hs.store.startPractice(USER)).assertEqual(REASON_NONE);
+      const quiz = hs.host.quiz;
+      expect(quiz === null).assertFalse();
+      if (quiz === null) {
+        return;
+      }
+      // 换题型不能丢题：卡位数保持不变
+      expect(quiz.items.length).assertEqual(5);
+      const shadowPerWord: Map<string, number> = new Map<string, number>();
+      for (const item of quiz.items) {
+        if (!isShadowType(item.question.type)) {
+          continue;
+        }
+        const key = `${item.question.kind}|${item.question.key}`;
+        const used = shadowPerWord.get(key);
+        shadowPerWord.set(key, used === undefined ? 1 : used + 1);
+      }
+      expect(shadowPerWord.size).assertEqual(2);
+      shadowPerWord.forEach((count: number) => {
+        expect(count).assertEqual(1);
+      });
     });
 
     // 当日轮次用完就不再开新轮；巩固、弱项、列表练习不落 store 的轮次，不受影响

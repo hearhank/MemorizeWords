@@ -10,9 +10,9 @@ import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MI
 import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
 import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
-import { WORD_QUIZ_TYPES, clampNearingProgress, nearingProgressOf, quizTypeLabelEn,
-  quizTypeLabelZh } from '../logic/Score';
-import { DemoCardInfo, DEMO_CARDS } from '../logic/CardDemo';
+import { WORD_QUIZ_TYPES, PHONEME_QUIZ_TYPES, PHONEME_SOUND_TYPE, isShadowType,
+  clampNearingProgress, nearingProgressOf, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
+import { DemoCardInfo, DEMO_CARDS, DEMO_QUIZ_SHADOW, DEMO_QUIZ_SOUND_SHADOW, DEMO_SOUND_CARD } from '../logic/CardDemo';
 import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
@@ -68,6 +68,8 @@ export struct SettingsView {
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
+  // 跟读总开关：关闭后所有跟读入口与题型都不生效
+  @State shadowEnabled: boolean = true;
   @State studyMode: string = 'mixed';
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 朗读声音：只列系统已装的音色
@@ -77,6 +79,8 @@ export struct SettingsView {
   @State realProgress: boolean = false;
   @State studyIpaExpanded: boolean = false;
   @State autoSpeak: boolean = true;
+  // 点「编辑此词条」直接开搜索弹窗；关着时只把词排进词条规范
+  @State editEntrySearch: boolean = false;
   @State resetUserConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
   @State resetAllText: string = '';
@@ -175,6 +179,7 @@ export struct SettingsView {
     this.showMeaningCn = this.store.settings().showMeaningCn;
     this.realProgress = this.store.settings().realProgress === true;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
+    this.editEntrySearch = this.store.settings().editEntrySearch === true;
     this.syncRoundSettings();
     this.ttsPersonValue = ttsPersonOf(this.store.activeUser());
   }
@@ -277,6 +282,14 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
+  // 「编辑此词条」是直接开搜索，还是只排进词条规范等人工处理
+  private setEditEntrySearch(enabled: boolean): void {
+    this.editEntrySearch = enabled;
+    const next = this.store.settings();
+    next.editEntrySearch = enabled;
+    this.saveSettings(next);
+  }
+
   private consolidationEstimate(): string {
     if (this.consolidationMode === CONSOLIDATION_SAMPLE) {
       return this.t(`About ${this.consolidationSize} cards each time`,
@@ -304,6 +317,7 @@ export struct SettingsView {
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
+    this.shadowEnabled = this.store.settings().shadowEnabled !== false;
   }
 
   private activeLearnerName(): string {
@@ -637,8 +651,20 @@ export struct SettingsView {
     this.saveRoundSettings();
   }
 
-  // 至少保留一个词题型；全部关闭时直接回退
+  private setShadowEnabled(enabled: boolean): void {
+    this.shadowEnabled = enabled;
+    const next = this.store.settings();
+    next.shadowEnabled = enabled;
+    this.saveSettings(next);
+  }
+
+  // 至少保留一个词题型、一个音标题型；跟读总开关关闭时两个跟读题型不可操作
   private toggleQuizType(type: string, enabled: boolean): void {
+    // 总开关关闭时，从属开关会被强制渲染成 off；忽略这类程序性回调，
+    // 否则会把所有题型误写进 disabledQuizTypes
+    if (isShadowType(type) && !this.shadowEnabled) {
+      return;
+    }
     const next = this.store.state.disabledQuizTypes.slice();
     const at = next.indexOf(type);
     if (enabled && at >= 0) {
@@ -647,14 +673,24 @@ export struct SettingsView {
     if (!enabled && at < 0) {
       next.push(type);
     }
-    let enabledCount = 0;
+    let wordCount = 0;
     for (const item of WORD_QUIZ_TYPES) {
       if (!next.includes(item)) {
-        enabledCount += 1;
+        wordCount += 1;
       }
     }
-    if (enabledCount === 0) {
+    if (WORD_QUIZ_TYPES.includes(type) && wordCount === 0) {
       this.onToast(this.t('Keep at least one word question type', '至少保留一个词题型'));
+      return;
+    }
+    let phonemeCount = 0;
+    for (const item of PHONEME_QUIZ_TYPES) {
+      if (!next.includes(item)) {
+        phonemeCount += 1;
+      }
+    }
+    if (PHONEME_QUIZ_TYPES.includes(type) && phonemeCount === 0) {
+      this.onToast(this.t('Keep at least one sound question type', '至少保留一个音标题型'));
       return;
     }
     this.disabledTypes = next;
@@ -1431,13 +1467,47 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice types', '练习题型') })
-            Text(this.t('Hidden types are not asked, scored, or counted for graduation. At least one word type stays on.\nEach type earns its own points for a correct answer and loses the same for a wrong one; 100 points graduates a word.',
-              '隐藏的题型不出题、不计分、不计入毕业；至少保留一个词题型。\n每个题型自己定分值：答对加、答错扣同一个数，累到 100 分就毕业。'))
+            Text(this.t('Hidden types are not asked, scored, or counted for graduation. At least one word type and one sound type stay on.\nWords need 100 points to graduate; sounds do not graduate and use -100 to 100 to show their state.',
+              '隐藏的题型不出题、不计分、不计入毕业；至少保留一个词题型和一个音标题型。\n单词累到 100 分毕业；音标不毕业，用 -100 到 100 表示状态。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .lineHeight(17)
               .width('100%')
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Shadowing', '跟读'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off hides every shadowing entry and question type.',
+                  '关闭后所有跟读入口与跟读题型都不显示。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.shadowEnabled })
+                .onChange((isOn: boolean) => {
+                  this.setShadowEnabled(isOn);
+                })
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+
+            Text(this.t('Words', '单词'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .width('100%')
             ForEach(WORD_QUIZ_TYPES, (type: string) => {
+              this.typeRow(type)
+            }, (type: string) => type)
+
+            Text(this.t('Sounds', '音标'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .width('100%')
+            ForEach(PHONEME_QUIZ_TYPES, (type: string) => {
               this.typeRow(type)
             }, (type: string) => type)
             Text(this.t('This choice applies to every learner.', '这个选择对所有学习者生效。'))
@@ -1571,6 +1641,31 @@ export struct SettingsView {
               Toggle({ type: ToggleType.Switch, isOn: this.autoSpeak })
                 .onChange((isOn: boolean) => {
                   this.setAutoSpeak(isOn);
+                })
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .visibility(this.shown('general'))
+
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Editing an entry', '编辑词条') })
+            Row() {
+              Column({ space: 3 }) {
+                Text(this.t('Open lookup when editing', '编辑时直接打开搜索'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off: the word is queued in normalize entries and you edit it there later.',
+                  '关闭：词会排进「词条规范」，之后由你在那里手动编辑。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .lineHeight(16)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.editEntrySearch })
+                .onChange((isOn: boolean) => {
+                  this.setEditEntrySearch(isOn);
                 })
             }
             .width('100%')
@@ -1850,7 +1945,7 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice cards', '练习卡') })
-            ForEach(DEMO_CARDS.slice(2, 8), (item: DemoCardInfo) => {
+            ForEach(this.catalogCards().slice(2, 2 + this.practiceCardCount()), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
                 this.zh() ? item.noteZh : item.noteEn, item.id,
                 this.zh() ? item.aliasZh : item.aliasEn)
@@ -1861,7 +1956,7 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Other cards', '其它卡片') })
-            ForEach(DEMO_CARDS.slice(8), (item: DemoCardInfo) => {
+            ForEach(this.catalogCards().slice(2 + this.practiceCardCount()), (item: DemoCardInfo) => {
               this.demoRow(this.zh() ? item.labelZh : item.labelEn,
                 this.zh() ? item.noteZh : item.noteEn, item.id,
                 this.zh() ? item.aliasZh : item.aliasEn)
@@ -1983,7 +2078,12 @@ export struct SettingsView {
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-      .onClick(() => this.onOpenCardDemo(`quiz-${type}`))
+      .onClick(() => {
+        if (isShadowType(type) && !this.shadowEnabled) {
+          return;
+        }
+        this.onOpenCardDemo(this.demoIdOf(type));
+      })
       // 分值调节：步进 5，越界由 store 夹到 1–99
       Row({ space: 1 }) {
         Text('\u2212')
@@ -1994,6 +2094,7 @@ export struct SettingsView {
           .height(22)
           .backgroundColor(Palette.primarySoft)
           .borderRadius(6)
+          .enabled(!isShadowType(type) || this.shadowEnabled)
           .onClick(() => this.stepQuizPoints(type, -5))
         Text(`${this.store.quizPointsFor(type)}`)
           .fontSize(13)
@@ -2008,10 +2109,12 @@ export struct SettingsView {
           .height(22)
           .backgroundColor(Palette.primarySoft)
           .borderRadius(6)
+          .enabled(!isShadowType(type) || this.shadowEnabled)
           .onClick(() => this.stepQuizPoints(type, 5))
       }
       .alignItems(VerticalAlign.Center)
-      Toggle({ type: ToggleType.Switch, isOn: !this.disabledTypes.includes(type) })
+      Toggle({ type: ToggleType.Switch, isOn: this.typeOn(type) })
+        .enabled(!isShadowType(type) || this.shadowEnabled)
         .onChange((isOn: boolean) => {
           this.toggleQuizType(type, isOn);
         })
@@ -2022,19 +2125,47 @@ export struct SettingsView {
     .borderRadius(14)
   }
 
+  private typeOn(type: string): boolean {
+    const enabled = !this.disabledTypes.includes(type);
+    return isShadowType(type) ? this.shadowEnabled && enabled : enabled;
+  }
+
   private stepQuizPoints(type: string, delta: number): void {
     const next = this.store.quizPointsFor(type) + delta;
     this.store.updateQuizPoints(type, next);
     this.onChange();
   }
 
+  // 跟读总开关关闭时，练习卡目录里也不显示两张跟读卡
+  private catalogCards(): DemoCardInfo[] {
+    if (this.shadowEnabled) {
+      return DEMO_CARDS;
+    }
+    return DEMO_CARDS.filter((item: DemoCardInfo) =>
+      item.id !== DEMO_QUIZ_SHADOW && item.id !== DEMO_QUIZ_SOUND_SHADOW);
+  }
+
+  private practiceCardCount(): number {
+    return this.shadowEnabled ? 8 : 6;
+  }
+
   // 题型名与说明直接取卡片示例的同一条目，两处不会再说两套话
+  private demoIdOf(type: string): string {
+    return type === PHONEME_SOUND_TYPE ? DEMO_SOUND_CARD : `quiz-${type}`;
+  }
+
   private demoOfType(type: string): DemoCardInfo | undefined {
+    if (type === PHONEME_SOUND_TYPE) {
+      return DEMO_CARDS.find((item: DemoCardInfo) => item.id === DEMO_SOUND_CARD);
+    }
     const id = `quiz-${type}`;
     return DEMO_CARDS.find((item: DemoCardInfo) => item.id === id);
   }
 
   private typeTitle(type: string): string {
+    if (type === PHONEME_SOUND_TYPE) {
+      return this.t('Sound recognition', '音标辨音');
+    }
     const info = this.demoOfType(type);
     if (!info) {
       return this.typeLabel(type);
@@ -2045,6 +2176,9 @@ export struct SettingsView {
   }
 
   private typeNote(type: string): string {
+    if (type === PHONEME_SOUND_TYPE) {
+      return this.t('Hear the sound and pick a word that contains it', '听音标，选出含该音标的词');
+    }
     const info = this.demoOfType(type);
     return info ? (this.zh() ? info.noteZh : info.noteEn) : '';
   }

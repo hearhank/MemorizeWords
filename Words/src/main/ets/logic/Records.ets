@@ -1,5 +1,6 @@
 import { AppState, CardTarget, DayState, ItemKind, QuizPlan, QuizQuestion, REASON_NO_LEARNED, REASON_NONE, TypeScore } from '../model/Models';
-import { buildSoundQuestion, buildWordQuestion } from './Scheduler';
+import { buildPhonemeQuestionOfType, buildWordQuestion } from './Scheduler';
+import { PHONEME_SOUND_TYPE } from './Score';
 
 // 记录页与卡片组共用的条目单位直接复用 CardTarget；轮次展示已改为学习池，
 // 轮次排序函数随之删除（round_log 仍写入，供以后做历史回看）
@@ -87,12 +88,15 @@ export function phonemeItemsOnly(items: CardTarget[]): CardTarget[] {
 
 // 混合练习：单词与短语走单词题，音标走音标题，题目顺序与卡片顺序一致；字母卡只浏览不生成题目
 export function buildMixedQuiz(state: AppState, userId: string, items: CardTarget[],
-  disabledTypes: string[] = []): QuizPlan {
+  disabledTypes: string[] = [], phonemeType: string = PHONEME_SOUND_TYPE): QuizPlan {
   const questions: QuizQuestion[] = [];
   let wordIndex = 0;
   for (const item of items) {
     if (item.kind === ItemKind.PHONEME) {
-      const sound = buildSoundQuestion(state, userId, item.key);
+      if (phonemeType.length === 0) {
+        continue;
+      }
+      const sound = buildPhonemeQuestionOfType(state, userId, item.key, phonemeType);
       if (sound) {
         questions.push(sound);
       }

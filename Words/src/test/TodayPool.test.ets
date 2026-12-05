@@ -190,7 +190,7 @@ export default function todayPoolTest() {
 
     it('progress_is_zero_for_new_words_and_full_for_graduates', 0, () => {
       const state = baseState();
-      state.phonemeStates.push(phonemeState('aɪ', 2));
+      state.phonemeStates.push(phonemeState('aɪ', 40));
       const entries = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END);
       const zebra = entries.find((entry: PoolEntry) => entry.key === 'zebra');
       if (zebra) {
@@ -204,6 +204,23 @@ export default function todayPoolTest() {
       const bird = entries.find((entry: PoolEntry) => entry.key === 'bird');
       if (bird) {
         expect(bird.progress).assertEqual(1);
+      }
+    });
+
+    it('negative_phoneme_counts_as_weak', 0, () => {
+      const state = baseState();
+      state.phonemeStates.push(phonemeState('aɪ', -40));
+      const day = getDayState(state, USER, dayKeyOf(DAY_START));
+      day.poolReady = 1;
+      day.poolWords = [];
+      day.poolPhonemes = ['aɪ'];
+      const counts = statusCountsOf(state, USER, dayKeyOf(DAY_START));
+      expect(counts.weak >= 1).assertTrue();
+      const entry = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END)
+        .find((row: PoolEntry) => row.key === 'aɪ');
+      if (entry) {
+        expect(entry.weak).assertTrue();
+        expect(entry.score).assertEqual(-40);
       }
     });
 

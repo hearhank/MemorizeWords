@@ -32,7 +32,7 @@ import {
   advanceCursorIfGraduated,
   allUnitsGraduated,
   buildQuizForKeys,
-  buildSoundQuestion,
+  buildPhonemeQuestionOfType,
   buildWordQuestionOfType,
   claimRoundCount,
   dailySettings,
@@ -52,13 +52,19 @@ import {
 import {
   UNAVAILABLE_TYPE,
   WORD_QUIZ_TYPES,
+  WORD_SHADOW_TYPE,
+  PHONEME_QUIZ_TYPES,
+  PHONEME_SHADOW_TYPE,
+  PHONEME_SOUND_TYPE,
   balancedTypes,
   countDailyPractice,
   countGraduatedPractice,
   dayTypeCounts,
+  enabledPhonemeTypes,
   enabledTypes,
   ensureTypeScore,
   graduatedOf,
+  isShadowType,
   itemStateOf,
   materializeWord,
   nextGraduationScore,
@@ -66,8 +72,13 @@ import {
   recordFallback,
   resetFallback,
   quizPointsOf,
+  shadowCorrect,
+  shadowDelta,
+  SCORE_MAX,
+  SCORE_MIN,
   tallyAttempt,
-  typeScoreOf
+  typeScoreOf,
+  withShadowDisabled
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
 import { applyRecheckResult, applySpotResult, recheckTypeOf, settleAndGraduate } from '../../logic/Graduation';
@@ -88,6 +99,7 @@ import {
 } from '../../logic/Consolidation';
 import { applyToGraduatedWord, applyToItemState, applyToPhonemeState } from '../../logic/ErrorStats';
 import {
+  applyPhonemeDelta,
   applyPhonemeResult,
   countPhonemePractice,
   ensureDailyPhonemes,
@@ -151,7 +163,138 @@ export class LearningStore {
   }
 
   private disabledTypes(): string[] {
-    return this.host.state.disabledQuizTypes;
+    return withShadowDisabled(this.host.state.disabledQuizTypes, this.host.state.settings.shadowEnabled);
+  }
+
+  // 音标题型：整卡一种，按当天各题型出现过的次数升序，平手随机
+  private phonemeTypeFor(userId: string): string {
+    const disabled = this.disabledTypes();
+    const pool = enabledPhonemeTypes(disabled);
+    if (pool.length === 0) {
+      return '';
+    }
+    if (pool.length === 1) {
+      return pool[0];
+    }
+    const day = todayKey();
+    const counts: Map<string, number> = new Map<string, number>();
+    for (const type of pool) {
+      counts.set(type, 0);
+    }
+    for (const row of this.host.state.dayScores) {
+      if (row.userId !== userId || row.day !== day || row.kind !== 'phoneme') {
+        continue;
+      }
+      const current = counts.get(row.type);
+      if (current !== undefined) {
+        counts.set(row.type, current + 1);
+      }
+    }
+    let min = Number.MAX_SAFE_INTEGER;
+    for (const type of pool) {
+      const value = counts.get(type);
+      if (value !== undefined && value < min) {
+        min = value;
+      }
+    }
+    const ties: string[] = [];
+    for (const type of pool) {
+      if (counts.get(type) === min) {
+        ties.push(type);
+      }
+    }
+    return ties[Math.floor(Math.random() * ties.length)];
+  }
+
+  private phonemeQuestionsOf(userId: string, sounds: string[]): QuizQuestion[] {
+    const questions: QuizQuestion[] = [];
+    if (sounds.length === 0) {
+      return questions;
+    }
+    const type = this.phonemeTypeFor(userId);
+    if (type.length === 0) {
+      return questions;
+    }
+    for (const symbol of sounds) {
+      const question = buildPhonemeQuestionOfType(this.host.state, userId, symbol, type);
+      if (question) {
+        questions.push(question);
+      }
+    }
+    return questions;
+  }
+
+  // 轮次在池子不足时会重复同一个词（RoundPlanner 第 8 步按 pool 取模回填），
+  // 而题型分配只按全轮均衡、不看词，同一个词的几份拷贝会都拿到跟读题型，
+  // 用户就会在同一轮里反复录同一个词。这里保证每词每轮最多一道跟读题，
+  // 替换时优先挑该词本轮还没用过的题型，避免换成两道同样的题。
+  private dedupeShadowQuestions(userId: string, questions: QuizQuestion[]): void {
+    const shadowSeen: Set<string> = new Set<string>();
+    const usedTypes: Map<string, Set<string>> = new Map<string, Set<string>>();
+    for (let i = 0; i < questions.length; i++) {
+      const question = questions[i];
+      const id = `${question.kind}|${question.key}`;
+      let used = usedTypes.get(id);
+      if (used === undefined) {
+        used = new Set<string>();
+        usedTypes.set(id, used);
+      }
+      if (!isShadowType(question.type)) {
+        used.add(question.type);
+        continue;
+      }
+      if (!shadowSeen.has(id)) {
+        shadowSeen.add(id);
+        used.add(question.type);
+        continue;
+      }
+      const replacement = this.replacementQuestion(userId, question, used);
+      if (replacement !== null) {
+        questions[i] = replacement;
+        used.add(replacement.type);
+      }
+    }
+  }
+
+  // 把重复的跟读题换成同词的非跟读题：先用本轮该词没用过的题型，凑不出再退回任意可用题型
+  private replacementQuestion(userId: string, question: QuizQuestion,
+    used: Set<string>): QuizQuestion | null {
+    const phoneme = question.kind === ItemKind.PHONEME;
+    const allowed = phoneme
+      ? enabledPhonemeTypes(this.disabledTypes())
+      : enabledTypes(this.disabledTypes());
+    const unused: string[] = [];
+    const rest: string[] = [];
+    for (const type of allowed) {
+      if (isShadowType(type)) {
+        continue;
+      }
+      if (used.has(type)) {
+        rest.push(type);
+      } else {
+        unused.push(type);
+      }
+    }
+    for (const type of unused) {
+      const built = this.questionOfType(userId, question, type);
+      if (built !== null) {
+        return built;
+      }
+    }
+    for (const type of rest) {
+      const built = this.questionOfType(userId, question, type);
+      if (built !== null) {
+        return built;
+      }
+    }
+    return null;
+  }
+
+  private questionOfType(userId: string, question: QuizQuestion, type: string): QuizQuestion | null {
+    if (question.kind === ItemKind.PHONEME) {
+      return buildPhonemeQuestionOfType(this.host.state, userId, question.key, type);
+    }
+    return this.wordQuestionFor(userId, question.key, type);
   }
 
   // 取冻结题型：补考沿用 last_check_type，其余取最低分的未通过题型
@@ -381,7 +524,9 @@ export class LearningStore {
     const questions: QuizQuestion[] = [];
     for (const seed of content.items) {
       if (seed.kind === ItemKind.PHONEME) {
-        const question = buildSoundQuestion(this.host.state, userId, seed.key);
+        const seedType = seed.type !== undefined && PHONEME_QUIZ_TYPES.includes(seed.type)
+          ? seed.type : PHONEME_SOUND_TYPE;
+        const question = buildPhonemeQuestionOfType(this.host.state, userId, seed.key, seedType);
         if (question) {
           questions.push(question);
         }
@@ -399,6 +544,7 @@ export class LearningStore {
       this.host.state.quizSnapshot = '';
       return false;
     }
+    this.dedupeShadowQuestions(userId, questions);
     const index = content.roundIndex !== undefined && content.roundIndex > 0
       ? content.roundIndex
       : this.roundIndex;
@@ -486,12 +632,10 @@ export class LearningStore {
         questions.push(question);
       }
     }
-    for (const symbol of seed.sounds) {
-      const question = buildSoundQuestion(this.host.state, userId, symbol);
-      if (question) {
-        questions.push(question);
-      }
+    for (const question of this.phonemeQuestionsOf(userId, seed.sounds)) {
+      questions.push(question);
     }
+    this.dedupeShadowQuestions(userId, questions);
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
@@ -815,12 +959,10 @@ export class LearningStore {
         questions.push(question);
       }
     }
-    for (const symbol of sounds) {
-      const question = buildSoundQuestion(this.host.state, userId, symbol);
-      if (question) {
-        questions.push(question);
-      }
+    for (const question of this.phonemeQuestionsOf(userId, sounds)) {
+      questions.push(question);
     }
+    this.dedupeShadowQuestions(userId, questions);
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
@@ -856,6 +998,7 @@ export class LearningStore {
         questions.push(question);
       }
     }
+    this.dedupeShadowQuestions(userId, questions);
     if (questions.length === 0) {
       return REASON_NO_LEARNED;
     }
@@ -872,6 +1015,7 @@ export class LearningStore {
   startWeakQuiz(userId: string): string {
     const keys = this.weakWordKeysOf(userId, 8);
     const built = buildQuizForKeys(this.host.state, userId, keys, this.disabledTypes());
+    this.dedupeShadowQuestions(userId, built.questions);
     if (built.questions.length === 0) {
       return built.reason;
     }
@@ -883,6 +1027,7 @@ export class LearningStore {
   // 图表页的快捷复习：只练习选中日期到期的词，临时队列，不计入今日轮次
   startQuickReview(userId: string, keys: string[]): string {
     const built = buildQuizForKeys(this.host.state, userId, keys, this.disabledTypes());
+    this.dedupeShadowQuestions(userId, built.questions);
     if (built.questions.length === 0) {
       return built.reason;
     }
@@ -893,7 +1038,9 @@ export class LearningStore {
 
   // 记录页一键生成练习：从指定卡片往后的一段条目，单词与音标混在同一队列，不计入今日轮次
   startMixedPractice(userId: string, items: CardTarget[]): string {
-    const built = buildMixedQuiz(this.host.state, userId, items, this.disabledTypes());
+    const built = buildMixedQuiz(this.host.state, userId, items, this.disabledTypes(),
+      this.phonemeTypeFor(userId));
+    this.dedupeShadowQuestions(userId, built.questions);
     if (built.questions.length === 0) {
       return built.reason;
     }
@@ -983,9 +1130,18 @@ export class LearningStore {
   // 逐次作答记入 day_score；音标同时更新掌握分，抽查/补考在题目处理完时更新毕业表
   private tallyDayScore(userId: string, item: QuizItem, correct: boolean, now: number): void {
     const state = this.host.state;
+    const quiz = this.host.quiz;
+    const roundIndex = quiz !== null && quiz.roundIndex !== undefined ? quiz.roundIndex : 0;
+    // 一轮跨零点时整轮归开始那天：按「此刻的今天」拆到两天会让前一天的行永远不被结算
+    const roundDay = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
     if (item.question.kind === ItemKind.PHONEME) {
-      applyPhonemeResult(state, userId, item.question.key, correct, now);
+      // 音标分立即更新；day_score 只用来统计当天各音标题型的出场次数
+      applyPhonemeResult(state, userId, item.question.key, correct, now,
+        quizPointsOf(state, item.question.type));
+      tallyAttempt(state, userId, roundDay, 'phoneme', item.question.key, item.question.type, correct,
+        roundIndex);
       this.host.markPhonemeStatesDirty();
+      this.host.markDayScoresDirty();
       return;
     }
     const word = graduatedOf(state, userId, item.question.key);
@@ -993,10 +1149,6 @@ export class LearningStore {
       // 抽查与补考走毕业表，不进当日结算，避免重建 item_state
       return;
     }
-    const quiz = this.host.quiz;
-    const roundIndex = quiz !== null && quiz.roundIndex !== undefined ? quiz.roundIndex : 0;
-    // 一轮跨零点时整轮归开始那天：按「此刻的今天」拆到两天会让前一天的行永远不被结算
-    const roundDay = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
     tallyAttempt(state, userId, roundDay, 'word', item.question.key, item.question.type, correct,
       roundIndex);
     this.host.markDayScoresDirty();
@@ -1275,6 +1427,16 @@ export class LearningStore {
     return cards;
   }
 
+  // 本轮音标题型：巩固沿用同一题型，避免跟读轮变成辨音轮
+  private quizPhonemeType(quiz: QuizSession): string {
+    for (const item of quiz.items) {
+      if (item.question.kind === ItemKind.PHONEME) {
+        return item.question.type;
+      }
+    }
+    return PHONEME_SOUND_TYPE;
+  }
+
   private async finalizeQuiz(quiz: QuizSession): Promise<void> {
     if (this.host.demo) {
       quiz.roundDone = true;
@@ -1349,7 +1511,8 @@ export class LearningStore {
       const before = this.chainReminderIds(quiz.userId);
       const cfg = dailySettings(state, quiz.userId);
       const chain = startConsolidationAfterRound(state, quiz.userId, index, now, this.roundCardsOf(quiz),
-        cfg.maxSessionsPerDay === 1, this.disabledTypes(), undefined, roundDay);
+        cfg.maxSessionsPerDay === 1, this.disabledTypes(), undefined, roundDay,
+        this.quizPhonemeType(quiz));
       await this.dropOrphanReminders(quiz.userId, before);
       if (chain !== null) {
         this.scheduleChainReminder(chain, 1, chain.roundEndAt + FIRST_PROMPT_DELAY_MS);
@@ -1569,7 +1732,8 @@ export class LearningStore {
     const questions: QuizQuestion[] = [];
     for (const item of chain.pack) {
       if (item.kind === ItemKind.PHONEME) {
-        const question = buildSoundQuestion(state, userId, item.key);
+        const type = item.type.length > 0 ? item.type : PHONEME_SOUND_TYPE;
+        const question = buildPhonemeQuestionOfType(state, userId, item.key, type);
         if (question) {
           questions.push(question);
         }
@@ -1581,6 +1745,7 @@ export class LearningStore {
         questions.push(question);
       }
     }
+    this.dedupeShadowQuestions(userId, questions);
     if (questions.length === 0) {
       return REASON_NO_CARDS;
     }
@@ -1697,18 +1862,107 @@ export class LearningStore {
     this.host.quiz = null;
   }
 
-  // 音标答完即时计分，不进入日终结算
-  gradePhoneme(userId: string, symbol: string, correct: boolean): void {
+  // 音标答完即时计分，不进入日终结算；type 决定使用哪个题型的分值
+  gradePhoneme(userId: string, symbol: string, correct: boolean,
+    type: string = PHONEME_SOUND_TYPE): void {
     if (this.host.demo) {
       return;
     }
-    applyPhonemeResult(this.host.state, userId, symbol, correct, Date.now());
-    const row = phonemeStateOf(this.host.state, userId, symbol);
+    const state = this.host.state;
+    applyPhonemeResult(state, userId, symbol, correct, Date.now(), quizPointsOf(state, type));
+    const row = phonemeStateOf(state, userId, symbol);
     if (row) {
       applyToPhonemeState(row, correct);
     }
+    // 记录一次音标题型出场，供当天题型平衡使用
+    tallyAttempt(state, userId, todayKey(), 'phoneme', symbol, type, correct, 0);
     this.host.markPhonemeStatesDirty();
+    this.host.markDayScoresDirty();
     this.host.save();
+  }
+
+  // 跟读自评：按题型分值 × 自评比例推进毕业分/音标分；优/良/中算对，差算错
+  async answerShadow(grade: string): Promise<void> {
+    const quiz = this.host.quiz;
+    if (!quiz || quiz.answered || quiz.index >= quiz.items.length) {
+      return;
+    }
+    const item = quiz.items[quiz.index];
+    if (!isShadowType(item.question.type)) {
+      return;
+    }
+    const correct = shadowCorrect(grade);
+    const now = Date.now();
+    item.attempts = 1;
+    item.firstTry = correct ? 1 : 0;
+    item.resolved = true;
+    quiz.answered = true;
+    if (!this.host.demo) {
+      const state = this.host.state;
+      const key = item.question.key;
+      const delta = shadowDelta(quizPointsOf(state, item.question.type), grade);
+      if (item.question.kind === ItemKind.PHONEME) {
+        applyPhonemeDelta(state, quiz.userId, key, delta, correct, now);
+        const row = phonemeStateOf(state, quiz.userId, key);
+        if (row) {
+          applyToPhonemeState(row, correct);
+        }
+        this.host.markPhonemeStatesDirty();
+        this.countPractice(quiz.userId, item);
+        if (!quiz.noRound) {
+          const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
+          tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt), 'phoneme', key,
+            item.question.type, correct, roundIndex);
+          this.host.markDayScoresDirty();
+        }
+      } else {
+        const graduated = graduatedOf(state, quiz.userId, key);
+        if (graduated !== undefined && graduated.graduated === 1) {
+          graduated.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
+            (graduated.graduationScore === undefined ? 0 : graduated.graduationScore) + delta));
+          this.host.markGraduatedWordsDirty();
+        } else {
+          const row = itemStateOf(state, quiz.userId, key);
+          if (row !== undefined) {
+            row.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
+              (row.graduationScore === undefined ? 0 : row.graduationScore) + delta));
+            row.isNew = 0;
+            this.host.markItemStatesDirty();
+          }
+        }
+        this.applyStatCount(quiz.userId, item, correct, true);
+        this.countPractice(quiz.userId, item);
+        if (!quiz.noRound) {
+          const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
+          tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt), 'word', key,
+            item.question.type, correct, roundIndex);
+          this.host.markDayScoresDirty();
+        }
+        this.applyCheckOutcome(quiz, item, now);
+      }
+    }
+    this.saveQuizSnapshot();
+    await this.host.persist();
+    await this.ensureRoundCompleted();
+  }
+
+  // 麦克风不可用/录音失败时的显式跳过：不写分数、不写练次，只把题目标成已处理
+  async skipShadow(): Promise<void> {
+    const quiz = this.host.quiz;
+    if (!quiz || quiz.answered || quiz.index >= quiz.items.length) {
+      return;
+    }
+    const item = quiz.items[quiz.index];
+    if (!isShadowType(item.question.type)) {
+      return;
+    }
+    item.skipped = true;
+    item.attempts = 0;
+    item.resolved = true;
+    quiz.answered = true;
+    this.saveQuizSnapshot();
+    await this.host.persist();
+    await this.ensureRoundCompleted();
   }
 
   phonemeExamples(userId: string, symbol: string): SessionCard[] {

@@ -17,6 +17,9 @@ const WATCHDOG_MARGIN_MS = 4000;
 const ENGINE_CREATE_TIMEOUT_MS = 8000;
 // 语音包下载的总超时：下载卡住时按失败处理，避免排队请求的锁一直被占着
 const VOICE_INSTALL_TIMEOUT_MS = 15000;
+// 引擎判死后的重试冷却：失败可能是瞬时的（录音抢焦点、语音包后来才装上），
+// 冷却结束再允许一次重建；完全不重试会让整场会话从此静音
+const ENGINE_RETRY_COOLDOWN_MS = 30000;
 
 // 一次朗读请求：token 在 speak() 时创建，收到终态回调后释放
 interface SpeechRequest {
@@ -46,6 +49,7 @@ export class TtsService {
   private createTimer: number = -1;
   private unavailable: boolean = false;
   private unavailableReported: boolean = false;
+  private unavailableAt: number = 0;
   private autoTried: boolean = false;
   // 创建引擎/下载语音包期间暂停 watchdog：这段耗时由创建定时器与下载超时兜底
   private suspended: boolean = false;
@@ -356,13 +360,16 @@ export class TtsService {
     }
     // 引擎确认不可用时直接放弃，避免界面一直停留在“播放中”
     if (this.unavailable) {
-      // 只上报一次，避免每次点击都刷消息中心
-      if (!this.unavailableReported) {
-        this.unavailableReported = true;
-        reportError('media', 'tts-unavailable', 'speech engine unavailable, playback skipped');
+      if (Date.now() - this.unavailableAt < ENGINE_RETRY_COOLDOWN_MS || this.creating) {
+        // 只上报一次，避免每次点击都刷消息中心
+        if (!this.unavailableReported) {
+          this.unavailableReported = true;
+          reportError('media', 'tts-unavailable', 'speech engine unavailable, playback skipped');
+        }
+        this.releaseAll();
+        return;
       }
-      this.releaseAll();
-      return;
+      this.markAvailable();
     }
     this.sequence += 1;
     const requestId = `m${this.sequence}`;
@@ -373,6 +380,22 @@ export class TtsService {
       return;
     }
     this.speakNow(requestId, value);
+  }
+
+  // 录音前需要立刻静音：清空待播队列并停掉当前朗读，但保留引擎供下一题自动播放。
+  // 录音会抢音频焦点，朗读可能因此失败过；这里同时把「引擎不可用」的封条撕掉，
+  // 否则一次瞬时失败会让整场会话从此没声音（ensure 在 unavailable 时直接返回）
+  stopAll(): void {
+    this.pending = [];
+    const engine = this.engine;
+    if (engine !== null) {
+      this.stopEngine(engine);
+    }
+    this.submitted.clear();
+    this.releaseAll();
+    if (this.unavailable && !this.creating) {
+      this.markAvailable();
+    }
   }
 
   private speakNow(requestId: string, value: string): void {
@@ -452,6 +475,7 @@ export class TtsService {
   // 引擎确认不可用：放弃排队请求并释放全部持锁，避免按钮永久置灰
   private abandon(): void {
     this.unavailable = true;
+    this.unavailableAt = Date.now();
     this.suspended = false;
     this.pending = [];
     this.releaseAll();

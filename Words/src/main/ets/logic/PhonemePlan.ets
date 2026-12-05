@@ -2,8 +2,9 @@ import { AppState, DayState, PhonemeState } from '../model/Models';
 import { PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { isErrored } from './ErrorStats';
 
-// 音标分数上限；48 个全部到 5 分视为全部掌握
-export const PHONEME_MAX_SCORE: number = 5;
+// 音标分数上下限；音标不毕业，100 分视为掌握，负分视为薄弱
+export const PHONEME_MAX_SCORE: number = 100;
+export const PHONEME_MIN_SCORE: number = -100;
 
 // 学习卡与练习卡两种形态
 export const PHONEME_MODE_LEARN: string = 'learn';
@@ -227,17 +228,29 @@ export function countPhonemePractice(current: PhonemeState, day: string, mark: n
   current.dayPracticeCount = (current.dayPracticeCount === undefined ? 0 : current.dayPracticeCount) + 1;
 }
 
-// 音标即时计分：答对 +1、答错 −1，夹在 [0,5]，不进日终结算
+// 音标即时计分：答对加该题型分值、答错扣同一个数，夹在 [-100,100]，不进日终结算
 export function applyPhonemeResult(
   state: AppState,
   userId: string,
   symbol: string,
   correct: boolean,
+  now: number,
+  points: number = 40
+): PhonemeState {
+  return applyPhonemeDelta(state, userId, symbol, correct ? points : -points, correct, now);
+}
+
+// 跟读等非对错二分的题：按自评比例算出增量后直接写入，增量可以是 0
+export function applyPhonemeDelta(
+  state: AppState,
+  userId: string,
+  symbol: string,
+  delta: number,
+  correct: boolean,
   now: number
 ): PhonemeState {
   const current = ensurePhonemeState(state, userId, symbol);
-  const delta = correct ? 1 : -1;
-  current.score = Math.min(PHONEME_MAX_SCORE, Math.max(0, current.score + delta));
+  current.score = Math.min(PHONEME_MAX_SCORE, Math.max(PHONEME_MIN_SCORE, current.score + delta));
   current.lastResult = correct ? 1 : 0;
   current.lastAt = now;
   return current;

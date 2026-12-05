@@ -13,8 +13,9 @@ import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
 import { WordLine } from './WordLine';
 import { WordLookupDialog } from './WordLookupDialog';
-import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, specStateOf } from '../logic/SpecMark';
+import { ShadowPracticeDialog } from './ShadowPracticeDialog';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
+import { isQueued } from '../logic/SpecQueue';
 import { phonemesForWord } from '../logic/PhonemeSplit';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { GateDialog } from './GateDialog';
@@ -55,6 +56,7 @@ export struct StudyView {
   private timerId: number = -1;
   private lookupDialog: CustomDialogController | null = null;
   private gateDialog: CustomDialogController | null = null;
+  private shadowDialog: CustomDialogController | null = null;
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
@@ -80,29 +82,9 @@ export struct StudyView {
       : this.t('UK', '英');
   }
 
-  // 词条规范结论：待规范 / 已规范，冻结时追加「·冻结」
-  private specBadge(): string {
-    if (!this.isWordCard) {
-      return '';
-    }
-    const entry = findEntry(this.store.state, normWord(this.cardKey));
-    if (entry === undefined) {
-      return '';
-    }
-    const state = specStateOf(this.store.state, entry);
-    if (state === SPEC_PENDING) {
-      return this.t('IPA to review', '待规范');
-    }
-    if (state === SPEC_PENDING_FROZEN) {
-      return this.t('IPA to review · frozen', '待规范 · 冻结');
-    }
-    if (state === SPEC_DONE) {
-      return this.t('IPA checked', '已规范');
-    }
-    if (state === SPEC_DONE_FROZEN) {
-      return this.t('IPA checked · frozen', '已规范 · 冻结');
-    }
-    return '';
+  // 已排进词条规范的词：链接置灰，再点一次把它上浮到列表最前
+  private specQueued(): boolean {
+    return this.cardKey.length > 0 && isQueued(this.store.state.specQueue, this.cardKey);
   }
 
   // 当前卡今天练了几次：词看 item_state，音标看 phoneme_state
@@ -118,8 +100,42 @@ export struct StudyView {
     return this.t(`Today ×${this.practiceCount()}`, `今天 ${this.practiceCount()} 次`);
   }
 
-  // 编辑词条：有 PIN 保护时先验证，通过后再打开编辑弹窗
+  private shadowAvailable(): boolean {
+    if (this.store.settings().shadowEnabled === false || this.empty || this.cardKey.length === 0) {
+      return false;
+    }
+    // 字母卡不进入跟读：跟读覆盖单词与短语
+    return !this.isWordCard || this.cardKey.length > 1;
+  }
+
+  private openShadowDialog(): void {
+    if (!this.shadowAvailable()) {
+      return;
+    }
+    this.shadowDialog = new CustomDialogController({
+      builder: ShadowPracticeDialog({
+        kind: this.isWordCard ? ItemKind.WORD : ItemKind.PHONEME,
+        itemKey: this.cardKey,
+        onClosed: () => {
+          if (this.shadowDialog !== null) {
+            this.shadowDialog.close();
+            this.shadowDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.shadowDialog.open();
+  }
+
+  // 编辑词条：设置里没开「直接搜索」时只把词排进词条规范，等人工处理
   private editWord(): void {
+    if (this.store.settings().editEntrySearch !== true) {
+      this.queueSpecEntry();
+      return;
+    }
     const settings = this.store.settings();
     const mode = gateMode(settings.pinSettings, settings.pinDisabled);
     if (mode === GATE_NONE) {
@@ -146,6 +162,24 @@ export struct StudyView {
     });
     this.gateDialog = dialog;
     dialog.open();
+  }
+
+  // 排队模式不改词典，因此不需要 PIN；词典里没有的词条排进规范页也看不到，只给提示
+  private queueSpecEntry(): void {
+    const key = normWord(this.cardKey);
+    if (key.length === 0) {
+      return;
+    }
+    if (findEntry(this.store.state, key) === undefined) {
+      this.onToast(this.t('The dictionary has no entry for this word yet.', '词典里还没有这个词条。'));
+      return;
+    }
+    this.store.queueSpecEntry(key).then((added: boolean) => {
+      this.onToast(added
+        ? this.t('Added to normalize entries', '已加入词条规范')
+        : this.t('Moved to the top of normalize entries', '已移到词条规范最前'));
+      this.onChange();
+    });
   }
 
   private openEditDialog(): void {
@@ -546,17 +580,6 @@ export struct StudyView {
                 .height(28)
               }
 
-              // 词条规范标记：点了直接改词条，改完变「已规范」但标记保留
-              if (this.specBadge().length > 0) {
-                Text(this.specBadge())
-                  .fontSize(11)
-                  .fontColor(Palette.primary)
-                  .padding({ left: 10, right: 10, top: 3, bottom: 3 })
-                  .backgroundColor(Palette.primarySoft)
-                  .borderRadius(8)
-                  .onClick(() => this.editWord())
-              }
-
               // 变形词（studies 等）标注与原形的关系，点击打开原形卡片
               if (this.formLabel().length > 0) {
                 Text(this.formLabel())
@@ -642,11 +665,23 @@ export struct StudyView {
               onTap: () => this.advance()
             })
 
+            if (this.shadowAvailable()) {
+              AppButton({
+                label: this.t('Shadow this card', '跟读这张卡'),
+                bg: Palette.primarySoft,
+                fg: Palette.primary,
+                onTap: () => this.openShadowDialog()
+              })
+            }
+
             if (this.isWordCard && this.cardKey.length > 0) {
               Text(this.t('Edit this entry', '编辑此词条'))
                 .fontSize(12)
-                .fontColor(Palette.primary)
-                .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+                .fontColor(this.specQueued() ? Palette.sub : Palette.primary)
+                .decoration({
+                  type: TextDecorationType.Underline,
+                  color: this.specQueued() ? Palette.sub : Palette.primary
+                })
                 .textAlign(TextAlign.Center)
                 .width('100%')
                 .onClick(() => this.editWord())

@@ -13,6 +13,10 @@
       "value": "Memorize"
     },
     {
+      "name": "microphone_reason",
+      "value": "Record your shadowing so you can compare it with the model"
+    },
+    {
       "name": "form_today_title",
       "value": "Today learning"
     },

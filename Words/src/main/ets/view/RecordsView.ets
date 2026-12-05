@@ -4,6 +4,7 @@ import { displayIpa, displayPhoneme, canPlayPhoneme, PHONEMES, PhonemeInfo } fro
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
 import { canPin } from '../logic/Pins';
+import { effectiveDisabledTypes } from '../logic/Score';
 import {
   POOL_ALL,
   POOL_ERROR,
@@ -147,7 +148,7 @@ export struct RecordsView {
       return;
     }
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd,
-      this.store.state.disabledQuizTypes);
+      effectiveDisabledTypes(this.store.state));
     // 角标用全量算，不能用 poolCache（它已经是当前过滤后的子集）
     this.otherTotal = filterEntries(entries, MODE_OTHER).length;
     this.weakTotal = filterEntries(entries, MODE_ERROR).length;

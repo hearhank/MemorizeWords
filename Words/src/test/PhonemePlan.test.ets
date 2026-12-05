@@ -6,6 +6,7 @@ import {
   PHONEME_MODE_LEARN,
   PHONEME_MODE_QUIZ,
   allPhonemesMastered,
+  applyPhonemeDelta,
   applyPhonemeResult,
   displayModeFor,
   ensurePhonemeState,
@@ -35,12 +36,12 @@ export default function phonemePlanTest() {
       expect(displayModeFor(phonemeStateOf(state, USER, 'æ'))).assertEqual(PHONEME_MODE_LEARN);
     });
 
-    it('score_is_clamped_between_zero_and_five', 0, () => {
+    it('score_is_clamped_between_minus_100_and_100', 0, () => {
       const state = createEmptyState();
       const wrong = applyPhonemeResult(state, USER, 'p', false, 100);
-      expect(wrong.score).assertEqual(0);
+      expect(wrong.score).assertEqual(-40);
       let last = applyPhonemeResult(state, USER, 'p', true, 200);
-      expect(last.score).assertEqual(1);
+      expect(last.score).assertEqual(0);
       for (let i = 0; i < 6; i++) {
         last = applyPhonemeResult(state, USER, 'p', true, 300 + i);
       }
@@ -66,7 +67,15 @@ export default function phonemePlanTest() {
       expect(picked.includes('ɪ')).assertTrue();
     });
 
-    it('all_forty_eight_symbols_at_five_means_mastered', 0, () => {
+    it('shadow_delta_can_be_zero_without_dropping_the_score', 0, () => {
+      const state = createEmptyState();
+      const first = applyPhonemeDelta(state, USER, 'p', 36, true, 100);
+      expect(first.score).assertEqual(36);
+      const poor = applyPhonemeDelta(state, USER, 'p', 0, false, 200);
+      expect(poor.score).assertEqual(36);
+    });
+
+    it('all_forty_eight_symbols_at_max_means_mastered', 0, () => {
       const state = createEmptyState();
       for (const info of PHONEMES) {
         const current = ensurePhonemeState(state, USER, info.symbol);

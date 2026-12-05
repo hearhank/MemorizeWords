@@ -20,7 +20,7 @@ import {
 } from '../../model/Models';
 import { dropCountedRoundsOf, dailySettings, dayEndOf, dayStartOf, getDayState } from '../../logic/Scheduler';
 import { repickDailyPhonemes } from '../../logic/PhonemePlan';
-import { WORD_QUIZ_TYPES, clampQuizPoints } from '../../logic/Score';
+import { ALL_QUIZ_TYPES, clampQuizPoints } from '../../logic/Score';
 import { FIRST_PACK_ID } from '../../logic/LibraryPacks';
 import { StoreHost } from './StoreHost';
 
@@ -159,7 +159,7 @@ export class UserStore {
   // 管理模式隐藏/恢复题型；只接受合法题型，顺序固定
   async updateDisabledQuizTypes(types: string[]): Promise<void> {
     const clean: string[] = [];
-    for (const type of WORD_QUIZ_TYPES) {
+    for (const type of ALL_QUIZ_TYPES) {
       if (types.includes(type)) {
         clean.push(type);
       }
@@ -174,7 +174,7 @@ export class UserStore {
 
   // 题型单次分值：只接受合法题型，值夹在 1–99（满分 100 至少需要两次答对）
   async updateQuizPoints(type: string, value: number): Promise<void> {
-    if (!WORD_QUIZ_TYPES.includes(type)) {
+    if (!ALL_QUIZ_TYPES.includes(type)) {
       return;
     }
     this.host.state.quizPoints[type] = clampQuizPoints(value);

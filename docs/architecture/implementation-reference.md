@@ -19,7 +19,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 ## 2. 模块职责
 
-### 2.1 `logic/`（33 个文件，按职责分组）
+### 2.1 `logic/`（34 个文件，按职责分组）
 
 | 主题 | 文件 | 关键导出 |
 |---|---|---|
@@ -31,7 +31,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 练习队列 | `QuizQueue` | `awaitsRetry`、`requeueAfterWrong` |
 | 巩固链 | `Consolidation` | `startConsolidation`、`chainForRound`、`promptStateOf`、`completeFirst/Second` |
 | 音标 | `PhonemePlan`、`PhonemeIndex`、`PhonemeSplit`、`PhonemeAlign` | `ensureDailyPhonemes`、`applyPhonemeResult`、`wordsForSymbol`、`phonemesForWord`、`wordPieces` |
-| 词典 | `DictionaryIndex`、`DictionaryMerge`、`DictionaryCsv`、`DictionaryCleanup`、`DictionaryLookup`、`WordForms`、`WordSearch` | `dictionaryIndexFor`、`mergeDictionaryEntries`、`toCsv/parseCsv`、`cleanupReason`、`parseYoudaoJson`、`resolveBaseForm`、`localSearch` |
+| 词典 | `DictionaryIndex`、`DictionaryMerge`、`DictionaryCsv`、`DictionaryCleanup`、`DictionaryLookup`、`WordForms`、`WordSearch`、`SpecQueue` | `dictionaryIndexFor`、`mergeDictionaryEntries`、`toCsv/parseCsv`、`cleanupReason`、`parseYoudaoJson`、`resolveBaseForm`、`localSearch`、`queueWord/unqueueWord/queueDesc` |
 | 统计与记录 | `Records`、`ErrorStats`、`CardData` | `weekRounds`、`buildMixedQuiz`、`applyToItemState`、`buildCardSnapshotFor` |
 | 会话与路由 | `SessionResume`、`NavState`、`Routes`、`CardStack` | `parse*Snapshot`、`canResumeSnapshot`、`resolveBack`、`ROUTE_*` |
 | 其他 | `Pins`、`PinGate`、`SpecMark`、`StateNormalize`、`LibraryPacks`、`ImportName`、`VoiceOrder`、`CardDemo` | `pinId`、`gateMode`、`frozenKeys`、`normalizeState`、`packFileName`、`sortVoices` |
@@ -53,6 +53,8 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 只读 `store.state` + 调 `AppStore` API。主要入口：`TodayView`（首页三档/四档/轮次）、`StudyView`（学习卡）、`PracticeView`（练习卡）、`RecordsView`（学习列表/收藏）、`ReportView`（学习报告）、`DictionaryView`（词条规范）、`SettingsView`（设置全集）、`SoundsView`/`SoundPracticeView`（音标）。
 
+学习卡与词卡的「编辑此词条」由设置 `editEntrySearch` 决定：默认关闭时只把词排进 `state.specQueue`（meta 键 `spec_queue`），由「词条规范」页按加入时间倒序展示并标「手动待处理」，保存即出队；已在队列里的词链接置灰，再点一次刷新时间上浮到最前；打开时维持原来的 PIN 门 + 在线搜索弹窗。
+
 ## 3. 核心算法要点
 
 | 主题 | 结论 | 位置 |
@@ -63,11 +65,12 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 学习池 | `wordsPerSession × poolMultiplier`（默认 12×10=120），词与音标共用容量 | `RoundPlanner.ets:19-36, 274-367` |
 | 池填充顺序 | 新词名额 → 补考 → 到期抽查 → 未毕业旧词按难度 → 超名额继续引新词 | `RoundPlanner.ets:304-361` |
 | 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 即将毕业 0~2（仅第一轮以外，分数 ≥ 设置阈值，默认 80） → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底；「抽查 + 即将毕业 + 负分」合计不超过卡位一半；当天毕业的词不参与补位与重复 | `RoundPlanner.ets:400-700` |
-| 题型 | 5 个词题型；素材不足只在「已启用题型」内降级；全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-11` |
+| 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；素材不足只在「已启用题型」内降级；全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-13` |
 | 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
 | 每词每日上限 | 3 次练习 / 每天常态 2 轮 | `Score.ets:461, 568` |
 | 巩固 | 每轮普通练习建链，+5 分钟首提示、+30 分钟第二提示，题型冻结 | `LearningStore.ets:1379-1388`、`Consolidation.ets:194-230` |
-| 音标 | 每天 3 个集合，每轮 0~1（前三轮保底 1），同一音标每天最多 2 轮，掌握度 0–5 | `PhonemePlan.ets`、`RoundPlanner.ets:259-268, 403-420` |
+| 音标 | 每天 3 个集合，每轮最多 1 个，同一音标每天最多 2 轮；分数 −100..100，100 掌握、负分薄弱，不毕业；旧 0–5 分迁移时 ×20 | `PhonemePlan.ets`、`RoundPlanner.ets:259-268, 403-420`、`StateNormalize.ets` |
+| 跟读 | 单词跟读与音标跟读：本地录音回放，四级自评 优 100% / 良 80% / 中 60% / 差 0%，按题型分值折算；总开关关闭则两个题型一起失效；学习卡/词卡入口只做不计分自练 | `ShadowCardView.ets`、`LearningStore.answerShadow`、`Score.shadowDelta` |
 | 首页三档 | 池内：已毕业→不计入任何一档；未引入→待学习；分数<0→薄弱；今日已练→待复习。**含池内音标** | `TodayPool.ets:385-470` |
 | 进度四档 | 同池口径，未引入与未练音标记 0%；池内毕业词不进分布 | `TodayPool.ets:346-389` |
 
@@ -111,7 +114,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `AppStore.updateQuizPoints(type, value)` | 设置题型单次分值（1–99），写 `app_meta.quiz_points` |
 | `LearningStore.startStudy(userId, allowResume)` → `PlanResult` | 开学习轮或恢复快照 |
 | `LearningStore.startPractice(userId)` → `string` | 练刚学完那一轮（种子优先） |
-| `LearningStore.answerChoice(i)` / `answerSpelling(text)` | 作答入口 |
+| `LearningStore.answerChoice(i)` / `answerSpelling(text)` / `answerShadow(grade)` | 作答入口；跟读按自评比例推进分数 |
 | `LearningStore.nextQuestion()` | 推进 / 重排错题；末题触发结算 |
 | `RoundPlanner.ensureDailyPool(state, userId, day, now, disabled, override?)` → `DailyPool` | 建/读当天池 |
 | `RoundPlanner.buildRoundPlan(state, userId, now, roundIndex, candidates, disabled, phonemes, random?, newIntroduced?)` → `RoundPlan` | 抽卡唯一入口 |

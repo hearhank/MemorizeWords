@@ -32,7 +32,7 @@ import { frozenKeys } from './SpecMark';
 import { wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
-  UNAVAILABLE_TYPE, WORD_QUIZ_TYPES } from './Score';
+  PHONEME_SHADOW_TYPE, PHONEME_SOUND_TYPE, UNAVAILABLE_TYPE, WORD_QUIZ_TYPES, WORD_SHADOW_TYPE } from './Score';
 import {
   SPOT_RATIO_DEFAULT,
   SPOT_RATIO_MAX,
@@ -404,7 +404,9 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     pinReset: base.pinReset,
     pinDisabled: base.pinDisabled,
     lookupUrl: base.lookupUrl,
-    lookupHosts: base.lookupHosts
+    lookupHosts: base.lookupHosts,
+    shadowEnabled: base.shadowEnabled !== false,
+    nearingProgress: base.nearingProgress
   };
   const user = state.users.find((c: UserProfile) => c.id === userId);
   if (user) {
@@ -863,6 +865,17 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
   if (!WORD_QUIZ_TYPES.includes(type) && type !== 'sound') {
     return null;
   }
+  if (type === WORD_SHADOW_TYPE) {
+    return {
+      kind: ItemKind.WORD,
+      type: WORD_SHADOW_TYPE,
+      key: key,
+      prompt: entry.word,
+      hint: ipaFor(entry, state.settings.ipaAccent),
+      options: [],
+      correctIndex: -1
+    };
+  }
   if (type === 'audio') {
     // 选项只用英文释义，避免出现中文；英文释义不足时改用选单词题型
     const correctText = entry.meaning;
@@ -1279,7 +1292,7 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
   }
   return {
     kind: ItemKind.PHONEME,
-    type: 'phoneme',
+    type: PHONEME_SOUND_TYPE,
     key: symbol,
     prompt: displayPhoneme(symbol),
     hint: '',
@@ -1288,10 +1301,27 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
   };
 }
 
+export function buildPhonemeQuestionOfType(state: AppState, userId: string, symbol: string,
+  type: string): QuizQuestion | null {
+  if (type === PHONEME_SHADOW_TYPE) {
+    return {
+      kind: ItemKind.PHONEME,
+      type: PHONEME_SHADOW_TYPE,
+      key: symbol,
+      prompt: displayPhoneme(symbol),
+      hint: '',
+      options: [],
+      correctIndex: -1,
+      phoneme: symbol
+    };
+  }
+  return buildSoundQuestion(state, userId, symbol);
+}
+
 // 答错重新入队时复用原题型，只重新洗牌选项
 export function rebuildQuestion(state: AppState, userId: string, question: QuizQuestion): QuizQuestion {
   if (question.kind === ItemKind.PHONEME) {
-    const rebuilt = buildSoundQuestion(state, userId, question.key);
+    const rebuilt = buildPhonemeQuestionOfType(state, userId, question.key, question.type);
     if (rebuilt) {
       return rebuilt;
     }
@@ -1534,7 +1564,8 @@ export function startConsolidationAfterRound(
   singleRoundDay: boolean,
   disabledTypes: string[] = [],
   random?: () => number,
-  roundDay?: string
+  roundDay?: string,
+  phonemeType: string = PHONEME_SOUND_TYPE
 ): ConsolidationChain | null {
   const cfg = dailySettings(state, userId);
   // 完全复习传 0（不截断）；抽查才使用设置的数量
@@ -1555,7 +1586,7 @@ export function startConsolidationAfterRound(
         newKeys.push(card.key);
       }
     } else if (card.kind === ItemKind.PHONEME) {
-      candidates.push({ kind: ItemKind.PHONEME, key: card.key, type: 'sound' });
+      candidates.push({ kind: ItemKind.PHONEME, key: card.key, type: phonemeType });
     }
   }
   return startConsolidation(

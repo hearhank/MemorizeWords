@@ -61,6 +61,16 @@ export class PhonemeAudio {
     });
   }
 
+  // 录音前停掉正在播放的音标/词音，并释放音频锁
+  stop(): void {
+    this.seq += 1;
+    this.clearGuard();
+    const session = this.session;
+    this.session = null;
+    markAudioBusy(AUDIO_OWNER_PHONEME, false);
+    this.releaseSession(session).catch((): void => {});
+  }
+
   // 释放当前会话；忙碌状态由最新请求的结束路径统一解除
   private async stopCurrent(): Promise<void> {
     const session = this.session;

@@ -13,6 +13,7 @@ import { ipaNeedsNotationReview, displayIpa } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
   from '../logic/SpecMark';
+import { isQueued, queueDesc } from '../logic/SpecQueue';
 import {
   CLEANUP_CHINESE_MEANING,
   CLEANUP_NO_MEANING,
@@ -214,23 +215,32 @@ export struct DictionaryView {
     return list;
   }
 
-  // 词条规范：待整理与音标待规范按词合并，缺释义的排在最前
+  // 词条规范：手动排进来的在最前（后加的在上），其余按待整理与音标待规范合并，缺释义的排最前
   private specEntries(): DictEntry[] {
     const seen = new Set<string>();
-    const list: DictEntry[] = [];
-    const append = (items: DictEntry[]): void => {
+    const queued: DictEntry[] = [];
+    const rest: DictEntry[] = [];
+    const append = (items: DictEntry[], target: DictEntry[]): void => {
       for (const entry of items) {
         const key = normWord(entry.word);
         if (seen.has(key)) {
           continue;
         }
         seen.add(key);
-        list.push(entry);
+        target.push(entry);
       }
     };
-    append(this.cleanupEntries());
-    append(this.ipaEntries());
-    list.sort((a: DictEntry, b: DictEntry) => {
+    const queuedEntries: DictEntry[] = [];
+    for (const item of queueDesc(this.store.state.specQueue)) {
+      const entry = findEntry(this.store.state, item.word);
+      if (entry !== undefined) {
+        queuedEntries.push(entry);
+      }
+    }
+    append(queuedEntries, queued);
+    append(this.cleanupEntries(), rest);
+    append(this.ipaEntries(), rest);
+    rest.sort((a: DictEntry, b: DictEntry) => {
       const aRank = this.specRank(a);
       const bRank = this.specRank(b);
       if (aRank !== bRank) {
@@ -238,7 +248,7 @@ export struct DictionaryView {
       }
       return a.word.localeCompare(b.word);
     });
-    return list;
+    return queued.concat(rest);
   }
 
   private specRank(entry: DictEntry): number {
@@ -258,6 +268,9 @@ export struct DictionaryView {
 
   private specLabels(entry: DictEntry): string[] {
     const labels: string[] = [];
+    if (isQueued(this.store.state.specQueue, entry.word)) {
+      labels.push(this.t('Manually queued', '手动待处理'));
+    }
     const reason = cleanupReason(entry);
     if (reason === CLEANUP_NO_MEANING) {
       labels.push(this.t('No explanation', '缺少释义'));
@@ -585,6 +598,8 @@ export struct DictionaryView {
         normWord(e.word) === normWord(this.editingOriginal));
       const hadCleanup = before !== undefined && cleanupReason(before) !== CLEANUP_NONE;
       const systemEdit = this.editingIsSystem();
+      // 手动排进规范页的词：保存一次就算处理完，从队列里移除
+      const wasQueued = isQueued(this.store.state.specQueue, this.editingOriginal);
       // 原词条没有美式音标时，用当前输入的英式音标补上，避免保存后缺音标
       const ipaUs = before !== undefined && before.ipaUs.trim().length === 0 ? this.formIpa : '';
       const ok = await this.store.updateWord(this.editingOriginal, this.formWord, this.formIpa, this.formPos,
@@ -593,9 +608,12 @@ export struct DictionaryView {
         this.onToast(this.t('Could not update this word', '无法更新该词条'));
         return;
       }
-      if (this.specMode && hadCleanup) {
+      if (this.specMode && (hadCleanup || wasQueued)) {
         await this.store.markCleanupDone(this.formWord);
         await this.store.markIpaReviewed(this.editingOriginal);
+        if (wasQueued) {
+          await this.store.unqueueSpecEntry(this.editingOriginal);
+        }
         this.onToast(this.t('Saved and removed from the list', '已保存并移出列表'));
       } else if (systemEdit) {
         await this.store.markIpaReviewed(this.editingOriginal);

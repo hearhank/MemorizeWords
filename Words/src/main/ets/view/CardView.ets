@@ -14,12 +14,14 @@ import { LookupService } from '../service/LookupService';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 import { cardTr } from '../common/I18n';
+import { ShadowPracticeDialog } from './ShadowPracticeDialog';
 import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
 import { WordLine } from './WordLine';
 import { WordLookupDialog } from './WordLookupDialog';
 import { GateDialog } from './GateDialog';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
+import { isQueued } from '../logic/SpecQueue';
 
 // 音标卡的示例单词最多展示几个
 const EXAMPLE_LIMIT: number = 4;
@@ -55,6 +57,34 @@ export struct CardView {
   private lookupKey: string = '';
   private lookupDialog: CustomDialogController | null = null;
   private gateDialog: CustomDialogController | null = null;
+  private shadowDialog: CustomDialogController | null = null;
+  private shadowAvailable(): boolean {
+    return this.store.settings().shadowEnabled !== false && this.cardKey.length > 0 &&
+      (this.isSoundCard() || (this.isWord() && !this.isLetterCard()));
+  }
+
+  private openShadowDialog(): void {
+    if (!this.shadowAvailable()) {
+      return;
+    }
+    this.shadowDialog = new CustomDialogController({
+      builder: ShadowPracticeDialog({
+        kind: this.isSoundCard() ? ItemKind.PHONEME : ItemKind.WORD,
+        itemKey: this.cardKey,
+        onClosed: () => {
+          if (this.shadowDialog !== null) {
+            this.shadowDialog.close();
+            this.shadowDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.shadowDialog.open();
+  }
+
   onRoot: () => void = () => {};
   onClose: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
@@ -755,11 +785,23 @@ export struct CardView {
         .width('100%')
       }
 
+      if (this.isWord() && !this.isLetterCard() && this.shadowAvailable()) {
+        AppButton({
+          label: this.t('Shadow this word', '跟读这个单词'),
+          bg: Palette.primarySoft,
+          fg: Palette.primary,
+          onTap: () => this.openShadowDialog()
+        })
+      }
+
       if (this.isWord() && !this.isLetterCard()) {
         Text(this.t('Edit this entry', '编辑此词条'))
           .fontSize(12)
-          .fontColor(Palette.primary)
-          .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
+          .fontColor(this.specQueued() ? Palette.sub : Palette.primary)
+          .decoration({
+            type: TextDecorationType.Underline,
+            color: this.specQueued() ? Palette.sub : Palette.primary
+          })
           .width('100%')
           .textAlign(TextAlign.Center)
           .padding({ top: 10 })
@@ -884,6 +926,14 @@ export struct CardView {
           onTap: () => this.onPracticeSound(this.cardKey)
         })
       }
+      if (this.shadowAvailable()) {
+        AppButton({
+          label: this.t('Shadow this sound', '跟读这个音标'),
+          bg: Palette.primarySoft,
+          fg: Palette.primary,
+          onTap: () => this.openShadowDialog()
+        })
+      }
     }
     .width('100%')
     .padding(22)
@@ -967,8 +1017,17 @@ export struct CardView {
       : this.t('UK', '英');
   }
 
-  // 编辑词条：有 PIN 保护时先验证，通过后再打开编辑弹窗
+  // 已排进词条规范的词：链接置灰，再点一次把它上浮到列表最前
+  private specQueued(): boolean {
+    return this.cardKey.length > 0 && isQueued(this.store.state.specQueue, this.cardKey);
+  }
+
+  // 编辑词条：设置里没开「直接搜索」时只把词排进词条规范，等人工处理
   private editWord(): void {
+    if (this.store.settings().editEntrySearch !== true) {
+      this.queueSpecEntry();
+      return;
+    }
     const settings = this.store.settings();
     const mode = gateMode(settings.pinSettings, settings.pinDisabled);
     if (mode === GATE_NONE) {
@@ -995,6 +1054,24 @@ export struct CardView {
     });
     this.gateDialog = dialog;
     dialog.open();
+  }
+
+  // 排队模式不改词典，因此不需要 PIN；词典里没有的词条排进规范页也看不到，只给提示
+  private queueSpecEntry(): void {
+    const key = normWord(this.cardKey);
+    if (key.length === 0) {
+      return;
+    }
+    if (findEntry(this.store.state, key) === undefined) {
+      this.onToast(this.t('The dictionary has no entry for this word yet.', '词典里还没有这个词条。'));
+      return;
+    }
+    this.store.queueSpecEntry(key).then((added: boolean) => {
+      this.onToast(added
+        ? this.t('Added to normalize entries', '已加入词条规范')
+        : this.t('Moved to the top of normalize entries', '已移到词条规范最前'));
+      this.onChanged();
+    });
   }
 
   private openEditDialog(): void {

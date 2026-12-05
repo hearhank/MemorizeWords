@@ -5,11 +5,12 @@ import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, ph
   phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { ItemKind, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { graduatedOf, itemStateOf, UNAVAILABLE_TYPE } from '../logic/Score';
+import { graduatedOf, graduationScoreOf, itemStateOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr } from '../common/I18n';
+import { ShadowCardView } from './ShadowCardView';
 
 // 填词与拼写两种作答区共用同一个按钮；这两个值只当标识用，不含任何状态。
 // 把它们当参数传是安全的；把「能不能点」也当参数传就不安全了（见 answerButton 注释）。
@@ -48,6 +49,8 @@ export struct PracticeView {
   @State qMaskSymbols: string[] = [];
   // 看音标题干的音标符号：按发音类型着色，并能播放录音
   @State qPhoneme: string = '';
+  // 跟读题被显式跳过：不写分数与练次
+  @State qShadowSkipped: boolean = false;
   @State fillChars: string[] = [];
   @State fillCharSlot: number[] = [];
   // 与 fillChars 等长：固定字符的音标，'#' 表示不发音
@@ -267,6 +270,7 @@ export struct PracticeView {
     this.qOptionSymbols = question.optionSymbols !== undefined ? question.optionSymbols : [];
     this.qMaskSymbols = question.maskSymbols !== undefined ? question.maskSymbols : [];
     this.qPhoneme = question.phoneme !== undefined ? question.phoneme : '';
+    this.qShadowSkipped = quiz.items[quiz.index].skipped === true;
     this.syncFill();
     this.restoreAnsweredState(quiz.answered, quiz.picked, quiz.typed);
   }
@@ -489,9 +493,76 @@ export struct PracticeView {
     this.showAnswerLayer();
   }
 
+  private shadowScore(): number {
+    if (this.demo) {
+      return 0;
+    }
+    const user = this.store.activeUser();
+    if (!user) {
+      return 0;
+    }
+    if (this.qKind === 'phoneme') {
+      const state = phonemeStateOf(this.store.state, user.id, this.qKey);
+      return state ? state.score : 0;
+    }
+    const graduated = graduatedOf(this.store.state, user.id, this.qKey);
+    if (graduated !== undefined && graduated.graduated === 1) {
+      return graduationScoreOf(graduated);
+    }
+    const row = itemStateOf(this.store.state, user.id, this.qKey);
+    return row === undefined ? 0 : graduationScoreOf(row);
+  }
+
+  private rateShadow(grade: string): void {
+    this.store.answerShadow(grade).then(() => {
+      this.sync();
+      this.onChange();
+    });
+  }
+
+  private skipShadowQuestion(): void {
+    this.store.skipShadow().then(() => {
+      this.sync();
+      this.onChange();
+    });
+  }
+
+  @Builder
+  shadowQuestion() {
+    Column({ space: 10 }) {
+      ShadowCardView({
+        kind: this.qKind === 'phoneme' ? ItemKind.PHONEME : ItemKind.WORD,
+        itemKey: this.qKey,
+        scored: true,
+        points: this.store.quizPointsFor(this.qType),
+        currentScore: this.shadowScore(),
+        resetKey: `${this.qType}|${this.qKey}|${this.qIndex}`,
+        showNext: this.qAnswered,
+        canNext: !this.audioBusy,
+        nextLabel: this.t('Next', '下一个'),
+        onNext: () => this.next(true),
+        onRated: (grade: string) => this.rateShadow(grade),
+        onSkip: () => this.skipShadowQuestion()
+      })
+      // 常驻占位：跳过提示出现时不能把卡片底部那一格顶下去
+      Text(this.t('Skipped. Nothing was scored for this card.', '已跳过，本卡不计分。'))
+        .fontSize(12)
+        .fontColor(Palette.sub)
+        .width('100%')
+        .height(18)
+        .maxLines(1)
+        .visibility(this.qShadowSkipped ? Visibility.Visible : Visibility.Hidden)
+    }
+    .width('100%')
+  }
+
   // 单词题读单词；音标题播音标录音
   private speakPrompt(): void {
     if (this.qDone || this.reviewing) {
+      return;
+    }
+    // 跟读卡自己控制原音播放，避免进题时播两遍
+    if (this.qType === 'shadow' || this.qType === 'sound-shadow') {
       return;
     }
     if (this.qKind === 'phoneme') {
@@ -870,7 +941,9 @@ export struct PracticeView {
               .fontColor(Palette.sub)
               .width('100%')
 
-            if (this.qKind === 'phoneme') {
+            if (this.qType === 'shadow' || this.qType === 'sound-shadow') {
+              this.shadowQuestion()
+            } else if (this.qKind === 'phoneme') {
               Row({ space: 12 }) {
                 Column({ space: 2 }) {
                   Text(displayPhoneme(this.qKey))
@@ -1034,7 +1107,9 @@ export struct PracticeView {
           .backgroundColor(Palette.surface)
           .borderRadius(22)
 
-          if ((this.qType === 'spelling' || this.qType === 'listen-spell') && this.qMasked.length > 0) {
+          if (this.qType === 'shadow' || this.qType === 'sound-shadow') {
+            // 跟读题的操作与下一题都在 shadowQuestion 里
+          } else if ((this.qType === 'spelling' || this.qType === 'listen-spell') && this.qMasked.length > 0) {
             this.fillArea()
           } else if (this.qType === 'spelling' || this.qType === 'listen-spell') {
             this.spellingArea()
@@ -1613,6 +1688,12 @@ export struct PracticeView {
   }
 
   private promptTitle(): string {
+    if (this.qType === 'shadow') {
+      return this.t('Shadow this word', '跟读这个单词');
+    }
+    if (this.qType === 'sound-shadow') {
+      return this.t('Shadow this sound', '跟读这个音标');
+    }
     if (this.qKind === 'phoneme') {
       return this.t('Which word has this sound?', '哪个单词包含这个音？');
     }

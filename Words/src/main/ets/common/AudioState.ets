@@ -5,6 +5,7 @@ import { AudioLock } from './AudioLock';
 export const AUDIO_BUSY_KEY: string = 'audioBusy';
 export const AUDIO_OWNER_TTS: string = 'tts';
 export const AUDIO_OWNER_PHONEME: string = 'phoneme';
+export const AUDIO_OWNER_VOICE: string = 'voice';
 
 const lock: AudioLock = new AudioLock();
 

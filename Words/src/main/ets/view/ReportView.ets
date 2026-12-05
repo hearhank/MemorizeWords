@@ -2,7 +2,8 @@ import { AppStore } from '../data/AppStore';
 import { PHONEMES } from '../data/PhonemeData';
 import { UserProfile, Library } from '../model/Models';
 import { userLibraries, masteredCount } from '../logic/Scheduler';
-import { WORD_QUIZ_TYPES, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
+import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
+import { WORD_QUIZ_TYPES, effectiveDisabledTypes, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
@@ -61,7 +62,7 @@ export struct ReportView {
     }
     let count = 0;
     for (const info of PHONEMES) {
-      if (this.store.phonemeScore(user.id, info.symbol) >= 5) {
+      if (this.store.phonemeScore(user.id, info.symbol) >= PHONEME_MAX_SCORE) {
         count += 1;
       }
     }
@@ -134,8 +135,9 @@ export struct ReportView {
 
   private enabledTypes(): string[] {
     const result: string[] = [];
+    const disabled = effectiveDisabledTypes(this.store.state);
     for (const type of WORD_QUIZ_TYPES) {
-      if (!this.store.state.disabledQuizTypes.includes(type)) {
+      if (!disabled.includes(type)) {
         result.push(type);
       }
     }

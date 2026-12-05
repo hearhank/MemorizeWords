@@ -3,6 +3,8 @@ import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, dis
   phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, phonemeUkText } from '../data/PhonemeData';
 import { DictEntry, ItemKind, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
+import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
+import { PHONEME_SOUND_TYPE } from '../logic/Score';
 import { indexExampleWords, indexWordPool, isExampleWord } from '../logic/PhonemeIndex';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
@@ -258,7 +260,11 @@ export struct SoundPracticeView {
     this.picked = index;
     this.answered = true;
     this.results.push(correct ? 1 : 0);
-    this.store.gradePhoneme(user.id, this.currentSymbol(), correct);
+    this.store.gradePhoneme(user.id, this.currentSymbol(), correct, PHONEME_SOUND_TYPE);
+    if (this.symbols.length <= 1 &&
+      this.store.phonemeScore(user.id, this.currentSymbol()) >= PHONEME_MAX_SCORE) {
+      this.finished = true;
+    }
     this.onChange();
   }
 

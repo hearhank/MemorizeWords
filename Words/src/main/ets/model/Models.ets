@@ -361,6 +361,16 @@ export interface Settings {
   lookupUrl: string;
   // 用户显式登记的自建查词域名，逗号分隔；内置有道域名始终允许
   lookupHosts: string;
+  // 跟读总开关：关闭后所有跟读入口与题型都不生效，默认开启
+  shadowEnabled?: boolean;
+  // 点「编辑此词条」是否直接开搜索弹窗；关着时只把词放进词条规范队列，默认关闭
+  editEntrySearch?: boolean;
+}
+
+// 手动加进「词条规范」的待办：学习卡上点「编辑此词条」时排队，用户在规范页自己处理
+export interface SpecQueueItem {
+  word: string;
+  addedAt: number;
 }
 
 // 应用内消息：只在 24 小时内保留，用于 Today 页消息条和消息中心
@@ -389,6 +399,8 @@ export interface AppState {
   ipaReviewed: string[];
   // 音标无法修正、暂停参与抽卡的词：学习卡上显示「·冻结」
   frozenWords: string[];
+  // 手动排进「词条规范」的词，按加入时间倒序展示，处理完移除
+  specQueue: SpecQueueItem[];
   libraries: Library[];
   itemStates: ItemState[];
   typeScores: TypeScore[];
@@ -471,6 +483,8 @@ export interface QuizItem {
   // 1 表示首次答对，0 表示首次答错，-1 表示还没作答
   firstTry: number;
   resolved: boolean;
+  // 跟读题因麦克风不可用等原因跳过：不写分数与练次
+  skipped?: boolean;
 }
 
 export interface QuizSession {
@@ -559,7 +573,9 @@ export function defaultSettings(): Settings {
     pinReset: true,
     pinDisabled: false,
     lookupUrl: 'https://dict.youdao.com/jsonapi?q={word}',
-    lookupHosts: ''
+    lookupHosts: '',
+    shadowEnabled: true,
+    editEntrySearch: false
   };
 }
 
@@ -590,6 +606,8 @@ export function copySettings(source: Settings): Settings {
     pinDisabled: source.pinDisabled,
     lookupUrl: source.lookupUrl,
     lookupHosts: source.lookupHosts,
+    shadowEnabled: source.shadowEnabled !== false,
+    editEntrySearch: source.editEntrySearch === true,
     nearingProgress: source.nearingProgress
   };
 }
@@ -603,6 +621,7 @@ export function createEmptyState(): AppState {
     cleanupDone: [],
     ipaReviewed: [],
     frozenWords: [],
+    specQueue: [],
     libraries: [],
     itemStates: [],
     typeScores: [],

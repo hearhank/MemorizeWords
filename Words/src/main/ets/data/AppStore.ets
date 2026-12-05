@@ -74,7 +74,7 @@ import { ProgressSpread, RealProgress, WordStatusCounts, pendingProgressSpread, 
   weakCount } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemePracticeCountToday, phonemeStateOf } from '../logic/PhonemePlan';
 import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday,
-  quizPointsOf } from '../logic/Score';
+  effectiveDisabledTypes, PHONEME_SOUND_TYPE, quizPointsOf } from '../logic/Score';
 
 export type ImportReport = LibraryImportReport;
 
@@ -615,7 +615,7 @@ export class AppStore implements StoreHost, ReminderContext {
 
   // 状态栏的进度分布与「将毕业」数共一次扫描，口径与记录页进度条一致
   progressSpread(userId: string): ProgressSpread {
-    return pendingProgressSpread(this.state, userId, this.state.disabledQuizTypes, todayKey());
+    return pendingProgressSpread(this.state, userId, effectiveDisabledTypes(this.state), todayKey());
   }
 
   spotDueTotal(userId: string): number {
@@ -647,7 +647,7 @@ export class AppStore implements StoreHost, ReminderContext {
 
   // 薄弱项：整轮做砸过且毕业进度不到 50% 的词
   weakTotal(userId: string): number {
-    return weakCount(this.state, userId, this.state.disabledQuizTypes);
+    return weakCount(this.state, userId, effectiveDisabledTypes(this.state));
   }
 
   // 首页三档：未毕业词的待学习 / 待复习 / 薄弱项
@@ -1052,8 +1052,17 @@ export class AppStore implements StoreHost, ReminderContext {
     this.learningStore.clearQuiz();
   }
 
-  gradePhoneme(userId: string, symbol: string, correct: boolean): void {
-    this.learningStore.gradePhoneme(userId, symbol, correct);
+  gradePhoneme(userId: string, symbol: string, correct: boolean,
+    type: string = PHONEME_SOUND_TYPE): void {
+    this.learningStore.gradePhoneme(userId, symbol, correct, type);
+  }
+
+  async answerShadow(grade: string): Promise<void> {
+    return this.learningStore.answerShadow(grade);
+  }
+
+  async skipShadow(): Promise<void> {
+    return this.learningStore.skipShadow();
   }
 
   phonemeExamples(userId: string, symbol: string): SessionCard[] {
@@ -1092,6 +1101,15 @@ export class AppStore implements StoreHost, ReminderContext {
 
   async markIpaReviewed(word: string): Promise<void> {
     return this.dictionaryStore.markIpaReviewed(word);
+  }
+
+  // 点「编辑此词条」的排队模式：返回 false 表示该词已在队列里
+  async queueSpecEntry(word: string): Promise<boolean> {
+    return this.dictionaryStore.queueSpecEntry(word);
+  }
+
+  async unqueueSpecEntry(word: string): Promise<void> {
+    return this.dictionaryStore.unqueueSpecEntry(word);
   }
 
   async setWordFrozen(word: string, frozen: boolean): Promise<void> {

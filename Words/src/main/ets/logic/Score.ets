@@ -1,8 +1,19 @@
 import { AppState, DayScore, GraduatedWord, ItemState, Settings, TypeScore } from '../model/Models';
 
-// 五个词题型及其固定顺序，分数并列时按此顺序取舍。
-// 音标辩词（sound）只用于音标卡，不进单词的题型与毕业判定
-export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'listen-spell', 'listen-word'];
+// 六个词题型及其固定顺序，分数并列时按此顺序取舍。
+// 音标辨词（sound）与音标跟读（sound-shadow）只用于音标卡，不进单词的题型与毕业判定
+export const WORD_SHADOW_TYPE: string = 'shadow';
+// 音标辨音卡沿用历史题型 id 'phoneme'；单词里的 'sound' 是另一张演示题，两者不能合并
+export const PHONEME_SOUND_TYPE: string = 'phoneme';
+export const PHONEME_SHADOW_TYPE: string = 'sound-shadow';
+export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'listen-spell', 'listen-word',
+  WORD_SHADOW_TYPE];
+export const PHONEME_QUIZ_TYPES: string[] = [PHONEME_SOUND_TYPE, PHONEME_SHADOW_TYPE];
+export const ALL_QUIZ_TYPES: string[] = WORD_QUIZ_TYPES.concat(PHONEME_QUIZ_TYPES);
+
+export function isShadowType(type: string): boolean {
+  return type === WORD_SHADOW_TYPE || type === PHONEME_SHADOW_TYPE;
+}
 
 // 占位卡：本轮所有已启用题型都凑不出素材时，给用户一张说明卡，而不是静默少一道题
 // 它不是题型，不计分、不计练习次数、不参与毕业判定
@@ -23,7 +34,11 @@ export const QUIZ_POINTS_MAX: number = 99;
 
 // 未配置时的默认分值，也是新装库的初始值
 export function defaultQuizPoints(type: string): number {
-  return type === 'spelling' || type === 'listen-spell' ? FILL_POINTS : CHOICE_POINTS;
+  if (type === 'spelling' || type === 'listen-spell' || type === WORD_SHADOW_TYPE ||
+    type === PHONEME_SHADOW_TYPE) {
+    return FILL_POINTS;
+  }
+  return CHOICE_POINTS;
 }
 
 // 用户设置的分值，越界或未设置时回退到默认值
@@ -71,6 +86,36 @@ export function graduationScoreOf(row: ItemState | GraduatedWord | undefined): n
     return 0;
   }
   return row.graduationScore;
+}
+
+// 跟读自评：优/良/中/差 对应 100/80/60/0%，差不到扣
+export const SHADOW_EXCELLENT: string = 'excellent';
+export const SHADOW_GOOD: string = 'good';
+export const SHADOW_FAIR: string = 'fair';
+export const SHADOW_POOR: string = 'poor';
+
+export function shadowRatio(grade: string): number {
+  if (grade === SHADOW_EXCELLENT) {
+    return 1;
+  }
+  if (grade === SHADOW_GOOD) {
+    return 0.8;
+  }
+  if (grade === SHADOW_FAIR) {
+    return 0.6;
+  }
+  return 0;
+}
+
+// 跟读题的得分增量：比例 × 题型分值；差为 0，不产生负分
+export function shadowDelta(points: number, grade: string): number {
+  const value = Math.round(points * shadowRatio(grade));
+  return value < 0 ? 0 : value;
+}
+
+// 跟读自评的「对错」口径：优/良/中算答对，差算答错
+export function shadowCorrect(grade: string): boolean {
+  return grade !== SHADOW_POOR;
 }
 
 // 即将毕业：毕业分达到阈值的词，再对一次就到手，组卡时优先回收。
@@ -144,11 +189,17 @@ export function quizTypeLabelEn(type: string): string {
   if (type === 'spelling') {
     return 'Spell from the meaning';
   }
-  if (type === 'sound') {
+  if (type === 'sound' || type === PHONEME_SOUND_TYPE) {
     return 'Choose the word with a sound';
   }
   if (type === 'listen-word') {
     return 'Listen and choose the word';
+  }
+  if (type === WORD_SHADOW_TYPE) {
+    return 'Shadow the word';
+  }
+  if (type === PHONEME_SHADOW_TYPE) {
+    return 'Shadow the sound';
   }
   return 'Spell from the sound';
 }
@@ -163,11 +214,17 @@ export function quizTypeLabelZh(type: string): string {
   if (type === 'spelling') {
     return '看义拼词';
   }
-  if (type === 'sound') {
+  if (type === 'sound' || type === PHONEME_SOUND_TYPE) {
     return '音标辩词';
   }
   if (type === 'listen-word') {
     return '听音选词';
+  }
+  if (type === WORD_SHADOW_TYPE) {
+    return '单词跟读';
+  }
+  if (type === PHONEME_SHADOW_TYPE) {
+    return '音标跟读';
   }
   return '听音拼词';
 }
@@ -195,6 +252,34 @@ export function enabledTypes(disabled: string[]): string[] {
     }
   }
   return result;
+}
+
+export function enabledPhonemeTypes(disabled: string[]): string[] {
+  const result: string[] = [];
+  for (const type of PHONEME_QUIZ_TYPES) {
+    if (!disabled.includes(type)) {
+      result.push(type);
+    }
+  }
+  return result;
+}
+
+// 跟读总开关关闭时，两个跟读题型等价于被关闭；原始配置保留，重新打开即恢复
+export function withShadowDisabled(disabled: string[], shadowEnabled: boolean | undefined): string[] {
+  if (shadowEnabled !== false) {
+    return disabled;
+  }
+  const result = disabled.slice();
+  for (const type of [WORD_SHADOW_TYPE, PHONEME_SHADOW_TYPE]) {
+    if (!result.includes(type)) {
+      result.push(type);
+    }
+  }
+  return result;
+}
+
+export function effectiveDisabledTypes(state: AppState): string[] {
+  return withShadowDisabled(state.disabledQuizTypes, state.settings.shadowEnabled);
 }
 
 // ⚠️ 无引用（pre-dead）：现有调用方都用 enabledTypes() + includes()，此函数暂未使用

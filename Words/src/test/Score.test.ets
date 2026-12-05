@@ -3,6 +3,15 @@ import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from 
 import {
   RoundAttempts,
   WORD_QUIZ_TYPES,
+  WORD_SHADOW_TYPE,
+  PHONEME_SHADOW_TYPE,
+  SHADOW_EXCELLENT,
+  SHADOW_FAIR,
+  SHADOW_GOOD,
+  SHADOW_POOR,
+  shadowCorrect,
+  shadowDelta,
+  withShadowDisabled,
   allRequiredPassed,
   allTypesNA,
   balancedTypes,
@@ -245,6 +254,7 @@ export default function scoreTest() {
       addScore(state, 'cat', 'sound', 4, DAY);
       addScore(state, 'cat', 'listen-spell', 3, DAY);
       addScore(state, 'cat', 'listen-word', 5, DAY);
+      addScore(state, 'cat', WORD_SHADOW_TYPE, 5, DAY);
       const scores = state.typeScores;
       const disabled = ['meaning'];
       expect(pickType(scores, disabled)).assertEqual('listen-spell');
@@ -353,9 +363,27 @@ export default function scoreTest() {
       counts.set('spelling', 5);
       counts.set('listen-spell', 7);
       counts.set('listen-word', 3);
+      counts.set('shadow', 4);
       const picked = balancedTypes(WORD_QUIZ_TYPES, counts, 1, () => 0);
       expect(picked.length).assertEqual(1);
       expect(picked[0]).assertEqual('meaning');
+    });
+
+    it('shadow_delta_uses_the_grade_ratio', 0, () => {
+      expect(shadowDelta(60, SHADOW_EXCELLENT)).assertEqual(60);
+      expect(shadowDelta(60, SHADOW_GOOD)).assertEqual(48);
+      expect(shadowDelta(60, SHADOW_FAIR)).assertEqual(36);
+      expect(shadowDelta(60, SHADOW_POOR)).assertEqual(0);
+      expect(shadowCorrect(SHADOW_FAIR)).assertTrue();
+      expect(shadowCorrect(SHADOW_POOR)).assertFalse();
+    });
+
+    it('shadow_master_switch_disables_both_shadow_types', 0, () => {
+      const off = withShadowDisabled([], false);
+      expect(off.includes(WORD_SHADOW_TYPE)).assertTrue();
+      expect(off.includes(PHONEME_SHADOW_TYPE)).assertTrue();
+      const on = withShadowDisabled([], true);
+      expect(on.length).assertEqual(0);
     });
 
     it('balanced_types_spreads_types_across_one_round', 0, () => {

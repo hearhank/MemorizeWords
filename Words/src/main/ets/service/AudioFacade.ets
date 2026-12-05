@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { TtsService } from './TtsService';
 import { PhonemeAudio } from './PhonemeAudio';
+import { VoicePlayer } from './VoicePlayer';
 import { TtsVoice } from '../logic/VoiceOrder';
 
 // 视图层唯一的发声入口：视图不再直接 import TtsService / PhonemeAudio。
@@ -32,6 +33,13 @@ export class AudioFacade {
   // 随包词音（rawfile 路径由 data/WordAudioFiles 给）：与音标录音共用一套播放时序
   static playRawFile(context: common.Context, file: string): void {
     PhonemeAudio.get().playPath(context, file);
+  }
+
+  // 录音前统一静音：TTS、音标/词音、录音回放三者都停
+  static stopAll(): void {
+    TtsService.get().stopAll();
+    PhonemeAudio.get().stop();
+    VoicePlayer.get().stop();
   }
 
   static installEnglishVoice(): Promise<boolean> {

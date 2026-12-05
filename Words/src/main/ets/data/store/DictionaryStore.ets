@@ -3,6 +3,7 @@ import { util } from '@kit.ArkTS';
 import { DictEntry, ItemKind, normWord } from '../../model/Models';
 import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../../logic/DictionaryCsv';
 import { editOriginOf, mergeDictionaryEntries } from '../../logic/DictionaryMerge';
+import { isQueued, queueWord, unqueueWord } from '../../logic/SpecQueue';
 import { markDictionaryIndexDirty } from '../../logic/DictionaryIndex';
 import { findEntry } from '../../logic/Scheduler';
 import { reportError } from '../../common/ErrorReporter';
@@ -326,6 +327,32 @@ export class DictionaryStore {
       }
     }
     this.host.state.ipaReviewed.push(key);
+    await this.host.persist();
+  }
+
+  // 学习卡上点「编辑此词条」但不直接搜词：排进「词条规范」等人工处理。
+  // 已在队列里的词再点一次视为上浮，返回值区分「新加入」与「已上浮」
+  async queueSpecEntry(word: string): Promise<boolean> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return false;
+    }
+    const already = isQueued(this.host.state.specQueue, key);
+    this.host.state.specQueue = queueWord(this.host.state.specQueue, key, Date.now());
+    await this.host.persist();
+    return !already;
+  }
+
+  async unqueueSpecEntry(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    const next = unqueueWord(this.host.state.specQueue, key);
+    if (next.length === this.host.state.specQueue.length) {
+      return;
+    }
+    this.host.state.specQueue = next;
     await this.host.persist();
   }
 

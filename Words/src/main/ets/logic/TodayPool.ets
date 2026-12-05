@@ -161,8 +161,9 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       errorCount: current ? errorOf(current.errorCount) : 0,
       correctCount: current ? errorOf(current.correctCount) : 0,
       lastAt: current ? current.lastAt : 0,
-      graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0, score: 0,
-      roundFail: 0, weak: false,
+      graduatedAt: 0, progress: current ? clamp01(current.score / PHONEME_MAX_SCORE) : 0,
+      score: current ? current.score : 0,
+      roundFail: 0, weak: current ? current.score < 0 : false,
       typesPassed: 0, typesRequired: 0
     });
   }
@@ -440,7 +441,7 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
       counts.todo += 1;
     }
   }
-  // 音标与词共用池子容量：今天没练=待学习，练过但未满分=待复习，满分视为已掌握不计
+  // 音标与词共用池子容量：负分=薄弱，今天没练=待学习，练过但未满分=待复习，满分视为已掌握不计
   const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
   for (const symbol of phonemes) {
     if (symbol.length === 0) {
@@ -448,6 +449,10 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
     const current = phonemeStateOf(state, userId, symbol);
     if (current !== undefined && current.score >= PHONEME_MAX_SCORE) {
+      continue;
+    }
+    if (current !== undefined && current.score < 0) {
+      counts.weak += 1;
       continue;
     }
     if (phonemePracticeCountToday(current, day) > 0) {

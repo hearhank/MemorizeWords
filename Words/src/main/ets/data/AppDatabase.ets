@@ -17,7 +17,8 @@ import { DAY_DDL, DAY_SCORE_DDL, GRADUATED_WORD_DDL, ITEM_STATE_DDL, LIBRARY_DDL
   PHONEME_STATE_DDL, PINNED_DDL, TYPE_SCORE_DDL, UNIT_DDL, UNIT_WORD_DDL, USER_DDL, CLEANUP_DONE_DDL, CURSOR_DDL,
   MESSAGE_DDL, MILESTONE_DDL, ROUND_LOG_DDL, DICT_EDIT_DDL, USER_WORD_DDL } from './TableDdl';
 import { persistedEntries } from '../logic/DictionaryMerge';
-import { QUIZ_POINTS_MAX, QUIZ_POINTS_MIN, WORD_QUIZ_TYPES } from '../logic/Score';
+import { parseSpecQueue } from '../logic/SpecQueue';
+import { QUIZ_POINTS_MAX, QUIZ_POINTS_MIN, ALL_QUIZ_TYPES } from '../logic/Score';
 import { reportError } from '../common/ErrorReporter';
 
 const DB_NAME: string = 'memorize.db';
@@ -585,6 +586,7 @@ export class AppDatabase {
       cleanupDone: await this.loadCleanup(),
       ipaReviewed: parseStringList(meta.get('ipa_reviewed')),
       frozenWords: parseStringList(meta.get('frozen_words')),
+      specQueue: parseSpecQueue(meta.get('spec_queue')),
       libraries: await this.loadLibraries(),
       itemStates: await this.loadItemStates(),
       typeScores: await this.loadTypeScores(),
@@ -909,6 +911,7 @@ export class AppDatabase {
     // 词条规范的人工结论：体量小，跟 settings 一样直接放 meta
     meta.set('ipa_reviewed', JSON.stringify(state.ipaReviewed));
     meta.set('frozen_words', JSON.stringify(state.frozenWords));
+    meta.set('spec_queue', JSON.stringify(state.specQueue));
     // 未完成会话快照较小，直接放 meta；每次 flush 都会随 meta 比对写入
     meta.set('session_snapshot', state.sessionSnapshot);
     meta.set('quiz_snapshot', state.quizSnapshot);
@@ -2069,7 +2072,7 @@ export class AppDatabase {
     }
     try {
       const parsed = JSON.parse(raw) as Record<string, number>;
-      for (const type of WORD_QUIZ_TYPES) {
+      for (const type of ALL_QUIZ_TYPES) {
         const value = parsed[type];
         if (typeof value === 'number' && value >= QUIZ_POINTS_MIN && value <= QUIZ_POINTS_MAX) {
           table[type] = Math.floor(value);
