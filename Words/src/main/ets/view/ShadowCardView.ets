@@ -7,6 +7,19 @@ import { AudioFacade } from '../service/AudioFacade';
 import { VoicePlayer } from '../service/VoicePlayer';
 import { VoiceRecorder } from '../service/VoiceRecorder';
 import { wordAudioFile } from '../data/WordAudioFiles';
+import {
+  SHADOW_CODE_OK,
+  SHADOW_CODE_CLIPPED,
+  SHADOW_CODE_QUIET,
+  SHADOW_CODE_SHORT,
+  SHADOW_CODE_SILENT,
+  SHADOW_CODE_UNREADABLE,
+  SCORE_PHONEME_EXPECT_MS,
+  analyzeShadow,
+  expectedSpeechMs,
+  parseWavPcm,
+  phonemeCountForWord
+} from '../logic/ShadowScore';
 import { AppButton, Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { abilityAccessCtrl, common } from '@kit.AbilityKit';
@@ -28,7 +41,7 @@ export struct ShadowCardView {
   @Prop showNext: boolean = false;
   @Prop canNext: boolean = true;
   @Prop nextLabel: string = '';
-  onNext: () => void = () => {};
+  onAdvance: (grade: string) => void = () => {};
   onRated: (grade: string) => void = () => {};
   onSkip: () => void = () => {};
   onClose: () => void = () => {};
@@ -41,6 +54,10 @@ export struct ShadowCardView {
   @State recordMs: number = 0;
   @State error: string = '';
   @State denied: boolean = false;
+  // 录音自动评分的预览结果：只展示，不落库；点四档或点「下一个」才定格
+  @State autoGrade: string = '';
+  @State autoCode: string = '';
+  @State autoChecked: boolean = false;
 
   private recorder: VoiceRecorder = new VoiceRecorder();
   private timer: number = -1;
@@ -63,6 +80,7 @@ export struct ShadowCardView {
     this.delta = 0;
     this.error = '';
     this.denied = false;
+    this.resetAuto();
     this.playModel();
   }
 
@@ -123,6 +141,81 @@ export struct ShadowCardView {
     VoicePlayer.get().play(this.recordedPath);
   }
 
+  private resetAuto(): void {
+    this.autoGrade = '';
+    this.autoCode = '';
+    this.autoChecked = false;
+  }
+
+  // 期望语音时长：单词按 IPA 音素数估；音标卡只用固定值判「有没有出声」
+  private expectedMs(): number {
+    if (this.kind === ItemKind.PHONEME) {
+      return SCORE_PHONEME_EXPECT_MS;
+    }
+    const entry: DictEntry | undefined = findEntry(this.store.state, normWord(this.itemKey));
+    const ipa = entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+    return expectedSpeechMs(phonemeCountForWord(ipa, this.wordCard()));
+  }
+
+  // 录音一停就算：只出预览、不写数据；音标跟读不产档位（孤立音素本地判不出对错）
+  private analyzeAuto(): void {
+    this.resetAuto();
+    if (this.recordedPath.length === 0) {
+      return;
+    }
+    let samples: Int16Array | null = null;
+    try {
+      const file = fs.openSync(this.recordedPath, fs.OpenMode.READ_ONLY);
+      const size = fs.statSync(this.recordedPath).size;
+      const buffer = new ArrayBuffer(size);
+      fs.readSync(file.fd, buffer);
+      fs.closeSync(file.fd);
+      samples = parseWavPcm(buffer);
+    } catch (error) {
+      samples = null;
+    }
+    if (samples === null) {
+      this.autoChecked = true;
+      this.autoCode = SHADOW_CODE_UNREADABLE;
+      return;
+    }
+    const result = analyzeShadow(samples, this.expectedMs(), this.kind === ItemKind.WORD);
+    this.autoChecked = true;
+    this.autoCode = result.code;
+    this.autoGrade = result.grade;
+  }
+
+  private autoInvalidText(): string {
+    if (this.autoCode === SHADOW_CODE_QUIET) {
+      return this.t('Recording unusable: too quiet. Try again closer to the mic.',
+        '录音无效：音量太低，请靠近麦克风重录。');
+    }
+    if (this.autoCode === SHADOW_CODE_CLIPPED) {
+      return this.t('Recording unusable: too loud or too noisy. Try again.',
+        '录音无效：声音过大或环境太吵，请重录。');
+    }
+    if (this.autoCode === SHADOW_CODE_SHORT) {
+      return this.t('Recording unusable: too short. Speak the whole word.',
+        '录音无效：语音太短，请把词念完整。');
+    }
+    if (this.autoCode === SHADOW_CODE_SILENT) {
+      return this.t('Recording unusable: no voice detected.', '录音无效：没检测到人声。');
+    }
+    if (this.autoCode === SHADOW_CODE_UNREADABLE) {
+      return this.t('Recording unusable: cannot read the file.', '录音无效：无法读取录音文件。');
+    }
+    return '';
+  }
+
+  // 预览档位存在时就该出现「下一个」；点下去才把档位落库
+  private nextVisible(): boolean {
+    return this.showNext || this.grade.length > 0 || this.autoGrade.length > 0;
+  }
+
+  private commitGrade(): string {
+    return this.grade.length > 0 ? this.grade : this.autoGrade;
+  }
+
   private async ensurePermission(): Promise<boolean> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
@@ -161,6 +254,7 @@ export struct ShadowCardView {
       this.hasRecording = false;
       this.grade = '';
       this.delta = 0;
+      this.resetAuto();
       this.clearTimer();
       this.timer = setInterval(() => {
         this.recordMs += 100;
@@ -184,6 +278,7 @@ export struct ShadowCardView {
     }
     this.recordedPath = path;
     this.hasRecording = true;
+    this.analyzeAuto();
     this.playOwn();
   }
 
@@ -256,6 +351,13 @@ export struct ShadowCardView {
       return this.error;
     }
     if (this.hasRecording && this.grade.length === 0) {
+      if (this.autoChecked && this.autoCode !== SHADOW_CODE_OK && this.autoCode.length > 0) {
+        return this.autoInvalidText();
+      }
+      if (this.autoGrade.length > 0) {
+        return this.t(`Auto score: ${this.gradeLabel(this.autoGrade)} · tap a grade to change it`,
+          `自动评分：${this.gradeLabel(this.autoGrade)} · 点档位可修改`);
+      }
       return this.t('Recorded. Tap the round button to record again.', '已录完。点中间圆形按钮可重新录音。');
     }
     if (!this.scored) {
@@ -266,6 +368,10 @@ export struct ShadowCardView {
 
   private statusColor(): string {
     if (this.recording || this.error.length > 0) {
+      return Palette.warning;
+    }
+    if (this.hasRecording && this.grade.length === 0 && this.autoChecked &&
+      this.autoCode !== SHADOW_CODE_OK && this.autoCode.length > 0) {
       return Palette.warning;
     }
     return Palette.sub;
@@ -283,9 +389,10 @@ export struct ShadowCardView {
       `${this.gradeLabel(this.grade)} · +${this.delta} · 当前 ${this.nextScore()} 分`);
   }
 
-  // 与「下一个」互斥：跳过也是已作答（showNext 为真），此时不能再显示跳过
+  // 与「下一个」互斥：有录音就至少有一个按钮，要么跳过、要么预览档位后的「下一个」
   private canSkip(): boolean {
-    return this.scored && this.grade.length === 0 && !this.recording && !this.showNext;
+    return this.scored && this.grade.length === 0 && this.autoGrade.length === 0 &&
+      !this.recording && !this.showNext;
   }
 
   private async cleanup(): Promise<void> {
@@ -306,7 +413,8 @@ export struct ShadowCardView {
   gradeChip(grade: string) {
     Chip({
       label: this.gradeLabel(grade),
-      active: this.grade === grade,
+      // 自动分的预览档位也点亮，让用户知道系统给了哪一档
+      active: this.grade === grade || (this.grade.length === 0 && this.autoGrade === grade),
       onTap: () => this.rate(grade)
     })
   }
@@ -477,12 +585,12 @@ export struct ShadowCardView {
               label: this.nextLabel,
               isEnabled: this.canNext,
               buttonHeight: 40,
-              onTap: () => this.onNext()
+              onTap: () => this.onAdvance(this.commitGrade())
             })
           }
           .width('100%')
           .height(40)
-          .visibility(this.showNext ? Visibility.Visible : Visibility.Hidden)
+          .visibility(this.nextVisible() ? Visibility.Visible : Visibility.Hidden)
         }
         .width('100%')
         .height(40)

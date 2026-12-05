@@ -520,6 +520,19 @@ export struct PracticeView {
     });
   }
 
+  // 自动评分只是预览：点「下一个」时才把档位落库，再推进（跳过走空档位）
+  private advanceShadow(grade: string): void {
+    if (grade.length === 0 || this.qAnswered) {
+      this.next(true);
+      return;
+    }
+    this.store.answerShadow(grade).then(() => {
+      this.sync();
+      this.onChange();
+      this.next(true);
+    });
+  }
+
   private skipShadowQuestion(): void {
     this.store.skipShadow().then(() => {
       this.sync();
@@ -540,7 +553,7 @@ export struct PracticeView {
         showNext: this.qAnswered,
         canNext: !this.audioBusy,
         nextLabel: this.t('Next', '下一个'),
-        onNext: () => this.next(true),
+        onAdvance: (grade: string) => this.advanceShadow(grade),
         onRated: (grade: string) => this.rateShadow(grade),
         onSkip: () => this.skipShadowQuestion()
       })
