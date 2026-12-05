@@ -179,12 +179,12 @@ export function phonemeUsOnly(symbol: string): boolean {
 // 音标卡与列表的小字：先给美式写法，后面跟 US 标记（与单词音标旁的口音标签一致）
 export const PHONEME_US_BADGE: string = 'US';
 
-export function phonemeNoteText(symbol: string, badge: string = PHONEME_US_BADGE): string {
+export function phonemeNoteText(symbol: string): string {
   const us = phonemeUsText(symbol);
   if (us.length > 0) {
-    return `${us} ${badge}`;
+    return `${us} ${PHONEME_US_BADGE}`;
   }
-  return phonemeUsOnly(symbol) ? badge : '';
+  return phonemeUsOnly(symbol) ? PHONEME_US_BADGE : '';
 }
 
 // 这个音要不要带 US 标注：有美式写法，或者本身就是美式专用音

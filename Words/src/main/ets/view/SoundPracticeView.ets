@@ -422,8 +422,7 @@ export struct SoundPracticeView {
               .textAlign(TextAlign.Center)
               .width('100%')
             if (phonemeHasUsNote(this.currentSymbol())) {
-              PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 26, ipaColor: this.detailColor(),
-                label: this.t('US form', '美式写法') })
+              PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 26, ipaColor: this.detailColor() })
             }
           }
           .width('100%')
@@ -560,8 +559,7 @@ export struct SoundPracticeView {
                   }
                 })
               if (phonemeHasUsNote(this.currentSymbol())) {
-                PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 20, ipaColor: this.detailColor(),
-                  label: this.t('US form', '美式写法') })
+                PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 20, ipaColor: this.detailColor() })
               }
             }
             SpeakerButton({

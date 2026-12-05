@@ -94,7 +94,7 @@ export struct ShadowCardView {
 
   private ipaText(): string {
     if (this.kind === ItemKind.PHONEME) {
-      return phonemeNoteText(this.itemKey, this.t('US form', '美式写法'));
+      return phonemeNoteText(this.itemKey);
     }
     const entry: DictEntry | undefined = findEntry(this.store.state, normWord(this.itemKey));
     if (entry !== undefined) {

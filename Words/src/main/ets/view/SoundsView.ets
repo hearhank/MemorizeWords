@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
-import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
+import { PHONEMES, PHONEME_GROUPS, PHONEME_US_BADGE, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor, phonemeUsOnly } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
@@ -163,7 +163,7 @@ export struct SoundsView {
                         .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
                       // 格子只显示音标本身；只有美式专用音（ɚ）保留 US 标注
                       if (phonemeUsOnly(info.symbol)) {
-                        Text(this.t('US form', '美式写法'))
+                        Text(PHONEME_US_BADGE)
                           .fontSize(12)
                           .fontColor(Palette.sub)
                           .maxLines(1)

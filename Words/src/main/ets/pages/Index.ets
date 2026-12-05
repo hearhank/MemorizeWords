@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { openNotificationSettings } from './../service/SystemSettings';
 import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, UserProfile, ItemKind, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
+import { PHONEMES } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
 
 import { AppButton, Palette, applyTheme } from './../common/Ui';
@@ -557,6 +558,21 @@ struct Index {
     this.nav.enter(ROUTE_CARD, returnRoute);
     this.route = ROUTE_CARD;
     this.bump();
+  }
+
+  // 音标 Tab：整张音标表当卡组，从点到的那个音标开始左右滑
+  private openSoundChart(symbol: string): void {
+    const items: CardTarget[] = [];
+    let index = 0;
+    for (let i = 0; i < PHONEMES.length; i++) {
+      const info = PHONEMES[i];
+      const target: CardTarget = { kind: ItemKind.PHONEME, key: info.symbol };
+      items.push(target);
+      if (info.symbol === symbol) {
+        index = i;
+      }
+    }
+    this.openCardList(items, index);
   }
 
   private pushCard(kind: ItemKind, key: string): void {
@@ -1276,7 +1292,7 @@ struct Index {
           SoundsView({
             onOpenSound: (symbol: string) => {
               this.selectTab(0);
-              this.startCard(ItemKind.PHONEME, symbol, ROUTE_MAIN);
+              this.openSoundChart(symbol);
             },
             onOpenLetter: (letter: string) => {
               this.selectTab(0);

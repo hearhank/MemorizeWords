@@ -981,8 +981,7 @@ export struct PracticeView {
                       }
                     })
                   if (phonemeHasUsNote(this.qKey)) {
-                    PhonemeNote({ symbol: this.qKey, ipaSize: 20, ipaColor: phonemeTypeColorFor(this.qKey),
-                      label: this.t('US form', '美式写法') })
+                    PhonemeNote({ symbol: this.qKey, ipaSize: 20, ipaColor: phonemeTypeColorFor(this.qKey) })
                   }
                 }
                 .padding({ left: 20, right: 20, top: 6, bottom: 6 })

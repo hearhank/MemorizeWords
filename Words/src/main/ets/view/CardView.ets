@@ -900,8 +900,7 @@ export struct CardView {
               .fontColor(this.typeColor())
               .onClick(() => this.listenSound())
             if (phonemeHasUsNote(this.cardKey)) {
-              PhonemeNote({ symbol: this.cardKey, ipaSize: 26, ipaColor: this.typeColor(),
-                label: this.t('US form', '美式写法') })
+              PhonemeNote({ symbol: this.cardKey, ipaSize: 26, ipaColor: this.typeColor() })
             }
           }
         }
