@@ -306,3 +306,4 @@
 - [x] 词条页与词库详情页的搜索词、分类、页码改用 `@StorageLink` 存活：点开单词信息会重建视图，之前搜索词与过滤结果全丢；现在返回后原搜索与结果保持，从菜单重新进入时才清零。
 - [x] 消息列表的复习提醒写着「点击开始复习」但点了没反应 → `view/MessagesView.ets` 新增 `onReview`/`onExportBackup`/`onOpenReport` 回调，按 `kind` 路由（review → 开始复习，backup → 导出备份，progress → 报告页），带动作的行右侧显示 `›`；其余 kind 不加点击态。
 - [x] 记录页答错后「×N」不即时刷新 → ForEach 的 key 只含 `kind|key`，而该行渲染 `errorCount`/`correctCount`，key 未变时 ArkUI 复用旧组件树；已把渲染字段全部纳入 key（重启后才正常”这类 bug 多源于此）。
+- [x] 音标分组多出「卷舌元音」一组、录音与网页不一致 → 分组收成教材十组（`ɚ` 归入短元音末位），单音录音整批换成 julebu 静态文件 `/audio/phonemes/<name>.aac`（ADTS AAC，按网页顺序重编号 01–48，`ɚ` 仍用原 mp3）。音标 Tab 格子不再显示美式写法小字，只有 `ɚ` 带 `US`；卡片与练习浮层的美式对照保留。`ɒ` 仍并入 `ɑː`。详见 ADR 0013。

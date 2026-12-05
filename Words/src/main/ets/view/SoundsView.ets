@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { PHONEMES, PHONEME_GROUPS, PHONEME_US_BADGE, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
-  phonemeGroupColor, phonemeUsOnly, phonemeUsText } from '../data/PhonemeData';
+  phonemeGroupColor, phonemeUsOnly } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { isChinese, tr } from '../common/I18n';
@@ -37,9 +37,6 @@ export struct SoundsView {
     }
     if (group === 'Centring Diphthongs') {
       return '集中双元音';
-    }
-    if (group === 'R-colored Vowels') {
-      return '卷舌元音';
     }
     if (group === 'Plosives') {
       return '爆破音';
@@ -164,14 +161,8 @@ export struct SoundsView {
                         .textAlign(TextAlign.Center)
                         .maxLines(2)
                         .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
-                      // 格子窄：只写美式写法，不带 US；美式专用音（ɚ）没写法可写，保留 US
-                      if (phonemeUsText(info.symbol).length > 0) {
-                        Text(phonemeUsText(info.symbol))
-                          .fontSize(16)
-                          .fontColor(Palette.sub)
-                          .maxLines(1)
-                          .textOverflow({ overflow: TextOverflow.Ellipsis })
-                      } else if (phonemeUsOnly(info.symbol)) {
+                      // 格子只显示音标本身；只有美式专用音（ɚ）保留 US 标注
+                      if (phonemeUsOnly(info.symbol)) {
                         Text(PHONEME_US_BADGE)
                           .fontSize(12)
                           .fontColor(Palette.sub)

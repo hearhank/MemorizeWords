@@ -297,9 +297,9 @@ export default function phonemeTest() {
       expect(phonemeBgFor('uː')).assertEqual('#FFF0E8');
     });
 
-    // 分组按 julebu 的 48 音标表：11 组、48 个（含我们额外保留的卷舌 ɚ）
+    // 分组按 julebu 的 48 音标表：10 组、48 个（含我们额外保留的卷舌 ɚ）
     it('matches_the_published_chart', 0, () => {
-      expect(PHONEME_GROUPS.length).assertEqual(11);
+      expect(PHONEME_GROUPS.length).assertEqual(10);
       expect(PHONEMES.length).assertEqual(48);
       const counts: Map<string, number> = new Map<string, number>();
       for (const info of PHONEMES) {
@@ -307,10 +307,9 @@ export default function phonemeTest() {
         counts.set(info.group, current === undefined ? 1 : current + 1);
       }
       expect(counts.get('Long Vowels')).assertEqual(5);
-      expect(counts.get('Short Vowels')).assertEqual(6);
+      expect(counts.get('Short Vowels')).assertEqual(7);
       expect(counts.get('Closing Diphthongs')).assertEqual(5);
       expect(counts.get('Centring Diphthongs')).assertEqual(3);
-      expect(counts.get('R-colored Vowels')).assertEqual(1);
       expect(counts.get('Plosives')).assertEqual(6);
       expect(counts.get('Fricatives')).assertEqual(10);
       expect(counts.get('Affricates')).assertEqual(6);
@@ -401,25 +400,26 @@ export default function phonemeTest() {
 
   describe('phonemeAudio', () => {
     it('maps_symbols_to_audio_files', 0, () => {
-      expect(phonemeAudioFile('iː')).assertEqual('audio/phoneme-01.mp3');
-      expect(phonemeAudioFile('ɪ')).assertEqual('audio/phoneme-02.mp3');
-      expect(phonemeAudioFile('ɔː')).assertEqual('audio/phoneme-07.mp3');
-      expect(phonemeAudioFile('əʊ')).assertEqual('audio/phoneme-14.mp3');
-      expect(phonemeAudioFile('eə')).assertEqual('audio/phoneme-20.mp3');
-      expect(phonemeAudioFile('ʊə')).assertEqual('audio/phoneme-19.mp3');
-      expect(phonemeAudioFile('ə')).assertEqual('audio/phoneme-03.mp3');
-      expect(phonemeAudioFile('ɡ')).assertEqual('audio/phoneme-34.mp3');
-      expect(phonemeAudioFile('dʒ')).assertEqual('audio/phoneme-40.mp3');
-      expect(phonemeAudioFile('j')).assertEqual('audio/phoneme-45.mp3');
-      expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-38.mp3');
+      expect(phonemeAudioFile('iː')).assertEqual('audio/phoneme-01.aac');
+      expect(phonemeAudioFile('ɪ')).assertEqual('audio/phoneme-06.aac');
+      expect(phonemeAudioFile('ɔː')).assertEqual('audio/phoneme-04.aac');
+      expect(phonemeAudioFile('əʊ')).assertEqual('audio/phoneme-16.aac');
+      expect(phonemeAudioFile('eə')).assertEqual('audio/phoneme-19.aac');
+      expect(phonemeAudioFile('ʊə')).assertEqual('audio/phoneme-20.aac');
+      expect(phonemeAudioFile('ə')).assertEqual('audio/phoneme-09.aac');
+      expect(phonemeAudioFile('ɡ')).assertEqual('audio/phoneme-26.aac');
+      expect(phonemeAudioFile('dʒ')).assertEqual('audio/phoneme-38.aac');
+      expect(phonemeAudioFile('j')).assertEqual('audio/phoneme-47.aac');
+      expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-34.aac');
+      // ɚ 是美式专用音，julebu 那套没有，保留原 mp3
+      expect(phonemeAudioFile('ɚ')).assertEqual('audio/phoneme-12.mp3');
     });
 
-    // tr / dr / ts / dz 的单音示范从 wxaiway 的音标表补
     it('affricates_have_their_own_clip', 0, () => {
-      expect(phonemeAudioFile('tr')).assertEqual('audio/phoneme-tr.mp3');
-      expect(phonemeAudioFile('dr')).assertEqual('audio/phoneme-dr.mp3');
-      expect(phonemeAudioFile('ts')).assertEqual('audio/phoneme-ts.mp3');
-      expect(phonemeAudioFile('dz')).assertEqual('audio/phoneme-dz.mp3');
+      expect(phonemeAudioFile('tr')).assertEqual('audio/phoneme-39.aac');
+      expect(phonemeAudioFile('dr')).assertEqual('audio/phoneme-40.aac');
+      expect(phonemeAudioFile('ts')).assertEqual('audio/phoneme-41.aac');
+      expect(phonemeAudioFile('dz')).assertEqual('audio/phoneme-42.aac');
     });
 
     it('covers_every_sound_with_audio', 0, () => {
@@ -441,7 +441,8 @@ export default function phonemeTest() {
         if (file.length === 0) {
           continue;
         }
-        expect(file.endsWith('.mp3')).assertTrue();
+        expect(file.startsWith('audio/phoneme-')).assertTrue();
+        expect(file.endsWith('.aac') || file.endsWith('.mp3')).assertTrue();
         if (!files.includes(file)) {
           files.push(file);
         }

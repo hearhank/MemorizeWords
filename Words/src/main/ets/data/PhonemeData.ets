@@ -3,7 +3,7 @@ export interface PhonemeInfo {
   symbol: string;
   // 小字备注用的美式写法；与主符号相同时留空
   symbolUs?: string;
-  // 首页音标 Tab 分组：按 48 音标表的十类（加卷舌单独一组）
+  // 首页音标 Tab 分组：按 48 音标表的十类（卷舌 ɚ 归入短元音）
   group: string;
   // 发音类型：与 group 同值，供详情卡显示与配色
   type: string;
@@ -16,12 +16,11 @@ export interface PhonemeInfo {
   fallback: string[];
 }
 
-// 分组顺序取自 julebu.co 的 48 音标表：20 元音在前（长、短、合口、集中），
+// 分组顺序与 julebu.co 的 48 音标表一致：20 元音在前（长、短、合口、集中），
 // 28 辅音在后（爆破、摩擦、破擦、鼻、舌边、半元音）。
-// 国内教材的 48 表里没有卷舌 ɚ（它对应 ɒ 的位置），我们保留 ɚ 并单列一组，便于美式发音。
+// 国内教材的 48 表里没有卷舌 ɚ（它对应 ɒ 的位置），我们保留 ɚ 并归入短元音组末位。
 export const PHONEME_GROUPS: string[] = ['Long Vowels', 'Short Vowels', 'Closing Diphthongs',
-  'Centring Diphthongs', 'R-colored Vowels', 'Plosives', 'Fricatives', 'Affricates', 'Nasals',
-  'Lateral', 'Glides'];
+  'Centring Diphthongs', 'Plosives', 'Fricatives', 'Affricates', 'Nasals', 'Lateral', 'Glides'];
 
 export const PHONEMES: PhonemeInfo[] = [
   // ── 长单元音 5 ──
@@ -31,13 +30,14 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough'], displaySpellings: ['or', 'al', 'au', 'aw', 'oor'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
   { symbol: 'uː', symbolUs: 'u', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], displaySpellings: ['oo', 'u', 'ue', 'ui', 'ou'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
 
-  // ── 短单元音 6 ──
+  // ── 短单元音 7（末位是美式卷舌 ɚ）──
   { symbol: 'ɪ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['i', 'y', 'e', 'u', 'o', 'ui'], displaySpellings: ['i', 'y', 'e', 'ey'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
   { symbol: 'e', symbolUs: 'ɛ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['e', 'ea', 'a', 'ai'], displaySpellings: ['e', 'ea'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
   { symbol: 'æ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a'], displaySpellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
   { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
   { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo'], displaySpellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
   { symbol: 'ʊ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['oo', 'u', 'o', 'ou'], displaySpellings: ['oo', 'u', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
+  { symbol: 'ɚ', symbolUs: 'ɚ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '卷舌短元音', spellings: ['er', 'or', 'ar', 'ure'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
 
   // ── 合口双元音 5 ──
   { symbol: 'eɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['a', 'ai', 'ay', 'ei', 'ey', 'eigh', 'ea'], displaySpellings: ['a', 'ai', 'ay', 'ey'], description: 'as in cake', fallback: ['cake', 'train', 'play'] },
@@ -51,8 +51,6 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'eə', symbolUs: 'ɛr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['air', 'are', 'ear', 'eir'], displaySpellings: ['air', 'ear', 'are', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
   { symbol: 'ʊə', symbolUs: 'ʊr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['oor', 'our', 'ure'], displaySpellings: ['our', 'oor', 'ure'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
 
-  // ── 卷舌元音 1 ──
-  { symbol: 'ɚ', symbolUs: 'ɚ', group: 'R-colored Vowels', type: 'R-colored Vowels', typeCn: '卷舌元音', spellings: ['er', 'or', 'ar', 'ure'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
 
   // ── 爆破音 6 ──
   { symbol: 'p', group: 'Plosives', type: 'Plosives', typeCn: '爆破音', spellings: ['p', 'pp'], displaySpellings: ['p', 'pp'], description: 'as in pen', fallback: ['pen', 'apple', 'panda'] },
@@ -127,7 +125,7 @@ const PHONEME_TIPS: string[][] = [
   ['t', '舌尖紧抵上齿龈憋住气流，然后猛然弹开送出强气流，声带不振动。\n易错：处于词尾（如 cat）时只需要轻弹舌尖，不要重读出“特”字的韵母。', 'Tongue tip on the ridge behind the teeth, then release with a puff.'],
   ['d', '舌尖抵上齿龈后弹开，同时振动声带发声，送气很弱。\n易错：不要当成汉语“得”拖泥带水，词尾只轻轻做舌位弹动即可。', 'Same place as /t/, unaspirated and voiced.'],
   ['k', '舌后部隆起紧贴软腭堵住气流，随后突然放开送出较强气流，声带不振动。\n易错：结尾读 book / milk 时不要在 /k/ 后硬加一个“克”字拖尾音。', 'Back of the tongue against the soft palate, then release with a puff.'],
-  ['ɡ', '位置同 /k/，不送气、声带振动；注意 /ɡz/ 里的 x（exam）。', 'Same place as /k/, unaspirated and voiced.'],
+  ['ɡ', '舌后部紧贴软腭，弹开的同时振动声带，气流很轻。\n易错：不要混同为汉语轻清音“哥”，词尾 /ɡ/ 收得干净利落、别多出元音。', 'Same place as /k/, unaspirated and voiced.'],
   ['f', '上齿轻轻咬住或轻触下唇内侧，留出细缝让气流持续擦出，声带不振动。\n易错：一定要用上齿轻触下唇发声，不要用双唇吹气代替。', 'Top teeth lightly on the lower lip, air hissing through the gap.'],
   ['v', '上齿轻抵下唇保持明显接触，让气流与声带振动同时从唇齿缝擦出，下唇会有麻麻的震动感。\n易错：高频错音是把 /v/ 读成圆唇不咬唇的 /w/（如 very 读成 wery）；发 /v/ 必须上齿触下唇！', 'Same as /f/ with voicing; not a /w/.'],
   ['θ', '舌尖轻轻伸出、夹在上下门牙之间，留一丝空隙持续吹出清气流，声带不振动。\n易错：绝对不能用平舌 /s/ 替代（否则 think 会变成 sink）；舌尖必须轻微接触门牙边缘。', 'Tongue tip lightly between the teeth, air escaping; never /s/ or /t/.'],
@@ -317,49 +315,39 @@ interface PhonemeAudioItem {
   file: string;
 }
 
-// 音标录音以 symboldb.org 的 48 音套为主（与 dd220ad 那套同源），
-// 文件仍按位次命名（phoneme-01 … phoneme-46），内容已整体换成 symboldb。
-// 例外：`ɚ` 是美式卷舌音，symboldb 那套没有，保留 pronounceonline 的原音（phoneme-12）。
+// 音标录音整套取自 julebu.co 的 /audio/phonemes/（ADTS AAC），
+// 文件按网页音标表顺序编号 phoneme-01 … phoneme-48。
+// 例外：`ɚ` 是美式卷舌音，那套里没有（网页把它当 ə），保留原录音 phoneme-12.mp3。
 const PHONEME_AUDIO: PhonemeAudioItem[] = [
-  { symbol: 'iː', file: 'phoneme-01' }, { symbol: 'ɪ', file: 'phoneme-02' },
-  { symbol: 'ə', file: 'phoneme-03' }, { symbol: 'e', file: 'phoneme-04' },
-  { symbol: 'æ', file: 'phoneme-05' }, { symbol: 'ɑː', file: 'phoneme-06' },
-  { symbol: 'ɔː', file: 'phoneme-07' }, { symbol: 'uː', file: 'phoneme-08' },
-  { symbol: 'ʊ', file: 'phoneme-09' }, { symbol: 'ʌ', file: 'phoneme-10' },
-  { symbol: 'ɜː', file: 'phoneme-11' }, { symbol: 'ɚ', file: 'phoneme-12' },
-  { symbol: 'eɪ', file: 'phoneme-13' }, { symbol: 'əʊ', file: 'phoneme-14' },
-  { symbol: 'aɪ', file: 'phoneme-15' }, { symbol: 'aʊ', file: 'phoneme-16' },
-  { symbol: 'ɔɪ', file: 'phoneme-17' }, { symbol: 'ɪə', file: 'phoneme-18' },
-  { symbol: 'ʊə', file: 'phoneme-19' }, { symbol: 'eə', file: 'phoneme-20' },
-  { symbol: 'p', file: 'phoneme-23' }, { symbol: 't', file: 'phoneme-24' },
-  { symbol: 'k', file: 'phoneme-25' }, { symbol: 'f', file: 'phoneme-26' },
-  { symbol: 's', file: 'phoneme-27' }, { symbol: 'θ', file: 'phoneme-28' },
-  { symbol: 'ʃ', file: 'phoneme-29' }, { symbol: 'h', file: 'phoneme-30' },
-  { symbol: 'tʃ', file: 'phoneme-31' }, { symbol: 'b', file: 'phoneme-32' },
-  { symbol: 'd', file: 'phoneme-33' }, { symbol: 'ɡ', file: 'phoneme-34' },
-  { symbol: 'v', file: 'phoneme-35' }, { symbol: 'z', file: 'phoneme-36' },
-  { symbol: 'ð', file: 'phoneme-37' }, { symbol: 'ʒ', file: 'phoneme-38' },
-  { symbol: 'r', file: 'phoneme-39' }, { symbol: 'dʒ', file: 'phoneme-40' },
-  { symbol: 'm', file: 'phoneme-41' }, { symbol: 'n', file: 'phoneme-42' },
-  { symbol: 'ŋ', file: 'phoneme-43' }, { symbol: 'w', file: 'phoneme-44' },
-  { symbol: 'j', file: 'phoneme-45' }, { symbol: 'l', file: 'phoneme-46' }
+  { symbol: 'iː', file: 'audio/phoneme-01.aac' }, { symbol: 'ɜː', file: 'audio/phoneme-02.aac' },
+  { symbol: 'ɑː', file: 'audio/phoneme-03.aac' }, { symbol: 'ɔː', file: 'audio/phoneme-04.aac' },
+  { symbol: 'uː', file: 'audio/phoneme-05.aac' }, { symbol: 'ɪ', file: 'audio/phoneme-06.aac' },
+  { symbol: 'e', file: 'audio/phoneme-07.aac' }, { symbol: 'æ', file: 'audio/phoneme-08.aac' },
+  { symbol: 'ə', file: 'audio/phoneme-09.aac' }, { symbol: 'ʌ', file: 'audio/phoneme-10.aac' },
+  { symbol: 'ʊ', file: 'audio/phoneme-11.aac' }, { symbol: 'ɚ', file: 'audio/phoneme-12.mp3' },
+  { symbol: 'eɪ', file: 'audio/phoneme-13.aac' }, { symbol: 'aɪ', file: 'audio/phoneme-14.aac' },
+  { symbol: 'ɔɪ', file: 'audio/phoneme-15.aac' }, { symbol: 'əʊ', file: 'audio/phoneme-16.aac' },
+  { symbol: 'aʊ', file: 'audio/phoneme-17.aac' }, { symbol: 'ɪə', file: 'audio/phoneme-18.aac' },
+  { symbol: 'eə', file: 'audio/phoneme-19.aac' }, { symbol: 'ʊə', file: 'audio/phoneme-20.aac' },
+  { symbol: 'p', file: 'audio/phoneme-21.aac' }, { symbol: 'b', file: 'audio/phoneme-22.aac' },
+  { symbol: 't', file: 'audio/phoneme-23.aac' }, { symbol: 'd', file: 'audio/phoneme-24.aac' },
+  { symbol: 'k', file: 'audio/phoneme-25.aac' }, { symbol: 'ɡ', file: 'audio/phoneme-26.aac' },
+  { symbol: 'f', file: 'audio/phoneme-27.aac' }, { symbol: 'v', file: 'audio/phoneme-28.aac' },
+  { symbol: 'θ', file: 'audio/phoneme-29.aac' }, { symbol: 'ð', file: 'audio/phoneme-30.aac' },
+  { symbol: 's', file: 'audio/phoneme-31.aac' }, { symbol: 'z', file: 'audio/phoneme-32.aac' },
+  { symbol: 'ʃ', file: 'audio/phoneme-33.aac' }, { symbol: 'ʒ', file: 'audio/phoneme-34.aac' },
+  { symbol: 'h', file: 'audio/phoneme-35.aac' }, { symbol: 'r', file: 'audio/phoneme-36.aac' },
+  { symbol: 'tʃ', file: 'audio/phoneme-37.aac' }, { symbol: 'dʒ', file: 'audio/phoneme-38.aac' },
+  { symbol: 'tr', file: 'audio/phoneme-39.aac' }, { symbol: 'dr', file: 'audio/phoneme-40.aac' },
+  { symbol: 'ts', file: 'audio/phoneme-41.aac' }, { symbol: 'dz', file: 'audio/phoneme-42.aac' },
+  { symbol: 'm', file: 'audio/phoneme-43.aac' }, { symbol: 'n', file: 'audio/phoneme-44.aac' },
+  { symbol: 'ŋ', file: 'audio/phoneme-45.aac' }, { symbol: 'l', file: 'audio/phoneme-46.aac' },
+  { symbol: 'j', file: 'audio/phoneme-47.aac' }, { symbol: 'w', file: 'audio/phoneme-48.aac' }
 ];
 
-// 这四个音在 symboldb 那套里也有，单独文件名为历史沿革，内容同源
-const PHONEME_CLIP_EXTRA: Map<string, string> = new Map<string, string>([
-  ['tr', 'audio/phoneme-tr.mp3'],
-  ['dr', 'audio/phoneme-dr.mp3'],
-  ['ts', 'audio/phoneme-ts.mp3'],
-  ['dz', 'audio/phoneme-dz.mp3']
-]);
-
 export function phonemeAudioFile(symbol: string): string {
-  const extra = PHONEME_CLIP_EXTRA.get(symbol);
-  if (extra !== undefined) {
-    return extra;
-  }
   const item = PHONEME_AUDIO.find((p: PhonemeAudioItem) => p.symbol === symbol);
-  return item ? `audio/${item.file}.mp3` : '';
+  return item ? item.file : '';
 }
 
 // 没有录音的音标不可播放，界面上的 Listen 应保持灰色
@@ -373,32 +361,32 @@ export function setPhonemeTheme(dark: boolean): void {
   darkTheme = dark;
 }
 
-// 11 组 × 明暗两套配色：键与 PHONEME_GROUPS 一致
+// 10 组 × 明暗两套配色：键与 PHONEME_GROUPS 一致
 const GROUP_BG_LIGHT: Map<string, string> = new Map<string, string>([
   ['Long Vowels', '#FFF0E8'], ['Short Vowels', '#E9F1FF'],
   ['Closing Diphthongs', '#FFF6DE'], ['Centring Diphthongs', '#DDEFE9'],
-  ['R-colored Vowels', '#F7EEDF'], ['Plosives', '#FFECEA'],
+  ['Plosives', '#FFECEA'],
   ['Fricatives', '#E4F6F8'], ['Affricates', '#F3EAFB'],
   ['Nasals', '#E7F7EF'], ['Lateral', '#E9EEFB'], ['Glides', '#FCE8F1']
 ]);
 const GROUP_BG_DARK: Map<string, string> = new Map<string, string>([
   ['Long Vowels', '#3A2418'], ['Short Vowels', '#1C2A4A'],
   ['Closing Diphthongs', '#382F14'], ['Centring Diphthongs', '#123028'],
-  ['R-colored Vowels', '#332414'], ['Plosives', '#3A1A16'],
+  ['Plosives', '#3A1A16'],
   ['Fricatives', '#122F33'], ['Affricates', '#2B1A3A'],
   ['Nasals', '#16302A'], ['Lateral', '#1A2340'], ['Glides', '#3A1A2C']
 ]);
 const GROUP_FG_LIGHT: Map<string, string> = new Map<string, string>([
   ['Long Vowels', '#C4501E'], ['Short Vowels', '#2F5FD0'],
   ['Closing Diphthongs', '#A97400'], ['Centring Diphthongs', '#15806B'],
-  ['R-colored Vowels', '#8A5A1B'], ['Plosives', '#C0392B'],
+  ['Plosives', '#C0392B'],
   ['Fricatives', '#0F7B8A'], ['Affricates', '#7A3FB0'],
   ['Nasals', '#1B8A5E'], ['Lateral', '#3B5BA5'], ['Glides', '#B0367A']
 ]);
 const GROUP_FG_DARK: Map<string, string> = new Map<string, string>([
   ['Long Vowels', '#F2A97A'], ['Short Vowels', '#9DBBFF'],
   ['Closing Diphthongs', '#E5C97A'], ['Centring Diphthongs', '#6FD3A8'],
-  ['R-colored Vowels', '#D8B07A'], ['Plosives', '#FF9B8A'],
+  ['Plosives', '#FF9B8A'],
   ['Fricatives', '#6FD8E6'], ['Affricates', '#C9A6F0'],
   ['Nasals', '#7FE0B4'], ['Lateral', '#A8BCE8'], ['Glides', '#F09BC8']
 ]);

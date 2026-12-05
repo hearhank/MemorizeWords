@@ -47,7 +47,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `store/DictionaryStore` | 随包词典合并、词条增删改、CSV 导入导出 |
 | `store/BackupStore` / `UserStore` / `MessageStore` / `CardStore` / `PersistenceStore` | 备份、用户、消息与通知、桌面卡片、落盘 |
 | `AppDatabase` / `RowShape` / `TableDdl` / `DirtyFlags` / `StateFiles` | 19 张表的 DDL、行映射、脏域、JSON 降级存档 |
-| `PhonemeData` | 48 音标定义（符号/美式写法/例词/配色/音频映射）+ IPA 分词；分组按 julebu 48 表排 11 组（ADR 0012） |
+| `PhonemeData` | 48 音标定义（符号/美式写法/例词/配色/音频映射）+ IPA 分词；分组按 julebu 48 表排 10 组，卷舌 ɚ 归入短元音（ADR 0013） |
 | `DictRow` / `SeedData` / `WordAudioFiles` / `MessageCenter` | 词典行签名、兜底词库、单词录音清单、消息纯函数 |
 
 ### 2.3 `view/`（29 个）
@@ -90,7 +90,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `library_01.json` … `library_09.json` | 单元 + 拼写清单；单级 > 1200 词才切分，切完每库 700–1200 词 | `LibraryStore.ets:119-137` |
 | `meaning_review.json` | 机翻英文释义待润色清单（238 条 `{word, reason}`）；首次启动并入「词条规范」，标「机翻待润色」 | `DictionaryStore.ets:seedMeaningReview` |
 | `phoneme_index.json` | 音标 → 例词索引（38 KB，version 2）：英式 ∪ 美式双来源候选，48 个音标都有词 | `AppStore.ets:216-235`、`PhonemeIndex.parsePhonemeIndexAsset` |
-| `audio/phoneme-*.mp3` | 48 个音标示范录音（47 段 symboldb + `ɚ` 一段 pronounceonline，时长 0.8–2.9 s） | `PhonemeData.phonemeAudioFile` |
+| `audio/phoneme-*.aac` | 48 个音标示范录音（47 段 julebu 静态单音 + `ɚ` 一段原 mp3） | `PhonemeData.phonemeAudioFile` |
 | `words/*.mp3` + `audio-words.json` | 单词真人录音清单 | `WordAudioFiles.ets` |
 | `wordart/*.png` | 289 张单词简笔画 | `common/WordArt.ets` |
 
