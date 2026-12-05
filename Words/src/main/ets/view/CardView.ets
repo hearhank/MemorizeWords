@@ -199,7 +199,8 @@ export struct CardView {
     if (word.length === 0) {
       return;
     }
-    AudioFacade.speak(word);
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, word,
+      this.store.settings().ipaAccent);
   }
 
   private resetLookup(): void {
@@ -476,7 +477,8 @@ export struct CardView {
 
   private listenWord(): void {
     const entry = this.entry();
-    AudioFacade.speakUser(entry ? entry.word : this.cardKey);
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
+      entry ? entry.word : this.cardKey, this.store.settings().ipaAccent, true);
   }
 
   // 示例单词：按选中的常见拼写过滤，最多 4 个
@@ -1075,7 +1077,8 @@ export struct CardView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
-        onTap: () => AudioFacade.speakUser(example.word)
+        onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
+          example.word, this.store.settings().ipaAccent, true)
       })
     }
     .width('100%')

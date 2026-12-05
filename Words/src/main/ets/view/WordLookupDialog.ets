@@ -1,10 +1,12 @@
 import { AppStore } from '../data/AppStore';
 import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
 import { LookupService } from '../service/LookupService';
+import { AudioFacade } from '../service/AudioFacade';
 import { findEntry } from '../logic/Scheduler';
 import { DictEntry } from '../model/Models';
 import { AppButton, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
+import { common } from '@kit.AbilityKit';
 
 // 用户词库管理里的在线查词弹窗：查询后回填，确认后写入词典
 @CustomDialog
@@ -33,6 +35,10 @@ export struct WordLookupDialog {
   @State formMeaning: string = '';
   @State formMeaningCn: string = '';
   @State formExample: string = '';
+  // 真人发音：试听 / 保存到本机，替代读不准的 TTS
+  @StorageProp('audioBusy') audioBusy: boolean = false;
+  @State savingAudio: boolean = false;
+  @State audioSaved: boolean = false;
 
   aboutToAppear(): void {
     if (this.initialWord.length > 0) {
@@ -47,6 +53,7 @@ export struct WordLookupDialog {
       this.fillFromExisting(this.initialWord);
     }
     this.refreshExisting(this.formWord.length > 0 ? this.formWord : this.query);
+    this.refreshAudioSaved();
   }
 
   private fillFromExisting(word: string): void {
@@ -65,6 +72,41 @@ export struct WordLookupDialog {
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
+  }
+
+  private context(): common.Context {
+    return this.getUIContext().getHostContext() as common.Context;
+  }
+
+  private accent(): string {
+    return this.store.settings().ipaAccent;
+  }
+
+  // 试听：有道在线发音，不落盘
+  private previewAudio(): void {
+    const word = this.targetWord();
+    if (word.length > 0 && !this.audioBusy) {
+      AudioFacade.previewWord(word, this.accent());
+    }
+  }
+
+  private refreshAudioSaved(): void {
+    const word = this.targetWord();
+    this.audioSaved = word.length > 0 && AudioFacade.hasWordRecording(this.context(), word);
+  }
+
+  private async saveAudio(): Promise<void> {
+    const word = this.targetWord();
+    if (word.length === 0 || this.savingAudio) {
+      return;
+    }
+    this.savingAudio = true;
+    const ok = await AudioFacade.downloadWord(this.context(), word, this.accent());
+    this.savingAudio = false;
+    this.refreshAudioSaved();
+    this.onToast(ok
+      ? this.t('Recording saved. This word will play the recording.', '发音已保存，以后这个单词播放录音。')
+      : this.t('Download failed. Check your network.', '下载失败，请检查网络。'));
   }
 
   // 当前准备保存的词：优先用表单里的词，还没查询时用输入框内容
@@ -215,6 +257,7 @@ export struct WordLookupDialog {
           .onChange((value: string) => {
             this.query = value;
             this.refreshExisting(value);
+            this.refreshAudioSaved();
           })
         Text(this.busy ? this.t('Looking up…', '查询中…') : this.t('Look up', '查询'))
           .fontSize(12)
@@ -233,6 +276,33 @@ export struct WordLookupDialog {
           .fontSize(11)
           .fontColor(Palette.danger)
           .width('100%')
+      }
+
+      if (this.targetWord().length > 0) {
+        Row({ space: 8 }) {
+          Text(this.t('Preview', '试听'))
+            .fontSize(12)
+            .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(8)
+            .onClick(() => this.previewAudio())
+          Text(this.audioSaved
+            ? this.t('Recording saved', '已有录音')
+            : (this.savingAudio ? this.t('Saving…', '保存中…') : this.t('Save recording', '保存发音')))
+            .fontSize(12)
+            .fontColor(this.audioSaved || this.savingAudio ? Palette.sub : Palette.primary)
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(8)
+            .onClick(() => {
+              if (!this.audioSaved && !this.savingAudio) {
+                this.saveAudio();
+              }
+            })
+          Blank()
+        }
+        .width('100%')
       }
 
       if (this.found) {

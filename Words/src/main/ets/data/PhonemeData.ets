@@ -316,33 +316,33 @@ interface PhonemeAudioItem {
 }
 
 // 音标录音整套取自 julebu.co 的 /audio/phonemes/（ADTS AAC），
-// 文件按网页音标表顺序编号 phoneme-01 … phoneme-48。
-// 例外：`ɚ` 是美式卷舌音，那套里没有（网页把它当 ə），保留原录音 phoneme-12.mp3。
+// 文件名为「序号-音标符号」（phoneme-01-iː.aac），既能排序又一眼看出是哪个音。
+// 例外：`ɚ` 是美式卷舌音，那套里没有（网页把它当 ə），保留原录音 phoneme-12-ɚ.mp3。
 const PHONEME_AUDIO: PhonemeAudioItem[] = [
-  { symbol: 'iː', file: 'audio/phoneme-01.aac' }, { symbol: 'ɜː', file: 'audio/phoneme-02.aac' },
-  { symbol: 'ɑː', file: 'audio/phoneme-03.aac' }, { symbol: 'ɔː', file: 'audio/phoneme-04.aac' },
-  { symbol: 'uː', file: 'audio/phoneme-05.aac' }, { symbol: 'ɪ', file: 'audio/phoneme-06.aac' },
-  { symbol: 'e', file: 'audio/phoneme-07.aac' }, { symbol: 'æ', file: 'audio/phoneme-08.aac' },
-  { symbol: 'ə', file: 'audio/phoneme-09.aac' }, { symbol: 'ʌ', file: 'audio/phoneme-10.aac' },
-  { symbol: 'ʊ', file: 'audio/phoneme-11.aac' }, { symbol: 'ɚ', file: 'audio/phoneme-12.mp3' },
-  { symbol: 'eɪ', file: 'audio/phoneme-13.aac' }, { symbol: 'aɪ', file: 'audio/phoneme-14.aac' },
-  { symbol: 'ɔɪ', file: 'audio/phoneme-15.aac' }, { symbol: 'əʊ', file: 'audio/phoneme-16.aac' },
-  { symbol: 'aʊ', file: 'audio/phoneme-17.aac' }, { symbol: 'ɪə', file: 'audio/phoneme-18.aac' },
-  { symbol: 'eə', file: 'audio/phoneme-19.aac' }, { symbol: 'ʊə', file: 'audio/phoneme-20.aac' },
-  { symbol: 'p', file: 'audio/phoneme-21.aac' }, { symbol: 'b', file: 'audio/phoneme-22.aac' },
-  { symbol: 't', file: 'audio/phoneme-23.aac' }, { symbol: 'd', file: 'audio/phoneme-24.aac' },
-  { symbol: 'k', file: 'audio/phoneme-25.aac' }, { symbol: 'ɡ', file: 'audio/phoneme-26.aac' },
-  { symbol: 'f', file: 'audio/phoneme-27.aac' }, { symbol: 'v', file: 'audio/phoneme-28.aac' },
-  { symbol: 'θ', file: 'audio/phoneme-29.aac' }, { symbol: 'ð', file: 'audio/phoneme-30.aac' },
-  { symbol: 's', file: 'audio/phoneme-31.aac' }, { symbol: 'z', file: 'audio/phoneme-32.aac' },
-  { symbol: 'ʃ', file: 'audio/phoneme-33.aac' }, { symbol: 'ʒ', file: 'audio/phoneme-34.aac' },
-  { symbol: 'h', file: 'audio/phoneme-35.aac' }, { symbol: 'r', file: 'audio/phoneme-36.aac' },
-  { symbol: 'tʃ', file: 'audio/phoneme-37.aac' }, { symbol: 'dʒ', file: 'audio/phoneme-38.aac' },
-  { symbol: 'tr', file: 'audio/phoneme-39.aac' }, { symbol: 'dr', file: 'audio/phoneme-40.aac' },
-  { symbol: 'ts', file: 'audio/phoneme-41.aac' }, { symbol: 'dz', file: 'audio/phoneme-42.aac' },
-  { symbol: 'm', file: 'audio/phoneme-43.aac' }, { symbol: 'n', file: 'audio/phoneme-44.aac' },
-  { symbol: 'ŋ', file: 'audio/phoneme-45.aac' }, { symbol: 'l', file: 'audio/phoneme-46.aac' },
-  { symbol: 'j', file: 'audio/phoneme-47.aac' }, { symbol: 'w', file: 'audio/phoneme-48.aac' }
+  { symbol: 'iː', file: 'audio/phoneme-01-iː.aac' }, { symbol: 'ɜː', file: 'audio/phoneme-02-ɜː.aac' },
+  { symbol: 'ɑː', file: 'audio/phoneme-03-ɑː.aac' }, { symbol: 'ɔː', file: 'audio/phoneme-04-ɔː.aac' },
+  { symbol: 'uː', file: 'audio/phoneme-05-uː.aac' }, { symbol: 'ɪ', file: 'audio/phoneme-06-ɪ.aac' },
+  { symbol: 'e', file: 'audio/phoneme-07-e.aac' }, { symbol: 'æ', file: 'audio/phoneme-08-æ.aac' },
+  { symbol: 'ə', file: 'audio/phoneme-09-ə.aac' }, { symbol: 'ʌ', file: 'audio/phoneme-10-ʌ.aac' },
+  { symbol: 'ʊ', file: 'audio/phoneme-11-ʊ.aac' }, { symbol: 'ɚ', file: 'audio/phoneme-12-ɚ.mp3' },
+  { symbol: 'eɪ', file: 'audio/phoneme-13-eɪ.aac' }, { symbol: 'aɪ', file: 'audio/phoneme-14-aɪ.aac' },
+  { symbol: 'ɔɪ', file: 'audio/phoneme-15-ɔɪ.aac' }, { symbol: 'əʊ', file: 'audio/phoneme-16-əʊ.aac' },
+  { symbol: 'aʊ', file: 'audio/phoneme-17-aʊ.aac' }, { symbol: 'ɪə', file: 'audio/phoneme-18-ɪə.aac' },
+  { symbol: 'eə', file: 'audio/phoneme-19-eə.aac' }, { symbol: 'ʊə', file: 'audio/phoneme-20-ʊə.aac' },
+  { symbol: 'p', file: 'audio/phoneme-21-p.aac' }, { symbol: 'b', file: 'audio/phoneme-22-b.aac' },
+  { symbol: 't', file: 'audio/phoneme-23-t.aac' }, { symbol: 'd', file: 'audio/phoneme-24-d.aac' },
+  { symbol: 'k', file: 'audio/phoneme-25-k.aac' }, { symbol: 'ɡ', file: 'audio/phoneme-26-ɡ.aac' },
+  { symbol: 'f', file: 'audio/phoneme-27-f.aac' }, { symbol: 'v', file: 'audio/phoneme-28-v.aac' },
+  { symbol: 'θ', file: 'audio/phoneme-29-θ.aac' }, { symbol: 'ð', file: 'audio/phoneme-30-ð.aac' },
+  { symbol: 's', file: 'audio/phoneme-31-s.aac' }, { symbol: 'z', file: 'audio/phoneme-32-z.aac' },
+  { symbol: 'ʃ', file: 'audio/phoneme-33-ʃ.aac' }, { symbol: 'ʒ', file: 'audio/phoneme-34-ʒ.aac' },
+  { symbol: 'h', file: 'audio/phoneme-35-h.aac' }, { symbol: 'r', file: 'audio/phoneme-36-r.aac' },
+  { symbol: 'tʃ', file: 'audio/phoneme-37-tʃ.aac' }, { symbol: 'dʒ', file: 'audio/phoneme-38-dʒ.aac' },
+  { symbol: 'tr', file: 'audio/phoneme-39-tr.aac' }, { symbol: 'dr', file: 'audio/phoneme-40-dr.aac' },
+  { symbol: 'ts', file: 'audio/phoneme-41-ts.aac' }, { symbol: 'dz', file: 'audio/phoneme-42-dz.aac' },
+  { symbol: 'm', file: 'audio/phoneme-43-m.aac' }, { symbol: 'n', file: 'audio/phoneme-44-n.aac' },
+  { symbol: 'ŋ', file: 'audio/phoneme-45-ŋ.aac' }, { symbol: 'l', file: 'audio/phoneme-46-l.aac' },
+  { symbol: 'j', file: 'audio/phoneme-47-j.aac' }, { symbol: 'w', file: 'audio/phoneme-48-w.aac' }
 ];
 
 export function phonemeAudioFile(symbol: string): string {

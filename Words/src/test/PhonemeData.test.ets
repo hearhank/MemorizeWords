@@ -400,26 +400,26 @@ export default function phonemeTest() {
 
   describe('phonemeAudio', () => {
     it('maps_symbols_to_audio_files', 0, () => {
-      expect(phonemeAudioFile('iː')).assertEqual('audio/phoneme-01.aac');
-      expect(phonemeAudioFile('ɪ')).assertEqual('audio/phoneme-06.aac');
-      expect(phonemeAudioFile('ɔː')).assertEqual('audio/phoneme-04.aac');
-      expect(phonemeAudioFile('əʊ')).assertEqual('audio/phoneme-16.aac');
-      expect(phonemeAudioFile('eə')).assertEqual('audio/phoneme-19.aac');
-      expect(phonemeAudioFile('ʊə')).assertEqual('audio/phoneme-20.aac');
-      expect(phonemeAudioFile('ə')).assertEqual('audio/phoneme-09.aac');
-      expect(phonemeAudioFile('ɡ')).assertEqual('audio/phoneme-26.aac');
-      expect(phonemeAudioFile('dʒ')).assertEqual('audio/phoneme-38.aac');
-      expect(phonemeAudioFile('j')).assertEqual('audio/phoneme-47.aac');
-      expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-34.aac');
+      expect(phonemeAudioFile('iː')).assertEqual('audio/phoneme-01-iː.aac');
+      expect(phonemeAudioFile('ɪ')).assertEqual('audio/phoneme-06-ɪ.aac');
+      expect(phonemeAudioFile('ɔː')).assertEqual('audio/phoneme-04-ɔː.aac');
+      expect(phonemeAudioFile('əʊ')).assertEqual('audio/phoneme-16-əʊ.aac');
+      expect(phonemeAudioFile('eə')).assertEqual('audio/phoneme-19-eə.aac');
+      expect(phonemeAudioFile('ʊə')).assertEqual('audio/phoneme-20-ʊə.aac');
+      expect(phonemeAudioFile('ə')).assertEqual('audio/phoneme-09-ə.aac');
+      expect(phonemeAudioFile('ɡ')).assertEqual('audio/phoneme-26-ɡ.aac');
+      expect(phonemeAudioFile('dʒ')).assertEqual('audio/phoneme-38-dʒ.aac');
+      expect(phonemeAudioFile('j')).assertEqual('audio/phoneme-47-j.aac');
+      expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-34-ʒ.aac');
       // ɚ 是美式专用音，julebu 那套没有，保留原 mp3
-      expect(phonemeAudioFile('ɚ')).assertEqual('audio/phoneme-12.mp3');
+      expect(phonemeAudioFile('ɚ')).assertEqual('audio/phoneme-12-ɚ.mp3');
     });
 
     it('affricates_have_their_own_clip', 0, () => {
-      expect(phonemeAudioFile('tr')).assertEqual('audio/phoneme-39.aac');
-      expect(phonemeAudioFile('dr')).assertEqual('audio/phoneme-40.aac');
-      expect(phonemeAudioFile('ts')).assertEqual('audio/phoneme-41.aac');
-      expect(phonemeAudioFile('dz')).assertEqual('audio/phoneme-42.aac');
+      expect(phonemeAudioFile('tr')).assertEqual('audio/phoneme-39-tr.aac');
+      expect(phonemeAudioFile('dr')).assertEqual('audio/phoneme-40-dr.aac');
+      expect(phonemeAudioFile('ts')).assertEqual('audio/phoneme-41-ts.aac');
+      expect(phonemeAudioFile('dz')).assertEqual('audio/phoneme-42-dz.aac');
     });
 
     it('covers_every_sound_with_audio', 0, () => {

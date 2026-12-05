@@ -38,7 +38,7 @@
 页面播放器把音标归一成文件名后取 `<base>/<name>.aac`，实际地址是
 `https://julebu.co/audio/phonemes/<name>.aac`（ADTS AAC，FFmpeg 编码，6–23 KB）。
 
-- 按网页顺序重编号 `phoneme-01 … phoneme-48`，扩展名随内容改成 `.aac`
+- 按网页顺序重编号并带上音标符号（`phoneme-01-iː.aac` … `phoneme-48-w.aac`），扩展名随内容改成 `.aac`
 - 页面自带的三个别名必须照抄：`ɔɪ → ɒɪ.aac`、`ɡ → g.aac`、`ɚ → ə.aac`
 - `ɚ` 不采用页面的别名（那等于把 `ɚ` 读成 `ə`），保留原有 `phoneme-12.mp3`
 - 旧的 `phoneme-*.mp3` 全部删除，`PHONEME_CLIP_EXTRA` 那四个特例一并去掉，

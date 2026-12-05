@@ -2,6 +2,9 @@ import { common } from '@kit.AbilityKit';
 import { TtsService } from './TtsService';
 import { PhonemeAudio } from './PhonemeAudio';
 import { VoicePlayer } from './VoicePlayer';
+import { WordAudioPlayer } from './WordAudioPlayer';
+import { downloadLocalAudio, hasLocalAudio, localAudioPath, youdaoAudioUrl } from './WordAudioCache';
+import { wordAudioFile } from '../data/WordAudioFiles';
 import { TtsVoice } from '../logic/VoiceOrder';
 
 // 视图层唯一的发声入口：视图不再直接 import TtsService / PhonemeAudio。
@@ -25,6 +28,44 @@ export class AudioFacade {
       return false;
     }
     return TtsService.get().speak(text);
+  }
+
+  // 单词发声：已下载的真人录音 > 随包录音 > 系统 TTS
+  // 系统 TTS 对个别词的读音不准（如 now → no），下载一次后就用录音代替
+  static playWord(context: common.Context, word: string, accent: string, force: boolean = false): string {
+    const trimmed = word.trim();
+    if (trimmed.length === 0) {
+      return 'none';
+    }
+    if (hasLocalAudio(context, trimmed)) {
+      WordAudioPlayer.get().playFile(localAudioPath(context, trimmed));
+      return 'local';
+    }
+    const raw = wordAudioFile(context, trimmed, accent);
+    if (raw.length > 0) {
+      AudioFacade.playRawFile(context, raw);
+      return 'raw';
+    }
+    if (force) {
+      TtsService.get().speak(trimmed, true);
+    } else {
+      TtsService.get().speak(trimmed);
+    }
+    return 'tts';
+  }
+
+  // 在线查词里的「试听」：直接流式播有道发音，不落盘
+  static previewWord(word: string, accent: string): void {
+    WordAudioPlayer.get().playUrl(youdaoAudioUrl(word, accent));
+  }
+
+  // 下载真人发音到本机，之后这个单词优先用它
+  static downloadWord(context: common.Context, word: string, accent: string): Promise<boolean> {
+    return downloadLocalAudio(context, word, accent);
+  }
+
+  static hasWordRecording(context: common.Context, word: string): boolean {
+    return hasLocalAudio(context, word);
   }
 
   // 用户主动点播放：跳过 30 秒冷却，立即重新创建一次引擎
@@ -58,6 +99,7 @@ export class AudioFacade {
   static stopAll(): void {
     TtsService.get().stopAll();
     PhonemeAudio.get().stop();
+    WordAudioPlayer.get().stop();
     VoicePlayer.get().stop();
   }
 

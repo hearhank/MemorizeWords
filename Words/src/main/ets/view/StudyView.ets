@@ -260,11 +260,8 @@ export struct StudyView {
     }
     this.lastSpokenKey = key;
     if (this.isWordCard) {
-      if (force) {
-        AudioFacade.speakUser(this.cardWord);
-      } else {
-        AudioFacade.speak(this.cardWord);
-      }
+      AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, this.cardWord,
+        this.store.settings().ipaAccent, force);
       return;
     }
     if (canPlayPhoneme(this.cardKey)) {
