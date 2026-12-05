@@ -1,6 +1,6 @@
-// 以 ECDICT 为基础生成考纲词库（高中及以前）：
-//   rawfile/pep_dictionary.json      内置词典，只保留 tag 含 zk/gk 的词条
-//   dictionary_cleanup/ipa_review.csv 音标待规范清单（人工修订用）
+// 以 ECDICT 为基础生成考纲词库（初中 / 高中 / 四级 / 六级 + 常用短语）：
+//   rawfile/pep_dictionary.json      内置词典：四类考纲词条 + 柯林斯星级 ≥ 1 的常用短语
+//   dictionary_cleanup/ipa_review.csv 音标待规范清单（人工修订用；短语不参与）
 //
 // 按音标取词不在这里做静态索引：运行时 `PhonemeIndex.wordsForSymbol(state.dictionary, …)`
 // 用的就是合并后的有效词典（含用户修改副本与自建词），比构建期快照更准且自动对齐。
@@ -16,6 +16,8 @@ import path from 'node:path';
 const RAWFILE = 'Words/src/main/resources/rawfile';
 const DICT_PATH = path.join(RAWFILE, 'pep_dictionary.json');
 const REVIEW_PATH = 'dictionary_cleanup/ipa_review.csv';
+const MEANING_REVIEW_PATH = 'dictionary_cleanup/meaning_review.csv';
+const EN_CACHE_PATH = 'dictionary_cleanup/zh_en_cache.json';
 const CMU_PATH = 'dictionary_cleanup/cmudict.dict';
 
 const csvPath = process.argv.slice(2).find((a) => !a.startsWith('--'));
@@ -295,19 +297,34 @@ const cmu = loadCmudict(CMU_PATH);
 const entries = [];
 const seen = new Set();
 let duplicate = 0;
+// 只导这四类考纲词；考研/托福/雅思/GRE 不进系统词典
+const LEVEL_ORDER = ['zk', 'gk', 'cet4', 'cet6'];
+const LEVEL_SET = new Set(LEVEL_ORDER);
 
 for (let r = 1; r < rows.length; r++) {
   const cells = rows[r];
   if (cells.length < header.length) continue;
   const word = (cells[col('word')] || '').trim();
   if (word.length === 0) continue;
-  const tags = (cells[col('tag')] || '').trim().split(/\s+/).filter(Boolean);
-  const isZk = tags.includes('zk');
-  const isGk = tags.includes('gk');
-  if (!isZk && !isGk) continue;
   const key = word.toLowerCase();
   if (seen.has(key)) {
     duplicate += 1;
+    continue;
+  }
+  const tags = (cells[col('tag')] || '').trim().split(/\s+/).filter(Boolean);
+  const kept = tags.filter((t) => LEVEL_SET.has(t));
+  const translation = (cells[col('translation')] || '').trim();
+  const definition = (cells[col('definition')] || '').trim();
+  const collins = (cells[col('collins')] || '').trim();
+  let level = '';
+  if (kept.length > 0) {
+    // 同时属于多个级别时归入最低的一级，避免一个词跨库重复
+    level = LEVEL_ORDER.find((t) => kept.includes(t));
+  } else if (/\s/.test(word)) {
+    // 短语没有考纲标签，也没有词频，只能用柯林斯星级判「常用」
+    if (intOf(collins) < 1 || translation.length === 0) continue;
+    level = 'phrase';
+  } else {
     continue;
   }
   seen.add(key);
@@ -316,8 +333,6 @@ for (let r = 1; r < rows.length; r++) {
   const ipa = phoneticRaw.length > 0 ? `/${ecdictNote(firstReading(phoneticRaw))}/` : '';
   const usTokens = cmu.get(key);
   const ipaUs = usTokens === undefined ? '' : `/${arpabetToIpa(usTokens)}/`;
-  const translation = (cells[col('translation')] || '').trim();
-  const definition = (cells[col('definition')] || '').trim();
 
   entries.push({
     word,
@@ -325,12 +340,12 @@ for (let r = 1; r < rows.length; r++) {
     ipaUs,
     phoneticRaw,
     pos: posOf(translation),
-    level: isZk && isGk ? 'zk+gk' : isZk ? 'zk' : 'gk',
-    tags: tags.filter((t) => t === 'zk' || t === 'gk'),
+    level,
+    tags: kept,
     meaningCn: oneLine(translation),
     meaning: oneLine(definition),
     exchange: (cells[col('exchange')] || '').trim(),
-    collins: (cells[col('collins')] || '').trim(),
+    collins,
     oxford: (cells[col('oxford')] || '').trim(),
     bnc: intOf(cells[col('bnc')]),
     frq: intOf(cells[col('frq')]),
@@ -339,12 +354,82 @@ for (let r = 1; r < rows.length; r++) {
   });
 }
 
-if (entries.length === 0) fail('没有筛到任何 zk/gk 词条');
+if (entries.length === 0) fail('没有筛到任何考纲词条');
 entries.sort((a, b) => (a.word.toLowerCase() < b.word.toLowerCase() ? -1 : 1));
+
+// ── 短语音标：短语自身没有 phonetic 字段，用组成词的音标拼接 ──────
+const wordIpa = new Map();
+for (const e of entries) {
+  if (e.level !== 'phrase' && e.ipa.length > 0) {
+    wordIpa.set(e.word.toLowerCase(), e);
+  }
+}
+let composedPhraseIpa = 0;
+for (const e of entries) {
+  if (e.level !== 'phrase') continue;
+  const parts = e.word.toLowerCase().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) continue;
+  const uk = [];
+  const us = [];
+  let ok = true;
+  let okUs = true;
+  for (const part of parts) {
+    const comp = wordIpa.get(part);
+    if (comp === undefined) {
+      ok = false;
+      break;
+    }
+    uk.push(comp.ipa.replace(/\//g, ''));
+    if (comp.ipaUs.length > 0) {
+      us.push(comp.ipaUs.replace(/\//g, ''));
+    } else {
+      okUs = false;
+    }
+  }
+  if (!ok) continue;
+  e.ipa = `/${uk.join('')}/`;
+  e.phoneticRaw = e.ipa;
+  if (okUs) e.ipaUs = `/${us.join('')}/`;
+  composedPhraseIpa += 1;
+}
+
+// 只有中文释义的词条：用抓好的机器翻译补英文（抓取见 fetch-english-meanings.mjs，
+// 构建时不联网；短语普遍只有中文释义，缺了卡片就是 N/A）
+const enCache = fs.existsSync(EN_CACHE_PATH)
+  ? JSON.parse(fs.readFileSync(EN_CACHE_PATH, 'utf8'))
+  : {};
+let filledEnglish = 0;
+const translated = new Set();
+for (const e of entries) {
+  if (e.meaning.length > 0) continue;
+  const cached = enCache[e.word];
+  if (cached === undefined || typeof cached.en !== 'string' || cached.en.length === 0) continue;
+  e.meaning = oneLine(cached.en);
+  translated.add(e.word);
+  filledEnglish += 1;
+}
+
+// 机翻质量不可控：把可疑结果写成清单，后续在「词条规范」里人工润色
+function meaningIssues(entry) {
+  const en = entry.meaning.trim();
+  const reasons = [];
+  if (/[\u4e00-\u9fff]/.test(en)) reasons.push('cjk');
+  const plain = (text) => text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const flat = plain(en);
+  const target = plain(entry.word);
+  if (flat.length === 0) reasons.push('empty');
+  if (flat.length > 0 && flat === target) reasons.push('echo');
+  if (/\b(you|your|yours|we|our|us)\b/i.test(en)) reasons.push('pronoun');
+  if (target.includes(' ') && flat.split(' ').filter(Boolean).length < 2) reasons.push('too-short');
+  if (en.length > 100) reasons.push('too-long');
+  return reasons;
+}
 
 // ── 待规范清单 ──────────────────────────────────────────────────
 const review = [];
 for (const e of entries) {
+  // 短语没有自带音标，拼不出来的不该进待规范清单
+  if (e.level === 'phrase') continue;
   const reasons = [];
   if (e.phoneticRaw.length === 0) reasons.push('no-phonetic');
   else {
@@ -376,15 +461,37 @@ for (const item of review) {
 }
 fs.writeFileSync(REVIEW_PATH, reviewLines.join('\n') + '\n', 'utf8');
 
+// ── 机翻英文释义待润色清单 ────────────────────────────────
+const meaningReview = [];
+for (const e of entries) {
+  if (!translated.has(e.word)) continue;
+  const issues = meaningIssues(e);
+  if (issues.length > 0) meaningReview.push({ entry: e, reasons: issues });
+}
+fs.mkdirSync(path.dirname(MEANING_REVIEW_PATH), { recursive: true });
+const meaningLines = ['word,level,meaningEn,meaningCn,reason'];
+for (const item of meaningReview) {
+  meaningLines.push([
+    item.entry.word,
+    item.entry.level,
+    item.entry.meaning,
+    item.entry.meaningCn,
+    item.reasons.join(';')
+  ].map(csvCell).join(','));
+}
+fs.writeFileSync(MEANING_REVIEW_PATH, meaningLines.join('\n') + '\n', 'utf8');
+
 // ── 词典 ────────────────────────────────────────────────────────
 fs.writeFileSync(DICT_PATH, JSON.stringify(entries, null, 1) + '\n', 'utf8');
 
 const bytes = fs.statSync(DICT_PATH).size;
-const counts = { zk: 0, gk: 0, both: 0, noIpa: 0, noUs: 0, noPos: 0 };
+const counts = { zk: 0, gk: 0, cet4: 0, cet6: 0, phrase: 0, noIpa: 0, noUs: 0, noPos: 0 };
 for (const e of entries) {
-  if (e.level === 'zk+gk') counts.both += 1;
-  else if (e.level === 'zk') counts.zk += 1;
-  else counts.gk += 1;
+  if (e.level === 'zk') counts.zk += 1;
+  else if (e.level === 'gk') counts.gk += 1;
+  else if (e.level === 'cet4') counts.cet4 += 1;
+  else if (e.level === 'cet6') counts.cet6 += 1;
+  else counts.phrase += 1;
   if (e.ipa.length === 0) counts.noIpa += 1;
   if (e.ipaUs.length === 0) counts.noUs += 1;
   if (e.pos.length === 0) counts.noPos += 1;
@@ -401,9 +508,14 @@ console.log(JSON.stringify({
   csv: path.basename(csvPath),
   entries: entries.length,
   duplicateSkipped: duplicate,
-  zkOnly: counts.zk,
-  gkOnly: counts.gk,
-  zkAndGk: counts.both,
+  zk: counts.zk,
+  gk: counts.gk,
+  cet4: counts.cet4,
+  cet6: counts.cet6,
+  phrase: counts.phrase,
+  phraseWithIpa: composedPhraseIpa,
+  translatedEnglish: filledEnglish,
+  meaningReviewRows: meaningReview.length,
   noPhonetic: counts.noIpa,
   noUs: counts.noUs,
   noPos: counts.noPos,

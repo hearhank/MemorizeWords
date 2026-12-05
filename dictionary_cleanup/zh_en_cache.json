@@ -1,0 +1,3897 @@
+{
+ "A level": {
+  "en": "UK GCE A-Level Standard",
+  "at": 1796452716473,
+  "error": ""
+ },
+ "Alzheimer's Disease": {
+  "en": "Presenile dementia; Alzheimer's disease",
+  "at": 1796452748068,
+  "error": ""
+ },
+ "American football": {
+  "en": "American football, rugby",
+  "at": 1796452750028,
+  "error": ""
+ },
+ "CD player": {
+  "en": "Compact disc player",
+  "at": 1796452884876,
+  "error": ""
+ },
+ "Chief Constable": {
+  "en": "(UK) Chief Constable",
+  "at": 1796452897677,
+  "error": ""
+ },
+ "Christmas Eve": {
+  "en": "Christmas Eve",
+  "at": 1796452906364,
+  "error": ""
+ },
+ "Christmas card": {
+  "en": "Christmas Card",
+  "at": 1796452904650,
+  "error": ""
+ },
+ "Christmas tree": {
+  "en": "Christmas Tree",
+  "at": 1796452908087,
+  "error": ""
+ },
+ "Common Market": {
+  "en": "European Economic Community; (European) Common Market",
+  "at": 1796452942439,
+  "error": ""
+ },
+ "Conservative Party": {
+  "en": "The Conservative Party (Høyre)",
+  "at": 1796452963087,
+  "error": ""
+ },
+ "Crown Court": {
+  "en": "Crown Court; (UK) Crown Court",
+  "at": 1796452984369,
+  "error": ""
+ },
+ "Crown Prince": {
+  "en": "Crown Prince; Heir Apparent",
+  "at": 1796452986256,
+  "error": ""
+ },
+ "District Attorney": {
+  "en": "United States Attorney; District Attorney",
+  "at": 1796453034011,
+  "error": ""
+ },
+ "Downing Street": {
+  "en": "Downing Street (London street name); British Government; British Prime Minister",
+  "at": 1796453044167,
+  "error": ""
+ },
+ "Dr": {
+  "en": "Doctor; British money",
+  "at": 1796453045507,
+  "error": ""
+ },
+ "Field Marshal": {
+  "en": "Field Marshal",
+  "at": 1796453108350,
+  "error": ""
+ },
+ "Fleet Street": {
+  "en": "Fleet Street (home to several British newspaper offices); London's newspaper industry; London's press",
+  "at": 1796453133625,
+  "error": ""
+ },
+ "Foreign Office": {
+  "en": "Foreign Office (UK)",
+  "at": 1796453148973,
+  "error": ""
+ },
+ "Grand Prix": {
+  "en": "International Long-Distance Grand Prix",
+  "at": 1796453194575,
+  "error": ""
+ },
+ "Grand Slam": {
+  "en": "Grand slam; home run with bases loaded",
+  "at": 1796453196548,
+  "error": ""
+ },
+ "Great Britain": {
+  "en": "Great Britain",
+  "at": 1796453199117,
+  "error": ""
+ },
+ "Green Party": {
+  "en": "Green Party (government department for the environment)",
+  "at": 1796453200866,
+  "error": ""
+ },
+ "High Commission": {
+  "en": "Office or jurisdiction of a high commissioner; position of a special envoy; special envoy mission",
+  "at": 1796453244222,
+  "error": ""
+ },
+ "High Commissioner": {
+  "en": "Senior Officer",
+  "at": 1796453245310,
+  "error": ""
+ },
+ "Home Counties": {
+  "en": "(English) Counties surrounding London",
+  "at": 1796453270372,
+  "error": ""
+ },
+ "Home Secretary": {
+  "en": "Home Secretary (UK)",
+  "at": 1796453275068,
+  "error": ""
+ },
+ "House of Commons": {
+  "en": "(UK, Canada) House of Commons",
+  "at": 1796453285693,
+  "error": ""
+ },
+ "House of Lords": {
+  "en": "House of Lords (of the British Parliament)",
+  "at": 1796453288992,
+  "error": ""
+ },
+ "House of Representatives": {
+  "en": "House of Representatives",
+  "at": 1796453291128,
+  "error": ""
+ },
+ "Houses of Parliament": {
+  "en": "The Houses of Parliament in the United Kingdom",
+  "at": 1796453292655,
+  "error": ""
+ },
+ "Ice Age": {
+  "en": "Ice Age",
+  "at": 1796453311327,
+  "error": ""
+ },
+ "Inland Revenue": {
+  "en": "Domestic revenue; Tax Office; Tax revenue",
+  "at": 1796453331980,
+  "error": ""
+ },
+ "Iron Curtain": {
+  "en": "Iron Curtain; (an invisible barrier that blocks information and the exchange of ideas)",
+  "at": 1796453346431,
+  "error": ""
+ },
+ "Lib Dem": {
+  "en": "Liberal Democrat Member (or supporter) of the Liberal Democrat Party",
+  "at": 1796453367558,
+  "error": ""
+ },
+ "Liberal Democrat": {
+  "en": "Liberal Democrat; Liberal Democratic Party (member)",
+  "at": 1796453369309,
+  "error": ""
+ },
+ "Liberal party": {
+  "en": "Liberal Party",
+  "at": 1796453370980,
+  "error": ""
+ },
+ "Member of Parliament": {
+  "en": "Member of Parliament, Member of the House of Commons; Member of the Lower House",
+  "at": 1796453452542,
+  "error": ""
+ },
+ "Mickey Mouse": {
+  "en": "Mickey Mouse",
+  "at": 1796453456076,
+  "error": ""
+ },
+ "Milky Way": {
+  "en": "the Milky Way",
+  "at": 1796453466270,
+  "error": ""
+ },
+ "National Health Service": {
+  "en": "National Healthcare Institutions",
+  "at": 1796453500991,
+  "error": ""
+ },
+ "National curriculum": {
+  "en": "National Curriculum",
+  "at": 1796453497362,
+  "error": ""
+ },
+ "Native American": {
+  "en": "Native American",
+  "at": 1796453506782,
+  "error": ""
+ },
+ "New World": {
+  "en": "New World (referring to the Western Hemisphere or North and South America and the islands nearby)",
+  "at": 1796453526981,
+  "error": ""
+ },
+ "New Year": {
+  "en": "Tahun Baru",
+  "at": 1796453528092,
+  "error": ""
+ },
+ "O level": {
+  "en": "Average level",
+  "at": 1796453544626,
+  "error": ""
+ },
+ "Old Testament": {
+  "en": "The Christian Old Testament",
+  "at": 1796453569992,
+  "error": ""
+ },
+ "Olympic Games": {
+  "en": "Olympic Games",
+  "at": 1796453573883,
+  "error": ""
+ },
+ "Open University": {
+  "en": "Development of university computer systems",
+  "at": 1796453580583,
+  "error": ""
+ },
+ "PO Box": {
+  "en": "Post Office Box",
+  "at": 1796453631302,
+  "error": ""
+ },
+ "Peace Corps": {
+  "en": "U.S. Peace Corps",
+  "at": 1796453610265,
+  "error": ""
+ },
+ "Red Cross": {
+  "en": "Red Cross",
+  "at": 1796453739718,
+  "error": ""
+ },
+ "Richter scale": {
+  "en": "Richter magnitude",
+  "at": 1796453753639,
+  "error": ""
+ },
+ "Roman Catholic": {
+  "en": "Catholic; of the Catholic Church; Roman Catholic",
+  "at": 1796453768292,
+  "error": ""
+ },
+ "Royal Highness": {
+  "en": "Titles used among British royals",
+  "at": 1796453775135,
+  "error": ""
+ },
+ "Santa Claus": {
+  "en": "Santa Claus",
+  "at": 1796453796037,
+  "error": ""
+ },
+ "Second World War": {
+  "en": "World War II",
+  "at": 1796453813722,
+  "error": ""
+ },
+ "Special Branch": {
+  "en": "Special Branch (of the British police force)",
+  "at": 1796453903428,
+  "error": ""
+ },
+ "Sunday school": {
+  "en": "Sunday School, Sunday School teachers and students",
+  "at": 1796453964540,
+  "error": ""
+ },
+ "Third World": {
+  "en": "third world",
+  "at": 1796454000205,
+  "error": ""
+ },
+ "Union Jack": {
+  "en": "British flag; British flag or coat of arms",
+  "at": 1796454038570,
+  "error": ""
+ },
+ "United Kingdom": {
+  "en": "United Kingdom; United Kingdom",
+  "at": 1796454043228,
+  "error": ""
+ },
+ "Upper House": {
+  "en": "House of Lords; Upper House",
+  "at": 1796454051317,
+  "error": ""
+ },
+ "White Paper": {
+  "en": "White paper",
+  "at": 1796454093579,
+  "error": ""
+ },
+ "Woman's Liberation": {
+  "en": "emancipation of women",
+  "at": 1796454100722,
+  "error": ""
+ },
+ "according to": {
+  "en": "According to; depending on; as stated by…",
+  "at": 1796452718218,
+  "error": ""
+ },
+ "acid rain": {
+  "en": "Acid Rain",
+  "at": 1796452719497,
+  "error": ""
+ },
+ "ad hoc": {
+  "en": "Especially; specific, specially established, temporary",
+  "at": 1796452721523,
+  "error": ""
+ },
+ "affirmative action": {
+  "en": "Affirmative action",
+  "at": 1796452724594,
+  "error": ""
+ },
+ "age group": {
+  "en": "People in the same age range",
+  "at": 1796452727435,
+  "error": ""
+ },
+ "age of consent": {
+  "en": "Age of consent (the minimum age at which a person can legally consent to marriage or sexual activity)",
+  "at": 1796452729530,
+  "error": ""
+ },
+ "ahead of": {
+  "en": "Before You",
+  "at": 1796452731695,
+  "error": ""
+ },
+ "air base": {
+  "en": "air base",
+  "at": 1796452733682,
+  "error": ""
+ },
+ "air force": {
+  "en": "Air Force, United States Air Corps",
+  "at": 1796452735853,
+  "error": ""
+ },
+ "air power": {
+  "en": "Air force strength",
+  "at": 1796452737452,
+  "error": ""
+ },
+ "air raid": {
+  "en": "air raid",
+  "at": 1796452739144,
+  "error": ""
+ },
+ "air strike": {
+  "en": "Air raid",
+  "at": 1796452740755,
+  "error": ""
+ },
+ "air traffic controller": {
+  "en": "Air Traffic Controller",
+  "at": 1796452742355,
+  "error": ""
+ },
+ "aircraft carrier": {
+  "en": "Aircraft carrier; Aircraft carrier",
+  "at": 1796452744390,
+  "error": ""
+ },
+ "all right": {
+  "en": "Good, smooth, fine, correct",
+  "at": 1796452746078,
+  "error": ""
+ },
+ "amino acid": {
+  "en": "Amino acid",
+  "at": 1796452751358,
+  "error": ""
+ },
+ "animal rights": {
+  "en": "Animal Rights",
+  "at": 1796452753934,
+  "error": ""
+ },
+ "answering machine": {
+  "en": "Answering machine, voice mail",
+  "at": 1796452755595,
+  "error": ""
+ },
+ "armed forces": {
+  "en": "Armed forces; armed forces; military; troops",
+  "at": 1796452757363,
+  "error": ""
+ },
+ "arms race": {
+  "en": "Armament Race",
+  "at": 1796452758950,
+  "error": ""
+ },
+ "art form": {
+  "en": "Art forms (especially literature, painting, music, folk songs, etc.)",
+  "at": 1796452760620,
+  "error": ""
+ },
+ "artificial intelligence": {
+  "en": "Ai",
+  "at": 1796452761901,
+  "error": ""
+ },
+ "asking price": {
+  "en": "Asking price",
+  "at": 1796452763490,
+  "error": ""
+ },
+ "assembly line": {
+  "en": "Assembly line",
+  "at": 1796452765076,
+  "error": ""
+ },
+ "attorney general": {
+  "en": "Attorney General",
+  "at": 1796452767661,
+  "error": ""
+ },
+ "au pair": {
+  "en": "Equal, reciprocal",
+  "at": 1796452769285,
+  "error": ""
+ },
+ "back room": {
+  "en": "Inner room, secret chamber",
+  "at": 1796452771201,
+  "error": ""
+ },
+ "bad debt": {
+  "en": "Bad debt; doubtful debt",
+  "at": 1796452773480,
+  "error": ""
+ },
+ "badly off": {
+  "en": "Poor, lacking",
+  "at": 1796452775316,
+  "error": ""
+ },
+ "balance of payment": {
+  "en": "Break-even",
+  "at": 1796452776817,
+  "error": ""
+ },
+ "balance of power": {
+  "en": "(International) balance of power; balance of forces",
+  "at": 1796452778433,
+  "error": ""
+ },
+ "balance sheet": {
+  "en": "Balance Sheet; Balance Sheet",
+  "at": 1796452781072,
+  "error": ""
+ },
+ "ball game": {
+  "en": "Ball sports; Baseball; Situation; Circumstance",
+  "at": 1796452782792,
+  "error": ""
+ },
+ "ballot box": {
+  "en": "Ballot box; Ballot box",
+  "at": 1796452784459,
+  "error": ""
+ },
+ "bank account": {
+  "en": "Bank deposits; Bank current accounts",
+  "at": 1796452786943,
+  "error": ""
+ },
+ "bank holiday": {
+  "en": "Public Holidays",
+  "at": 1796452789387,
+  "error": ""
+ },
+ "barbed wire": {
+  "en": "Barbed wire",
+  "at": 1796452791421,
+  "error": ""
+ },
+ "base rate": {
+  "en": "Base rate; basic rate; guaranteed wage",
+  "at": 1796452793310,
+  "error": ""
+ },
+ "basis point": {
+  "en": "Basis point (equal to 0.01%)",
+  "at": 1796452794869,
+  "error": ""
+ },
+ "beancurd": {
+  "en": "Tofu",
+  "at": 1796452796207,
+  "error": ""
+ },
+ "bed and breakfast": {
+  "en": "A type of budget hotel in Europe; bed and breakfast",
+  "at": 1796452798743,
+  "error": ""
+ },
+ "best man": {
+  "en": "Best Man",
+  "at": 1796452800313,
+  "error": ""
+ },
+ "best seller": {
+  "en": "Bestseller, bestselling author; bestselling product",
+  "at": 1796452802304,
+  "error": ""
+ },
+ "betting shop": {
+  "en": "betting shops.",
+  "at": 1796452804002,
+  "error": ""
+ },
+ "big business": {
+  "en": "(Especially one with significant influence) a large conglomerate, a big business empire",
+  "at": 1796452805783,
+  "error": ""
+ },
+ "big city": {
+  "en": "Metropolis; capital",
+  "at": 1796452807834,
+  "error": ""
+ },
+ "big deal": {
+  "en": "Celebrity, VIP, important person, big shot; something remarkable, something extremely important",
+  "at": 1796452809689,
+  "error": ""
+ },
+ "big fish": {
+  "en": "Refers to important people in the company",
+  "at": 1796452811928,
+  "error": ""
+ },
+ "big money": {
+  "en": "A large sum of money",
+  "at": 1796452813884,
+  "error": ""
+ },
+ "big name": {
+  "en": "Well-known person, well-known thing",
+  "at": 1796452816221,
+  "error": ""
+ },
+ "big time": {
+  "en": "First-rate; huge success; enjoyable time",
+  "at": 1796452817967,
+  "error": ""
+ },
+ "birth control": {
+  "en": "Birth control; contraception",
+  "at": 1796452819518,
+  "error": ""
+ },
+ "birth rate": {
+  "en": "Fertility",
+  "at": 1796452821148,
+  "error": ""
+ },
+ "black and white": {
+  "en": "Black and white on paper, black and white photos; monochrome",
+  "at": 1796452823091,
+  "error": ""
+ },
+ "black market": {
+  "en": "Black Markets",
+  "at": 1796452824779,
+  "error": ""
+ },
+ "black pepper": {
+  "en": "Black pepper",
+  "at": 1796452826844,
+  "error": ""
+ },
+ "black smith": {
+  "en": "Blacksmith",
+  "at": 1796452828260,
+  "error": ""
+ },
+ "blood pressure": {
+  "en": "Blood pressure; blood pressure",
+  "at": 1796452830431,
+  "error": ""
+ },
+ "blood test": {
+  "en": "Blood test; blood test",
+  "at": 1796452832947,
+  "error": ""
+ },
+ "blue chip": {
+  "en": "Blue-chip stocks (stable and valuable stocks), solid and reliable assets",
+  "at": 1796452834903,
+  "error": ""
+ },
+ "boarding school": {
+  "en": "Boarding school",
+  "at": 1796452837483,
+  "error": ""
+ },
+ "boat people": {
+  "en": "Boat people, refugees fleeing by boat",
+  "at": 1796452840236,
+  "error": ""
+ },
+ "body language": {
+  "en": "Body language, gestural language (messages unintentionally conveyed by gestures or postures), nonverbal communication",
+  "at": 1796452842550,
+  "error": ""
+ },
+ "bogged down": {
+  "en": "Mired in; stagnant",
+  "at": 1796452845108,
+  "error": ""
+ },
+ "bone marrow": {
+  "en": "Bone marrow",
+  "at": 1796452847114,
+  "error": ""
+ },
+ "bottom line": {
+  "en": "Summary, Ledger Bottom Line",
+  "at": 1796452849235,
+  "error": ""
+ },
+ "box office": {
+  "en": "Box office, box office revenue",
+  "at": 1796452851816,
+  "error": ""
+ },
+ "brand name": {
+  "en": "Trademarks/brands",
+  "at": 1796452853353,
+  "error": ""
+ },
+ "bread and butter": {
+  "en": "Bread with butter, livelihood",
+  "at": 1796452855265,
+  "error": ""
+ },
+ "break down": {
+  "en": "Destroy, subdue, overwhelm, collapse, crumble, disintegrate; malfunction",
+  "at": 1796452857037,
+  "error": ""
+ },
+ "breathing space": {
+  "en": "the break times",
+  "at": 1796452859595,
+  "error": ""
+ },
+ "bronze medal": {
+  "en": "Bronze medal",
+  "at": 1796452861134,
+  "error": ""
+ },
+ "building block": {
+  "en": "Building blocks, components, structural blocks",
+  "at": 1796452862688,
+  "error": ""
+ },
+ "building site": {
+  "en": "Construction Site",
+  "at": 1796452864116,
+  "error": ""
+ },
+ "building society": {
+  "en": "Building Society",
+  "at": 1796452866152,
+  "error": ""
+ },
+ "bus stop": {
+  "en": "Bus stops",
+  "at": 1796452868003,
+  "error": ""
+ },
+ "cance": {
+  "en": "Cannes",
+  "at": 1796452869573,
+  "error": ""
+ },
+ "capital gains": {
+  "en": "Capital gain",
+  "at": 1796452870880,
+  "error": ""
+ },
+ "capital punishment": {
+  "en": "Capital punishment",
+  "at": 1796452872481,
+  "error": ""
+ },
+ "car park": {
+  "en": "Car parking",
+  "at": 1796452874006,
+  "error": ""
+ },
+ "carbon dioxide": {
+  "en": "Carbon dioxide; carbon dioxide",
+  "at": 1796452875989,
+  "error": ""
+ },
+ "carbon monoxide": {
+  "en": "Carbon monoxide; Carbon monoxide",
+  "at": 1796452877615,
+  "error": ""
+ },
+ "case study": {
+  "en": "Case study",
+  "at": 1796452879235,
+  "error": ""
+ },
+ "cash flow": {
+  "en": "Cash flow",
+  "at": 1796452881337,
+  "error": ""
+ },
+ "caster sugar": {
+  "en": "Fine granulated sugar",
+  "at": 1796452883243,
+  "error": ""
+ },
+ "central government": {
+  "en": "Central government",
+  "at": 1796452886426,
+  "error": ""
+ },
+ "central heating": {
+  "en": "Central heating (method)",
+  "at": 1796452888594,
+  "error": ""
+ },
+ "centre stage": {
+  "en": "Important position, center, core",
+  "at": 1796452890236,
+  "error": ""
+ },
+ "chain reaction": {
+  "en": "Chain reaction",
+  "at": 1796452891968,
+  "error": ""
+ },
+ "chamber of commerce": {
+  "en": "Commerce",
+  "at": 1796452893283,
+  "error": ""
+ },
+ "chat show": {
+  "en": "(Television or radio) talk show",
+  "at": 1796452895547,
+  "error": ""
+ },
+ "chief of Staff": {
+  "en": "Chief of Staff; Commander; Office Director",
+  "at": 1796452899677,
+  "error": ""
+ },
+ "child benefit": {
+  "en": "(UK) Child Benefit",
+  "at": 1796452901814,
+  "error": ""
+ },
+ "city hall": {
+  "en": "City Hall; City Hall, City Council Hall",
+  "at": 1796452909882,
+  "error": ""
+ },
+ "civil defence": {
+  "en": "Civil defense (organization) (mainly referring to air defense); civil defense",
+  "at": 1796452911517,
+  "error": ""
+ },
+ "civil liberties": {
+  "en": "Civil liberties; civil rights",
+  "at": 1796452913933,
+  "error": ""
+ },
+ "civil rights": {
+  "en": "Civil rights, citizens' rights",
+  "at": 1796452916524,
+  "error": ""
+ },
+ "civil servant": {
+  "en": "Civilian staff; civil servants; public servants; administrative staff of organizations such as the United Nations",
+  "at": 1796452918581,
+  "error": ""
+ },
+ "civil service": {
+  "en": "Civil Service; Civil Service System; Civil Service Examination and Appointment System",
+  "at": 1796452920337,
+  "error": ""
+ },
+ "civil war": {
+  "en": "Civil war; civil war",
+  "at": 1796452922983,
+  "error": ""
+ },
+ "close season": {
+  "en": "Closed season",
+  "at": 1796452924544,
+  "error": ""
+ },
+ "coal mine": {
+  "en": "Coal mine; coal mine",
+  "at": 1796452926617,
+  "error": ""
+ },
+ "code of conduct": {
+  "en": "Code of Conduct, Code of Governance",
+  "at": 1796452928401,
+  "error": ""
+ },
+ "code of practice": {
+  "en": "Business Regulations; Business Code; Business Ordinances; Implementation Procedures",
+  "at": 1796452930067,
+  "error": ""
+ },
+ "coffee shop": {
+  "en": "Cafes",
+  "at": 1796452931642,
+  "error": ""
+ },
+ "coffee table": {
+  "en": "(Usually placed in front of a sofa) Low coffee table",
+  "at": 1796452933488,
+  "error": ""
+ },
+ "cold war": {
+  "en": "Cold War; Cold War",
+  "at": 1796452935081,
+  "error": ""
+ },
+ "colour scheme": {
+  "en": "Colors",
+  "at": 1796452936368,
+  "error": ""
+ },
+ "comic book": {
+  "en": "Comic book",
+  "at": 1796452938517,
+  "error": ""
+ },
+ "commercial bank": {
+  "en": "Commercial bank; Commercial bank",
+  "at": 1796452940796,
+  "error": ""
+ },
+ "community centre": {
+  "en": "Public cafeteria, community education center; (American English) public auditorium",
+  "at": 1796452944175,
+  "error": ""
+ },
+ "community service": {
+  "en": "Rehabilitation, rehabilitation work",
+  "at": 1796452955441,
+  "error": ""
+ },
+ "compact disc": {
+  "en": "Laser disc, laser record; compact disc, CD",
+  "at": 1796452956800,
+  "error": ""
+ },
+ "company car": {
+  "en": "Company Vehicle",
+  "at": 1796452958466,
+  "error": ""
+ },
+ "computer game": {
+  "en": "Computer game",
+  "at": 1796452959981,
+  "error": ""
+ },
+ "concentration camp": {
+  "en": "Concentration Camp",
+  "at": 1796452961660,
+  "error": ""
+ },
+ "constituent assembly": {
+  "en": "National Assembly for the drafting or amendment of the Constitution",
+  "at": 1796452965236,
+  "error": ""
+ },
+ "consumer goods": {
+  "en": "Consumer goods; consumer products, daily necessities",
+  "at": 1796452966703,
+  "error": ""
+ },
+ "contact lens": {
+  "en": "Contact lens",
+  "at": 1796452968383,
+  "error": ""
+ },
+ "cost of living": {
+  "en": "Cost of living",
+  "at": 1796452970252,
+  "error": ""
+ },
+ "cotton wool": {
+  "en": "Raw cotton, cotton batting; absorbent cotton",
+  "at": 1796452971905,
+  "error": ""
+ },
+ "council tax": {
+  "en": "(British) Household tax; Parliamentary tax",
+  "at": 1796452973614,
+  "error": ""
+ },
+ "county council": {
+  "en": "County Council",
+  "at": 1796452975968,
+  "error": ""
+ },
+ "court of appeal": {
+  "en": "Appeals Tribunal",
+  "at": 1796452977162,
+  "error": ""
+ },
+ "cover version": {
+  "en": "Cover version",
+  "at": 1796452978981,
+  "error": ""
+ },
+ "credit card": {
+  "en": "Credit card, charge card; credit card, charge card, shopping credit card",
+  "at": 1796452981188,
+  "error": ""
+ },
+ "credit rating": {
+  "en": "Customer credit classification; credit level, credit rating",
+  "at": 1796452982943,
+  "error": ""
+ },
+ "crude oil": {
+  "en": "Crude oil; Crude oil",
+  "at": 1796452988800,
+  "error": ""
+ },
+ "cruise missile": {
+  "en": "Cruise Missile",
+  "at": 1796452990496,
+  "error": ""
+ },
+ "crystal clear": {
+  "en": "Completely transparent, extremely clear, very clear; limpid",
+  "at": 1796452991980,
+  "error": ""
+ },
+ "cup tie": {
+  "en": "Championship Cup Final",
+  "at": 1796452993830,
+  "error": ""
+ },
+ "current account": {
+  "en": "Current account; current account, current account",
+  "at": 1796452996131,
+  "error": ""
+ },
+ "current affairs": {
+  "en": "Current affairs; news; topical issues",
+  "at": 1796452998785,
+  "error": ""
+ },
+ "cut up": {
+  "en": "Chop, slam, destroy, upset, mess around",
+  "at": 1796453000336,
+  "error": ""
+ },
+ "cutting edge": {
+  "en": "Cutting edge; forefront; leading stage; advantage",
+  "at": 1796453001785,
+  "error": ""
+ },
+ "cystic fibrosis": {
+  "en": "Cystic fibrosis (a hereditary pancreatic disease)",
+  "at": 1796453004022,
+  "error": ""
+ },
+ "dance floor": {
+  "en": "Dance floor",
+  "at": 1796453005841,
+  "error": ""
+ },
+ "day care": {
+  "en": "Daycare (at a daycare center); Day care",
+  "at": 1796453007359,
+  "error": ""
+ },
+ "day off": {
+  "en": "Leave",
+  "at": 1796453008446,
+  "error": ""
+ },
+ "day trip": {
+  "en": "Short trips with same-day return",
+  "at": 1796453010435,
+  "error": ""
+ },
+ "dead end": {
+  "en": "A blocked end, a dead end; a terminus",
+  "at": 1796453011957,
+  "error": ""
+ },
+ "death penalty": {
+  "en": "Capital punishment",
+  "at": 1796453013061,
+  "error": ""
+ },
+ "death rate": {
+  "en": "Mortality",
+  "at": 1796453014171,
+  "error": ""
+ },
+ "death row": {
+  "en": "Death Row",
+  "at": 1796453015612,
+  "error": ""
+ },
+ "death sentence": {
+  "en": "Capital punishment",
+  "at": 1796453016719,
+  "error": ""
+ },
+ "death squad": {
+  "en": "Assassination Team",
+  "at": 1796453018455,
+  "error": ""
+ },
+ "death toll": {
+  "en": "death toll",
+  "at": 1796453020009,
+  "error": ""
+ },
+ "department store": {
+  "en": "Department store",
+  "at": 1796453021950,
+  "error": ""
+ },
+ "desert island": {
+  "en": "Island",
+  "at": 1796453023053,
+  "error": ""
+ },
+ "dining room": {
+  "en": "Dining room",
+  "at": 1796453024691,
+  "error": ""
+ },
+ "dining table": {
+  "en": "dining table",
+  "at": 1796453026720,
+  "error": ""
+ },
+ "dinner party": {
+  "en": "Banquet",
+  "at": 1796453027795,
+  "error": ""
+ },
+ "dinner table": {
+  "en": "dining table",
+  "at": 1796453029092,
+  "error": ""
+ },
+ "director general": {
+  "en": "Director, Division Director",
+  "at": 1796453030911,
+  "error": ""
+ },
+ "dirty trick": {
+  "en": "despicable trick",
+  "at": 1796453031993,
+  "error": ""
+ },
+ "double cream": {
+  "en": "High-fat heavy cream",
+  "at": 1796453035416,
+  "error": ""
+ },
+ "double standard": {
+  "en": "Double standards, different standards (especially standards that are lenient for men and strict for women in terms of sexual morality)",
+  "at": 1796453037154,
+  "error": ""
+ },
+ "down payment": {
+  "en": "na. Down payment; first installment payment",
+  "at": 1796453038658,
+  "error": ""
+ },
+ "down stairs": {
+  "en": "Ha Lau",
+  "at": 1796453039728,
+  "error": ""
+ },
+ "down under": {
+  "en": "On/to the other side of the world",
+  "at": 1796453042407,
+  "error": ""
+ },
+ "drawing board": {
+  "en": "Drawing board; drawing board, drawing board",
+  "at": 1796453046943,
+  "error": ""
+ },
+ "drawing room": {
+  "en": "Living room, lounge; drawing room",
+  "at": 1796453048693,
+  "error": ""
+ },
+ "dressing gown": {
+  "en": "Morning gown",
+  "at": 1796453050786,
+  "error": ""
+ },
+ "dressing room": {
+  "en": "Dressing room; makeup room; (stage) backstage",
+  "at": 1796453052261,
+  "error": ""
+ },
+ "dressing table": {
+  "en": "Dressing table; Vanity table",
+  "at": 1796453054335,
+  "error": ""
+ },
+ "drinking water": {
+  "en": "Drinking water",
+  "at": 1796453056332,
+  "error": ""
+ },
+ "driving licence": {
+  "en": "Driver’s license",
+  "at": 1796453057478,
+  "error": ""
+ },
+ "elementary school": {
+  "en": "Primary school",
+  "at": 1796453058735,
+  "error": ""
+ },
+ "emergency services": {
+  "en": "Emergency services (especially fire departments, police departments, ambulance services, etc.)",
+  "at": 1796453060911,
+  "error": ""
+ },
+ "en masse": {
+  "en": "Collectively, together",
+  "at": 1796453062330,
+  "error": ""
+ },
+ "end result": {
+  "en": "Final result; Finished product appraisal",
+  "at": 1796453064489,
+  "error": ""
+ },
+ "equipe": {
+  "en": "Sports teams (or competition teams) and their equipment",
+  "at": 1796453066977,
+  "error": ""
+ },
+ "et al.": {
+  "en": "and others, and elsewhere, etc.",
+  "at": 1796453068494,
+  "error": ""
+ },
+ "ethnic cleansing": {
+  "en": "Ethnic cleansing;",
+  "at": 1796453070186,
+  "error": ""
+ },
+ "ever more": {
+  "en": "Increasingly, more and more",
+  "at": 1796453071689,
+  "error": ""
+ },
+ "exchange rate": {
+  "en": "Exchange rate",
+  "at": 1796453073373,
+  "error": ""
+ },
+ "exit visa": {
+  "en": "(Diplomatic) Exit Visa",
+  "at": 1796453075029,
+  "error": ""
+ },
+ "extended family": {
+  "en": "Extended family (e.g., a family with several generations living together)",
+  "at": 1796453076553,
+  "error": ""
+ },
+ "extra time": {
+  "en": "Overtime",
+  "at": 1796453078864,
+  "error": ""
+ },
+ "face value": {
+  "en": "Face value",
+  "at": 1796453080442,
+  "error": ""
+ },
+ "fact of life": {
+  "en": "Unchangeable facts",
+  "at": 1796453081898,
+  "error": ""
+ },
+ "fair play": {
+  "en": "Fair play, fair conditions; fair treatment, equal treatment",
+  "at": 1796453083331,
+  "error": ""
+ },
+ "fairy tale": {
+  "en": "Myths, fairy tales, lies",
+  "at": 1796453085100,
+  "error": ""
+ },
+ "fallopian tube": {
+  "en": "Fallopian Tubes",
+  "at": 1796453087168,
+  "error": ""
+ },
+ "false start": {
+  "en": "A failed start; a false start",
+  "at": 1796453089600,
+  "error": ""
+ },
+ "family doctor": {
+  "en": "Family doctor",
+  "at": 1796453091109,
+  "error": ""
+ },
+ "family planning": {
+  "en": "birth control",
+  "at": 1796453093825,
+  "error": ""
+ },
+ "fan club": {
+  "en": "Fan club; fan club; fan club",
+  "at": 1796453095359,
+  "error": ""
+ },
+ "far east": {
+  "en": "Far East",
+  "at": 1796453097377,
+  "error": ""
+ },
+ "far off": {
+  "en": "Distant, at a distance",
+  "at": 1796453098793,
+  "error": ""
+ },
+ "far out": {
+  "en": "Cutting-edge, radical",
+  "at": 1796453100986,
+  "error": ""
+ },
+ "fast food": {
+  "en": "Fast food",
+  "at": 1796453102392,
+  "error": ""
+ },
+ "fast track": {
+  "en": "Fast lane",
+  "at": 1796453104283,
+  "error": ""
+ },
+ "feature film": {
+  "en": "Feature film; feature-length film, drama film",
+  "at": 1796453106005,
+  "error": ""
+ },
+ "film star": {
+  "en": "Movie Stars",
+  "at": 1796453109461,
+  "error": ""
+ },
+ "financial year": {
+  "en": "Fiscal year",
+  "at": 1796453110582,
+  "error": ""
+ },
+ "fine art": {
+  "en": "phr. (Based on extensive experience) to have mastered the skills in… to perfection; n. Fine arts (referring to painting and sculpture); works of fine art",
+  "at": 1796453112266,
+  "error": ""
+ },
+ "fire brigade": {
+  "en": "Fire department; Fire brigade",
+  "at": 1796453114061,
+  "error": ""
+ },
+ "first aid": {
+  "en": "First aid",
+  "at": 1796453116160,
+  "error": ""
+ },
+ "first ever": {
+  "en": "First-ever; unprecedented; never-before-seen",
+  "at": 1796453118433,
+  "error": ""
+ },
+ "first floor": {
+  "en": "First Layer",
+  "at": 1796453119797,
+  "error": ""
+ },
+ "first hand": {
+  "en": "1st family",
+  "at": 1796453121172,
+  "error": ""
+ },
+ "first lady": {
+  "en": "First Lady",
+  "at": 1796453123425,
+  "error": ""
+ },
+ "first name": {
+  "en": "Name",
+  "at": 1796453125075,
+  "error": ""
+ },
+ "first night": {
+  "en": "Opening Night Performance",
+  "at": 1796453127323,
+  "error": ""
+ },
+ "first person": {
+  "en": "first-person",
+  "at": 1796453129476,
+  "error": ""
+ },
+ "fiscal year": {
+  "en": "Fiscal year, accounting year",
+  "at": 1796453131985,
+  "error": ""
+ },
+ "focal point": {
+  "en": "na. Focus",
+  "at": 1796453135029,
+  "error": ""
+ },
+ "follow on": {
+  "en": "Go on!",
+  "at": 1796453136982,
+  "error": ""
+ },
+ "food chain": {
+  "en": "Food chain",
+  "at": 1796453138434,
+  "error": ""
+ },
+ "food poisoning": {
+  "en": "na. Food poisoning",
+  "at": 1796453140371,
+  "error": ""
+ },
+ "food processor": {
+  "en": "Food processor",
+  "at": 1796453142107,
+  "error": ""
+ },
+ "food stamp": {
+  "en": "Food stamps (tickets or vouchers issued by the government to low-income individuals)",
+  "at": 1796453144391,
+  "error": ""
+ },
+ "foreign exchange": {
+  "en": "Foreign exchange",
+  "at": 1796453146794,
+  "error": ""
+ },
+ "fossil fuel": {
+  "en": "Fossil fuel",
+  "at": 1796453150420,
+  "error": ""
+ },
+ "founder member": {
+  "en": "Founder; Initiator",
+  "at": 1796453152112,
+  "error": ""
+ },
+ "founding father": {
+  "en": "Founder",
+  "at": 1796453153545,
+  "error": ""
+ },
+ "frame of mind": {
+  "en": "mental state",
+  "at": 1796453154619,
+  "error": ""
+ },
+ "free enterprise": {
+  "en": "free enterprise",
+  "at": 1796453156625,
+  "error": ""
+ },
+ "free kick": {
+  "en": "(Soccer) Free kick",
+  "at": 1796453158066,
+  "error": ""
+ },
+ "freedom fighter": {
+  "en": "Fighter for freedom",
+  "at": 1796453160739,
+  "error": ""
+ },
+ "fresh air": {
+  "en": "Fresh air; fresh air",
+  "at": 1796453162149,
+  "error": ""
+ },
+ "front line": {
+  "en": "Front line",
+  "at": 1796453163842,
+  "error": ""
+ },
+ "front page": {
+  "en": "Front page",
+  "at": 1796453165239,
+  "error": ""
+ },
+ "frying pan": {
+  "en": "Frying pan, long-handled skillet",
+  "at": 1796453167433,
+  "error": ""
+ },
+ "further education": {
+  "en": "Further education, continuing education",
+  "at": 1796453168967,
+  "error": ""
+ },
+ "garden centre": {
+  "en": "(A store that sells plants, gardening tools, etc.) Flower shop, garden center",
+  "at": 1796453171235,
+  "error": ""
+ },
+ "gas mask": {
+  "en": "Gas mask; gas mask; gas mask",
+  "at": 1796453172608,
+  "error": ""
+ },
+ "gas station": {
+  "en": "Gas Station",
+  "at": 1796453174148,
+  "error": ""
+ },
+ "gene therapy": {
+  "en": "Gene therapy",
+  "at": 1796453176122,
+  "error": ""
+ },
+ "general election": {
+  "en": "General election",
+  "at": 1796453177447,
+  "error": ""
+ },
+ "general public": {
+  "en": "Public",
+  "at": 1796453178656,
+  "error": ""
+ },
+ "general strike": {
+  "en": "General strike; general strike",
+  "at": 1796453180093,
+  "error": ""
+ },
+ "genetic engineering": {
+  "en": "Genetic engineering",
+  "at": 1796453181543,
+  "error": ""
+ },
+ "global warming": {
+  "en": "global warming",
+  "at": 1796453183622,
+  "error": ""
+ },
+ "gold medal": {
+  "en": "Gold",
+  "at": 1796453185429,
+  "error": ""
+ },
+ "golden age": {
+  "en": "Golden Age",
+  "at": 1796453186879,
+  "error": ""
+ },
+ "golf ball": {
+  "en": "Golf",
+  "at": 1796453188022,
+  "error": ""
+ },
+ "golf club": {
+  "en": "Golf club",
+  "at": 1796453189480,
+  "error": ""
+ },
+ "golf course": {
+  "en": "Golf Course",
+  "at": 1796453190589,
+  "error": ""
+ },
+ "grammar school": {
+  "en": "(US) Elementary school or middle school, (UK) Grammar school",
+  "at": 1796453192101,
+  "error": ""
+ },
+ "grand jury": {
+  "en": "grand jury",
+  "at": 1796453193187,
+  "error": ""
+ },
+ "grass roots": {
+  "en": "Rural areas, rural people, grassroots, foundation",
+  "at": 1796453197998,
+  "error": ""
+ },
+ "greenhouse effect": {
+  "en": "Greenhouse effect",
+  "at": 1796453202683,
+  "error": ""
+ },
+ "greenhouse gas": {
+  "en": "Gases that cause the greenhouse effect, such as carbon dioxide and methane",
+  "at": 1796453204301,
+  "error": ""
+ },
+ "ground floor": {
+  "en": "First Layer",
+  "at": 1796453205392,
+  "error": ""
+ },
+ "ground rule": {
+  "en": "Program",
+  "at": 1796453207500,
+  "error": ""
+ },
+ "ground work": {
+  "en": "Foundation",
+  "at": 1796453209422,
+  "error": ""
+ },
+ "group therapy": {
+  "en": "Group Heal",
+  "at": 1796453210566,
+  "error": ""
+ },
+ "guinea pig": {
+  "en": "Guinea pig",
+  "at": 1796453212004,
+  "error": ""
+ },
+ "ha ha": {
+  "en": "A hearty laugh",
+  "at": 1796453213820,
+  "error": ""
+ },
+ "hand grenade": {
+  "en": "Hand grenades, fire extinguishers",
+  "at": 1796453215529,
+  "error": ""
+ },
+ "handtruck": {
+  "en": "Handcart, hand truck",
+  "at": 1796453217701,
+  "error": ""
+ },
+ "hard core": {
+  "en": "Core hardware; hard core",
+  "at": 1796453219174,
+  "error": ""
+ },
+ "hard currency": {
+  "en": "Hard currency; coins, hard currency",
+  "at": 1796453220861,
+  "error": ""
+ },
+ "hat trick": {
+  "en": "(Cricket) Hit three wickets in a row, causing the opposing three batsmen to be out.",
+  "at": 1796453222460,
+  "error": ""
+ },
+ "hay fever": {
+  "en": "Hay fever; allergic rhinitis",
+  "at": 1796453223849,
+  "error": ""
+ },
+ "head of state": {
+  "en": "Head of State (e.g., President, King, or Queen)",
+  "at": 1796453225360,
+  "error": ""
+ },
+ "head start": {
+  "en": "you are in the lead",
+  "at": 1796453226443,
+  "error": ""
+ },
+ "head teacher": {
+  "en": "Principal; Homeroom Teacher",
+  "at": 1796453227921,
+  "error": ""
+ },
+ "head way": {
+  "en": "Ventilation connection drift",
+  "at": 1796453229444,
+  "error": ""
+ },
+ "headteacher": {
+  "en": "Principals of primary and secondary schools",
+  "at": 1796453230927,
+  "error": ""
+ },
+ "health food": {
+  "en": "Health Food",
+  "at": 1796453232388,
+  "error": ""
+ },
+ "heart attack": {
+  "en": "heart attack",
+  "at": 1796453234209,
+  "error": ""
+ },
+ "heart failure": {
+  "en": "Heart failure; heart failure",
+  "at": 1796453235951,
+  "error": ""
+ },
+ "heavy industry": {
+  "en": "(Heavy industries)",
+  "at": 1796453237290,
+  "error": ""
+ },
+ "heavy metal": {
+  "en": "Heavy metals, formidable foes",
+  "at": 1796453239005,
+  "error": ""
+ },
+ "hiding place": {
+  "en": "hide-out",
+  "at": 1796453241087,
+  "error": ""
+ },
+ "high Command": {
+  "en": "General Headquarters; Supreme Headquarters",
+  "at": 1796453242583,
+  "error": ""
+ },
+ "high court": {
+  "en": "Superior Labor Court",
+  "at": 1796453246692,
+  "error": ""
+ },
+ "high ground": {
+  "en": "phr. Moral high ground; n. (In an argument or conflict) advantage, favorable position",
+  "at": 1796453248580,
+  "error": ""
+ },
+ "high heels": {
+  "en": "High-heeled footwear",
+  "at": 1796453250591,
+  "error": ""
+ },
+ "high lands": {
+  "en": "Highland areas; mountainous regions (plural form of highland)",
+  "at": 1796453254212,
+  "error": ""
+ },
+ "high point": {
+  "en": "Apex; limit",
+  "at": 1796453255888,
+  "error": ""
+ },
+ "high school": {
+  "en": "Secondary",
+  "at": 1796453257242,
+  "error": ""
+ },
+ "high street": {
+  "en": "Main road; High Street (shopping street)",
+  "at": 1796453259903,
+  "error": ""
+ },
+ "high tech": {
+  "en": "High technology",
+  "at": 1796453261725,
+  "error": ""
+ },
+ "high technology": {
+  "en": "High tech",
+  "at": 1796453263173,
+  "error": ""
+ },
+ "high water": {
+  "en": "High tide; flood; full tide",
+  "at": 1796453264535,
+  "error": ""
+ },
+ "higher education": {
+  "en": "na. Higher education",
+  "at": 1796453266513,
+  "error": ""
+ },
+ "hit list": {
+  "en": "Blacklist; Hit list",
+  "at": 1796453268207,
+  "error": ""
+ },
+ "home office": {
+  "en": "Headquarters, main store, head office; home office",
+  "at": 1796453271858,
+  "error": ""
+ },
+ "home owner": {
+  "en": "The Owner",
+  "at": 1796453273058,
+  "error": ""
+ },
+ "horse racing": {
+  "en": "Horse racing",
+  "at": 1796453277343,
+  "error": ""
+ },
+ "hot air": {
+  "en": "Boasting",
+  "at": 1796453279180,
+  "error": ""
+ },
+ "hot dog": {
+  "en": "Hot dog (a bread roll with a smoked sausage in the middle, served with mustard, condiments, etc.)",
+  "at": 1796453280753,
+  "error": ""
+ },
+ "hot spot": {
+  "en": "Hot spot; Overheated spot",
+  "at": 1796453282359,
+  "error": ""
+ },
+ "house arrest": {
+  "en": "(This residence) House arrest; Under house arrest",
+  "at": 1796453283876,
+  "error": ""
+ },
+ "housing association": {
+  "en": "na. Housing Association",
+  "at": 1796453294113,
+  "error": ""
+ },
+ "housing benefit": {
+  "en": "Housing Benefit (provided by the UK government to people with no or low income)",
+  "at": 1796453296722,
+  "error": ""
+ },
+ "housing estate": {
+  "en": "Residential area; residential complex; housing costs",
+  "at": 1796453298093,
+  "error": ""
+ },
+ "housing project": {
+  "en": "Housing construction plan; housing plan; housing construction program",
+  "at": 1796453299534,
+  "error": ""
+ },
+ "human being": {
+  "en": "Human beings; natural persons, humans",
+  "at": 1796453300915,
+  "error": ""
+ },
+ "human nature": {
+  "en": "Human nature, human feelings; common human feelings",
+  "at": 1796453302364,
+  "error": ""
+ },
+ "human race": {
+  "en": "Racial group",
+  "at": 1796453304408,
+  "error": ""
+ },
+ "human resources": {
+  "en": "Human resources, human resources, labor resources",
+  "at": 1796453305853,
+  "error": ""
+ },
+ "hung up": {
+  "en": "Preoccupied; overly concerned; overly sensitive",
+  "at": 1796453308137,
+  "error": ""
+ },
+ "hunger strike": {
+  "en": "Hunger strike as a form of protest",
+  "at": 1796453309661,
+  "error": ""
+ },
+ "ice cream": {
+  "en": "Dialogue: 0,0:02:51.88,0:02:55.08,Default,,0,0,0,,Ice-cream, ice-cream.",
+  "at": 1796453312432,
+  "error": ""
+ },
+ "ice hockey": {
+  "en": "n. Ice hockey; hockey",
+  "at": 1796453313821,
+  "error": ""
+ },
+ "ice-cream": {
+  "en": "Ice cream, milky white",
+  "at": 1796453315473,
+  "error": ""
+ },
+ "icing sugar": {
+  "en": "Powdered sugar; icing sugar",
+  "at": 1796453317449,
+  "error": ""
+ },
+ "identity card": {
+  "en": "<g id=\"Bold\">ID Card</g>",
+  "at": 1796453318562,
+  "error": ""
+ },
+ "ill health": {
+  "en": "unhealthy",
+  "at": 1796453319901,
+  "error": ""
+ },
+ "immune system": {
+  "en": "immune system",
+  "at": 1796453320989,
+  "error": ""
+ },
+ "income support": {
+  "en": "Income Support Allowance",
+  "at": 1796453322414,
+  "error": ""
+ },
+ "income tax": {
+  "en": "Income taxes",
+  "at": 1796453323496,
+  "error": ""
+ },
+ "industrial action": {
+  "en": "Labor action (such as a strike)",
+  "at": 1796453325273,
+  "error": ""
+ },
+ "industrial estate": {
+  "en": "Industrial Zone",
+  "at": 1796453327425,
+  "error": ""
+ },
+ "industrial relations": {
+  "en": "Industrial relations",
+  "at": 1796453329260,
+  "error": ""
+ },
+ "information technology": {
+  "en": "information technology",
+  "at": 1796453330613,
+  "error": ""
+ },
+ "inner circle": {
+  "en": "core group",
+  "at": 1796453333417,
+  "error": ""
+ },
+ "inner city": {
+  "en": "Downtown, Central Business District",
+  "at": 1796453335507,
+  "error": ""
+ },
+ "insofar as": {
+  "en": "To the extent of..., within the limits of..., to such an extent",
+  "at": 1796453337271,
+  "error": ""
+ },
+ "intensive care": {
+  "en": "Special care for serious illnesses",
+  "at": 1796453339330,
+  "error": ""
+ },
+ "interior design": {
+  "en": "Interior decoration industry; Interior design",
+  "at": 1796453342313,
+  "error": ""
+ },
+ "international relations": {
+  "en": "International Relations",
+  "at": 1796453344276,
+  "error": ""
+ },
+ "jet lag": {
+  "en": "Jet lag",
+  "at": 1796453348370,
+  "error": ""
+ },
+ "junk bond": {
+  "en": "Junk bonds; subordinated bonds; bonds with low prices but high risk",
+  "at": 1796453350141,
+  "error": ""
+ },
+ "labour force": {
+  "en": "Labor force; Workforce",
+  "at": 1796453352465,
+  "error": ""
+ },
+ "labour market": {
+  "en": "Labor market; Labor market",
+  "at": 1796453354117,
+  "error": ""
+ },
+ "law and order": {
+  "en": "Public order; public order, law and order",
+  "at": 1796453356255,
+  "error": ""
+ },
+ "lead singer": {
+  "en": "Lead singer",
+  "at": 1796453357624,
+  "error": ""
+ },
+ "leading article": {
+  "en": "Main article; Special low-priced items to attract customers",
+  "at": 1796453360020,
+  "error": ""
+ },
+ "legal aid": {
+  "en": "Legal aid (referring to financial assistance provided to those who cannot afford to hire a lawyer or pursue litigation)",
+  "at": 1796453362067,
+  "error": ""
+ },
+ "leisure centre": {
+  "en": "na. Entertainment Center",
+  "at": 1796453364009,
+  "error": ""
+ },
+ "lending rate": {
+  "en": "Loan interest rate; Borrowing interest rate",
+  "at": 1796453366115,
+  "error": ""
+ },
+ "life assurance": {
+  "en": "Life insurance; (life insurance benefits paid by the insurance company); (life insurance premiums paid by the insured)",
+  "at": 1796453372666,
+  "error": ""
+ },
+ "life cycle": {
+  "en": "Life cycle; lifespan",
+  "at": 1796453374984,
+  "error": ""
+ },
+ "life expectancy": {
+  "en": "Estimated life, expected service life; useful life",
+  "at": 1796453376743,
+  "error": ""
+ },
+ "life imprisonment": {
+  "en": "Life Imprisonment",
+  "at": 1796453379615,
+  "error": ""
+ },
+ "life insurance": {
+  "en": "Life insurance; Life insurance",
+  "at": 1796453381781,
+  "error": ""
+ },
+ "life sentence": {
+  "en": "Sentence of life imprisonment",
+  "at": 1796453383502,
+  "error": ""
+ },
+ "light bulb": {
+  "en": "Incandescent light bulb",
+  "at": 1796453384716,
+  "error": ""
+ },
+ "light year": {
+  "en": "lightyear",
+  "at": 1796453385831,
+  "error": ""
+ },
+ "limited edition": {
+  "en": "Limited edition with limited circulation",
+  "at": 1796453387706,
+  "error": ""
+ },
+ "lion's share": {
+  "en": "The largest share",
+  "at": 1796453389667,
+  "error": ""
+ },
+ "lip service": {
+  "en": "Empty promises",
+  "at": 1796453391300,
+  "error": ""
+ },
+ "little finger": {
+  "en": "小指",
+  "at": 1796453393161,
+  "error": ""
+ },
+ "living room": {
+  "en": "Living room, parlor",
+  "at": 1796453395070,
+  "error": ""
+ },
+ "living standard": {
+  "en": "Standard of living",
+  "at": 1796453397694,
+  "error": ""
+ },
+ "local authority": {
+  "en": "Local authorities, local government",
+  "at": 1796453399177,
+  "error": ""
+ },
+ "local time": {
+  "en": "local time",
+  "at": 1796453400990,
+  "error": ""
+ },
+ "locker room": {
+  "en": "Cloakroom",
+  "at": 1796453402759,
+  "error": ""
+ },
+ "loose end": {
+  "en": "Outstanding portion",
+  "at": 1796453404160,
+  "error": ""
+ },
+ "love affair": {
+  "en": "Romantic affair, strong passion",
+  "at": 1796453405611,
+  "error": ""
+ },
+ "love life": {
+  "en": "Love life",
+  "at": 1796453407950,
+  "error": ""
+ },
+ "love story": {
+  "en": "Romance, romantic fiction",
+  "at": 1796453409422,
+  "error": ""
+ },
+ "lump sum": {
+  "en": "Total amount, final settlement",
+  "at": 1796453413023,
+  "error": ""
+ },
+ "luncheon meat": {
+  "en": "na. Luncheon meat",
+  "at": 1796453414676,
+  "error": ""
+ },
+ "machine gun": {
+  "en": "machine gun",
+  "at": 1796453416816,
+  "error": ""
+ },
+ "machine tool": {
+  "en": "Machine tool",
+  "at": 1796453418355,
+  "error": ""
+ },
+ "mad cow disease": {
+  "en": "Bovine spongiform encephalopathy (BSE)",
+  "at": 1796453419797,
+  "error": ""
+ },
+ "magnetic field": {
+  "en": "Magnetic field; Magnetic field",
+  "at": 1796453421931,
+  "error": ""
+ },
+ "mail order": {
+  "en": "Mail order; mail order, correspondence order",
+  "at": 1796453424062,
+  "error": ""
+ },
+ "main land": {
+  "en": "Native",
+  "at": 1796453425172,
+  "error": ""
+ },
+ "main road": {
+  "en": "Arterial road, main road",
+  "at": 1796453426915,
+  "error": ""
+ },
+ "main stream": {
+  "en": "Mainstream",
+  "at": 1796453430594,
+  "error": ""
+ },
+ "man date": {
+  "en": "Authorization; order, instruction; entrusted management; assigned task; vt. Authorize; entrust",
+  "at": 1796453432510,
+  "error": ""
+ },
+ "managing director": {
+  "en": "General Manager; Managing Director",
+  "at": 1796453434175,
+  "error": ""
+ },
+ "manor house": {
+  "en": "Manor house; Lord's residence",
+  "at": 1796453436367,
+  "error": ""
+ },
+ "market forces": {
+  "en": "Free market operation",
+  "at": 1796453439230,
+  "error": ""
+ },
+ "market research": {
+  "en": "Market Research",
+  "at": 1796453440850,
+  "error": ""
+ },
+ "market share": {
+  "en": "Market share",
+  "at": 1796453442224,
+  "error": ""
+ },
+ "martial art": {
+  "en": "Martial arts, combat techniques",
+  "at": 1796453445509,
+  "error": ""
+ },
+ "martial law": {
+  "en": "Martial law",
+  "at": 1796453447158,
+  "error": ""
+ },
+ "mass media": {
+  "en": "Mass media; public opinion tools",
+  "at": 1796453448883,
+  "error": ""
+ },
+ "meeting place": {
+  "en": "Venue, gathering place",
+  "at": 1796453450414,
+  "error": ""
+ },
+ "merchant bank": {
+  "en": "Banca Commercial",
+  "at": 1796453453625,
+  "error": ""
+ },
+ "metric ton": {
+  "en": "Metric ton; metric ton, French ton",
+  "at": 1796453454953,
+  "error": ""
+ },
+ "middle age": {
+  "en": "middle age",
+  "at": 1796453458155,
+  "error": ""
+ },
+ "middle ages": {
+  "en": "Middle Ages",
+  "at": 1796453459458,
+  "error": ""
+ },
+ "middle class": {
+  "en": "Middle class; middle level",
+  "at": 1796453461102,
+  "error": ""
+ },
+ "military police": {
+  "en": "Military Police; Military Police, Gendarmes",
+  "at": 1796453463199,
+  "error": ""
+ },
+ "military service": {
+  "en": "military service",
+  "at": 1796453464253,
+  "error": ""
+ },
+ "mineral water": {
+  "en": "na. Mineral water",
+  "at": 1796453467875,
+  "error": ""
+ },
+ "mirror image": {
+  "en": "Mirror image",
+  "at": 1796453470211,
+  "error": ""
+ },
+ "miscarriage of justice": {
+  "en": "Unfair trial, miscarriage of justice; improper trial, unfair trial, wrongful conviction",
+  "at": 1796453471800,
+  "error": ""
+ },
+ "mixed up": {
+  "en": "(Often referring to emotional or social issues) mentally confused, bewildered; involved in…; entangled in…; mixed up with…; muddled; mistaken.",
+  "at": 1796453473641,
+  "error": ""
+ },
+ "mobile home": {
+  "en": "Mobile home (towed by a car)",
+  "at": 1796453475800,
+  "error": ""
+ },
+ "mobile phone": {
+  "en": "Mobile",
+  "at": 1796453476905,
+  "error": ""
+ },
+ "molecular biology": {
+  "en": "Molecule Biology",
+  "at": 1796453478107,
+  "error": ""
+ },
+ "money market": {
+  "en": "Financial markets; Financial markets, the financial sector",
+  "at": 1796453479489,
+  "error": ""
+ },
+ "money supply": {
+  "en": "supply of money",
+  "at": 1796453480891,
+  "error": ""
+ },
+ "motion picture": {
+  "en": "Motion Picture",
+  "at": 1796453482035,
+  "error": ""
+ },
+ "motor car": {
+  "en": "Motorcycle; un. Automobile; Electric motorcycle",
+  "at": 1796453483475,
+  "error": ""
+ },
+ "mountain bike": {
+  "en": "Mountain bike",
+  "at": 1796453484894,
+  "error": ""
+ },
+ "multiple sclerosis": {
+  "en": "Multiple sclerosis (MS)",
+  "at": 1796453486143,
+  "error": ""
+ },
+ "music hall": {
+  "en": "Vaudeville theater; vaudeville, variety show; music hall; variety theater",
+  "at": 1796453487547,
+  "error": ""
+ },
+ "musical instrument": {
+  "en": "Musical instrument",
+  "at": 1796453489398,
+  "error": ""
+ },
+ "mutual fund": {
+  "en": "Joint investment (company); common fund",
+  "at": 1796453491024,
+  "error": ""
+ },
+ "nation state": {
+  "en": "single-nationality state",
+  "at": 1796453493374,
+  "error": ""
+ },
+ "national anthem": {
+  "en": "National anthem; national anthem",
+  "at": 1796453495459,
+  "error": ""
+ },
+ "national government": {
+  "en": "Coalition government",
+  "at": 1796453498812,
+  "error": ""
+ },
+ "national insurance": {
+  "en": "National Insurance; (UK) National Insurance System",
+  "at": 1796453502455,
+  "error": ""
+ },
+ "national park": {
+  "en": "National Park",
+  "at": 1796453503833,
+  "error": ""
+ },
+ "national service": {
+  "en": "military service",
+  "at": 1796453505143,
+  "error": ""
+ },
+ "natural gas": {
+  "en": "Methane",
+  "at": 1796453508163,
+  "error": ""
+ },
+ "natural history": {
+  "en": "Natural history, books on natural history",
+  "at": 1796453509954,
+  "error": ""
+ },
+ "natural resources": {
+  "en": "Natural resources",
+  "at": 1796453511331,
+  "error": ""
+ },
+ "negotiating table": {
+  "en": "negotiation table",
+  "at": 1796453512853,
+  "error": ""
+ },
+ "nervous breakdown": {
+  "en": "Nervous disorder",
+  "at": 1796453514242,
+  "error": ""
+ },
+ "nervous system": {
+  "en": "Nervous system",
+  "at": 1796453515356,
+  "error": ""
+ },
+ "new Age": {
+  "en": "New Era; New Century",
+  "at": 1796453517524,
+  "error": ""
+ },
+ "new Testament": {
+  "en": "The New Testament?",
+  "at": 1796453521255,
+  "error": ""
+ },
+ "new found": {
+  "en": "Newly discovered; newly acquired",
+  "at": 1796453519379,
+  "error": ""
+ },
+ "new town": {
+  "en": "New Town; New District; Satellite City",
+  "at": 1796453522644,
+  "error": ""
+ },
+ "new wave": {
+  "en": "New trends, new styles, new directions",
+  "at": 1796453525214,
+  "error": ""
+ },
+ "news conference": {
+  "en": "Press conferences",
+  "at": 1796453529498,
+  "error": ""
+ },
+ "next door": {
+  "en": "Neighbourhood",
+  "at": 1796453531294,
+  "error": ""
+ },
+ "no one": {
+  "en": "nobody",
+  "at": 1796453532791,
+  "error": ""
+ },
+ "nuclear reactor": {
+  "en": "Nuclear Reactor",
+  "at": 1796453534140,
+  "error": ""
+ },
+ "number one": {
+  "en": "Self, own interests, number one, top priority",
+  "at": 1796453536830,
+  "error": ""
+ },
+ "number plate": {
+  "en": "(Vehicle) license plate, number plate; (Residential) house number plate",
+  "at": 1796453538467,
+  "error": ""
+ },
+ "nursery school": {
+  "en": "Nursery",
+  "at": 1796453540194,
+  "error": ""
+ },
+ "nursing home": {
+  "en": "Private nursing home",
+  "at": 1796453542595,
+  "error": ""
+ },
+ "of course": {
+  "en": "of course",
+  "at": 1796453545763,
+  "error": ""
+ },
+ "off duty": {
+  "en": "Off-duty",
+  "at": 1796453547583,
+  "error": ""
+ },
+ "oil slick": {
+  "en": "Floating oil; oil film floating on the water surface",
+  "at": 1796453549625,
+  "error": ""
+ },
+ "oil tanker": {
+  "en": "Oil tanker; oil tanker, tanker truck, refueling vehicle",
+  "at": 1796453551166,
+  "error": ""
+ },
+ "oil well": {
+  "en": "Oil Well",
+  "at": 1796453552255,
+  "error": ""
+ },
+ "old age": {
+  "en": "Old age; gray hair; senility; senior years",
+  "at": 1796453553655,
+  "error": ""
+ },
+ "old boy": {
+  "en": "na. Alumni, old classmates; (British public school) graduates; 〈jocular〉 the devil",
+  "at": 1796453556031,
+  "error": ""
+ },
+ "old fashioned": {
+  "en": "Classic Cocktails",
+  "at": 1796453557747,
+  "error": ""
+ },
+ "old girl": {
+  "en": "Female alumna; old lady; girl, sister (used as a greeting)",
+  "at": 1796453559952,
+  "error": ""
+ },
+ "old guard": {
+  "en": "Conservative Faction",
+  "at": 1796453562977,
+  "error": ""
+ },
+ "old lady": {
+  "en": "Old woman, mother; old lady",
+  "at": 1796453564554,
+  "error": ""
+ },
+ "old man": {
+  "en": "Informal term; some people call their fathers, husbands, or male friends \"old man\"; dad; husband (informal term)",
+  "at": 1796453566212,
+  "error": ""
+ },
+ "old master": {
+  "en": "(Early) Old Masters, works by early Old Masters",
+  "at": 1796453567668,
+  "error": ""
+ },
+ "olive oil": {
+  "en": "Olive oil; Olive oil",
+  "at": 1796453572799,
+  "error": ""
+ },
+ "op. cit.": {
+  "en": "In the work already quoted",
+  "at": 1796453575534,
+  "error": ""
+ },
+ "open letter": {
+  "en": "Open Letter",
+  "at": 1796453577960,
+  "error": ""
+ },
+ "open market": {
+  "en": "Open market",
+  "at": 1796453579122,
+  "error": ""
+ },
+ "opening night": {
+  "en": "The first night of a (play, etc.) performance",
+  "at": 1796453582125,
+  "error": ""
+ },
+ "opera house": {
+  "en": "Opera house",
+  "at": 1796453583200,
+  "error": ""
+ },
+ "operating system": {
+  "en": "Operating system; Operating system",
+  "at": 1796453584689,
+  "error": ""
+ },
+ "opinion poll": {
+  "en": "Elections, polls",
+  "at": 1796453586587,
+  "error": ""
+ },
+ "opposite number": {
+  "en": "Corresponding person, corresponding object",
+  "at": 1796453588156,
+  "error": ""
+ },
+ "opposite sex": {
+  "en": "Xenomorph",
+  "at": 1796453590402,
+  "error": ""
+ },
+ "organized crime": {
+  "en": "Organized crime, criminal group (activities)",
+  "at": 1796453591978,
+  "error": ""
+ },
+ "out of touch": {
+  "en": "No contact, no communication",
+  "at": 1796453594494,
+  "error": ""
+ },
+ "out of work": {
+  "en": "Out of work, machine malfunction; unable to work; hindered from working; inoperative",
+  "at": 1796453596205,
+  "error": ""
+ },
+ "outer space": {
+  "en": "Space, outer space",
+  "at": 1796453597846,
+  "error": ""
+ },
+ "overall majority": {
+  "en": "(In an election or vote) an overwhelming majority, an absolute majority",
+  "at": 1796453599407,
+  "error": ""
+ },
+ "own goal": {
+  "en": "Scoring an own goal, an error that harms one's own interests; an own goal.",
+  "at": 1796453601044,
+  "error": ""
+ },
+ "ozone layer": {
+  "en": "Ozone layer",
+  "at": 1796453602123,
+  "error": ""
+ },
+ "parking lot": {
+  "en": "Car parking",
+  "at": 1796453603206,
+  "error": ""
+ },
+ "party line": {
+  "en": "Shared line",
+  "at": 1796453604652,
+  "error": ""
+ },
+ "party political": {
+  "en": "Partisan",
+  "at": 1796453606083,
+  "error": ""
+ },
+ "party politics": {
+  "en": "party politics",
+  "at": 1796453608350,
+  "error": ""
+ },
+ "peanut butter": {
+  "en": "Soy sauce",
+  "at": 1796453612067,
+  "error": ""
+ },
+ "pen pal": {
+  "en": "Penfriend",
+  "at": 1796453613137,
+  "error": ""
+ },
+ "penalty area": {
+  "en": "Penalty area",
+  "at": 1796453614630,
+  "error": ""
+ },
+ "per annum": {
+  "en": "Every year; annually",
+  "at": 1796453617345,
+  "error": ""
+ },
+ "per capita": {
+  "en": "Per capita; per person; per head",
+  "at": 1796453618766,
+  "error": ""
+ },
+ "personal best": {
+  "en": "(Athlete's) personal best",
+  "at": 1796453620371,
+  "error": ""
+ },
+ "personal computer": {
+  "en": "Personal computer",
+  "at": 1796453622456,
+  "error": ""
+ },
+ "petrol bomb": {
+  "en": "Molotov cocktail",
+  "at": 1796453624072,
+  "error": ""
+ },
+ "petrol station": {
+  "en": "Gas Station",
+  "at": 1796453625260,
+  "error": ""
+ },
+ "phone call": {
+  "en": "Telephone",
+  "at": 1796453626796,
+  "error": ""
+ },
+ "picket line": {
+  "en": "Picket line; cordon",
+  "at": 1796453628189,
+  "error": ""
+ },
+ "playing field": {
+  "en": "Sports field, playing field",
+  "at": 1796453629942,
+  "error": ""
+ },
+ "pocket money": {
+  "en": "Pocket money; spending money",
+  "at": 1796453633242,
+  "error": ""
+ },
+ "point of view": {
+  "en": "Point of view; argument, opinion, stance",
+  "at": 1796453634577,
+  "error": ""
+ },
+ "pole position": {
+  "en": "Inside track; advantageous position",
+  "at": 1796453636764,
+  "error": ""
+ },
+ "police force": {
+  "en": "Police department; police authority",
+  "at": 1796453639029,
+  "error": ""
+ },
+ "police officer": {
+  "en": "Police",
+  "at": 1796453640684,
+  "error": ""
+ },
+ "police station": {
+  "en": "Police station; police station, precinct",
+  "at": 1796453642322,
+  "error": ""
+ },
+ "political asylum": {
+  "en": "Political asylum",
+  "at": 1796453645054,
+  "error": ""
+ },
+ "political correctness": {
+  "en": "Political correctness",
+  "at": 1796453647556,
+  "error": ""
+ },
+ "political prisoner": {
+  "en": "Prisoners of conscience",
+  "at": 1796453649652,
+  "error": ""
+ },
+ "political science": {
+  "en": "Political Science",
+  "at": 1796453651156,
+  "error": ""
+ },
+ "poll tax": {
+  "en": "poll tax",
+  "at": 1796453653006,
+  "error": ""
+ },
+ "polling station": {
+  "en": "Polling station; Polling place",
+  "at": 1796453655220,
+  "error": ""
+ },
+ "power base": {
+  "en": "Power Base",
+  "at": 1796453657996,
+  "error": ""
+ },
+ "power line": {
+  "en": "Power cord, power line",
+  "at": 1796453660030,
+  "error": ""
+ },
+ "power plant": {
+  "en": "Power plant; Power station",
+  "at": 1796453662159,
+  "error": ""
+ },
+ "power station": {
+  "en": "Power plant; Power station; Generating station",
+  "at": 1796453663854,
+  "error": ""
+ },
+ "precious metal": {
+  "en": "Precious Metals",
+  "at": 1796453667394,
+  "error": ""
+ },
+ "prep school": {
+  "en": "University-preparatory school",
+  "at": 1796453669758,
+  "error": ""
+ },
+ "press conference": {
+  "en": "Press conference; press conference",
+  "at": 1796453671935,
+  "error": ""
+ },
+ "press officer": {
+  "en": "(Employed by an organization) Press Officer, Spokesperson",
+  "at": 1796453673947,
+  "error": ""
+ },
+ "press release": {
+  "en": "Press release",
+  "at": 1796453675469,
+  "error": ""
+ },
+ "pressure group": {
+  "en": "Pressure group",
+  "at": 1796453677489,
+  "error": ""
+ },
+ "price tag": {
+  "en": "Price tag; price tag, price strip",
+  "at": 1796453679225,
+  "error": ""
+ },
+ "price war": {
+  "en": "Price war; Price war - Commercial competition on prices",
+  "at": 1796453680699,
+  "error": ""
+ },
+ "primary school": {
+  "en": "Elementary school; see also: elementary school",
+  "at": 1796453682158,
+  "error": ""
+ },
+ "prime rate": {
+  "en": "na. Prime lending rate",
+  "at": 1796453684925,
+  "error": ""
+ },
+ "prime time": {
+  "en": "(Broadcast Television) Prime Time",
+  "at": 1796453687060,
+  "error": ""
+ },
+ "prisoner of war": {
+  "en": "Prisoner of war; POW",
+  "at": 1796453689211,
+  "error": ""
+ },
+ "private enterprise": {
+  "en": "Private enterprise",
+  "at": 1796453693120,
+  "error": ""
+ },
+ "private eye": {
+  "en": "private detective",
+  "at": 1796453695003,
+  "error": ""
+ },
+ "private school": {
+  "en": "Private primary and secondary schools",
+  "at": 1796453696882,
+  "error": ""
+ },
+ "private sector": {
+  "en": "Private sector",
+  "at": 1796453699214,
+  "error": ""
+ },
+ "probation officer": {
+  "en": "Probation Officer; Probation Officer, Supervisor, Officer Supervising Probationers",
+  "at": 1796453701038,
+  "error": ""
+ },
+ "production line": {
+  "en": "Production line; assembly line",
+  "at": 1796453702809,
+  "error": ""
+ },
+ "profit margin": {
+  "en": "Profit margin",
+  "at": 1796453704705,
+  "error": ""
+ },
+ "proportional representation": {
+  "en": "Proportional representation (in elections)",
+  "at": 1796453706990,
+  "error": ""
+ },
+ "public company": {
+  "en": "(Publicly traded) listed company",
+  "at": 1796453709352,
+  "error": ""
+ },
+ "public opinion": {
+  "en": "Public opinion",
+  "at": 1796453710689,
+  "error": ""
+ },
+ "public relations": {
+  "en": "Public Relations; Public Relations",
+  "at": 1796453713693,
+  "error": ""
+ },
+ "public school": {
+  "en": "Public primary and secondary schools",
+  "at": 1796453715821,
+  "error": ""
+ },
+ "public sector": {
+  "en": "Public sector, public component",
+  "at": 1796453717554,
+  "error": ""
+ },
+ "public service": {
+  "en": "Public utility; public service",
+  "at": 1796453719277,
+  "error": ""
+ },
+ "public works": {
+  "en": "Public buildings, municipal engineering; public buildings, municipal engineering, public works",
+  "at": 1796453720916,
+  "error": ""
+ },
+ "publishing house": {
+  "en": "Publishing house; Publishing company",
+  "at": 1796453722805,
+  "error": ""
+ },
+ "put out": {
+  "en": "Put out, extend, produce, publish, release, extinguish, eliminate, bother, dislocate, strike out, set sail; turn off; stop",
+  "at": 1796453724393,
+  "error": ""
+ },
+ "quality control": {
+  "en": "Quality control, quality management; quality management; quality inspection",
+  "at": 1796453726117,
+  "error": ""
+ },
+ "question mark": {
+  "en": "Question mark; question mark symbol",
+  "at": 1796453728479,
+  "error": ""
+ },
+ "race relations": {
+  "en": "Race relations (within the same country)",
+  "at": 1796453730531,
+  "error": ""
+ },
+ "rank and file": {
+  "en": "Regular member, soldier",
+  "at": 1796453733085,
+  "error": ""
+ },
+ "real estate": {
+  "en": "Real estate; real estate, property",
+  "at": 1796453735430,
+  "error": ""
+ },
+ "real life": {
+  "en": "Real society",
+  "at": 1796453736891,
+  "error": ""
+ },
+ "real world": {
+  "en": "Real World",
+  "at": 1796453738336,
+  "error": ""
+ },
+ "red light": {
+  "en": "Red light, danger signal",
+  "at": 1796453741671,
+  "error": ""
+ },
+ "red pepper": {
+  "en": "Chili pepper",
+  "at": 1796453743702,
+  "error": ""
+ },
+ "red tape": {
+  "en": "Bureaucratic jargon; bureaucratic jargon, cumbersome, drawn-out bureaucratic procedures",
+  "at": 1796453745923,
+  "error": ""
+ },
+ "remote control": {
+  "en": "Remote control; remote operation; remote control",
+  "at": 1796453747286,
+  "error": ""
+ },
+ "reservior": {
+  "en": "Reservoir, storage, reserve",
+  "at": 1796453748666,
+  "error": ""
+ },
+ "rewind": {
+  "en": "rewind; n. rewinding",
+  "at": 1796453750047,
+  "error": ""
+ },
+ "rheumatoid arthritis": {
+  "en": "Rheumatoid Arthritis (RA);",
+  "at": 1796453751457,
+  "error": ""
+ },
+ "right angle": {
+  "en": "Right angle; right angle",
+  "at": 1796453755123,
+  "error": ""
+ },
+ "riot police": {
+  "en": "Riot police; Riot police",
+  "at": 1796453756856,
+  "error": ""
+ },
+ "rock and roll": {
+  "en": "rock ’n’ roll",
+  "at": 1796453758203,
+  "error": ""
+ },
+ "rock bottom": {
+  "en": "Lowest point; lowest",
+  "at": 1796453760711,
+  "error": ""
+ },
+ "rock garden": {
+  "en": "Rockery, garden with rockery",
+  "at": 1796453762481,
+  "error": ""
+ },
+ "role model": {
+  "en": "Role model",
+  "at": 1796453764566,
+  "error": ""
+ },
+ "role play": {
+  "en": "Role playing",
+  "at": 1796453766589,
+  "error": ""
+ },
+ "round table": {
+  "en": "Round Table Conference",
+  "at": 1796453769823,
+  "error": ""
+ },
+ "round trip": {
+  "en": "Round-trip travel",
+  "at": 1796453771872,
+  "error": ""
+ },
+ "royal family": {
+  "en": "Royal Family",
+  "at": 1796453772973,
+  "error": ""
+ },
+ "rubber stamp": {
+  "en": "Rubber stamp, person without an opinion, approval according to standard procedure",
+  "at": 1796453777275,
+  "error": ""
+ },
+ "rule of law": {
+  "en": "Regulations, rule of law",
+  "at": 1796453778886,
+  "error": ""
+ },
+ "running mate": {
+  "en": "Running mate; front-runner",
+  "at": 1796453781085,
+  "error": ""
+ },
+ "rush hour": {
+  "en": "(Commuting) rush hour",
+  "at": 1796453783677,
+  "error": ""
+ },
+ "safe area": {
+  "en": "Safe area, effective area",
+  "at": 1796453786209,
+  "error": ""
+ },
+ "safe haven": {
+  "en": "Safe harbor; Tolerance criteria",
+  "at": 1796453789341,
+  "error": ""
+ },
+ "safe sex": {
+  "en": "Safe sex (measures to prevent AIDS, etc.)",
+  "at": 1796453791084,
+  "error": ""
+ },
+ "safety net": {
+  "en": "Safety net; security guarantee",
+  "at": 1796453793309,
+  "error": ""
+ },
+ "sales tax": {
+  "en": "Business tax; sales tax, business tax",
+  "at": 1796453794636,
+  "error": ""
+ },
+ "school board": {
+  "en": "Board of Education; School Board",
+  "at": 1796453798089,
+  "error": ""
+ },
+ "school boy": {
+  "en": "Male student; schoolboy",
+  "at": 1796453800765,
+  "error": ""
+ },
+ "school leaver": {
+  "en": "Graduate; Recent graduate",
+  "at": 1796453802485,
+  "error": ""
+ },
+ "science fiction": {
+  "en": "Science fiction; Sci-fi",
+  "at": 1796453804245,
+  "error": ""
+ },
+ "screwed up": {
+  "en": "Confused; worried; nervous",
+  "at": 1796453805922,
+  "error": ""
+ },
+ "season ticket": {
+  "en": "Season ticket, long-term ticket; monthly/seasonal ticket, regular ticket, long-term ticket",
+  "at": 1796453807415,
+  "error": ""
+ },
+ "seat belt": {
+  "en": "Safety harness",
+  "at": 1796453808504,
+  "error": ""
+ },
+ "second best": {
+  "en": "Second best",
+  "at": 1796453811453,
+  "error": ""
+ },
+ "second thought": {
+  "en": "reconsider",
+  "at": 1796453812575,
+  "error": ""
+ },
+ "second-hand": {
+  "en": "Used, second-hand; nearly new, pre-owned",
+  "at": 1796453815263,
+  "error": ""
+ },
+ "secondary school": {
+  "en": "Secondary",
+  "at": 1796453817108,
+  "error": ""
+ },
+ "secret police": {
+  "en": "Secret police; Secret police",
+  "at": 1796453819986,
+  "error": ""
+ },
+ "secret service": {
+  "en": "Secret service; secret agency, secret service agency, secret agent",
+  "at": 1796453821555,
+  "error": ""
+ },
+ "security guard": {
+  "en": "• Safety Protection",
+  "at": 1796453823197,
+  "error": ""
+ },
+ "select committee": {
+  "en": "Special Committee formed for a particular case",
+  "at": 1796453824797,
+  "error": ""
+ },
+ "sense of humour": {
+  "en": "sense of humour",
+  "at": 1796453826410,
+  "error": ""
+ },
+ "service industry": {
+  "en": "Service industry",
+  "at": 1796453828518,
+  "error": ""
+ },
+ "set piece": {
+  "en": "Has a well-known fixed form",
+  "at": 1796453830509,
+  "error": ""
+ },
+ "sewing machine": {
+  "en": "Sewing Machine",
+  "at": 1796453831592,
+  "error": ""
+ },
+ "sex appeal": {
+  "en": "Sex appeal",
+  "at": 1796453833338,
+  "error": ""
+ },
+ "sex education": {
+  "en": "na. Sex education",
+  "at": 1796453834799,
+  "error": ""
+ },
+ "sexual harassment": {
+  "en": "sexual harassment",
+  "at": 1796453836186,
+  "error": ""
+ },
+ "sexual intercourse": {
+  "en": "Sexual intercourse; sexual relations",
+  "at": 1796453837955,
+  "error": ""
+ },
+ "share index": {
+  "en": "stock index",
+  "at": 1796453839056,
+  "error": ""
+ },
+ "shock wave": {
+  "en": "Shock wave; shock wave; shock wave",
+  "at": 1796453840536,
+  "error": ""
+ },
+ "shop assistant": {
+  "en": "shop assistant",
+  "at": 1796453841724,
+  "error": ""
+ },
+ "shopping centre": {
+  "en": "Business district; shopping center",
+  "at": 1796453844542,
+  "error": ""
+ },
+ "shopping list": {
+  "en": "Shopping lists",
+  "at": 1796453847550,
+  "error": ""
+ },
+ "shopping mall": {
+  "en": "Major Shopping Centres",
+  "at": 1796453848933,
+  "error": ""
+ },
+ "short cut": {
+  "en": "Shortcut",
+  "at": 1796453851390,
+  "error": ""
+ },
+ "short story": {
+  "en": "short stories",
+  "at": 1796453852503,
+  "error": ""
+ },
+ "show business": {
+  "en": "Entertainment Industry",
+  "at": 1796453853917,
+  "error": ""
+ },
+ "show jumping": {
+  "en": "un. Obstacle course race",
+  "at": 1796453857022,
+  "error": ""
+ },
+ "silver medal": {
+  "en": "silver plate",
+  "at": 1796453858764,
+  "error": ""
+ },
+ "single parent": {
+  "en": "Single parent, single father, single mother",
+  "at": 1796453860876,
+  "error": ""
+ },
+ "sitting-room": {
+  "en": "Living room",
+  "at": 1796453862759,
+  "error": ""
+ },
+ "sixth form": {
+  "en": "Year 13 (the final year of secondary school in the UK)",
+  "at": 1796453865862,
+  "error": ""
+ },
+ "sleeping bag": {
+  "en": "Sleeping Bags",
+  "at": 1796453868898,
+  "error": ""
+ },
+ "sleeping pill": {
+  "en": "Sleeping pills",
+  "at": 1796453870339,
+  "error": ""
+ },
+ "slow motion": {
+  "en": "Slow motion",
+  "at": 1796453871681,
+  "error": ""
+ },
+ "small print": {
+  "en": "Obscure provisions, subsidiary rules",
+  "at": 1796453873609,
+  "error": ""
+ },
+ "smoked salmon": {
+  "en": "smoked salmon",
+  "at": 1796453874709,
+  "error": ""
+ },
+ "soap opera": {
+  "en": "Soap opera",
+  "at": 1796453875821,
+  "error": ""
+ },
+ "social democratic": {
+  "en": "Social Democratic; Social Democratic Party",
+  "at": 1796453877501,
+  "error": ""
+ },
+ "social life": {
+  "en": "Social life",
+  "at": 1796453878989,
+  "error": ""
+ },
+ "social order": {
+  "en": "King's peace",
+  "at": 1796453881085,
+  "error": ""
+ },
+ "social science": {
+  "en": "Social Sciences",
+  "at": 1796453882192,
+  "error": ""
+ },
+ "social security": {
+  "en": "Social security; government public welfare programs",
+  "at": 1796453884048,
+  "error": ""
+ },
+ "social services": {
+  "en": "Social services, social welfare",
+  "at": 1796453885690,
+  "error": ""
+ },
+ "social work": {
+  "en": "Social services; social welfare work",
+  "at": 1796453887940,
+  "error": ""
+ },
+ "social worker": {
+  "en": "social workers",
+  "at": 1796453889762,
+  "error": ""
+ },
+ "soft drink": {
+  "en": "Non-alcoholic beverages",
+  "at": 1796453891191,
+  "error": ""
+ },
+ "sold out": {
+  "en": "Sell out (past tense and past participle of sell-out); sold out; full house (for a performance or game, etc.); betrayal",
+  "at": 1796453892801,
+  "error": ""
+ },
+ "some day": {
+  "en": "future days",
+  "at": 1796453894297,
+  "error": ""
+ },
+ "sound system": {
+  "en": "Sound system",
+  "at": 1796453895715,
+  "error": ""
+ },
+ "space shuttle": {
+  "en": "Space Shuttle",
+  "at": 1796453897026,
+  "error": ""
+ },
+ "space station": {
+  "en": "Space Station",
+  "at": 1796453898102,
+  "error": ""
+ },
+ "spare part": {
+  "en": "Spare Parts",
+  "at": 1796453900393,
+  "error": ""
+ },
+ "spare time": {
+  "en": "Leisure time; free time; spare time; time off work",
+  "at": 1796453901787,
+  "error": ""
+ },
+ "special effect": {
+  "en": "Special effects",
+  "at": 1796453905055,
+  "error": ""
+ },
+ "special needs": {
+  "en": "Special needs (of persons with physical or intellectual disabilities); a. (Programs, methods, institutions, etc.) provided for people with special needs",
+  "at": 1796453907424,
+  "error": ""
+ },
+ "special offer": {
+  "en": "Special offer, special price discount",
+  "at": 1796453909114,
+  "error": ""
+ },
+ "speed limit": {
+  "en": "Speed Limit",
+  "at": 1796453911010,
+  "error": ""
+ },
+ "spending money": {
+  "en": "Pocket money",
+  "at": 1796453912405,
+  "error": ""
+ },
+ "split second": {
+  "en": "instant",
+  "at": 1796453913479,
+  "error": ""
+ },
+ "sports car": {
+  "en": "Sports car",
+  "at": 1796453916330,
+  "error": ""
+ },
+ "spread out": {
+  "en": "Extend, prolong; disperse; lay; derive",
+  "at": 1796453918151,
+  "error": ""
+ },
+ "spring onion": {
+  "en": "Small onions and scallions eaten raw",
+  "at": 1796453920815,
+  "error": ""
+ },
+ "stained glass": {
+  "en": "Stained glass (often used in church windows)",
+  "at": 1796453922412,
+  "error": ""
+ },
+ "stainless steel": {
+  "en": "Stainless steel; Stainless steel",
+  "at": 1796453925182,
+  "error": ""
+ },
+ "stamp duty": {
+  "en": "Stamp duty; Stamp duty",
+  "at": 1796453927309,
+  "error": ""
+ },
+ "stamped addressed envelope": {
+  "en": "A self-addressed stamped envelope",
+  "at": 1796453929114,
+  "error": ""
+ },
+ "standard of living": {
+  "en": "Standard of living",
+  "at": 1796453931084,
+  "error": ""
+ },
+ "standing ovation": {
+  "en": "Standing ovation for a long time",
+  "at": 1796453932534,
+  "error": ""
+ },
+ "starting point": {
+  "en": "Starting point",
+  "at": 1796453934417,
+  "error": ""
+ },
+ "state of affairs": {
+  "en": "Situation; state of affairs, circumstances",
+  "at": 1796453936069,
+  "error": ""
+ },
+ "state of mind": {
+  "en": "State of mind, mood, mental state; spirit; mind; temper",
+  "at": 1796453937486,
+  "error": ""
+ },
+ "state school": {
+  "en": "Public school, state school",
+  "at": 1796453939649,
+  "error": ""
+ },
+ "stately home": {
+  "en": "(Open to visitors) Luxurious historic house",
+  "at": 1796453941921,
+  "error": ""
+ },
+ "steering wheel": {
+  "en": "Ship's steering wheel, helm",
+  "at": 1796453943370,
+  "error": ""
+ },
+ "stepping stone": {
+  "en": "Stepping stone, springboard",
+  "at": 1796453945661,
+  "error": ""
+ },
+ "sticking point": {
+  "en": "Crucial point, key, crux",
+  "at": 1796453946997,
+  "error": ""
+ },
+ "still life": {
+  "en": "Still Life",
+  "at": 1796453948951,
+  "error": ""
+ },
+ "stock exchange": {
+  "en": "Stock exchange",
+  "at": 1796453950651,
+  "error": ""
+ },
+ "stock market": {
+  "en": "Stock market; securities market, securities trading, securities market",
+  "at": 1796453952460,
+  "error": ""
+ },
+ "straight away": {
+  "en": "Immediately; right away",
+  "at": 1796453954332,
+  "error": ""
+ },
+ "stumbling block": {
+  "en": "Obstacle, stumbling block",
+  "at": 1796453955993,
+  "error": ""
+ },
+ "subject matter": {
+  "en": "Theme, topic; subject matter of creation, material",
+  "at": 1796453957507,
+  "error": ""
+ },
+ "success story": {
+  "en": "The story of a person's rise to fame; the story of their rise to prominence, an example of great success",
+  "at": 1796453959258,
+  "error": ""
+ },
+ "sudden death": {
+  "en": "Sudden death",
+  "at": 1796453960627,
+  "error": ""
+ },
+ "summer time": {
+  "en": "Daylight Saving Time; Summer; Daylight Saving Time",
+  "at": 1796453962034,
+  "error": ""
+ },
+ "sweet corn": {
+  "en": "Sweet corn, sweet corn cob",
+  "at": 1796453967137,
+  "error": ""
+ },
+ "swimming pool": {
+  "en": "Swimming Pools",
+  "at": 1796453968505,
+  "error": ""
+ },
+ "symphony orchestra": {
+  "en": "Symphony Orchestra",
+  "at": 1796453971037,
+  "error": ""
+ },
+ "table tennis": {
+  "en": "Table Tennis",
+  "at": 1796453972735,
+  "error": ""
+ },
+ "talk show": {
+  "en": "Talk Show",
+  "at": 1796453974122,
+  "error": ""
+ },
+ "tape recorder": {
+  "en": "Tape recorder; Tape recorder",
+  "at": 1796453976121,
+  "error": ""
+ },
+ "task force": {
+  "en": "Task Force",
+  "at": 1796453977815,
+  "error": ""
+ },
+ "tax break": {
+  "en": "na. Tax reduction incentives",
+  "at": 1796453980520,
+  "error": ""
+ },
+ "tax evasion": {
+  "en": "Tax evasion; tax evasion, tax avoidance",
+  "at": 1796453982161,
+  "error": ""
+ },
+ "tax relief": {
+  "en": "Tax deduction; tax exemption",
+  "at": 1796453984093,
+  "error": ""
+ },
+ "tax return": {
+  "en": "tax return",
+  "at": 1796453985668,
+  "error": ""
+ },
+ "telephone number": {
+  "en": "Phone Number",
+  "at": 1796453987090,
+  "error": ""
+ },
+ "test case": {
+  "en": "Check Instance",
+  "at": 1796453989281,
+  "error": ""
+ },
+ "test match": {
+  "en": "International Cricket Championship",
+  "at": 1796453990703,
+  "error": ""
+ },
+ "test pilot": {
+  "en": "Test Pilot",
+  "at": 1796453992382,
+  "error": ""
+ },
+ "test tube": {
+  "en": "Test tube; test tube",
+  "at": 1796453994055,
+  "error": ""
+ },
+ "theirs": {
+  "en": "their",
+  "at": 1796453995218,
+  "error": ""
+ },
+ "theme park": {
+  "en": "(In an amusement park) Theme park",
+  "at": 1796453997789,
+  "error": ""
+ },
+ "third party": {
+  "en": "Third parties",
+  "at": 1796453998868,
+  "error": ""
+ },
+ "tidal wave": {
+  "en": "Tidal wave; tidal bore",
+  "at": 1796454001869,
+  "error": ""
+ },
+ "tied up": {
+  "en": "Extremely busy; not free; currently in use",
+  "at": 1796454003452,
+  "error": ""
+ },
+ "time limit": {
+  "en": "Term; deadline, term",
+  "at": 1796454004811,
+  "error": ""
+ },
+ "time out": {
+  "en": "Timeout; Overtime",
+  "at": 1796454006325,
+  "error": ""
+ },
+ "time trial": {
+  "en": "Time trial; n. Time trial",
+  "at": 1796454007756,
+  "error": ""
+ },
+ "time zone": {
+  "en": "OperationTimeZone",
+  "at": 1796454008838,
+  "error": ""
+ },
+ "title track": {
+  "en": "Title track (same as the album title), title song",
+  "at": 1796454011069,
+  "error": ""
+ },
+ "top secret": {
+  "en": "top-secret",
+  "at": 1796454012462,
+  "error": ""
+ },
+ "tour operator": {
+  "en": "Tour operator",
+  "at": 1796454014090,
+  "error": ""
+ },
+ "tower block": {
+  "en": "(Tall building) Tower building",
+  "at": 1796454016766,
+  "error": ""
+ },
+ "town hall": {
+  "en": "City Hall",
+  "at": 1796454018086,
+  "error": ""
+ },
+ "track record": {
+  "en": "Track and field performance records; work history, performance records",
+  "at": 1796454019854,
+  "error": ""
+ },
+ "track suit": {
+  "en": "Track and field uniform",
+  "at": 1796454021269,
+  "error": ""
+ },
+ "trade mark": {
+  "en": "Trademarks",
+  "at": 1796454022365,
+  "error": ""
+ },
+ "trade unionist": {
+  "en": "Syndicalist",
+  "at": 1796454024362,
+  "error": ""
+ },
+ "traffic jam": {
+  "en": "Traffic jam",
+  "at": 1796454025809,
+  "error": ""
+ },
+ "traffic light": {
+  "en": "traffic light",
+  "at": 1796454027287,
+  "error": ""
+ },
+ "training camp": {
+  "en": "Training camp; (athletes') training camp",
+  "at": 1796454028723,
+  "error": ""
+ },
+ "travel agent": {
+  "en": "Travel agent; travel operator, travel agency staff",
+  "at": 1796454030113,
+  "error": ""
+ },
+ "trust fund": {
+  "en": "Trust fund; Custodial fund",
+  "at": 1796454032286,
+  "error": ""
+ },
+ "turning point": {
+  "en": "Turning point; inflection point",
+  "at": 1796454033632,
+  "error": ""
+ },
+ "uh huh": {
+  "en": "(Expressing approval, understanding, agreement, etc.) Hmm, uh, oh.",
+  "at": 1796454035171,
+  "error": ""
+ },
+ "unheard of": {
+  "en": "Unprecedented; shocking; never before seen",
+  "at": 1796454036747,
+  "error": ""
+ },
+ "unit trust": {
+  "en": "Joint Trust, Trust Company, Investment Company",
+  "at": 1796454040168,
+  "error": ""
+ },
+ "up front": {
+  "en": "At the forefront, in advance",
+  "at": 1796454045921,
+  "error": ""
+ },
+ "up to date": {
+  "en": "Recent, latest; until recently, modern",
+  "at": 1796454048129,
+  "error": ""
+ },
+ "upper class": {
+  "en": "Upper class, aristocracy",
+  "at": 1796454049666,
+  "error": ""
+ },
+ "upper lip": {
+  "en": "Upper lip",
+  "at": 1796454053896,
+  "error": ""
+ },
+ "upside down": {
+  "en": "Upside down, chaotic",
+  "at": 1796454055945,
+  "error": ""
+ },
+ "uptodate": {
+  "en": "Up-to-date, current, state-of-the-art",
+  "at": 1796454058213,
+  "error": ""
+ },
+ "vacuum cleaner": {
+  "en": "Vacuum cleaner; Vacuum dust collector; Vacuum cleaner",
+  "at": 1796454060349,
+  "error": ""
+ },
+ "vantage point": {
+  "en": "Advantageous position, superior position, advantage",
+  "at": 1796454061807,
+  "error": ""
+ },
+ "vcd": {
+  "en": "Abbreviation for variable capacitance diode",
+  "at": 1796454063324,
+  "error": ""
+ },
+ "venture capital": {
+  "en": "Venture capital",
+  "at": 1796454064462,
+  "error": ""
+ },
+ "vested interest": {
+  "en": "Privileged class, vested rights",
+  "at": 1796454066642,
+  "error": ""
+ },
+ "vice versa": {
+  "en": "Vice versa; vice versa, the other way around",
+  "at": 1796454068146,
+  "error": ""
+ },
+ "vicious circle": {
+  "en": "Vicious circle, circular reasoning; vicious circle",
+  "at": 1796454069622,
+  "error": ""
+ },
+ "video recorder": {
+  "en": "Video recorder",
+  "at": 1796454071002,
+  "error": ""
+ },
+ "videophone": {
+  "en": "Videophone",
+  "at": 1796454072751,
+  "error": ""
+ },
+ "virtual reality": {
+  "en": "Virtual reality",
+  "at": 1796454074729,
+  "error": ""
+ },
+ "vitamine": {
+  "en": "Vitamin",
+  "at": 1796454076446,
+  "error": ""
+ },
+ "vote of confidence": {
+  "en": "Vote of confidence, in favor",
+  "at": 1796454077931,
+  "error": ""
+ },
+ "vote of no confidence": {
+  "en": "Vote of no confidence",
+  "at": 1796454079429,
+  "error": ""
+ },
+ "waiting list": {
+  "en": "List of nominees, list of candidates; waiting list, list of applicants awaiting approval",
+  "at": 1796454081146,
+  "error": ""
+ },
+ "waiting room": {
+  "en": "Waiting room",
+  "at": 1796454082654,
+  "error": ""
+ },
+ "walk of life": {
+  "en": "Industry, … type of people",
+  "at": 1796454084172,
+  "error": ""
+ },
+ "washing machine": {
+  "en": "Washing machine; film washing machine; washer",
+  "at": 1796454085898,
+  "error": ""
+ },
+ "way of life": {
+  "en": "Lifestyle",
+  "at": 1796454088061,
+  "error": ""
+ },
+ "welfare state": {
+  "en": "Welfare state; Welfare state",
+  "at": 1796454090627,
+  "error": ""
+ },
+ "well done": {
+  "en": "well done",
+  "at": 1796454091963,
+  "error": ""
+ },
+ "wild flower": {
+  "en": "wild flower",
+  "at": 1796454094949,
+  "error": ""
+ },
+ "wine bar": {
+  "en": "Bar/",
+  "at": 1796454096860,
+  "error": ""
+ },
+ "wishful thinking": {
+  "en": "Wishful thinking, pipe dream",
+  "at": 1796454098331,
+  "error": ""
+ },
+ "word processor": {
+  "en": "Word processing software; Word processing software",
+  "at": 1796454103054,
+  "error": ""
+ },
+ "work of art": {
+  "en": "The fine arts",
+  "at": 1796454104233,
+  "error": ""
+ },
+ "working capital": {
+  "en": "Working capital",
+  "at": 1796454105677,
+  "error": ""
+ },
+ "working class": {
+  "en": "Working class",
+  "at": 1796454106816,
+  "error": ""
+ },
+ "working group": {
+  "en": "Workgroup; Task-level; Work team",
+  "at": 1796454108613,
+  "error": ""
+ },
+ "working party": {
+  "en": "Work group; Work team",
+  "at": 1796454110949,
+  "error": ""
+ },
+ "world view": {
+  "en": "world view",
+  "at": 1796454112939,
+  "error": ""
+ },
+ "world war": {
+  "en": "World War",
+  "at": 1796454114416,
+  "error": ""
+ },
+ "worn out": {
+  "en": "Wear out; exhaustion",
+  "at": 1796454116774,
+  "error": ""
+ },
+ "wound up": {
+  "en": "Tense; excited",
+  "at": 1796454118440,
+  "error": ""
+ },
+ "wrapped up": {
+  "en": "Focused; absorbed; completely immersed",
+  "at": 1796454119905,
+  "error": ""
+ },
+ "wrought iron": {
+  "en": "Wrought iron; wrought iron; wrought iron",
+  "at": 1796454121321,
+  "error": ""
+ }
+}

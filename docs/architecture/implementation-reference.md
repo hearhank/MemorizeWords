@@ -81,15 +81,17 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 | 文件 | 内容 | 读取方 |
 |---|---|---|
-| `pep_dictionary.json` | 内置词典 3726 条（2.03 MB），含 `level`/`tags`/`phoneticRaw`/`exchange` | `DictionaryStore.ets:11,43-71` |
-| `library_packs.json` | 2 个词库包元数据（level-01 初中 1603 / level-02 高中 2123） | `LibraryPacks.ets:28`、`LibraryStore.ets:106-117` |
-| `library_01.json` / `library_02.json` | 单元 + 拼写清单 | `LibraryStore.ets:119-137` |
+| `pep_dictionary.json` | 内置词典 7892 条（4.11 MB）：初中 1603 / 高中 2123 / 四级 1635 / 六级 1755 / 常用短语 776（柯林斯星级 ≥ 1），含 `level`/`tags`/`phoneticRaw`/`exchange`；全部条目都有英文释义（779 条只有中文释义的由机器翻译补齐） | `DictionaryStore.ets:11,43-71` |
+| `library_packs.json` | 9 个词库包元数据（level-01..09：初中×2 / 高中×2 / 四级×2 / 六级×2 / 短语×1） | `LibraryPacks.ets:28`、`LibraryStore.ets:106-117` |
+| `library_01.json` … `library_09.json` | 单元 + 拼写清单；单级 > 1200 词才切分，切完每库 700–1200 词 | `LibraryStore.ets:119-137` |
 | `phoneme_index.json` | 音标 → 例词索引（31 KB） | `AppStore.ets:216-235` |
 | `audio/phoneme-*.mp3` | 48 个音标示范录音 | `PhonemeData.phonemeAudioFile` |
 | `words/*.mp3` + `audio-words.json` | 单词真人录音清单 | `WordAudioFiles.ets` |
 | `wordart/*.png` | 289 张单词简笔画 | `common/WordArt.ets` |
 
 按音标取词**不用**随包静态索引：`logic/PhonemeIndex.wordsForSymbol(state.dictionary, symbol)` 基于合并后的有效词典（含用户修改副本与自建词）建索引并缓存，比构建期快照更准确。
+
+生成链路（均不联网，联网只在抓翻译时）：`scripts/build-graded-dictionary.mjs <ecdict.csv>` → `pep_dictionary.json` + `dictionary_cleanup/ipa_review.csv`；`scripts/gen-libraries.mjs` → `library_NN.json` + `library_packs.json`。英文释义的机器翻译缓存在 `dictionary_cleanup/zh_en_cache.json`，由 `scripts/fetch-english-meanings.mjs` 通过 MyMemory 补齐（新增只有中文释义的词条时才需要重跑）。
 
 ### 4.2 数据库
 

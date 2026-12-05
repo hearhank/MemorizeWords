@@ -1,7 +1,13 @@
 word,level,phoneticRaw,ipa,ipaUs,reason
 abuse,gk,ә'bju:s.ә'bju:z,/əˈbjuːs/,/əˈbjuːs/,multi-reading
+accessary,cet6,әk'sesәri,/əkˈsesəri/,,no-us
 aeroplane,gk,'єәrәplein,/ˈeərəplein/,,no-us
-august,zk+gk,ɒ:'gʌst. 'ɒ:gәst,/ɔːˈgʌst/,/ˈɑːɡəst/,multi-reading
+alloy,cet4,'ælɒi. ә'lɒi,/ˈælɒi/,/ˈæˌlɔɪ/,multi-reading
+ally,cet6,'ælai. ә'lai,/ˈælai/,/ˈælaɪ/,multi-reading
+analyse,cet4,'ænәlaiz,/ˈænəlaiz/,,no-us
+attent,cet6,ә'tent,/əˈtent/,,no-us
+august,zk,ɒ:'gʌst. 'ɒ:gәst,/ɔːˈgʌst/,/ˈɑːɡəst/,multi-reading
+B.C.,cet4,,,/ˌbiːˈsiː/,no-phonetic
 ballpoint,gk,,,/ˈbɔːlpɔɪnt/,no-phonetic
 barbershop,gk,,,/ˈbɑːrbɚˌʃɑːp/,no-phonetic
 bath,gk,bæθ.bɑ:θ,/bæθ/,/ˈbæθ/,multi-reading
@@ -10,93 +16,185 @@ bedclothes,gk,'bedklәuðz,/ˈbedkləuðz/,,no-us
 beddings,gk,'bedɪŋ,/ˈbedɪŋ/,,no-us
 bored,gk,,,/ˈbɔːrd/,no-phonetic
 bow,gk,bәu.bau,/bəu/,/ˈbaʊ/,multi-reading
+brass,cet4,bræs.brɑ:s,/bræs/,/ˈbræs/,multi-reading
+by-product,cet6,'baiprɔdʌkt,/ˈbaiprɔdʌkt/,,unparsable:ɔ;no-us
 cance,gk,,,,no-phonetic;no-us
 cast,gk,kɑ:st. kæst,/kɑːst/,/ˈkæst/,multi-reading
 castle,gk,'kæsl. 'kɑ:sl,/ˈkæsl/,/ˈkæsəl/,multi-reading
-CD,zk+gk,,,/ˌsiːˈdiː/,no-phonetic
+CD,zk,,,/ˌsiːˈdiː/,no-phonetic
 CD-ROM,zk,si:di:'rɔm,/siːdiːˈrɔm/,,unparsable:ɔ;no-us
-chance,zk+gk,tʃæns. tʃɑ:ns,/tʃæns/,/ˈtʃæns/,multi-reading
-chant,zk+gk,tʃænt. tʃɑ:nt,/tʃænt/,/ˈtʃænt/,multi-reading
+chance,zk,tʃæns. tʃɑ:ns,/tʃæns/,/ˈtʃæns/,multi-reading
+chant,zk,tʃænt. tʃɑ:nt,/tʃænt/,/ˈtʃænt/,multi-reading
+cigaret,cet6,",si^ә'ret,'si-",/siɡəˈret/,,multi-reading;no-us
 cloth,gk,klɒ:θ. klɒθ,/klɔːθ/,/ˈklɔːθ/,multi-reading
+commonsense,cet6,",kɔmәn'sens",/ˌkɔmənˈsens/,/ˌkɑːməˈnsens/,unparsable:ɔ
+commonwealth,cet6,'kɔmәnwelθ,/ˈkɔmənwelθ/,/ˈkɑːməˌnwelθ/,unparsable:ɔ
 conduct,gk,"'kɔndʌkt, -dәkt",/ˈkɔndʌkt/,/ˈkɑːndəkt/,multi-reading;unparsable:ɔ
+confrontation,cet6,.kɔnfrʌn'teiʃәn,/ˌkɔnfrʌnˈteiʃən/,/ˌkɑːnfrəˈnteɪʃən/,unparsable:ɔ
+consistently,cet6,,,/kəˈnsɪstəntliː/,no-phonetic
+consultancy,cet6,,,/kəˈnsʌltənsiː/,no-phonetic
+conversely,cet4,'kɔnv\\\\:sli,/ˈkɔnvɜːsli/,/ˈkɑːnvɚsliː/,unparsable:ɔ
+cooperative,cet6,kәu'ɔpәrәtiv,/kəuˈɔpərətiv/,/koʊˈɑːpɚˌeɪtɪv/,unparsable:ɔ
+cosmos,cet6,'kɔzmɔs,/ˈkɔzmɔs/,/ˈkɑːzmoʊs/,unparsable:ɔ
 cosy,gk,,,/ˈkoʊziː/,no-phonetic
 crossroads,gk,,,/ˈkrɔːˌsroʊdz/,no-phonetic
 customs,gk,,,/ˈkʌstəmz/,no-phonetic
-dance,zk+gk,dæns. dɑ:ns,/dæns/,/ˈdæns/,multi-reading
+dance,zk,dæns. dɑ:ns,/dæns/,/ˈdæns/,multi-reading
+dependant,cet6,di'pendәnt,/diˈpendənt/,,no-us
 desert,gk,'dezәt. di'sә:t,/ˈdezət/,/ˈdezɚt/,multi-reading
+despatch,cet6,di'spætʃ,/diˈspætʃ/,,no-us
+destine,cet6,'destin,/ˈdestin/,,no-us
+directly,cet4,"di'rektli, dai'rektli",/diˈrektli/,/dɚˈektliː/,multi-reading
+dishonour,cet4,dis'ɔnә,/disˈɔnə/,,unparsable:ɔ;no-us
+disillusioned,cet6,,,/ˌdɪsɪˈluːʒənd/,no-phonetic
+dissatisfaction,cet6,'dis.sætis'fækʃәn,/ˈdis/,/ˌdɪsætɪˈsfækʃən/,multi-reading
+distil,cet6,,,/dɪˈstɪl/,no-phonetic
 does,gk,dʌz; dәz,/dʌz/,/ˈdʌz/,multi-reading
 download,gk,,,/ˈdaʊˌnloʊd/,no-phonetic
 Dr,gk,,,/ˈdraɪv/,no-phonetic
 draft,gk,dræft. drɑ:ft,/dræft/,/ˈdræft/,multi-reading
-dvd,zk+gk,,,/ˌdiːˌviːˈdiː/,no-phonetic
+dully,cet6,'dʌli,/ˈdʌli/,,no-us
+dvd,zk,,,/ˌdiːˌviːˈdiː/,no-phonetic
+dynamical,cet6,dai'næmikәl,/daiˈnæmikəl/,,no-us
 eastwards,gk,'i:stwәdz,/ˈiːstwədz/,,no-us
+economically,cet6,i:kә'nɔmikәli,/iːkəˈnɔmikəli/,/ˌekəˈnɑːmɪkliː/,unparsable:ɔ
+ego,cet6,'egәu. 'i:gәu,/ˈegəu/,/ˈiːɡoʊ/,multi-reading
+entreat,cet6,in'tri:t,/inˈtriːt/,,no-us
+equipe,cet6,e'kɪp,/eˈkɪp/,,no-us
 essay,gk,'esei. e'sei,/ˈesei/,/eˈseɪ/,multi-reading
+faultless,cet6,'fɒ:ltlis,/ˈfɔːltlis/,,no-us
+favourable,cet4,'feivәrәbl,/ˈfeivərəbl/,,no-us
 firework,gk,,,/ˈfaɪˌrwɝk/,no-phonetic
+first-rate,cet6,,,/ˌfɝˈstreɪt/,no-phonetic
+flavour,cet4,'fleivә,/ˈfleivə/,,no-us
 furnished,gk,,,/ˈfɝnɪʃt/,no-phonetic
+gaol,cet6,dʒeil,/dʒeil/,,no-us
 garage,gk,gә'rɑ:ʒ. 'gærɑ:ʒ,/gəˈrɑːʒ/,/ɡɚˈɑːʒ/,multi-reading
 glasshouse,gk,'glɑ:shaus,/ˈglɑːshaus/,,no-us
-God,zk+gk,^ɔd,/ɡɔd/,/ˈɡɑːd/,unparsable:ɔ
+God,zk,^ɔd,/ɡɔd/,/ˈɡɑːd/,unparsable:ɔ
+gramme,cet4,græm,/græm/,,no-us
+gramophone,cet6,'græmәfәun,/ˈgræməfəun/,,no-us
 grandpa,zk,"'^rænpɑ:, '^rændpɑ:",/ˈɡrænpɑː/,/ˈɡræˌndpɑː/,multi-reading
 grandparents,gk,,,/ˈɡræˌndperənts/,no-phonetic
+grants,cet6,,,/ˈɡrænts/,no-phonetic
 greengrocer,gk,'gri:ngrәusә,/ˈgriːngrəusə/,,no-us
 handtruck,gk,'hændtrʌk,/ˈhændtrʌk/,,no-us
 headteacher,gk,hed'ti:tʃər,/hedˈtiːtʃər/,,no-us
 hotdog,zk,,,/ˈhɑːˌtdɔːɡ/,no-phonetic
+hypotheses,cet6,,,/haɪˈpɑːθəˌsiːz/,no-phonetic
+i.e.,cet4,'ai'i:,/ˈaiˈiː/,,no-us
 ice cream,zk,,,,no-phonetic;no-us
+indefinitely,cet6,,,/ˌɪˈndefənətliː/,no-phonetic
+instinctively,cet6,,,/ˌɪˈnstɪŋktɪˌvliː/,no-phonetic
+intellectually,cet6,,,/ˌɪntəˈlektʃuːəliː/,no-phonetic
+inversely,cet6,,,/ˌɪˈnvɝsliː/,no-phonetic
+ironically,cet6,,,/aɪˈrɑːnɪkliː/,no-phonetic
+jewellery,cet6,'dʒu:әlri,/ˈdʒuːəlri/,,no-us
 labourer,gk,'leibәrә,/ˈleibərə/,,no-us
-lead,zk+gk,li:d. led,/liːd/,/ˈled/,multi-reading
+lamentation,cet6,.læmәn'teiʃәn,/ˌlæmənˈteiʃən/,,no-us
+lead,zk,li:d. led,/liːd/,/ˈled/,multi-reading
 litre,gk,li:tә(r),/liːtə(r)/,,no-us
-live,zk+gk,liv.laiv,/liv/,/ˈlaɪv/,multi-reading
-master,zk+gk,'mɑ:stә. 'mæstә,/ˈmɑːstə/,/ˈmæstɚ/,multi-reading
-minute,zk+gk,'minit. mai'nju:t,/ˈminit/,/ˈmɪnət/,multi-reading
+live,zk,liv.laiv,/liv/,/ˈlaɪv/,multi-reading
+living-room,cet4,,,,no-phonetic;no-us
+manoeuvre,cet6,mә'nu:vә,/məˈnuːvə/,,no-us
+master,zk,'mɑ:stә. 'mæstә,/ˈmɑːstə/,/ˈmæstɚ/,multi-reading
+maths,cet4,mæθs,/mæθs/,,no-us
+microscopic,cet6,maikrә'skɔpik,/maikrəˈskɔpik/,/ˌmaɪkrəˈskɑːpɪk/,unparsable:ɔ
+minute,zk,'minit. mai'nju:t,/ˈminit/,/ˈmɪnət/,multi-reading
 mm,gk,,,/m/,no-phonetic
+motorway,cet6,'mәutәwei,/ˈməutəwei/,,no-us
+neuron,cet6,'njuәrɔn,/ˈnjuərɔn/,/ˈnʊrɑːn/,unparsable:ɔ
 no.,gk,'nʌmbә,/ˈnʌmbə/,,no-us
 northwards,gk,'nɔ:θwәdz,/ˈnɔːθwədz/,,no-us
+nought,cet6,nɒ:t,/nɔːt/,,no-us
+obviously,cet4,'ɔbviәsli,/ˈɔbviəsli/,/ˈɑːbviːəsliː/,unparsable:ɔ
 offence,gk,ә'fens,/əˈfens/,,no-us
 omelette,gk,'ɒmlit,/ˈɒmlit/,,no-us
+onwards,cet6,'ɔnwә:dz,/ˈɔnwəːdz/,/ˈɑːnwɚdz/,unparsable:ɔ
 organise,gk,'ɒ:gәnaiz,/ˈɔːgənaiz/,,no-us
 organiser,gk,,,,no-phonetic;no-us
 Ottawa,gk,'ɔtәwә,/ˈɔtəwə/,/ˈɑːtəˌwɑː/,unparsable:ɔ
+P.M.,cet4,,,/ˈpiːˈem/,no-phonetic
+paradoxically,cet6,,,/ˌperəˈdɑːksəkliː/,no-phonetic
+paralyse,cet6,'pærәlais,/ˈpærəlais/,,no-us
 patent,gk,'pætnt. 'peitnt,/ˈpætnt/,/ˈpætənt/,multi-reading
+pedlar,cet6,'pedlә,/ˈpedlə/,,no-us
+philanthropic,cet6,fi'lænθrәpic,/fiˈlænθrəpic/,/ˌfɪləˈnθrɑːpɪk/,unparsable:c
 photographer,gk,fә'tɔ^rәfә,/fəˈtɔɡrəfə/,/fəˈtɑːɡrəfɚ/,unparsable:ɔ
-plant,zk+gk,plænt. plɑ:nt,/plænt/,/ˈplænt/,multi-reading
-poor,zk+gk,puә. pɒ:,/puə/,/ˈpuːr/,multi-reading
+plant,zk,plænt. plɑ:nt,/plænt/,/ˈplænt/,multi-reading
+poor,zk,puә. pɒ:,/puə/,/ˈpuːr/,multi-reading
+positively,cet6,,,/ˈpɑːzətɪvliː/,no-phonetic
 postbox,gk,'pәustbɒks,/ˈpəustbɒks/,,no-us
 postcode,gk,'pәustkәud,/ˈpəustkəud/,,no-us
+predominantly,cet6,,,/ˌprɪˈdɑːmənəˌntliː/,no-phonetic
+preposition,cet4,.prepә'ziʃәn,/ˌprepəˈziʃən/,,no-us
+protend,cet6,prәu'tend,/prəuˈtend/,,no-us
 puzzled,gk,,,/ˈpʌzəld/,no-phonetic
-realise,zk+gk,"'riәlaiz,'ri:-",/ˈriəlaiz/,/ˈriːəˌlaɪz/,multi-reading
+pyjamas,cet6,pә'dʒɑ:mәs,/pəˈdʒɑːməs/,,no-us
+ranch,cet6,ræntʃ. rɑ:ntʃ,/ræntʃ/,/ˈræntʃ/,multi-reading
+realise,zk,"'riәlaiz,'ri:-",/ˈriəlaiz/,/ˈriːəˌlaɪz/,multi-reading
+reflexion,cet4,ri'flekʃәn,/riˈflekʃən/,,no-us
 refreshments,gk,,,/rəˈfreʃmənts/,no-phonetic
+refute,cet4,ri'fju:t. ri:-,/riˈfjuːtˌ riː-/,/rɪˈfjuːt/,unparsable:-
 regards,gk,,,/rɪˈɡɑːrdz/,no-phonetic
+regenerative,cet6,ri'dʒenәreitiv,/riˈdʒenəreitiv/,,no-us
 repairs,gk,,,/rɪˈperz/,no-phonetic
-row,zk+gk,rәu. rau,/rəu/,/ˈroʊ/,multi-reading
+reservior,cet4,,,,no-phonetic;no-us
+row,zk,rәu. rau,/rəu/,/ˈroʊ/,multi-reading
 salesgirl,gk,'seilzgә:l,/ˈseilzgəːl/,,no-us
 sceptical,gk,'skeptikl,/ˈskeptikl/,,no-us
-schoolbag,zk+gk,'sku:lbæ^,/ˈskuːlbæɡ/,,no-us
+schoolbag,zk,'sku:lbæ^,/ˈskuːlbæɡ/,,no-us
+second-hand,cet6,'sekәnd'hænd,/ˈsekəndˈhænd/,,no-us
 semicircle,gk,'semi.sә:kl,/ˈsemiˌsəːkl/,,no-us
+seminate,cet6,'semineit,/ˈsemineit/,,no-us
 sharpener,gk,'ʃɑ:pnә,/ˈʃɑːpnə/,,no-us
 sideway,gk,'saidwei,/ˈsaidwei/,,no-us
+simultaneously,cet6,simәl'teiniәsly; (?@) saim-,/siməlˈteiniəsly/,/ˌsaɪməˈlteɪniːəsliː/,multi-reading
+sitting-room,cet6,,,,no-phonetic;no-us
 skillfully,gk,,,/ˈskɪlfəliː/,no-phonetic
+so-called,cet4,,,/ˈsoʊˈkɔːld/,no-phonetic
 socks,zk,,,/ˈsɑːks/,no-phonetic
+southwards,cet6,'sajθwәdz,/ˈsajθwədz/,,unparsable:a;no-us
 sow,gk,sau. sәu,/sau/,/ˈsaʊ/,multi-reading
 stairs,zk,,,/ˈsterz/,no-phonetic
 stomachache,gk,'stʌmәkeik,/ˈstʌməkeik/,,no-us
+subscript,cet6,'sʌbskript,/ˈsʌbskript/,,no-us
 suit,gk,sju:t. su:t,/sjuːt/,/ˈsuːt/,multi-reading
 sunburnt,gk,'sʌnb\\\\:nt,/ˈsʌnbɜːnt/,,no-us
 sunglasses,gk,,,/ˈsʌˌnɡlæsɪz/,no-phonetic
+superficially,cet6,,,/ˈsuːpɚˌfɪʃəliː/,no-phonetic
+surprisingly,cet4,,,/sɚˈpraɪzɪŋliː/,no-phonetic
+surroundings,cet4,sә'rajndiŋz,/səˈrajndiŋz/,/sɚˈaʊndɪŋz/,unparsable:a
+systematical,cet4,",sisti'mætikәl",/ˌsistiˈmætikəl/,,no-us
 tear,gk,tiә. tєә,/tiə/,/ˈter/,multi-reading
-theatre,zk+gk,,,/ˈθiːətɚ/,no-phonetic
-toothache,zk+gk,'tu:θeik,/ˈtuːθeik/,,no-us
-vcd,zk+gk,,,,no-phonetic;no-us
+theatre,zk,,,/ˈθiːətɚ/,no-phonetic
+toothache,zk,'tu:θeik,/ˈtuːθeik/,,no-us
+tradesman,cet6,'treidzmәn,/ˈtreidzmən/,,no-us
+undoubtedly,cet4,ʌn'dajtidli,/ʌnˈdajtidli/,/əˈndaʊtɪdliː/,unparsable:a
+unsatisfactory,cet4,'ʌn.sætis'fæktәri,/ˈʌn/,/ˌʌnsətɪˈsfæktɚiː/,multi-reading
+up-to-date,cet4,'ʌptә'deit,/ˈʌptəˈdeit/,,no-us
+uptodate,cet4,,,,no-phonetic;no-us
+vapour,cet4,'veipә,/ˈveipə/,,no-us
+vcd,zk,,,,no-phonetic;no-us
+videotape,cet4,,,/ˈvɪdiːoʊˈteɪp/,no-phonetic
+vigour,cet6,'vigә,/ˈvigə/,,no-us
+vitamine,cet6,"'vitәmin, -mi:n; 'vai-",/ˈvitəminˌ -miːn/,,multi-reading;unparsable:-;no-us
+vividly,cet6,,,/ˈvɪvədliː/,no-phonetic
+waggon,cet4,,,,no-phonetic;no-us
 walkman,gk,,,/ˈwɔːˌkmæn/,no-phonetic
-website,zk+gk,,,/ˈweˌbsaɪt/,no-phonetic
+website,zk,,,/ˈweˌbsaɪt/,no-phonetic
+well-known,cet4,,,/ˈweˈlnoʊn/,no-phonetic
 westerner,gk,,,/ˈwestɚnɚ/,no-phonetic
+wilful,cet6,'wilful,/ˈwilful/,,no-us
 willingness,gk,,,/ˈwɪlɪŋnəs/,no-phonetic
 windbreaker,gk,'wind.breikә,/ˈwindˌbreikə/,,no-us
 workday,gk,,,/ˈwɝˌkdeɪ/,no-phonetic
 workforce,gk,,,/ˈwɝˌkfɔːrs/,no-phonetic
 workmate,gk,,,,no-phonetic;no-us
+workpiece,cet6,'wә:kpi:s,/ˈwəːkpiːs/,,no-us
 workplace,gk,,,/ˈwɝˌkpleɪs/,no-phonetic
 works,gk,,,/ˈwɝks/,no-phonetic
+world-wide,cet4,,,,no-phonetic;no-us
 wounded,gk,,,/ˈwuːndɪd/,no-phonetic
 yoghurt,gk,'jәugә:t,/ˈjəugəːt/,,no-us
-yourselves,zk+gk,"jɔ:'selvz,jjә-,jә-",/jɔːˈselvz/,/jʊˈrselvz/,multi-reading
+yourselves,zk,"jɔ:'selvz,jjә-,jә-",/jɔːˈselvz/,/jʊˈrselvz/,multi-reading

@@ -2,17 +2,66 @@
  "packs": [
   {
    "id": "level-01",
-   "nameEn": "Level 1 · Junior High",
-   "nameZh": "第 1 级 · 初中",
-   "units": 16,
-   "words": 1603
+   "nameEn": "Level 1 · Junior High (1/2)",
+   "nameZh": "第 1 级 · 初中（一）",
+   "units": 8,
+   "words": 802
   },
   {
    "id": "level-02",
-   "nameEn": "Level 2 · Senior High",
-   "nameZh": "第 2 级 · 高中",
-   "units": 21,
-   "words": 2123
+   "nameEn": "Level 2 · Junior High (2/2)",
+   "nameZh": "第 2 级 · 初中（二）",
+   "units": 8,
+   "words": 801
+  },
+  {
+   "id": "level-03",
+   "nameEn": "Level 3 · Senior High (1/2)",
+   "nameZh": "第 3 级 · 高中（一）",
+   "units": 11,
+   "words": 1062
+  },
+  {
+   "id": "level-04",
+   "nameEn": "Level 4 · Senior High (2/2)",
+   "nameZh": "第 4 级 · 高中（二）",
+   "units": 11,
+   "words": 1061
+  },
+  {
+   "id": "level-05",
+   "nameEn": "Level 5 · CET-4 (1/2)",
+   "nameZh": "第 5 级 · 四级（一）",
+   "units": 8,
+   "words": 818
+  },
+  {
+   "id": "level-06",
+   "nameEn": "Level 6 · CET-4 (2/2)",
+   "nameZh": "第 6 级 · 四级（二）",
+   "units": 8,
+   "words": 817
+  },
+  {
+   "id": "level-07",
+   "nameEn": "Level 7 · CET-6 (1/2)",
+   "nameZh": "第 7 级 · 六级（一）",
+   "units": 9,
+   "words": 878
+  },
+  {
+   "id": "level-08",
+   "nameEn": "Level 8 · CET-6 (2/2)",
+   "nameZh": "第 8 级 · 六级（二）",
+   "units": 9,
+   "words": 877
+  },
+  {
+   "id": "level-09",
+   "nameEn": "Level 9 · Common phrases",
+   "nameZh": "第 9 级 · 常用短语",
+   "units": 8,
+   "words": 776
   }
  ]
 }

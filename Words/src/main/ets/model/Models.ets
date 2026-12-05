@@ -104,12 +104,16 @@ export function meaningText(entry: DictEntry): string {
   return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
 }
 
-// 卡片释义：开启中文时优先用中文释义；未开启时一律英文，中文释义不回退
+// 卡片释义：开启中文时优先用中文释义；未开启时一律英文。
+// 英文释义缺失时退回中文（短语普遍只有中文释义，直接给 N/A 等于卡片空白）
 export function meaningFor(entry: DictEntry, showCn: boolean): string {
   if (showCn && entry.meaningCn.length > 0) {
     return entry.meaningCn;
   }
-  return entry.meaning.length > 0 ? entry.meaning : 'N/A';
+  if (entry.meaning.length > 0) {
+    return entry.meaning;
+  }
+  return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
 }
 
 // 卡片内容是否显示中文：需同时满足“卡片显示中文意思”已开启且界面语言为中文
