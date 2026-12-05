@@ -884,49 +884,8 @@ export struct CardView {
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
         Tag({ label: this.practiceLabel() })
         Blank()
-        Column({ space: 8 }) {
-          SpeakerButton({
-            canPlay: this.soundPlayable() && !this.audioBusy,
-            onTap: () => this.listenSound()
-          })
-          Row({ space: 8 }) {
-            Row() {
-              Text('?')
-                .fontSize(17)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(Palette.primary)
-            }
-            .width(36)
-            .height(36)
-            .justifyContent(FlexAlign.Center)
-            .backgroundColor(Palette.primarySoft)
-            .borderRadius(18)
-            .opacity(this.tipText().length > 0 ? 1 : 0.4)
-            .onClick(() => {
-              if (this.tipText().length > 0) {
-                this.showTip = true;
-              }
-            })
-            if (this.shadowAvailable()) {
-              Row() {
-                Image($r('app.media.ic_mic'))
-                  .width(18)
-                  .height(18)
-                  .fillColor(Palette.primary)
-              }
-              .width(36)
-              .height(36)
-              .justifyContent(FlexAlign.Center)
-              .backgroundColor(Palette.primarySoft)
-              .borderRadius(18)
-              .onClick(() => this.openShadowDialog())
-            }
-          }
-        }
-        .alignItems(HorizontalAlign.End)
       }
       .width('100%')
-      .alignItems(VerticalAlign.Top)
 
       Stack({ alignContent: Alignment.TopEnd }) {
         Row({ space: 8 }) {
@@ -944,6 +903,47 @@ export struct CardView {
         .width('100%')
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Bottom)
+
+        // 三个圆钮竖排固定在右上角：position 不占布局，音标的位置不会因为按钮变化
+        Column({ space: 8 }) {
+          SpeakerButton({
+            canPlay: this.soundPlayable() && !this.audioBusy,
+            onTap: () => this.listenSound()
+          })
+          Row() {
+            Text('?')
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Palette.primary)
+          }
+          .width(36)
+          .height(36)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(Palette.primarySoft)
+          .borderRadius(18)
+          .opacity(this.tipText().length > 0 ? 1 : 0.4)
+          .onClick(() => {
+            if (this.tipText().length > 0) {
+              this.showTip = true;
+            }
+          })
+          if (this.shadowAvailable()) {
+            Row() {
+              Image($r('app.media.ic_mic'))
+                .width(18)
+                .height(18)
+                .fillColor(Palette.primary)
+            }
+            .width(36)
+            .height(36)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(18)
+            .onClick(() => this.openShadowDialog())
+          }
+        }
+        .alignItems(HorizontalAlign.End)
+        .position({ top: 0, right: 0 })
       }
       .width('100%')
 
@@ -988,25 +988,6 @@ export struct CardView {
         .width('100%')
       }
 
-      if (this.tipText().length > 0) {
-        Row({ space: 6 }) {
-          Text(this.t('How to make it', '发音技巧'))
-            .fontSize(13)
-            .fontColor(this.typeColor())
-          Text('\u203a')
-            .fontSize(13)
-            .fontColor(this.typeColor())
-          Blank()
-        }
-        .width('100%')
-        .padding({ left: 12, right: 12, top: 9, bottom: 9 })
-        .backgroundColor(Palette.surface)
-        .borderRadius(10)
-        .onClick(() => {
-          this.showTip = true;
-        })
-      }
-
       Divider().color(Palette.line)
 
       Text(this.t('Example words', '示例单词'))
@@ -1034,14 +1015,6 @@ export struct CardView {
           bg: Palette.primarySoft,
           fg: Palette.primary,
           onTap: () => this.onPracticeSound(this.cardKey)
-        })
-      }
-      if (this.shadowAvailable()) {
-        AppButton({
-          label: this.t('Shadow this sound', '跟读这个音标'),
-          bg: Palette.primarySoft,
-          fg: Palette.primary,
-          onTap: () => this.openShadowDialog()
         })
       }
     }
