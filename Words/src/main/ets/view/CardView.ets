@@ -60,6 +60,8 @@ export struct CardView {
   @State onlineMeaningCn: string = '';
   @State onlineExample: string = '';
   private lookupKey: string = '';
+  // 上一次自动朗读的卡片：同一张卡不重复触发
+  private lastAutoKey: string = '';
   private lookupDialog: CustomDialogController | null = null;
   private gateDialog: CustomDialogController | null = null;
   private shadowDialog: CustomDialogController | null = null;
@@ -184,6 +186,11 @@ export struct CardView {
     if (this.store.settings().autoSpeakOnCard === false) {
       return;
     }
+    // aboutToAppear 与 onCardChanged 会各调一次，同一张卡只读一次
+    if (this.cardKey === this.lastAutoKey) {
+      return;
+    }
+    this.lastAutoKey = this.cardKey;
     if (this.isSoundCard()) {
       this.playSound();
       return;

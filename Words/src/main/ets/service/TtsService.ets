@@ -20,6 +20,9 @@ const VOICE_INSTALL_TIMEOUT_MS = 15000;
 // 引擎判死后的重试冷却：失败可能是瞬时的（录音抢焦点、语音包后来才装上），
 // 冷却结束再允许一次重建；完全不重试会让整场会话从此静音
 const ENGINE_RETRY_COOLDOWN_MS = 30000;
+// 同一个词在这么短时间内重复请求，视为「同一张卡被触发了两次」：
+// 后一次会打断前一次，短词的尾音（如 now 的 /aʊ/）被截掉，听起来就像 no
+const DUPLICATE_WINDOW_MS = 1500;
 
 // 一次朗读请求：token 在 speak() 时创建，收到终态回调后释放
 interface SpeechRequest {
@@ -63,6 +66,9 @@ export class TtsService {
   private timer: number = -1;
   // 判死后到点自动重试，避免一次失败让整场会话从此静音
   private retryTimer: number = -1;
+  // 上一次提交的文本与时间：用于滤掉同一张卡的重复触发
+  private lastText: string = '';
+  private lastAt: number = 0;
   private preferredPerson: number = 8;
   // requestedPerson 为 0 表示自动选择；activePerson 是当前引擎实际使用的音色
   private requestedPerson: number = 0;
@@ -399,6 +405,10 @@ export class TtsService {
     if (value.length === 0) {
       return false;
     }
+    // 同一次切卡会被多处触发（组件重建 + onCardChanged），重复投递会把上一句截断
+    if (!force && this.isDuplicate(value)) {
+      return true;
+    }
     // 引擎确认不可用时，自动播可以等，用户主动点必须真试一次
     if (this.unavailable) {
       if (force) {
@@ -421,6 +431,9 @@ export class TtsService {
     }
     this.sequence += 1;
     const requestId = `m${this.sequence}`;
+    this.lastText = value;
+    this.lastAt = Date.now();
+    hilog.info(DOMAIN, TAG, 'speak req=%{public}s len=%{public}d', requestId, value.length);
     this.hold(requestId, value);
     if (this.engine === null) {
       this.ensure();
@@ -445,6 +458,17 @@ export class TtsService {
     if (this.unavailable && !this.creating) {
       this.markAvailable();
     }
+  }
+
+  // 同一文本仍在播放/排队，且距上次提交很近：判定为重复触发
+  private isDuplicate(value: string): boolean {
+    if (value !== this.lastText) {
+      return false;
+    }
+    if (Date.now() - this.lastAt > DUPLICATE_WINDOW_MS) {
+      return false;
+    }
+    return this.active.size > 0 || this.pending.length > 0;
   }
 
   private speakNow(requestId: string, value: string): void {

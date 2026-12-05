@@ -48,6 +48,8 @@ export struct StudyView {
   @State cardPos: string = '';
   @State cardMeaning: string = '';
   @State cardCounter: string = '';
+  // 上一次自动朗读的卡片，避免同一张卡被重复触发
+  private lastSpokenKey: string = '';
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   // 学完最后一卡后自动进入练习，不再展示学习小结
@@ -251,6 +253,12 @@ export struct StudyView {
     if (this.empty || this.finished) {
       return;
     }
+    // 同一张卡会被 aboutToAppear 与 advance 各触发一次，重复朗读会把上一句截断
+    const key = `${this.cardKey}|${this.cardWord}`;
+    if (!force && key === this.lastSpokenKey) {
+      return;
+    }
+    this.lastSpokenKey = key;
     if (this.isWordCard) {
       if (force) {
         AudioFacade.speakUser(this.cardWord);
