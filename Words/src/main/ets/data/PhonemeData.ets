@@ -24,7 +24,7 @@ export const PHONEME_GROUPS: string[] = ['Long Vowels', 'Short Vowels', 'Closing
 
 export const PHONEMES: PhonemeInfo[] = [
   // ── 长单元音 5 ──
-  { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y'], displaySpellings: ['ee', 'ea', 'e', 'ie'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
+  { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y', 'eo'], displaySpellings: ['ee', 'ea', 'e', 'ie'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
   { symbol: 'ɜː', symbolUs: 'ɝ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['er', 'ir', 'ur', 'ear', 'or', 'our'], displaySpellings: ['ir', 'ur', 'er', 'ear', 'or'], description: 'as in bird', fallback: ['bird', 'girl', 'nurse'] },
   { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], displaySpellings: ['ar', 'a', 'ear', 'au', 'o'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
   { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough'], displaySpellings: ['or', 'al', 'au', 'aw', 'oor'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },

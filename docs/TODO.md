@@ -311,3 +311,4 @@
 - [x] 同一张卡被重复朗读（真机日志里开一张卡触发 3 次 speak）→ `aboutToAppear` 与 `onCardChanged`/`advance` 各读一次，后一次会打断前一次，短词尾音容易被截。已加两层去重：`TtsService.speak` 对同一文本在 1.5s 内且有请求在播/排队时直接忽略；`CardView.autoSpeak` 与 `StudyView.speakCard` 按卡片 key 只自动读一次（用户点喇叭不受限）。
 - [x] 系统 TTS 把 `now` 读成 `no` → 音色本身的问题（文本与 IPA 都正确）。已在在线查词弹窗加「试听 / 保存发音」：试听直接流式播有道发音，保存后落到 `filesDir/word-audio/`，之后该词的卡片、学习卡、例词行都优先播录音。播放优先级统一为「已下载录音 → 随包录音 → TTS」。详见 ADR 0015。
 - [x] 音标录音文件名看不出是哪个音 → 改成 `phoneme-01-iː.aac` 这种「序号-符号」形式，`ɚ` 保留 `phoneme-12-ɚ.mp3`。已验证 rawfile 下的 UTF-8 文件名可以正常 `getRawFd` 播放。
+- [x] `people` 的字母-音标对齐错位：第二个 `p` 被标成不发音 → 元音表里缺少 `eo → iː`（people / video / geography），DP 只能把 `e` 记成 iː、`o` 记成 ə，于是把 `p` 挤成静音。已补 `eo` 到 `iː` 的 `spellings` 并重生成索引（新增一行 `iː/eo`），加回归测试 `keeps_every_written_consonant`。

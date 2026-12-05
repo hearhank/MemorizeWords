@@ -30,6 +30,11 @@ export default function phonemeAlignTest() {
       expect(render('ice', '/aɪs/')).assertEqual('i:aɪ ce:s');
     });
 
+    // 元音字母组合若对不上，后面的辅音会被误标成不发音（people 的第二个 p）
+    it('keeps_every_written_consonant', 0, () => {
+      expect(render('people', '/ˈpiːpəl/')).assertEqual('p:p eo:iː p:p le:l');
+    });
+
     it('keeps_original_case', 0, () => {
       expect(render('Cambridge', '/ˈkeɪmbrɪdʒ/')).assertEqual('C:k a:eɪ m:m b:b r:r i:ɪ dge:dʒ');
     });
