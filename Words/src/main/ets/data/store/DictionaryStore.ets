@@ -3,13 +3,22 @@ import { util } from '@kit.ArkTS';
 import { DictEntry, ItemKind, normWord } from '../../model/Models';
 import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../../logic/DictionaryCsv';
 import { editOriginOf, mergeDictionaryEntries } from '../../logic/DictionaryMerge';
-import { isQueued, queueWord, unqueueWord } from '../../logic/SpecQueue';
+import { isQueued, queueWord, seedQueue, unqueueWord } from '../../logic/SpecQueue';
 import { markDictionaryIndexDirty } from '../../logic/DictionaryIndex';
 import { findEntry } from '../../logic/Scheduler';
 import { reportError } from '../../common/ErrorReporter';
 import { StoreHost } from './StoreHost';
 
 const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
+// 构建期「机翻待润色」清单：由 scripts/build-graded-dictionary.mjs 生成
+const MEANING_REVIEW_FILE = 'meaning_review.json';
+// 清单版本：重生成清单后改这里，App 才会重新并入
+const MEANING_SEED_VERSION: string = 'mr-2026-12-05';
+
+interface MeaningReviewRow {
+  word: string;
+  reason: string;
+}
 
 // 词典域：随包词典合并、词条增删改、CSV 导入导出
 export class DictionaryStore {
@@ -327,6 +336,31 @@ export class DictionaryStore {
       }
     }
     this.host.state.ipaReviewed.push(key);
+    await this.host.persist();
+  }
+
+  // 构建期清单并入「词条规范」：只并入一次，用户润色完不会被重新塞回来
+  async seedMeaningReview(context: common.Context): Promise<void> {
+    if (this.host.state.specSeed === MEANING_SEED_VERSION) {
+      return;
+    }
+    const words: string[] = [];
+    try {
+      const bytes = context.resourceManager.getRawFileContentSync(MEANING_REVIEW_FILE);
+      const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+      const rows = JSON.parse(text) as MeaningReviewRow[];
+      for (const row of rows) {
+        if (row !== null && row !== undefined && typeof row.word === 'string' && row.word.length > 0) {
+          words.push(row.word);
+        }
+      }
+    } catch (error) {
+      // 读不到就下次再试：不推进版本号
+      reportError('dict', 'meaning-review', `${error}`);
+      return;
+    }
+    this.host.state.specQueue = seedQueue(this.host.state.specQueue, words, Date.now(), 'auto');
+    this.host.state.specSeed = MEANING_SEED_VERSION;
     await this.host.persist();
   }
 

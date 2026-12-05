@@ -181,6 +181,8 @@ export class AppStore implements StoreHost, ReminderContext {
     if (!bundledMerged && this.state.dictionary.length === 0) {
       this.state.dictionary = seedDictionary();
     }
+    // 构建期「机翻待润色」清单并入词条规范（只并一次）
+    await this.dictionaryStore.seedMeaningReview(context);
     if (bundledMerged && this.db.ready()) {
       // 旧版把内置词条也落了库，首次升级后清掉，避免库里去重存放两份
       await this.db.purgeBundledDictionaryRows();

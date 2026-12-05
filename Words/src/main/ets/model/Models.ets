@@ -375,6 +375,8 @@ export interface Settings {
 export interface SpecQueueItem {
   word: string;
   addedAt: number;
+  // 'auto' = 构建期机翻清单自动排入（待润色）；缺省/ 'user' = 用户自己排入
+  source?: string;
 }
 
 // 应用内消息：只在 24 小时内保留，用于 Today 页消息条和消息中心
@@ -405,6 +407,8 @@ export interface AppState {
   frozenWords: string[];
   // 手动排进「词条规范」的词，按加入时间倒序展示，处理完移除
   specQueue: SpecQueueItem[];
+  // 已经并入过哪一版「机翻待润色」清单（空串 = 从未并入），避免润色完又被重新塞回来
+  specSeed: string;
   libraries: Library[];
   itemStates: ItemState[];
   typeScores: TypeScore[];
@@ -626,6 +630,7 @@ export function createEmptyState(): AppState {
     ipaReviewed: [],
     frozenWords: [],
     specQueue: [],
+    specSeed: '',
     libraries: [],
     itemStates: [],
     typeScores: [],

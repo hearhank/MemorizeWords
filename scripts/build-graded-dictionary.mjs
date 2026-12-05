@@ -481,6 +481,11 @@ for (const item of meaningReview) {
 }
 fs.writeFileSync(MEANING_REVIEW_PATH, meaningLines.join('\n') + '\n', 'utf8');
 
+// 同一份清单也给 App：启动时并入「词条规范」队列，供人工润色
+const seedPath = path.join(RAWFILE, 'meaning_review.json');
+const seedRows = meaningReview.map((item) => ({ word: item.entry.word, reason: item.reasons.join(';') }));
+fs.writeFileSync(seedPath, JSON.stringify(seedRows, null, 1) + '\n', 'utf8');
+
 // ── 词典 ────────────────────────────────────────────────────────
 fs.writeFileSync(DICT_PATH, JSON.stringify(entries, null, 1) + '\n', 'utf8');
 

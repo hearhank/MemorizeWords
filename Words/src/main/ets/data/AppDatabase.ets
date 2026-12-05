@@ -587,6 +587,7 @@ export class AppDatabase {
       ipaReviewed: parseStringList(meta.get('ipa_reviewed')),
       frozenWords: parseStringList(meta.get('frozen_words')),
       specQueue: parseSpecQueue(meta.get('spec_queue')),
+      specSeed: text(meta.get('spec_seed')),
       libraries: await this.loadLibraries(),
       itemStates: await this.loadItemStates(),
       typeScores: await this.loadTypeScores(),
@@ -912,6 +913,7 @@ export class AppDatabase {
     meta.set('ipa_reviewed', JSON.stringify(state.ipaReviewed));
     meta.set('frozen_words', JSON.stringify(state.frozenWords));
     meta.set('spec_queue', JSON.stringify(state.specQueue));
+    meta.set('spec_seed', state.specSeed);
     // 未完成会话快照较小，直接放 meta；每次 flush 都会随 meta 比对写入
     meta.set('session_snapshot', state.sessionSnapshot);
     meta.set('quiz_snapshot', state.quizSnapshot);

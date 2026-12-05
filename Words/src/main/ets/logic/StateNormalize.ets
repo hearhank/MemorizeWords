@@ -36,6 +36,9 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.specQueue) {
     state.specQueue = [];
   }
+  if (typeof state.specSeed !== 'string') {
+    state.specSeed = '';
+  }
   if (!state.libraries) {
     state.libraries = [];
   }

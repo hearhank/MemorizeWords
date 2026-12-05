@@ -56,6 +56,8 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 学习卡与词卡的「编辑此词条」由设置 `editEntrySearch` 决定：默认关闭时只把词排进 `state.specQueue`（meta 键 `spec_queue`），由「词条规范」页按加入时间倒序展示并标「手动待处理」，保存即出队；已在队列里的词链接置灰，再点一次刷新时间上浮到最前；打开时维持原来的 PIN 门 + 在线搜索弹窗。
 
+启动时还会把构建期机翻清单 `rawfile/meaning_review.json` 并入同一个队列（`source='auto'`，标「机翻待润色」）：`state.specSeed` 记住已并入的清单版本（meta 键 `spec_seed`），润色完出队后不会被重新塞回来；清单重生成后需要同步提高 `MEANING_SEED_VERSION`。
+
 ## 3. 核心算法要点
 
 | 主题 | 结论 | 位置 |
@@ -84,6 +86,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `pep_dictionary.json` | 内置词典 7892 条（4.11 MB）：初中 1603 / 高中 2123 / 四级 1635 / 六级 1755 / 常用短语 776（柯林斯星级 ≥ 1），含 `level`/`tags`/`phoneticRaw`/`exchange`；全部条目都有英文释义（779 条只有中文释义的由机器翻译补齐） | `DictionaryStore.ets:11,43-71` |
 | `library_packs.json` | 9 个词库包元数据（level-01..09：初中×2 / 高中×2 / 四级×2 / 六级×2 / 短语×1） | `LibraryPacks.ets:28`、`LibraryStore.ets:106-117` |
 | `library_01.json` … `library_09.json` | 单元 + 拼写清单；单级 > 1200 词才切分，切完每库 700–1200 词 | `LibraryStore.ets:119-137` |
+| `meaning_review.json` | 机翻英文释义待润色清单（238 条 `{word, reason}`）；首次启动并入「词条规范」，标「机翻待润色」 | `DictionaryStore.ets:seedMeaningReview` |
 | `phoneme_index.json` | 音标 → 例词索引（31 KB） | `AppStore.ets:216-235` |
 | `audio/phoneme-*.mp3` | 48 个音标示范录音 | `PhonemeData.phonemeAudioFile` |
 | `words/*.mp3` + `audio-words.json` | 单词真人录音清单 | `WordAudioFiles.ets` |

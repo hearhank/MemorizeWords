@@ -38,6 +38,41 @@ export function queueWord(list: SpecQueueItem[], word: string, now: number): Spe
   return next;
 }
 
+export function queuedItemOf(list: SpecQueueItem[], word: string): SpecQueueItem | undefined {
+  const key = normWord(word);
+  if (key.length === 0) {
+    return undefined;
+  }
+  for (const item of list) {
+    if (normWord(item.word) === key) {
+      return item;
+    }
+  }
+  return undefined;
+}
+
+// 构建期清单并入队列：已在队列里的不动（保留用户自己加的顺序与来源），
+// 新增项统一标记来源，时间按顺序往前递减，保证多次启动后的顺序稳定
+export function seedQueue(list: SpecQueueItem[], words: string[], now: number,
+  source: string): SpecQueueItem[] {
+  const next = list.slice();
+  const seen = new Set<string>();
+  for (const item of next) {
+    seen.add(normWord(item.word));
+  }
+  let offset = 0;
+  for (const raw of words) {
+    const key = normWord(raw);
+    if (key.length === 0 || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    offset += 1;
+    next.push({ word: key, addedAt: now - offset, source: source });
+  }
+  return next;
+}
+
 export function unqueueWord(list: SpecQueueItem[], word: string): SpecQueueItem[] {
   const key = normWord(word);
   const next: SpecQueueItem[] = [];
@@ -80,7 +115,7 @@ export function parseSpecQueue(raw: string | undefined): SpecQueueItem[] {
       if (word.length === 0 || isQueued(list, word)) {
         continue;
       }
-      list.push({ word: word, addedAt: addedAt });
+      list.push({ word: word, addedAt: addedAt, source: typeof item.source === 'string' ? item.source : '' });
     }
   } catch (error) {
   }

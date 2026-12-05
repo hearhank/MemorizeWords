@@ -1,6 +1,14 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { SpecQueueItem } from '../main/ets/model/Models';
-import { isQueued, parseSpecQueue, queueDesc, queueWord, unqueueWord } from '../main/ets/logic/SpecQueue';
+import {
+  isQueued,
+  parseSpecQueue,
+  queueDesc,
+  queueWord,
+  queuedItemOf,
+  seedQueue,
+  unqueueWord
+} from '../main/ets/logic/SpecQueue';
 
 function queue(): SpecQueueItem[] {
   return [
@@ -47,6 +55,33 @@ export default function specQueueTest() {
       expect(isQueued(next, 'other')).assertFalse();
       expect(isQueued(next, 'apple')).assertTrue();
       expect(unqueueWord(next, 'missing').length).assertEqual(2);
+    });
+
+    // 构建期机翻清单并入：用户自己排的词保留原来源与顺序，新词标记来源
+    it('seed_keeps_user_entries_and_marks_new_ones', 0, () => {
+      const user = queue();
+      const seeded = seedQueue(user, ['Apple', 'zebra', ''], 9000, 'auto');
+      expect(seeded.length).assertEqual(4);
+      const apple = queuedItemOf(seeded, 'apple');
+      expect(apple === undefined).assertFalse();
+      if (apple !== undefined) {
+        expect(apple.addedAt).assertEqual(1000);
+        expect(apple.source === undefined || apple.source !== 'auto').assertTrue();
+      }
+      const zebra = queuedItemOf(seeded, 'zebra');
+      expect(zebra === undefined).assertFalse();
+      if (zebra !== undefined) {
+        expect(zebra.source).assertEqual('auto');
+        expect(zebra.addedAt < 9000).assertTrue();
+      }
+      // 重复并入不会涨长度
+      expect(seedQueue(seeded, ['zebra'], 20000, 'auto').length).assertEqual(4);
+    });
+
+    it('parse_keeps_source', 0, () => {
+      const list = parseSpecQueue('[{"word":"acid rain","addedAt":5,"source":"auto"}]');
+      expect(list.length).assertEqual(1);
+      expect(list[0].source).assertEqual('auto');
     });
 
     it('parse_drops_broken_rows_and_duplicates', 0, () => {

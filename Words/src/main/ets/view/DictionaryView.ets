@@ -13,7 +13,7 @@ import { ipaNeedsNotationReview, displayIpa } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
   from '../logic/SpecMark';
-import { isQueued, queueDesc } from '../logic/SpecQueue';
+import { isQueued, queueDesc, queuedItemOf } from '../logic/SpecQueue';
 import {
   CLEANUP_CHINESE_MEANING,
   CLEANUP_NO_MEANING,
@@ -268,8 +268,11 @@ export struct DictionaryView {
 
   private specLabels(entry: DictEntry): string[] {
     const labels: string[] = [];
-    if (isQueued(this.store.state.specQueue, entry.word)) {
-      labels.push(this.t('Manually queued', '手动待处理'));
+    const queued = queuedItemOf(this.store.state.specQueue, entry.word);
+    if (queued !== undefined) {
+      labels.push(queued.source === 'auto'
+        ? this.t('Machine gloss to polish', '机翻待润色')
+        : this.t('Manually queued', '手动待处理'));
     }
     const reason = cleanupReason(entry);
     if (reason === CLEANUP_NO_MEANING) {
