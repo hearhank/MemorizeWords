@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
-import { PHONEMES, PHONEME_GROUPS, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
-  phonemeGroupColor, phonemeNoteText } from '../data/PhonemeData';
+import { PHONEMES, PHONEME_GROUPS, PHONEME_US_BADGE, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
+  phonemeGroupColor, phonemeUsOnly, phonemeUsText } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { isChinese, tr } from '../common/I18n';
@@ -26,17 +26,20 @@ export struct SoundsView {
     if (!isChinese(this.store)) {
       return group;
     }
-    if (group === 'Front Vowels') {
-      return '前元音';
+    if (group === 'Long Vowels') {
+      return '长单元音';
     }
-    if (group === 'Back Vowels') {
-      return '后元音';
+    if (group === 'Short Vowels') {
+      return '短单元音';
+    }
+    if (group === 'Closing Diphthongs') {
+      return '合口双元音';
+    }
+    if (group === 'Centring Diphthongs') {
+      return '集中双元音';
     }
     if (group === 'R-colored Vowels') {
       return '卷舌元音';
-    }
-    if (group === 'Diphthongs') {
-      return '双元音';
     }
     if (group === 'Plosives') {
       return '爆破音';
@@ -50,7 +53,10 @@ export struct SoundsView {
     if (group === 'Nasals') {
       return '鼻音';
     }
-    return '边音/卷舌/半元音';
+    if (group === 'Lateral') {
+      return '舌边音';
+    }
+    return '半元音';
   }
 
   private masteredCount(): number {
@@ -152,19 +158,29 @@ export struct SoundsView {
                   Column({ space: 2 }) {
                     Row({ space: 3 }) {
                       Text(displayPhoneme(info.symbol))
-                        .fontSize(21)
+                        .fontSize(20)
                         .fontWeight(FontWeight.Bold)
                         .fontColor(this.groupColor(info.group))
                         .textAlign(TextAlign.Center)
                         .maxLines(2)
                         .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
-                      if (phonemeNoteText(info.symbol).length > 0) {
-                        Text(phonemeNoteText(info.symbol))
-                          .fontSize(10)
+                      // 格子窄：只写美式写法，不带 US；美式专用音（ɚ）没写法可写，保留 US
+                      if (phonemeUsText(info.symbol).length > 0) {
+                        Text(phonemeUsText(info.symbol))
+                          .fontSize(16)
+                          .fontColor(Palette.sub)
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      } else if (phonemeUsOnly(info.symbol)) {
+                        Text(PHONEME_US_BADGE)
+                          .fontSize(12)
                           .fontColor(Palette.sub)
                           .maxLines(1)
                       }
                     }
+                    .width('100%')
+                    .justifyContent(FlexAlign.Center)
+                    .alignItems(VerticalAlign.Bottom)
                     .width('100%')
                     .justifyContent(FlexAlign.Center)
                     Text(this.statusText(info.symbol))

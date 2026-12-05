@@ -462,7 +462,8 @@ function spellingsOf(symbol: string): string[] {
 }
 
 // 近似音标：元音之间互相混淆，辅音按同一分组找
-const VOWEL_GROUPS: string[] = ['Front Vowels', 'Back Vowels', 'R-colored Vowels', 'Diphthongs'];
+const VOWEL_GROUPS: string[] = ['Long Vowels', 'Short Vowels', 'Closing Diphthongs',
+  'Centring Diphthongs', 'R-colored Vowels'];
 
 function confusableSymbols(symbol: string): string[] {
   const pool: string[] = [];

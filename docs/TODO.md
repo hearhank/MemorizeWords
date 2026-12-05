@@ -290,6 +290,8 @@
 
 ## 已处理的问题（保留根因，避免重复排查）
 
+- [x] 音标分组与教材对不上、录音长短不一 → 分组原来是 KK 美式表（前/后元音、合并的双元音、`r` 归「边音/卷舌/半元音」），与国内教材的 48 音标表不一致。已按 julebu 的表重排为 11 组（长/短单元音、合口/集中双元音、卷舌、爆破、摩擦、破擦、鼻、舌边音、半元音），`r` 移进摩擦音，`l` 与 `j w` 各成一组；教材用 `ɒ` 但我们保留 `ɚ` 单列（换 `ɒ` 要改归一规则 + 迁移 `phoneme_state`）。录音整套换成 symboldb 那 48 段（`dd220ad`），实测 811–2921 ms，不再有 0.3–0.4 s 的短剪辑；`ɚ` 无 symboldb 版本，保留原音。同时把格子里的主符号 21→20、美式写法 18→16，否则 `/əʊ/ /oʊ/` 会顶到卡片边缘。详见 ADR 0012。
+
 - [x] 部分短时（巩固）提醒不响、消息中心只看到最新的那条 → 根因有四层：① `recoverQuota()` 撞上 1700002 时直接 `cancelAllReminders()`，把**其它轮次已经排好的**短时提醒一并干掉，而 `chain.firstReminderId` 还留着旧 id，`dropOrphanReminders` 认为它仍被引用，永远不会补发；② `MAX_CHAIN_REMINDERS = 6` 对一天 10 轮来说太小，第 4 轮起就会取消最早的提醒；③ `scheduleOnce()` 在 `at <= now + 60s` 时直接返回 0，轮次晚结算（杀掉应用后隔一阵才做完最后一题）就整条不排；④ 消息按自然日清空，跨 0 点把未完成的提醒记录一起删了。已改：`recoverQuota` 改为只取消 `staleReminderIds(valid, liveReminderIds())` 里那些无人引用的；链提醒上限改成 `maxSessionsPerDay × 2`（随设置变）；过点改为立即发（`Math.max(1, secondsUntil(at))`，删掉 `MIN_LEAD_MS`）；消息不再按时间清除，只留 `MESSAGE_KEEP_LIMIT = 500` 条兜底。新增 `ConsolidationNotice.test`（3 条链 → 3 条提醒）与 `ReminderQuota.test`（保留集合不被动）。
 
 - [x] `tr / dr / ts / dz` 四段音标录音与其余 44 段不搭 → 根因是这四段先后换过两次源：`11141e5` 把 48 段统一到 pronounceonline（但它没有这四音），`70191a0` 从 wxaiway 补了四段。wxaiway 那套实测只有 **0.36–0.46 s**（tr 358 / dr 400 / ts 379 / dz 462 ms），而其余 44 段是 **1.0–2.1 s**，是带首尾静音的整段，剪辑风格差太多。已改用 `dd220ad`（symboldb.org 48 音套）里的 `consonant-tr/dr/ts/dz.mp3`，时长 944–2238 ms，与 44 段同形态。文件仍叫 `phoneme-tr.mp3` 等，`PhonemeData` 的映射不需要改。

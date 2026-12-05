@@ -32,14 +32,11 @@ accepted（2026-12-03）。取代 [0008](0008-phoneme-example-index.md) 里关�
 
 ## 二、读音
 
-- 44 个录音以站点表序号命名（`audio/phoneme-01.mp3` … `phoneme-46.mp3`），
-  由 `scripts/fetch-phoneme-audio.py` 下载，共约 920 KB
-- 站点表里没有的 `tr / dr / ts / dz`：**2026-12-05 起改用早期 symboldb.org 那套**
-  （`dd220ad` 里的 `consonant-tr/dr/ts/dz.mp3`，48 音同一来源）。
-  原因：wxaiway 的四段只有 0.36–0.46 s，而其余 44 段是 1.0–2.1 s，
-  剪辑风格差得太远，切换音标时长短跳变明显；symboldb 的四段是 0.9–2.2 s，与 44 段同形态
-- 旧 48 段录音（`vowel-*` / `consonant-*` / `diphthong-*`）中其余 44 段已删除，
-  只保留这四个作为 `tr / dr / ts / dz` 的音源
+- 47 段录音（`audio/phoneme-01.mp3` … `phoneme-46.mp3` + `phoneme-tr/dr/ts/dz.mp3`）
+  **已全部换成 symboldb.org 那套**（`dd220ad` 里的 `vowel-* / consonant-* / diphthong-*`），
+  文件名与位次不变，只换内容；详见 ADR 0012
+- `ɚ` 无 symboldb 版本，是唯一保留 pronounceonline 原音的例外
+- 旧 48 段录音的原始文件名（`vowel-*` / `consonant-*` / `diphthong-*`）不再使用
 - 播放链路不变：`PhonemeAudio.play()` 直接从 rawfile 取文件，`canPlayPhoneme()` 决定按钮是否可点
 
 ## 三、不再用 TTS 读例词

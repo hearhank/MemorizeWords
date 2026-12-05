@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
-  phonemeNoteText, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeHasUsNote, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+import { PhonemeNote } from './PhonemeNote';
 import { DictEntry, ItemKind, SessionCard, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
@@ -421,12 +422,8 @@ export struct SoundPracticeView {
               .fontColor(this.detailColor())
               .textAlign(TextAlign.Center)
               .width('100%')
-            if (phonemeNoteText(this.currentSymbol()).length > 0) {
-              Text(phonemeNoteText(this.currentSymbol()))
-                .fontSize(10)
-                .fontColor(Palette.sub)
-                .textAlign(TextAlign.Center)
-                .width('100%')
+            if (phonemeHasUsNote(this.currentSymbol())) {
+              PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 26, ipaColor: this.detailColor() })
             }
           }
           .width('100%')
@@ -562,10 +559,8 @@ export struct SoundPracticeView {
                     this.showDetail = true;
                   }
                 })
-              if (phonemeNoteText(this.currentSymbol()).length > 0) {
-                Text(phonemeNoteText(this.currentSymbol()))
-                  .fontSize(10)
-                  .fontColor(Palette.sub)
+              if (phonemeHasUsNote(this.currentSymbol())) {
+                PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 20, ipaColor: this.detailColor() })
               }
             }
             SpeakerButton({

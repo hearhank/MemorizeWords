@@ -2,7 +2,8 @@ import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
-  phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+  phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+import { PhonemeNote } from './PhonemeNote';
 import { ItemKind, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, graduationScoreOf, itemStateOf, UNAVAILABLE_TYPE } from '../logic/Score';
@@ -979,10 +980,8 @@ export struct PracticeView {
                         this.openPhonemeCard();
                       }
                     })
-                  if (phonemeNoteText(this.qKey).length > 0) {
-                    Text(phonemeNoteText(this.qKey))
-                      .fontSize(10)
-                      .fontColor(Palette.sub)
+                  if (phonemeHasUsNote(this.qKey)) {
+                    PhonemeNote({ symbol: this.qKey, ipaSize: 20, ipaColor: phonemeTypeColorFor(this.qKey) })
                   }
                 }
                 .padding({ left: 20, right: 20, top: 6, bottom: 6 })

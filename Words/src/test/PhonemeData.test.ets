@@ -291,30 +291,32 @@ export default function phonemeTest() {
     });
 
     it('groups_get_light_theme_colors_by_default', 0, () => {
-      expect(phonemeGroupColor('Back Vowels')).assertEqual('#2F5FD0');
-      expect(phonemeGroupBg('Back Vowels')).assertEqual('#E9F1FF');
-      expect(phonemeColorFor('uː')).assertEqual('#2F5FD0');
-      expect(phonemeBgFor('uː')).assertEqual('#E9F1FF');
+      expect(phonemeGroupColor('Short Vowels')).assertEqual('#2F5FD0');
+      expect(phonemeGroupBg('Short Vowels')).assertEqual('#E9F1FF');
+      expect(phonemeColorFor('uː')).assertEqual('#C4501E');
+      expect(phonemeBgFor('uː')).assertEqual('#FFF0E8');
     });
 
-    // 音标 Tab 的瓦片要与美式音标表对齐：九组、48 个、展示串不重复
-    it('matches_the_kk_american_chart', 0, () => {
-      expect(PHONEME_GROUPS.length).assertEqual(9);
+    // 分组按 julebu 的 48 音标表：11 组、48 个（含我们额外保留的卷舌 ɚ）
+    it('matches_the_published_chart', 0, () => {
+      expect(PHONEME_GROUPS.length).assertEqual(11);
       expect(PHONEMES.length).assertEqual(48);
       const counts: Map<string, number> = new Map<string, number>();
       for (const info of PHONEMES) {
         const current = counts.get(info.group);
         counts.set(info.group, current === undefined ? 1 : current + 1);
       }
-      expect(counts.get('Front Vowels')).assertEqual(5);
-      expect(counts.get('Back Vowels')).assertEqual(5);
-      expect(counts.get('R-colored Vowels')).assertEqual(2);
-      expect(counts.get('Diphthongs')).assertEqual(8);
+      expect(counts.get('Long Vowels')).assertEqual(5);
+      expect(counts.get('Short Vowels')).assertEqual(6);
+      expect(counts.get('Closing Diphthongs')).assertEqual(5);
+      expect(counts.get('Centring Diphthongs')).assertEqual(3);
+      expect(counts.get('R-colored Vowels')).assertEqual(1);
       expect(counts.get('Plosives')).assertEqual(6);
-      expect(counts.get('Fricatives')).assertEqual(9);
+      expect(counts.get('Fricatives')).assertEqual(10);
       expect(counts.get('Affricates')).assertEqual(6);
       expect(counts.get('Nasals')).assertEqual(3);
-      expect(counts.get('Liquids & Glides')).assertEqual(4);
+      expect(counts.get('Lateral')).assertEqual(1);
+      expect(counts.get('Glides')).assertEqual(2);
       let sounds = 0;
       for (const group of PHONEME_GROUPS) {
         let inGroup = 0;
