@@ -24,11 +24,14 @@ import {
 
 const PAGE_SIZE: number = 50;
 const CATEGORY_ALL: string = 'ALL';
-// 词条规范的类型筛选：单词 / 语句 / 已规范（已编辑或在线添加）
-const SPEC_KIND_ALL: string = 'ALL';
-const SPEC_KIND_WORD: string = 'WORD';
-const SPEC_KIND_SENTENCE: string = 'SENTENCE';
-const SPEC_KIND_DONE: string = 'DONE';
+// 词条规范的两个筛选维度：
+//   完成度：pending=待规范（默认）/ done=已规范（已编辑副本或在线添加的词条）
+//   类型：all=全部 / word=单词（含缩写）/ phrase=短语（含空格的）
+const SPEC_DONE_PENDING: string = 'pending';
+const SPEC_DONE_DONE: string = 'done';
+const SPEC_TYPE_ALL: string = 'all';
+const SPEC_TYPE_WORD: string = 'word';
+const SPEC_TYPE_PHRASE: string = 'phrase';
 // 搜索输入防抖：1 万词条下逐键全量扫描会掉帧
 const SEARCH_DEBOUNCE_MS: number = 200;
 
@@ -57,7 +60,8 @@ export struct DictionaryView {
   @State mode: string = 'list';
   // 词条规范：待整理、音标待规范、缺失词条合并成一个列表
   @State specMode: boolean = false;
-  @State specKind: string = SPEC_KIND_ALL;
+  @State specDone: string = SPEC_DONE_PENDING;
+  @State specType: string = SPEC_TYPE_ALL;
   // 词条规范的筛选词：只过滤规范列表，不影响浏览页的搜索
   @State specQuery: string = '';
   @StorageLink('dictCategory') category: string = CATEGORY_ALL;
@@ -74,6 +78,8 @@ export struct DictionaryView {
   @State pageTotal: number = 1;
   @State pageIndex: number = 0;
   @State specTotal: number = 0;
+  @State specPendingTotal: number = 0;
+  @State specDoneTotal: number = 0;
   @State missingItems: string[] = [];
   @State missingTotal: number = 0;
   // 搜索提示只按防抖后的查询计算一次，渲染时直接读，避免每次 build 全量扫描
@@ -87,7 +93,8 @@ export struct DictionaryView {
 
   aboutToAppear(): void {
     this.specMode = this.startSpec;
-    this.specKind = SPEC_KIND_ALL;
+    this.specDone = SPEC_DONE_PENDING;
+    this.specType = SPEC_TYPE_ALL;
     this.reloadAll();
     if (this.prefillWord.trim().length > 0) {
       this.startAdd(this.prefillWord);
@@ -101,7 +108,7 @@ export struct DictionaryView {
   private filteredRows(): DictEntry[] {
     const q = normWord(this.query);
     const list = this.specMode
-      ? this.specCache.filter((e: DictEntry) => this.specKindMatches(e))
+      ? this.specCache.filter((e: DictEntry) => this.specEntryMatches(e))
       : this.allEntries();
     if (this.specMode) {
       return this.filterSpec(list);
@@ -161,44 +168,30 @@ export struct DictionaryView {
     return 3;
   }
 
-  // 语句按是否含空格判断，短语和句子都归入“语句”
+  // 短语判定：含空格的就是短语（含缩写、复合词按空格切分后的整体），否则是单词
   private isPhrase(word: string): boolean {
     return word.trim().indexOf(' ') >= 0;
   }
 
-  private kindMatches(word: string): boolean {
-    if (this.specKind === SPEC_KIND_WORD) {
+  // 类型过滤：all=全部，word=仅单词，phrase=仅短语
+  private typeMatches(word: string): boolean {
+    if (this.specType === SPEC_TYPE_WORD) {
       return !this.isPhrase(word);
     }
-    if (this.specKind === SPEC_KIND_SENTENCE) {
+    if (this.specType === SPEC_TYPE_PHRASE) {
       return this.isPhrase(word);
-    }
-    if (this.specKind === SPEC_KIND_DONE) {
-      // “已规范”只看词典里的词条，缺失词列表不参与
-      return false;
     }
     return true;
   }
 
-  // 规范列表的类型筛选：已编辑副本与在线添加的词都算“已规范”
-  private specKindMatches(entry: DictEntry): boolean {
-    if (this.specKind === SPEC_KIND_DONE) {
-      return !entry.builtin;
+  // 完成度过滤 + 类型过滤
+  //   已规范 = 非内置（已编辑副本或在线添加）
+  //   待规范 = 内置且仍在 specCache 里（缺失词列表单独处理，不进 filteredRows）
+  private specEntryMatches(entry: DictEntry): boolean {
+    if (this.specDone === SPEC_DONE_DONE) {
+      return !entry.builtin && this.typeMatches(entry.word);
     }
-    return this.kindMatches(entry.word);
-  }
-
-  private specKindLabel(kind: string): string {
-    if (kind === SPEC_KIND_WORD) {
-      return this.t('Words', '单词');
-    }
-    if (kind === SPEC_KIND_SENTENCE) {
-      return this.t('Phrases', '语句');
-    }
-    if (kind === SPEC_KIND_DONE) {
-      return this.t('Normalized', '已规范');
-    }
-    return this.t('All', '全部');
+    return entry.builtin && this.typeMatches(entry.word);
   }
 
   private allEntries(): DictEntry[] {
@@ -479,10 +472,11 @@ export struct DictionaryView {
     const start = this.page * PAGE_SIZE;
     this.rows = all.slice(start, start + PAGE_SIZE);
     // 规范页的缺失词列表跟着顶部筛选词走；浏览页用搜索框的词
+    // 「已规范」tab 不显示缺失词（缺失词本身还没录入词典，无所谓规不规范）
     const q = this.specMode ? normWord(this.specQuery) : normWord(this.query);
-    const missing = this.specMode && this.specKind === SPEC_KIND_DONE
+    const missing = this.specMode && this.specDone === SPEC_DONE_DONE
       ? []
-      : this.missingAll.filter((word: string) => this.kindMatches(word));
+      : this.missingAll.filter((word: string) => this.typeMatches(word));
     this.missingItems = q.length === 0
       ? missing
       : missing.filter((word: string) => normWord(word).includes(q));
@@ -494,6 +488,23 @@ export struct DictionaryView {
     this.missingTotal = this.missingAll.length;
     this.specCache = this.specEntries();
     this.specTotal = this.specCache.length + this.missingTotal;
+    // 待规范 / 已规范 计数分开：顶部 chip 显示用，跟随类型筛选
+    let pending = 0;
+    let done = 0;
+    for (const entry of this.specCache) {
+      if (!this.typeMatches(entry.word)) {
+        continue;
+      }
+      if (entry.builtin) {
+        pending += 1;
+      } else {
+        done += 1;
+      }
+    }
+    this.specPendingTotal = pending + (this.specDone === SPEC_DONE_DONE
+      ? 0
+      : this.missingAll.filter((w: string) => this.typeMatches(w)).length);
+    this.specDoneTotal = done;
   }
 
   private reloadAll(): void {
@@ -537,9 +548,19 @@ export struct DictionaryView {
     this.reloadRows();
   }
 
-  private setSpecKind(next: string): void {
-    this.specKind = next;
+  // 完成度切换：必选一个，默认 pending
+  private setSpecDone(next: string): void {
+    this.specDone = next;
     this.page = 0;
+    this.reloadRows();
+  }
+
+  // 类型切换：点已选中的回到「全部」（两个都不选 = 全部）
+  private setSpecType(next: string): void {
+    this.specType = this.specType === next ? SPEC_TYPE_ALL : next;
+    this.page = 0;
+    // 计数也要跟类型过滤走
+    this.reloadSpec();
     this.reloadRows();
   }
 
@@ -841,8 +862,8 @@ export struct DictionaryView {
   listView() {
     Column({ space: 12 }) {
       Text(this.specMode
-        ? this.t('Entries whose English explanation is empty or Chinese, whose UK IPA uses a non-standard symbol, plus words from your libraries that the dictionary does not contain.',
-          '集中列出英文释义为空或为中文的词条、音标写法不规范的词条，以及词库里出现但词典未收录的词。')
+        ? this.t('Entries that need a quick review or were added by you.',
+          '需要修订的词条，以及你新增的词条。')
         : this.t('All entries can be edited. Editing a built-in word saves an editable copy that overrides the system entry; delete the copy to restore the original.',
           '所有词条都可以修改。修改内置词条会新增一条可编辑副本覆盖系统词条；删除副本即可恢复原词条。'))
         .fontSize(12)
@@ -896,31 +917,30 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
       }
 
-      Row({ space: 8 }) {
-        Text(this.t(`Normalize entries (${this.specTotal})`, `词条规范 (${this.specTotal})`))
-          .fontSize(12)
-          .fontColor(this.specMode ? Palette.onPrimary : Palette.primary)
-          .textAlign(TextAlign.Center)
-          .layoutWeight(1)
-          .padding({ top: 9, bottom: 9 })
-          .backgroundColor(this.specMode ? Palette.primary : Palette.primarySoft)
-          .borderRadius(10)
-          .onClick(() => {
-            if (this.specMode) {
-              // 词条规范是独立一层，不能在这里切回全部词条；返回键直接回词条管理
-              return;
-            }
-            this.specMode = true;
-            this.specKind = SPEC_KIND_ALL;
-            this.cancelSearch();
-            this.query = '';
-            this.category = CATEGORY_ALL;
-            this.page = 0;
-            this.refreshHint();
-            this.reloadRows();
-          })
+      if (!this.specMode) {
+        Row({ space: 8 }) {
+          Text(this.t(`Normalize entries (${this.specTotal})`, `词条规范 (${this.specTotal})`))
+            .fontSize(12)
+            .fontColor(this.specMode ? Palette.onPrimary : Palette.primary)
+            .textAlign(TextAlign.Center)
+            .layoutWeight(1)
+            .padding({ top: 9, bottom: 9 })
+            .backgroundColor(this.specMode ? Palette.primary : Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => {
+              this.specMode = true;
+              this.specDone = SPEC_DONE_PENDING;
+              this.specType = SPEC_TYPE_ALL;
+              this.cancelSearch();
+              this.query = '';
+              this.category = CATEGORY_ALL;
+              this.page = 0;
+              this.refreshHint();
+              this.reloadRows();
+            })
+        }
+        .margin({ left: 20, right: 20 })
       }
-      .margin({ left: 20, right: 20 })
 
       if (this.specMode) {
         Row({ space: 8 }) {
@@ -953,16 +973,44 @@ export struct DictionaryView {
       }
 
       if (this.specMode) {
-        Row({ space: 8 }) {
-          ForEach([SPEC_KIND_ALL, SPEC_KIND_WORD, SPEC_KIND_SENTENCE, SPEC_KIND_DONE], (kind: string) => {
-            Text(this.specKindLabel(kind))
-              .fontSize(12)
-              .fontColor(this.specKind === kind ? Palette.onPrimary : Palette.ink)
-              .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-              .backgroundColor(this.specKind === kind ? Palette.primary : Palette.surface)
+        Column({ space: 6 }) {
+          // 完成度：待规范 / 已规范（带计数，字号偏小）
+          Row({ space: 8 }) {
+            Text(`${this.t('Pending', '待规范')} ${this.specPendingTotal}`)
+              .fontSize(11)
+              .fontColor(this.specDone === SPEC_DONE_PENDING ? Palette.onPrimary : Palette.ink)
+              .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+              .backgroundColor(this.specDone === SPEC_DONE_PENDING ? Palette.primary : Palette.surface)
               .borderRadius(9)
-              .onClick(() => this.setSpecKind(kind))
-          }, (kind: string) => `spec_kind_${kind}`)
+              .onClick(() => this.setSpecDone(SPEC_DONE_PENDING))
+            Text(`${this.t('Normalized', '已规范')} ${this.specDoneTotal}`)
+              .fontSize(11)
+              .fontColor(this.specDone === SPEC_DONE_DONE ? Palette.onPrimary : Palette.ink)
+              .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+              .backgroundColor(this.specDone === SPEC_DONE_DONE ? Palette.primary : Palette.surface)
+              .borderRadius(9)
+              .onClick(() => this.setSpecDone(SPEC_DONE_DONE))
+          }
+          .width('100%')
+
+          // 类型：单词 / 短语（多选过滤；两个都不选 = 全部）
+          Row({ space: 8 }) {
+            Text(this.t('Words', '单词'))
+              .fontSize(11)
+              .fontColor(this.specType === SPEC_TYPE_WORD ? Palette.onPrimary : Palette.sub)
+              .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+              .backgroundColor(this.specType === SPEC_TYPE_WORD ? Palette.primary : Palette.surface)
+              .borderRadius(8)
+              .onClick(() => this.setSpecType(SPEC_TYPE_WORD))
+            Text(this.t('Phrases', '短语'))
+              .fontSize(11)
+              .fontColor(this.specType === SPEC_TYPE_PHRASE ? Palette.onPrimary : Palette.sub)
+              .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+              .backgroundColor(this.specType === SPEC_TYPE_PHRASE ? Palette.primary : Palette.surface)
+              .borderRadius(8)
+              .onClick(() => this.setSpecType(SPEC_TYPE_PHRASE))
+          }
+          .width('100%')
         }
         .margin({ left: 20, right: 20 })
       }
