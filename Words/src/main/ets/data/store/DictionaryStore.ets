@@ -109,7 +109,7 @@ export class DictionaryStore {
     if (this.host.demo) {
       return false;
     }
-    const clean = word.trim();
+    const clean = normWord(word);
     if (clean.length === 0 || findEntry(this.host.state, clean)) {
       return false;
     }
@@ -133,7 +133,7 @@ export class DictionaryStore {
     if (this.host.demo) {
       return false;
     }
-    const clean = word.trim();
+    const clean = normWord(word);
     if (clean.length === 0 || findEntry(this.host.state, clean)) {
       return false;
     }
@@ -171,7 +171,7 @@ export class DictionaryStore {
       if (i === 0 && isHeaderRow(row)) {
         continue;
       }
-      const word = cellValue(row, 0);
+      const word = normWord(cellValue(row, 0));
       if (word.length === 0) {
         invalid += 1;
         continue;
@@ -203,6 +203,8 @@ export class DictionaryStore {
     return findEntry(this.host.state, word) !== undefined;
   }
 
+  // 编辑既有词条：只能改 IPA/词性/释义/例句，单词短语的名字本身不可改
+  // （前端表单与对比模式都已禁用 word 字段，这里再兜一层：忽略传入的 word 参数）
   async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string,
     meaningCn: string = '', ipaUs: string = ''): Promise<boolean> {
     if (this.host.demo) {
@@ -212,22 +214,13 @@ export class DictionaryStore {
     if (!entry) {
       return false;
     }
-    const clean = word.trim();
-    if (clean.length === 0) {
-      return false;
-    }
+    // 单词短语的名字按 normWord 规范化后保持原样：任何调用方传进来的 word 都被忽略
+    const clean = normWord(entry.word);
     const oldKey = normWord(entry.word);
-    const newKey = normWord(clean);
-    const clash = findEntry(this.host.state, clean);
-    if (clash && normWord(clash.word) !== oldKey) {
-      return false;
-    }
+    const newKey = oldKey;
     if (entry.builtin || (entry.origin !== undefined && entry.origin.length > 0)) {
       // 内置词条及其副本：只改副本，系统原词条保留在 bundledDictionary 中
       const origin = entry.origin !== undefined && entry.origin.length > 0 ? normWord(entry.origin) : oldKey;
-      if (oldKey !== newKey) {
-        this.renameWordEverywhere(oldKey, clean);
-      }
       const copy: DictEntry = {
         word: clean,
         ipa: ipa.trim(),
@@ -243,9 +236,6 @@ export class DictionaryStore {
       this.mergeBundledDictionary();
       await this.host.persist();
       return true;
-    }
-    if (oldKey !== newKey) {
-      this.renameWordEverywhere(oldKey, clean);
     }
     entry.word = clean;
     entry.ipa = ipa.trim();

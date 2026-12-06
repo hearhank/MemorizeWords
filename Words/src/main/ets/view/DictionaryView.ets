@@ -1265,9 +1265,19 @@ export struct DictionaryView {
           .borderRadius(12)
           .backgroundColor(Palette.surface)
           .padding({ left: 14, right: 14 })
+          // 编辑既有词条时不允许改单词名（保持引用稳定：词库单元、学习记录、收藏都按 wordKey 关联）
+          // 新增模式下仍可输入，输入会在保存时被规范化（小写、单空格）
+          .enabled(this.mode !== 'edit')
           .onChange((value: string) => {
             this.formWord = value;
           })
+        if (this.mode === 'edit') {
+          Text(this.t('The word itself cannot be renamed. Edit the IPA, meaning or example instead.',
+            '单词短语的名字不可修改，只能修订音标、释义或例句。'))
+            .fontSize(10)
+            .fontColor(Palette.sub)
+            .width('100%')
+        }
 
         Text(this.t('IPA', '音标'))
           .fontSize(12)

@@ -213,7 +213,7 @@ export class LibraryStore {
     }
     let added = 0;
     for (const raw of words) {
-      const clean = raw.trim();
+      const clean = normWord(raw);
       if (clean.length === 0) {
         continue;
       }

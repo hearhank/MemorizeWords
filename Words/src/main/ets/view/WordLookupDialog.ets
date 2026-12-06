@@ -305,8 +305,9 @@ export struct WordLookupDialog {
   }
 
   // 确认对比结果：把每个字段按用户选择合成最终 formXxx，再走原 confirm 的保存路径
+  // word 字段不在对比列表里：保持原词（编辑不允许改名），后端 updateWord 也会强制忽略它
   private async confirmCompare(): Promise<void> {
-    this.formWord = this.valueFor('word');
+    this.formWord = this.localWord;
     this.formIpa = this.valueFor('ipa');
     this.formIpaUs = this.valueFor('ipaUs');
     this.formPos = this.valueFor('pos');
@@ -501,7 +502,7 @@ export struct WordLookupDialog {
           }
           .width('100%')
 
-          this.compareRow('word', this.t('Word', '单词'))
+          // 单词短语的名字不参与对比：编辑既不能改名，也不需要"用在线"
           this.compareRow('ipa', this.t('IPA (UK)', '英式音标'))
           this.compareRow('ipaUs', this.t('IPA (US)', '美式音标'))
           this.compareRow('pos', this.t('Part of speech', '词性'))
@@ -552,10 +553,18 @@ export struct WordLookupDialog {
               .borderRadius(10)
               .backgroundColor(Palette.surface)
               .padding({ left: 12, right: 12 })
+              // 编辑既有词条：word 字段只读，名字不允许改
+              .enabled(this.editOriginal.length === 0)
               .onChange((value: string) => {
                 this.formWord = value;
                 this.refreshExisting(value);
               })
+            if (this.editOriginal.length > 0) {
+              Text(this.t('The word cannot be renamed.', '单词短语的名字不可修改。'))
+                .fontSize(10)
+                .fontColor(Palette.sub)
+                .width('100%')
+            }
             Row({ space: 8 }) {
               TextInput({ placeholder: this.t('IPA (UK)', '英式音标'), text: this.formIpa })
                 .layoutWeight(1)

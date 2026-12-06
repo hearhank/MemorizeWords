@@ -658,8 +658,13 @@ export function createEmptyState(): AppState {
   };
 }
 
+// 词条规范化的单一事实来源：
+//   1) trim 两端空白；
+//   2) 把短语/句子里连续多个空格压成一个空格（tab、换行也算空白）；
+//   3) 转小写——所有单词短语在系统里都按小写处理。
+// 显示与查找都走这里，避免出现「Acid Rain」「acid  rain」「acid rain」三条词条。
 export function normWord(word: string): string {
-  return word.trim().toLowerCase();
+  return word.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 export function todayKey(): string {
