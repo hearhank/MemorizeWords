@@ -83,11 +83,13 @@ export struct AppButton {
   fg: string = Palette.onPrimary;
   @Prop isEnabled: boolean = true;
   buttonHeight: number = 48;
+  // 可选固定宽度；未设置时占满父容器（与历史行为一致）
+  buttonWidth: number = 0;
   onTap: () => void = () => {};
 
   build() {
     Button(this.label)
-      .width('100%')
+      .width(this.buttonWidth > 0 ? this.buttonWidth : '100%')
       .constraintSize({ minHeight: this.buttonHeight })
       .fontSize(16)
       .fontWeight(FontWeight.Medium)

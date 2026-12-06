@@ -1323,12 +1323,13 @@ export struct DictionaryView {
               this.formWord = value;
             })
           // 查询按钮：编辑既有词条走"对比模式"弹窗（用户选字段后保存副本）；
-          // 新增词条走"在线查词弹窗"（查询结果回填表单）。
+          // 新增词条走"在线查词弹窗"（查询结果回填表单）。按钮固定窄宽，单词框占满剩余空间。
           AppButton({
             label: this.t('Look up', '查询'),
             bg: Palette.primarySoft,
             fg: Palette.primary,
             buttonHeight: 40,
+            buttonWidth: 64,
             onTap: () => {
               this.openLookupForEdit();
             }
