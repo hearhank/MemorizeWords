@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { cardShowsChinese } from '../model/Models';
+import { cardLabelsInChinese } from '../model/Models';
 
 export function isChinese(store: AppStore): boolean {
   return store.settings().uiLanguage === 'zh';
@@ -9,8 +9,8 @@ export function tr(store: AppStore, en: string, zh: string): string {
   return isChinese(store) ? zh : en;
 }
 
-// 卡片文案：仅当“卡片显示中文意思”开启且语言为中文时用中文，学习/练习过程默认全英文
+// 卡片文案：标签、按钮与提示是否跟随界面语言，由独立开关控制，与释义语言解耦
 export function cardTr(store: AppStore, en: string, zh: string): string {
   const settings = store.settings();
-  return cardShowsChinese(settings.showMeaningCn, settings.uiLanguage) ? zh : en;
+  return cardLabelsInChinese(settings.cardFollowUiLanguage !== false, settings.uiLanguage) ? zh : en;
 }

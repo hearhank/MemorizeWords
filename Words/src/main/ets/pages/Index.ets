@@ -87,6 +87,8 @@ struct Index {
   @State routeUnitId: string = '';
   @State dictSpecMode: boolean = false;
   @State dictAddWord: string = '';
+  // 非空表示进入词典页后直接打开该词条的编辑表单
+  @State dictEditWord: string = '';
   // 词典页标题跟着进入它的菜单项走
   @State dictTitle: string = '';
   @State newUserName: string = '';
@@ -504,9 +506,11 @@ struct Index {
 
   // 进词典页的统一切口：模式、标题、搜索上下文一次清干净。
   // 之前三处入口各写一遍，漏改一处就会出现“进来还带着上次的搜索结果”。
-  private openDictionary(specMode: boolean, title: string, backRoute: string, addWord: string = ''): void {
+  private openDictionary(specMode: boolean, title: string, backRoute: string, addWord: string = '',
+    editWord: string = ''): void {
     this.dictSpecMode = specMode;
     this.dictAddWord = addWord;
+    this.dictEditWord = editWord;
     this.dictTitle = title;
     AppStorage.setOrCreate<string>('dictQuery', '');
     AppStorage.setOrCreate<string>('dictCategory', 'ALL');
@@ -778,6 +782,11 @@ struct Index {
     this.openDictionary(false, this.t('Entry management', '词条管理'), backRoute, word);
   }
 
+  // 学习卡的「编辑此词条」：直接落到词条编辑表单，不再先弹在线查词小窗
+  private openDictionaryEdit(word: string, backRoute: string): void {
+    this.openDictionary(false, this.t('Edit word', '编辑词条'), backRoute, '', word);
+  }
+
   // 收藏夹点词：从该词起取一段学习，学完接着练这一段
   private startPinnedStudy(keys: string[], backRoute: string = ROUTE_USER): void {
     const outcome = this.actions.pinnedStudy(keys, backRoute);
@@ -988,6 +997,7 @@ struct Index {
           onExit: () => this.leaveStudy(),
           onDone: () => this.startPractice(this.nav.backTo()),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_STUDY),
+          onEditWord: (word: string) => this.openDictionaryEdit(word, ROUTE_STUDY),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, ROUTE_STUDY),
           onToast: (message: string) => this.toast(message)
         })
@@ -1055,6 +1065,7 @@ struct Index {
             this.leaveWeakStudy();
           },
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_WEAK_STUDY),
+          onEditWord: (word: string) => this.openDictionaryEdit(word, ROUTE_WEAK_STUDY),
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, ROUTE_WEAK_STUDY),
           onToast: (message: string) => this.toast(message)
         })
@@ -1081,6 +1092,7 @@ struct Index {
           onClose: () => this.closeCard(),
           onOpenWord: (word: string) => this.pushCard(ItemKind.WORD, normWord(word)),
           onAddWord: (word: string) => this.openDictionaryAdd(word, ROUTE_CARD),
+          onEditWord: (word: string) => this.openDictionaryEdit(word, ROUTE_CARD),
           onOpenPhoneme: (symbol: string) => this.pushCard(ItemKind.PHONEME, symbol),
           onPracticeSound: (symbol: string) => {
             this.routeSymbol = symbol;
@@ -1177,6 +1189,7 @@ struct Index {
         DictionaryView({
           startSpec: this.dictSpecMode,
           prefillWord: this.dictAddWord,
+          editWord: this.dictEditWord,
           titleText: this.dictTitle,
           onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_DICTIONARY),
@@ -1272,6 +1285,7 @@ struct Index {
         onClose: () => this.back(),
         onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_CARD_DEMO),
         onAddWord: () => {},
+        onEditWord: () => {},
         onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, ROUTE_CARD_DEMO),
         onPracticeSound: () => {},
         onToast: (message: string) => this.toast(message),
@@ -1292,6 +1306,7 @@ struct Index {
         onExit: () => this.back(),
         onDone: () => this.back(),
         onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_CARD_DEMO),
+        onEditWord: () => {},
         onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, ROUTE_CARD_DEMO),
         onToast: (message: string) => this.toast(message)
       })

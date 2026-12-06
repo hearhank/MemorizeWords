@@ -4,7 +4,7 @@ import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phon
   phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
-  ipaFor, ipaAccentOf, meaningFor, normWord } from '../model/Models';
+  ipaReadings, ipaAccentOf, meaningFor, normWord } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { phonemesForWord } from '../logic/PhonemeSplit';
 import { graduatedOf, itemStateOf } from '../logic/Score';
@@ -19,7 +19,6 @@ import { ShadowPracticeDialog } from './ShadowPracticeDialog';
 import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
 import { WordLine } from './WordLine';
-import { WordLookupDialog } from './WordLookupDialog';
 import { GateDialog } from './GateDialog';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { isQueued } from '../logic/SpecQueue';
@@ -40,6 +39,8 @@ export struct CardView {
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 音标默认整段显示，点击后拆成独立音标块逐个查看
   @State ipaExpanded: boolean = false;
+  // 同一口音有多个读音时的展示序号，点注脚切换
+  @State ipaReading: number = 0;
   // 词库未收录时自动在线查询，查到完整结果再提示添加到词典
   @State lookupBusy: boolean = false;
   @State lookupDone: boolean = false;
@@ -62,7 +63,6 @@ export struct CardView {
   private lookupKey: string = '';
   // 上一次自动朗读的卡片：同一张卡不重复触发
   private lastAutoKey: string = '';
-  private lookupDialog: CustomDialogController | null = null;
   private gateDialog: CustomDialogController | null = null;
   private shadowDialog: CustomDialogController | null = null;
   private shadowAvailable(): boolean {
@@ -96,6 +96,8 @@ export struct CardView {
   onClose: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
   onAddWord: (word: string) => void = () => {};
+  // 编辑词条：交给宿主页去打开全屏词条编辑表单
+  onEditWord: (word: string) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
   onPracticeSound: (symbol: string) => void = () => {};
   onToast: (message: string) => void = () => {};
@@ -170,6 +172,7 @@ export struct CardView {
 
   private onCardChanged(): void {
     this.ipaExpanded = false;
+    this.ipaReading = 0;
     this.activeSpelling = '';
     this.showTip = false;
     this.resetLookup();
@@ -708,11 +711,14 @@ export struct CardView {
         IpaLine({
           ipa: this.wordIpa(),
           accentLabel: this.accentLabel(),
+          readingIndex: this.ipaReading,
+          readingTotal: this.readings().length,
           expanded: this.ipaExpanded,
           onToggle: (expanded: boolean) => {
             this.ipaExpanded = expanded;
           },
-          onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol)
+          onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol),
+          onCycleReading: () => this.cycleIpaReading()
         })
       }
 
@@ -1104,9 +1110,24 @@ export struct CardView {
     return wordArtOf(normWord(this.wordTitle()));
   }
 
-  private wordIpa(): string {
+  private readings(): string[] {
     const entry = this.entry();
-    return entry ? ipaFor(entry, this.store.settings().ipaAccent) : '';
+    return entry ? ipaReadings(entry, this.store.settings().ipaAccent) : [];
+  }
+
+  private wordIpa(): string {
+    const list = this.readings();
+    if (list.length === 0) {
+      return '';
+    }
+    return list[Math.min(this.ipaReading, list.length - 1)];
+  }
+
+  private cycleIpaReading(): void {
+    const total = this.readings().length;
+    if (total > 1) {
+      this.ipaReading = (this.ipaReading + 1) % total;
+    }
   }
 
   // 音标注脚：与 wordIpa 同一口径，美式字段不可用时也是英式
@@ -1134,7 +1155,7 @@ export struct CardView {
     const settings = this.store.settings();
     const mode = gateMode(settings.pinSettings, settings.pinDisabled);
     if (mode === GATE_NONE) {
-      this.openEditDialog();
+      this.onEditWord(this.cardKey);
       return;
     }
     const dialog = new CustomDialogController({
@@ -1143,7 +1164,7 @@ export struct CardView {
         message: this.t('Editing changes the shared dictionary. Enter your PIN to continue.',
           '编辑会修改共享词典，请输入密码后继续。'),
         needPin: mode === GATE_PIN,
-        onDone: () => this.openEditDialog(),
+        onDone: () => this.onEditWord(this.cardKey),
         onClosed: () => {
           if (this.gateDialog !== null) {
             this.gateDialog.close();
@@ -1175,28 +1196,6 @@ export struct CardView {
         : this.t('Moved to the top of normalize entries', '已移到词条规范最前'));
       this.onChanged();
     });
-  }
-
-  private openEditDialog(): void {
-    this.lookupDialog = new CustomDialogController({
-      builder: WordLookupDialog({
-        initialWord: this.wordTitle(),
-        editOriginal: this.cardKey,
-        onSaved: () => {
-          this.onChanged();
-        },
-        onClosed: () => {
-          if (this.lookupDialog !== null) {
-            this.lookupDialog.close();
-          }
-        },
-        onToast: (message: string) => this.onToast(message)
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      customStyle: true
-    });
-    this.lookupDialog.open();
   }
 
   private entryPos(): string {

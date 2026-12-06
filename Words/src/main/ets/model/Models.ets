@@ -91,9 +91,38 @@ export function ipaAccentOf(entry: DictEntry, accent: string): string {
   return 'uk';
 }
 
+// 音标字段用分号并列多个读音（could /kʊd; kəd/）时只保留第一份；
+// 分号前会丢掉收尾斜杠，按原字段补回来，保证调用方拿到的是完整写法
+function firstReading(ipa: string): string {
+  const idx = ipa.indexOf(';');
+  if (idx < 0) {
+    return ipa;
+  }
+  const head = ipa.substring(0, idx).trim();
+  return ipa.indexOf('/') >= 0 && !head.endsWith('/') ? `${head}/` : head;
+}
+
 // accent 为 us 时优先美式音标；美式字段不可用（如直接写了单词拼写）时退回英式
 export function ipaFor(entry: DictEntry, accent: string): string {
-  return ipaAccentOf(entry, accent) === 'us' ? entry.ipaUs : entry.ipa;
+  return firstReading(ipaAccentOf(entry, accent) === 'us' ? entry.ipaUs : entry.ipa);
+}
+
+// 分号并列的多个读音全部拆出来，供卡片上的「1/2」切换；首项与 ipaFor 保持同一写法
+export function ipaReadings(entry: DictEntry, accent: string): string[] {
+  const first = ipaFor(entry, accent);
+  if (first.length === 0) {
+    return [];
+  }
+  const raw = ipaAccentOf(entry, accent) === 'us' ? entry.ipaUs : entry.ipa;
+  const parts = raw.split(';');
+  const result: string[] = [first];
+  for (let i = 1; i < parts.length; i++) {
+    const one = parts[i].replace(/^\/+|\/+$/g, '').trim();
+    if (one.length > 0) {
+      result.push(raw.indexOf('/') >= 0 ? `/${one}/` : one);
+    }
+  }
+  return result;
 }
 
 // 英文释义为空时退回中文释义；都没有时显示 N/A，避免卡片释义空白
@@ -116,9 +145,14 @@ export function meaningFor(entry: DictEntry, showCn: boolean): string {
   return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
 }
 
-// 卡片内容是否显示中文：需同时满足“卡片显示中文意思”已开启且界面语言为中文
+// 卡片释义是否显示中文：需同时满足“释义显示中文”已开启且界面语言为中文
 export function cardShowsChinese(showMeaningCn: boolean, uiLanguage: string): boolean {
   return showMeaningCn && uiLanguage === 'zh';
+}
+
+// 卡片上的标签、按钮与提示是否用中文：与释义语言拆开，只管文案是否跟随界面语言
+export function cardLabelsInChinese(followUiLanguage: boolean, uiLanguage: string): boolean {
+  return followUiLanguage && uiLanguage === 'zh';
 }
 
 export interface Unit {
@@ -337,6 +371,8 @@ export interface Settings {
   ipaAccent: string;
   // 卡片释义是否显示中文；关闭时全部显示英文
   showMeaningCn: boolean;
+  // 卡片上的标签、按钮与提示是否跟随界面语言；关闭时固定英文，不影响释义语言
+  cardFollowUiLanguage?: boolean;
   // 首页状态框用圆环显示「今天的真实进度」：今天练过的词 / 今天排进轮次的词
   realProgress?: boolean;
   // 学习卡打开时音标与单词（含短语）默认拆成色块；关闭时点击才打散
@@ -568,6 +604,7 @@ export function defaultSettings(): Settings {
     studyMode: 'mixed',
     ipaAccent: 'us',
     showMeaningCn: false,
+    cardFollowUiLanguage: true,
     realProgress: false,
     studyIpaExpanded: false,
     poolMultiplier: 10,
@@ -601,6 +638,7 @@ export function copySettings(source: Settings): Settings {
     studyMode: source.studyMode,
     ipaAccent: source.ipaAccent,
     showMeaningCn: source.showMeaningCn,
+    cardFollowUiLanguage: source.cardFollowUiLanguage !== false,
     realProgress: source.realProgress === true,
     studyIpaExpanded: source.studyIpaExpanded === true,
     poolMultiplier: source.poolMultiplier,

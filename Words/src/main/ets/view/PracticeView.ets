@@ -4,7 +4,7 @@ import { AudioFacade } from '../service/AudioFacade';
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
   phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { ItemKind, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
+import { ItemKind, ipaAccentOf, ipaFor, ipaReadings, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, graduationScoreOf, itemStateOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
@@ -37,6 +37,8 @@ export struct PracticeView {
   @State qPrompt: string = '';
   @State qHint: string = '';
   @State qKey: string = '';
+  // 同一口音有多个读音时的展示序号，点注脚切换
+  @State hintReading: number = 0;
   @State todayCount: number = 0;
   @State qOptions: string[] = [];
   @State qAnswered: boolean = false;
@@ -223,6 +225,7 @@ export struct PracticeView {
       this.qKind = item.question.kind === ItemKind.PHONEME ? 'phoneme' : 'word';
       this.qType = item.question.type;
       this.qKey = item.question.key;
+      this.hintReading = 0;
       this.refreshTodayCount();
       this.qOptions = item.question.options;
       this.qCorrectIndex = item.question.correctIndex;
@@ -261,6 +264,7 @@ export struct PracticeView {
     this.qPrompt = question.prompt;
     this.qHint = question.hint;
     this.qKey = question.key;
+    this.hintReading = 0;
     this.refreshTodayCount();
     this.qOptions = question.options;
     this.qAnswered = quiz.answered;
@@ -612,14 +616,48 @@ export struct PracticeView {
     return displayIpa(raw);
   }
 
+  private hintReadings(): string[] {
+    const entry = findEntry(this.store.state, normWord(this.qKey));
+    if (entry !== undefined) {
+      return ipaReadings(entry, this.store.settings().ipaAccent);
+    }
+    return this.qHint.length > 0 ? [this.qHint] : [];
+  }
+
   // 题干里的音标提示跟当前口音走：题目是早先生成的，切口音后 hint 会停在旧写法
   private displayHint(): string {
     if (!this.qHint.startsWith('/')) {
       return this.qHint;
     }
-    const entry = findEntry(this.store.state, normWord(this.qKey));
-    const raw = entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.qHint;
-    return displayIpa(raw);
+    const list = this.hintReadings();
+    if (list.length === 0) {
+      return displayIpa(this.qHint);
+    }
+    return displayIpa(list[Math.min(this.hintReading, list.length - 1)]);
+  }
+
+  private cycleHintReading(): void {
+    const total = this.hintReadings().length;
+    if (total > 1) {
+      this.hintReading = (this.hintReading + 1) % total;
+    }
+  }
+
+  // 口音注脚与读音序号，点击切换下一个读音
+  @Builder
+  hintAccentTag() {
+    Row({ space: 2 }) {
+      Text(this.accentLabelFor(this.qKey))
+        .fontSize(10)
+        .fontColor(Palette.sub)
+      if (this.hintReadings().length > 1) {
+        Text(`${this.hintReading + 1}/${this.hintReadings().length}`)
+          .fontSize(10)
+          .fontColor(Palette.primary)
+      }
+    }
+    .padding({ left: 4, right: 4 })
+    .onClick(() => this.cycleHintReading())
   }
 
   // 音标注脚：实际显示的是哪一套。查不到词条（回退到题目快照）时不给注脚
@@ -1113,9 +1151,7 @@ export struct PracticeView {
                     .fontSize(16)
                     .fontColor(Palette.sub)
                     .textAlign(TextAlign.Center)
-                  Text(this.accentLabelFor(this.qKey))
-                    .fontSize(10)
-                    .fontColor(Palette.sub)
+                  this.hintAccentTag()
                 }
                 .width('100%')
                 .justifyContent(FlexAlign.Center)

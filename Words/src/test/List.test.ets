@@ -37,6 +37,7 @@ import wordSearchTest from './WordSearch.test';
 import voiceOrderTest from './VoiceOrder.test';
 import dirtyMarkingTest from './DirtyMarking.test';
 import settingsCopyTest from './SettingsCopy.test';
+import cardLanguageTest from './CardLanguage.test';
 import phonemeSplitTest from './PhonemeSplit.test';
 import routesTest from './Routes.test';
 import pinGateTest from './PinGate.test';
@@ -92,6 +93,7 @@ export default function testsuite() {
   voiceOrderTest();
   dirtyMarkingTest();
   settingsCopyTest();
+  cardLanguageTest();
   phonemeSplitTest();
   routesTest();
   pinGateTest();

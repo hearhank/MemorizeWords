@@ -18,6 +18,8 @@ export struct WordLookupDialog {
   showForm: boolean = false;
   // 非空表示覆盖现有词条：查询结果确认后写回该词条
   editOriginal: string = '';
+  // 打开即查一次并直接进对比模式（编辑表单里的「查询」用），其他入口保持原表单流程
+  autoCompare: boolean = false;
   onSaved: () => void = () => {};
   // 由父组件持有的 controller 关闭弹窗，避免注入的 controller 不可用
   onClosed: () => void = () => {};
@@ -75,6 +77,10 @@ export struct WordLookupDialog {
     }
     this.refreshExisting(this.formWord.length > 0 ? this.formWord : this.query);
     this.refreshAudioSaved();
+    // 从编辑表单的「查询」进来：直接取在线结果并展示对比，不再要用户点第二遍
+    if (this.autoCompare && this.editOriginal.length > 0) {
+      this.lookup();
+    }
   }
 
   private fillFromExisting(word: string): void {
@@ -354,8 +360,9 @@ export struct WordLookupDialog {
         return;
       }
       this.onToast(this.t('Word overwritten', '词条已覆盖'));
-      this.onSaved();
+      // 先关窗再回调：回调可能整页跳转，弹窗留着会卡在旧页面上
       this.onClosed();
+      this.onSaved();
       return;
     }
     const existing = this.existingEntry();
@@ -376,8 +383,8 @@ export struct WordLookupDialog {
       }
       this.onToast(this.t('Word added', '词条已添加'));
     }
-    this.onSaved();
     this.onClosed();
+    this.onSaved();
   }
 
   build() {
@@ -398,36 +405,38 @@ export struct WordLookupDialog {
       }
       .width('100%')
 
-      Text(this.t(`Source: ${this.lookupSource()}`, `查词地址：${this.lookupSource()}`))
-        .fontSize(10)
-        .fontColor(Palette.sub)
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
+      if (!this.compareMode) {
+        Text(this.t(`Source: ${this.lookupSource()}`, `查词地址：${this.lookupSource()}`))
+          .fontSize(10)
+          .fontColor(Palette.sub)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
 
-      Row({ space: 8 }) {
-        TextInput({ placeholder: this.t('Word or phrase', '单词或短语'), text: this.query })
-          .layoutWeight(1)
-          .constraintSize({ minHeight: 42 })
-          .borderRadius(10)
-          .backgroundColor(Palette.surface)
-          .padding({ left: 12, right: 12 })
-          .onChange((value: string) => {
-            this.query = value;
-            this.refreshExisting(value);
-            this.refreshAudioSaved();
-          })
-        Text(this.busy ? this.t('Looking up…', '查询中…') : this.t('Look up', '查询'))
-          .fontSize(12)
-          .fontColor(this.busy ? Palette.sub : Palette.onPrimary)
-          .padding({ left: 14, right: 14, top: 12, bottom: 12 })
-          .backgroundColor(this.busy ? Palette.chipBg : Palette.primary)
-          .borderRadius(10)
-          .onClick(() => {
-            this.lookup();
-          })
+        Row({ space: 8 }) {
+          TextInput({ placeholder: this.t('Word or phrase', '单词或短语'), text: this.query })
+            .layoutWeight(1)
+            .constraintSize({ minHeight: 42 })
+            .borderRadius(10)
+            .backgroundColor(Palette.surface)
+            .padding({ left: 12, right: 12 })
+            .onChange((value: string) => {
+              this.query = value;
+              this.refreshExisting(value);
+              this.refreshAudioSaved();
+            })
+          Text(this.busy ? this.t('Looking up…', '查询中…') : this.t('Look up', '查询'))
+            .fontSize(12)
+            .fontColor(this.busy ? Palette.sub : Palette.onPrimary)
+            .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+            .backgroundColor(this.busy ? Palette.chipBg : Palette.primary)
+            .borderRadius(10)
+            .onClick(() => {
+              this.lookup();
+            })
+        }
+        .width('100%')
       }
-      .width('100%')
 
       if (this.status.length > 0) {
         Text(this.status)

@@ -80,6 +80,7 @@ export struct SettingsView {
   @State ttsVoices: TtsVoice[] = [];
   @State ttsPersonValue: number = 0;
   @State showMeaningCn: boolean = false;
+  @State cardFollowUiLanguage: boolean = true;
   @State realProgress: boolean = false;
   @State studyIpaExpanded: boolean = false;
   @State autoSpeak: boolean = true;
@@ -183,6 +184,7 @@ export struct SettingsView {
     this.libraryList = this.libraries();
     this.studyMode = this.store.settings().studyMode;
     this.showMeaningCn = this.store.settings().showMeaningCn;
+    this.cardFollowUiLanguage = this.store.settings().cardFollowUiLanguage !== false;
     this.realProgress = this.store.settings().realProgress === true;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.editEntrySearch = this.store.settings().editEntrySearch === true;
@@ -269,6 +271,14 @@ export struct SettingsView {
     this.showMeaningCn = enabled;
     const next = this.store.settings();
     next.showMeaningCn = enabled;
+    this.saveSettings(next);
+  }
+
+  // 卡片上的标签、按钮与提示是否跟随界面语言，不影响释义语言
+  private setCardFollowUiLanguage(enabled: boolean): void {
+    this.cardFollowUiLanguage = enabled;
+    const next = this.store.settings();
+    next.cardFollowUiLanguage = enabled;
     this.saveSettings(next);
   }
 
@@ -1013,6 +1023,28 @@ export struct SettingsView {
               Toggle({ type: ToggleType.Switch, isOn: this.showMeaningCn })
                 .onChange((isOn: boolean) => {
                   this.setShowMeaningCn(isOn);
+                })
+            }
+            .width('100%')
+            .padding(14)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+
+            Row({ space: 12 }) {
+              Column({ space: 3 }) {
+                Text(this.t('Card labels follow the app language', '卡片文字跟随界面语言'))
+                  .fontSize(14)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off: labels, buttons and hints on study and practice cards stay in English. The meaning language is set by the switch above.',
+                  '关闭后学习卡与练习卡的标签、按钮和提示固定英文；释义语言由上面那个开关单独控制。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.cardFollowUiLanguage })
+                .onChange((isOn: boolean) => {
+                  this.setCardFollowUiLanguage(isOn);
                 })
             }
             .width('100%')

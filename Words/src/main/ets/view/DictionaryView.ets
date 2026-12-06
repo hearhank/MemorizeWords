@@ -44,6 +44,8 @@ export struct DictionaryView {
   startSpec: boolean = false;
   // 从缺失单词处进入时预填并打开新增表单
   prefillWord: string = '';
+  // 从学习卡的「编辑此词条」进入时直接打开该词条的编辑表单
+  editWord: string = '';
   // 页面标题跟进入它的菜单项走，空串时回退到词条管理
   titleText: string = '';
   onBack: () => void = () => {};
@@ -74,6 +76,8 @@ export struct DictionaryView {
   @State formMeaningCn: string = '';
   @State formExample: string = '';
   @State editingOriginal: string = '';
+  // 本页是被外部“直达编辑”打开的：保存或取消后回来源页，而不是停在词条列表
+  @State externalEdit: boolean = false;
   // 当前页渲染数据：避免 build 里重复扫描整本词典
   @State rows: DictEntry[] = [];
   @State rowTotal: number = 0;
@@ -98,6 +102,14 @@ export struct DictionaryView {
     this.specDone = SPEC_DONE_PENDING;
     this.specType = SPEC_TYPE_ALL;
     this.reloadAll();
+    if (this.editWord.trim().length > 0) {
+      const entry = findEntry(this.store.state, this.editWord.trim());
+      if (entry !== undefined) {
+        this.externalEdit = true;
+        this.startEdit(entry);
+        return;
+      }
+    }
     if (this.prefillWord.trim().length > 0) {
       this.startAdd(this.prefillWord);
     }
@@ -657,6 +669,17 @@ export struct DictionaryView {
     this.formExample = entry.example;
   }
 
+  // 编辑收尾：直达编辑进来的回来源页（学习卡），否则退回词条列表
+  private finishEdit(): void {
+    if (this.externalEdit) {
+      this.onChange();
+      this.onBack();
+      return;
+    }
+    this.mode = 'list';
+    this.onChange();
+  }
+
   // 单词右侧「查询」按钮：
   // - 编辑既有词条：走 WordLookupDialog 对比模式，确认后保存副本（系统词条不动）
   // - 新增词条：用 formWord 作为初始词，进入同一弹窗的"在线查询 + 入库"流程
@@ -670,9 +693,9 @@ export struct DictionaryView {
       builder: WordLookupDialog({
         initialWord: word,
         editOriginal: this.mode === 'edit' ? this.editingOriginal : '',
+        autoCompare: this.mode === 'edit',
         onSaved: () => {
-          this.mode = 'list';
-          this.onChange();
+          this.finishEdit();
         },
         onClosed: (): void => {
           this.lookupDialog?.close();
@@ -731,8 +754,7 @@ export struct DictionaryView {
         this.onToast(this.t('Word updated', '词条已更新'));
       }
     }
-    this.mode = 'list';
-    this.onChange();
+    this.finishEdit();
   }
 
   private async remove(): Promise<void> {
@@ -742,11 +764,10 @@ export struct DictionaryView {
       this.onToast(this.t('Built-in words cannot be deleted', '内置词条不能删除'));
       return;
     }
-    this.mode = 'list';
     this.onToast(hadCopy
       ? this.t('Copy deleted, original restored', '已删除副本，恢复原词条')
       : this.t('Word deleted', '词条已删除'));
-    this.onChange();
+    this.finishEdit();
   }
 
   // 列表行右滑露出的操作：编辑 / 冻结 / 删除
@@ -1433,7 +1454,7 @@ export struct DictionaryView {
           bg: Palette.primarySoft,
           fg: Palette.primary,
           onTap: () => {
-            this.mode = 'list';
+            this.finishEdit();
           }
         })
         if (this.mode === 'edit' && this.canDeleteEditing()) {

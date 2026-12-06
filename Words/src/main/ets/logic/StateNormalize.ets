@@ -114,6 +114,10 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.showMeaningCn === undefined) {
       state.settings.showMeaningCn = false;
     }
+    // 旧数据没有这个字段：卡片文案默认跟随界面语言
+    if (state.settings.cardFollowUiLanguage === undefined) {
+      state.settings.cardFollowUiLanguage = true;
+    }
     if (state.settings.realProgress === undefined) {
       state.settings.realProgress = false;
     }

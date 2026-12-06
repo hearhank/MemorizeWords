@@ -7,9 +7,34 @@ export struct IpaLine {
   @Prop ipa: string = '';
   // 「英 / 美」注脚：空串不显示。口径由调用方用 ipaAccentOf 算好再传
   @Prop accentLabel: string = '';
+  // 同一口音下有多个读音时显示「1/2」，点注脚切换
+  @Prop readingIndex: number = 0;
+  @Prop readingTotal: number = 1;
   @Prop expanded: boolean = false;
   onToggle: (expanded: boolean) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
+  onCycleReading: () => void = () => {};
+
+  // 注脚与读音序号放在一起，点击即切换下一个读音
+  @Builder
+  accentTag() {
+    Row({ space: 2 }) {
+      Text(this.accentLabel)
+        .fontSize(10)
+        .fontColor(Palette.sub)
+      if (this.readingTotal > 1) {
+        Text(`${this.readingIndex + 1}/${this.readingTotal}`)
+          .fontSize(10)
+          .fontColor(Palette.primary)
+      }
+    }
+    .padding({ left: 4, right: 4 })
+    .onClick(() => {
+      if (this.readingTotal > 1) {
+        this.onCycleReading();
+      }
+    })
+  }
 
   private segments(): IpaSegment[] {
     return ipaSegments(this.ipa);
@@ -60,10 +85,7 @@ export struct IpaLine {
             }
           }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
           if (this.accentLabel.length > 0) {
-            Text(this.accentLabel)
-              .fontSize(10)
-              .fontColor(Palette.sub)
-              .margin({ left: 4 })
+            this.accentTag()
           }
         }
         .width('100%')
@@ -81,9 +103,7 @@ export struct IpaLine {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.accentLabel.length > 0) {
-            Text(this.accentLabel)
-              .fontSize(10)
-              .fontColor(Palette.sub)
+            this.accentTag()
           }
         }
         .width('100%')

@@ -478,9 +478,17 @@ function isPhonemeSequence(text: string): boolean {
   return true;
 }
 
+// 在线查词会把同一词的多个读音用分号并列存进同一字段（could /kʊd; kəd/）。
+// 分号不是音标字符，保留会让整条音标被判定为不可识别；展示与分词都只取第一份读音。
+// 空格或逗号拼接的多读音仍交给「音标待规范」人工判断，不做自动择一。
+function firstReading(ipa: string): string {
+  const idx = ipa.indexOf(';');
+  return idx < 0 ? ipa : ipa.substring(0, idx);
+}
+
 // 词典里混用了美式和简写音标，统一成应用的音标写法，避免双字符音标被拆开
 function normalizeNotation(ipa: string): string {
-  return unwrapOptionalSounds(ipa)
+  return firstReading(unwrapOptionalSounds(ipa))
     // 双元音的简写 / 美式写法
     .replace(/oʊ/g, 'əʊ')
     .replace(/əu/g, 'əʊ')

@@ -21,6 +21,7 @@ const LEVEL_ALL: string = 'all';
 const FILTER_PENDING: string = 'pending';
 const FILTER_REVIEWED: string = 'reviewed';
 const FILTER_SKIPPED: string = 'skipped';
+const LIST_PAGE_SIZE: number = 20;
 
 interface CalibRow {
   word: string;
@@ -53,8 +54,9 @@ export struct CalibrateView {
   @State filter: string = FILTER_PENDING;
   // 保存并下一条时跳过下一词的自动发音
   private skipNextAutoPlay: boolean = false;
-  // 列表搜索词（已校准/已跳过视图用）
+  // 列表搜索词与分页（已校准/已跳过视图用）
   @State searchText: string = '';
+  @State listPage: number = 0;
   // 自动播放阶段：'' 空闲 / 'tts' 播本地TTS / 'online' 播在线发音 / 'done' 完成
   @State autoPlayStep: string = '';
   // 自动播放期间锁定界面，播完才解锁
@@ -249,6 +251,12 @@ export struct CalibrateView {
     }
     this.pool = list;
     this.done = reviewedCount;
+    if (this.filter !== FILTER_PENDING) {
+      const pageTotal = this.listPageTotal();
+      if (this.listPage >= pageTotal) {
+        this.listPage = pageTotal - 1;
+      }
+    }
     if (this.cursor >= this.pool.length) {
       this.cursor = 0;
     }
@@ -299,10 +307,11 @@ export struct CalibrateView {
       next[k] = 'local';
     }
     this.choice = next;
-    // 进入词条默认查一次在线：用户期望"默认就是对比视图"
-    this.fetchOnline();
-    // 自动播放：先本地 TTS，再在线发音；期间锁定界面
-    this.beginAutoPlay();
+    if (this.filter === FILTER_PENDING) {
+      // 只有逐条校准视图需要在线对比与自动发音；列表视图不触发网络请求和声音
+      this.fetchOnline();
+      this.beginAutoPlay();
+    }
   }
 
   // 自动播放序列：本地 TTS → 在线发音。两步都走完才解锁界面。
@@ -386,6 +395,7 @@ export struct CalibrateView {
     }
     this.level = level;
     this.cursor = 0;
+    this.listPage = 0;
     this.reload();
   }
 
@@ -395,6 +405,7 @@ export struct CalibrateView {
     }
     this.filter = filter;
     this.cursor = 0;
+    this.listPage = 0;
     this.reload();
   }
 
@@ -422,6 +433,7 @@ export struct CalibrateView {
     // 切到待校准，光标指向该词
     this.filter = FILTER_PENDING;
     this.searchText = '';
+    this.listPage = 0;
     this.reload();
     const idx = this.pool.findIndex((e: DictEntry) => normWord(e.word) === normWord(word));
     if (idx >= 0) {
@@ -438,6 +450,22 @@ export struct CalibrateView {
     }
     return this.pool.filter((e: DictEntry) =>
       normWord(e.word).indexOf(q) >= 0 || e.meaningCn.toLowerCase().indexOf(q) >= 0);
+  }
+
+  private listPageTotal(): number {
+    return Math.max(1, Math.ceil(this.filteredList().length / LIST_PAGE_SIZE));
+  }
+
+  private pagedList(): DictEntry[] {
+    const start = this.listPage * LIST_PAGE_SIZE;
+    return this.filteredList().slice(start, start + LIST_PAGE_SIZE);
+  }
+
+  private goListPage(delta: number): void {
+    const next = this.listPage + delta;
+    if (next >= 0 && next < this.listPageTotal()) {
+      this.listPage = next;
+    }
   }
 
   private async fetchOnline(): Promise<void> {
@@ -924,7 +952,7 @@ export struct CalibrateView {
     .backgroundColor(Palette.bg)
   }
 
-  // 已校准/已跳过列表视图：搜索框 + 词条列表，左滑显示「重新校准」
+  // 已校准/已跳过列表视图：搜索框 + 每页 20 条，左滑显示「重新校准」
   @Builder
   listView() {
     Column() {
@@ -936,10 +964,11 @@ export struct CalibrateView {
         .margin({ left: 20, right: 20, top: 4, bottom: 8 })
         .onChange((v: string) => {
           this.searchText = v;
+          this.listPage = 0;
         })
 
       List() {
-        ForEach(this.filteredList(), (entry: DictEntry) => {
+        ForEach(this.pagedList(), (entry: DictEntry) => {
           ListItem() {
             Row() {
               Column({ space: 2 }) {
@@ -967,15 +996,7 @@ export struct CalibrateView {
           .padding({ left: 20, right: 20, bottom: 6 })
           .swipeAction({
             end: {
-              builder: () => {
-                Text(this.t('Recalibrate', '重新校准'))
-                  .fontSize(13)
-                  .fontColor(Palette.onPrimary)
-                  .padding({ left: 16, right: 16 })
-                  .height('100%')
-                  .backgroundColor(Palette.primary)
-                  .onClick(() => this.recalibrate(entry.word))
-              }
+              builder: this.recalibrateAction(entry.word)
             }
           })
         }, (entry: DictEntry) => entry.word)
@@ -983,9 +1004,43 @@ export struct CalibrateView {
       .layoutWeight(1)
       .width('100%')
       .scrollBar(BarState.Off)
+
+      if (this.listPageTotal() > 1) {
+        Row({ space: 16 }) {
+          Text(this.t('‹ Previous', '‹ 上一页'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+            .opacity(this.listPage > 0 ? 1 : 0.35)
+            .padding({ top: 8, bottom: 8 })
+            .onClick(() => this.goListPage(-1))
+          Text(`${this.listPage + 1} / ${this.listPageTotal()}`)
+            .fontSize(12)
+            .fontColor(Palette.sub)
+          Text(this.t('Next ›', '下一页 ›'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+            .opacity(this.listPage < this.listPageTotal() - 1 ? 1 : 0.35)
+            .padding({ top: 8, bottom: 8 })
+            .onClick(() => this.goListPage(1))
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.Center)
+        .padding({ left: 20, right: 20, top: 6, bottom: 18 })
+      }
     }
     .width('100%')
-    .height('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
+  recalibrateAction(word: string) {
+    Text(this.t('Recalibrate', '重新校准'))
+      .fontSize(13)
+      .fontColor(Palette.onPrimary)
+      .padding({ left: 16, right: 16 })
+      .height('100%')
+      .backgroundColor(Palette.primary)
+      .onClick(() => this.recalibrate(word))
   }
 
   @Builder

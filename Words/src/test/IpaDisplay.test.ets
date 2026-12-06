@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { DictEntry, ipaAccentOf, ipaFor } from '../main/ets/model/Models';
+import { DictEntry, ipaAccentOf, ipaFor, ipaReadings } from '../main/ets/model/Models';
 import { displayUsIpa, exampleMatchesUk, exampleMatchesUs } from '../main/ets/data/PhonemeData';
 
 function entryOf(ipa: string, ipaUs: string): DictEntry {
@@ -21,6 +21,27 @@ export default function ipaDisplayTest() {
     it('uses_american_ipa', 0, () => {
       expect(ipaFor(entryOf('/ˈbɒstən/', '/ˈbɔːstən/'), 'us')).assertEqual('/ˈbɔːstən/');
       expect(ipaFor(entryOf('/dɒɡ/', '/dɔːɡ/'), 'us')).assertEqual('/dɔːɡ/');
+    });
+
+    // 在线查词会把多个读音用分号并列存进同一个字段（could /kʊd; kəd/）。
+    // 分号不是音标字符，不能因此把整条美式判为不可用而退回英式
+    it('keeps_american_ipa_with_multiple_readings', 0, () => {
+      const entry = entryOf('/kʊd/', '/kʊd; kəd/');
+      expect(ipaAccentOf(entry, 'us')).assertEqual('us');
+      expect(ipaFor(entry, 'us')).assertEqual('/kʊd/');
+    });
+
+    // 分号并列的读音要全部拆出来供卡片切换，首项与单读音展示一致
+    it('splits_multiple_readings_for_switching', 0, () => {
+      const multi = ipaReadings(entryOf('/kud/', '/kʊd; kəd/'), 'us');
+      expect(multi.length).assertEqual(2);
+      expect(multi[0]).assertEqual('/kʊd/');
+      expect(multi[1]).assertEqual('/kəd/');
+      const single = ipaReadings(entryOf('/kud/', '/kʊd/'), 'us');
+      expect(single.length).assertEqual(1);
+      expect(single[0]).assertEqual('/kʊd/');
+      const none = ipaReadings(entryOf('', ''), 'us');
+      expect(none.length).assertEqual(0);
     });
 
     // 卡片上的「英 / 美」注脚必须与实际显示的音标同源

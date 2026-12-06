@@ -41,6 +41,12 @@ export default function phonemeTest() {
       expect(ipaHasUnrecognized('/tɔːɪ/')).assertFalse();
     });
 
+    // 分号并列的多个读音只取第一份，不能被当成未识别字符
+    it('takes_first_reading_before_semicolon', 0, () => {
+      expect(ipaHasUnrecognized('/kʊd; kəd/')).assertFalse();
+      expect(ipaPhonemes('/kʊd; kəd/').join(' ')).assertEqual('k ʊ d');
+    });
+
     // 美式字段把拼写当音标时回退英式
     it('falls_back_when_us_ipa_is_a_spelling', 0, () => {
       const entry: DictEntry = {

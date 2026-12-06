@@ -23,6 +23,7 @@ export default function settingsCopyTest() {
       source.studyMode = 'ipa';
       source.ipaAccent = 'us';
       source.showMeaningCn = true;
+      source.cardFollowUiLanguage = false;
       source.autoSpeakOnCard = false;
       source.reminderEnabled = true;
       source.reminderHour = 8;
@@ -43,6 +44,7 @@ export default function settingsCopyTest() {
       expect(copy.studyMode).assertEqual('ipa');
       expect(copy.ipaAccent).assertEqual('us');
       expect(copy.showMeaningCn).assertTrue();
+      expect(copy.cardFollowUiLanguage).assertFalse();
       expect(copy.autoSpeakOnCard).assertFalse();
       expect(copy.reminderEnabled).assertTrue();
       expect(copy.reminderHour).assertEqual(8);
@@ -54,6 +56,15 @@ export default function settingsCopyTest() {
       expect(copy.pinDisabled).assertTrue();
       expect(copy.lookupUrl).assertEqual('https://example.com/{word}');
       expect(copy.lookupHosts).assertEqual('example.com');
+    });
+
+    it('card_labels_default_to_following_language', 0, () => {
+      const source: Settings = defaultSettings();
+      expect(copySettings(source).cardFollowUiLanguage).assertTrue();
+      // 旧数据缺这个字段时按跟随界面语言处理，而不是当成关闭
+      const legacy: Settings = defaultSettings();
+      legacy.cardFollowUiLanguage = undefined;
+      expect(copySettings(legacy).cardFollowUiLanguage).assertTrue();
     });
   });
 }
