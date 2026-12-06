@@ -68,8 +68,10 @@ export struct DictionaryView {
   @StorageLink('dictPage') page: number = 0;
   @State formWord: string = '';
   @State formIpa: string = '';
+  @State formIpaUs: string = '';
   @State formPos: string = '';
   @State formMeaning: string = '';
+  @State formMeaningCn: string = '';
   @State formExample: string = '';
   @State editingOriginal: string = '';
   // 当前页渲染数据：避免 build 里重复扫描整本词典
@@ -648,17 +650,26 @@ export struct DictionaryView {
     this.editingOriginal = entry.word;
     this.formWord = entry.word;
     this.formIpa = entry.ipa;
+    this.formIpaUs = entry.ipaUs;
     this.formPos = entry.pos;
     this.formMeaning = entry.meaning;
+    this.formMeaningCn = entry.meaningCn;
     this.formExample = entry.example;
   }
 
-  // 编辑内置词条时打开与缺失词条相同的查词弹窗，查询结果可直接覆盖该词条
+  // 单词右侧「查询」按钮：
+  // - 编辑既有词条：走 WordLookupDialog 对比模式，确认后保存副本（系统词条不动）
+  // - 新增词条：用 formWord 作为初始词，进入同一弹窗的"在线查询 + 入库"流程
   private openLookupForEdit(): void {
+    const word = this.mode === 'edit' ? this.editingOriginal : this.formWord.trim();
+    if (word.length === 0) {
+      this.onToast(this.t('Type a word first', '先输入单词'));
+      return;
+    }
     const dialog = new CustomDialogController({
       builder: WordLookupDialog({
-        initialWord: this.editingOriginal,
-        editOriginal: this.editingOriginal,
+        initialWord: word,
+        editOriginal: this.mode === 'edit' ? this.editingOriginal : '',
         onSaved: () => {
           this.mode = 'list';
           this.onChange();
@@ -682,9 +693,8 @@ export struct DictionaryView {
       return;
     }
     if (this.mode === 'add') {
-      // 表单只有一个音标输入框：只写英式，美式留空由发音回退到英式，不做无依据的复制
       const ok = await this.store.addWord(this.formWord, this.formIpa, this.formPos, this.formMeaning,
-        this.formExample, '', '');
+        this.formExample, this.formMeaningCn, this.formIpaUs);
       if (!ok) {
         this.onToast(this.t('This word already exists', '该词条已存在'));
         return;
@@ -698,9 +708,11 @@ export struct DictionaryView {
       // 手动排进规范页的词：保存一次就算处理完，从队列里移除
       const wasQueued = isQueued(this.store.state.specQueue, this.editingOriginal);
       // 原词条没有美式音标时，用当前输入的英式音标补上，避免保存后缺音标
-      const ipaUs = before !== undefined && before.ipaUs.trim().length === 0 ? this.formIpa : '';
+      const ipaUs = this.formIpaUs.trim().length > 0
+        ? this.formIpaUs
+        : (before !== undefined && before.ipaUs.trim().length === 0 ? this.formIpa : '');
       const ok = await this.store.updateWord(this.editingOriginal, this.formWord, this.formIpa, this.formPos,
-        this.formMeaning, this.formExample, '', ipaUs);
+        this.formMeaning, this.formExample, this.formMeaningCn, ipaUs);
       if (!ok) {
         this.onToast(this.t('Could not update this word', '无法更新该词条'));
         return;
@@ -1293,32 +1305,36 @@ export struct DictionaryView {
             .width('100%')
         }
 
-        if (this.mode === 'edit' && this.editingIsSystem()) {
+        Text(this.t('Word', '单词'))
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .width('100%')
+        Row({ space: 8 }) {
+          TextInput({ placeholder: this.t('apple', 'apple'), text: this.formWord })
+            .constraintSize({ minHeight: 46 })
+            .borderRadius(12)
+            .backgroundColor(Palette.surface)
+            .padding({ left: 14, right: 14 })
+            .layoutWeight(1)
+            // 编辑既有词条时不允许改单词名（保持引用稳定：词库单元、学习记录、收藏都按 wordKey 关联）
+            // 新增模式下仍可输入，输入会在保存时被规范化（小写、单空格）
+            .enabled(this.mode !== 'edit')
+            .onChange((value: string) => {
+              this.formWord = value;
+            })
+          // 查询按钮：编辑既有词条走"对比模式"弹窗（用户选字段后保存副本）；
+          // 新增词条走"在线查词弹窗"（查询结果回填表单）。
           AppButton({
-            label: this.t('Look up online & overwrite', '在线查询并覆盖'),
+            label: this.t('Look up', '查询'),
             bg: Palette.primarySoft,
             fg: Palette.primary,
+            buttonHeight: 40,
             onTap: () => {
               this.openLookupForEdit();
             }
           })
         }
-
-        Text(this.t('Word', '单词'))
-          .fontSize(12)
-          .fontColor(Palette.sub)
-          .width('100%')
-        TextInput({ placeholder: this.t('apple', 'apple'), text: this.formWord })
-          .constraintSize({ minHeight: 46 })
-          .borderRadius(12)
-          .backgroundColor(Palette.surface)
-          .padding({ left: 14, right: 14 })
-          // 编辑既有词条时不允许改单词名（保持引用稳定：词库单元、学习记录、收藏都按 wordKey 关联）
-          // 新增模式下仍可输入，输入会在保存时被规范化（小写、单空格）
-          .enabled(this.mode !== 'edit')
-          .onChange((value: string) => {
-            this.formWord = value;
-          })
+        .width('100%')
         if (this.mode === 'edit') {
           Text(this.t('The word itself cannot be renamed. Edit the IPA, meaning or example instead.',
             '单词短语的名字不可修改，只能修订音标、释义或例句。'))
@@ -1327,7 +1343,7 @@ export struct DictionaryView {
             .width('100%')
         }
 
-        Text(this.t('IPA', '音标'))
+        Text(this.t('IPA (UK)', '英式音标'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
@@ -1338,6 +1354,19 @@ export struct DictionaryView {
           .padding({ left: 14, right: 14 })
           .onChange((value: string) => {
             this.formIpa = value;
+          })
+
+        Text(this.t('IPA (US)', '美式音标'))
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .width('100%')
+        TextInput({ placeholder: '/ˈæpl/', text: this.formIpaUs })
+          .constraintSize({ minHeight: 46 })
+          .borderRadius(12)
+          .backgroundColor(Palette.surface)
+          .padding({ left: 14, right: 14 })
+          .onChange((value: string) => {
+            this.formIpaUs = value;
           })
 
         Text(this.t('Part of speech', '词性'))
@@ -1351,6 +1380,19 @@ export struct DictionaryView {
           .padding({ left: 14, right: 14 })
           .onChange((value: string) => {
             this.formPos = value;
+          })
+
+        Text(this.t('Chinese meaning', '中文释义'))
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .width('100%')
+        TextInput({ placeholder: this.t('a kind of fruit', '一种水果'), text: this.formMeaningCn })
+          .constraintSize({ minHeight: 46 })
+          .borderRadius(12)
+          .backgroundColor(Palette.surface)
+          .padding({ left: 14, right: 14 })
+          .onChange((value: string) => {
+            this.formMeaningCn = value;
           })
 
         Text(this.t('English meaning', '英文释义'))

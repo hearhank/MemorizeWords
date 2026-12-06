@@ -65,6 +65,10 @@ export struct CalibrateView {
 
   aboutToAppear(): void {
     this.loadPacks();
+    // packs 加载失败时退回「全部」级别，保证页面仍能渲染
+    if (this.packs.length === 0) {
+      this.level = LEVEL_ALL;
+    }
     this.reload();
   }
 
@@ -119,6 +123,16 @@ export struct CalibrateView {
   // 当前词库 units 里出现的所有 word（去重），按字典序排序
   private loadPackWords(packId: string): string[] {
     if (packId === LEVEL_ALL) {
+      // packs 失败时兜底：直接用内置词典全集，保证页面仍可用
+      if (this.packs.length === 0) {
+        const fallback: string[] = [];
+        for (const e of this.store.state.dictionary) {
+          if (e.builtin) {
+            fallback.push(normWord(e.word));
+          }
+        }
+        return fallback.sort();
+      }
       // 全部：拼所有词库
       const all: Set<string> = new Set<string>();
       for (const meta of this.packs) {
@@ -214,6 +228,9 @@ export struct CalibrateView {
   }
 
   private setLevel(level: string): void {
+    if (this.level === level) {
+      return;
+    }
     this.level = level;
     this.cursor = 0;
     this.reload();
