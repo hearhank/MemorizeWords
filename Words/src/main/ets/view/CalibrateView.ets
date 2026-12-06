@@ -335,7 +335,7 @@ export struct CalibrateView {
     }
   }
 
-  private aboutToDisappear(): void {
+  aboutToDisappear(): void {
     this.clearAutoPlayGuard();
     AudioFacade.stopAll();
   }
