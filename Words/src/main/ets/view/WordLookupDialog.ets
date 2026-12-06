@@ -465,83 +465,105 @@ export struct WordLookupDialog {
 
       // 编辑模式：查到在线结果后进入双栏对比，逐字段选择 + 双发音试听
       if (this.compareMode) {
-        Column({ space: 10 }) {
-          Text(this.t('Saving edits a copy. The bundled entry is never modified.',
-            '保存的是副本，系统词条不会被修改。'))
-            .fontSize(11)
-            .fontColor(Palette.sub)
-            .width('100%')
-
-          Row({ space: 8 }) {
-            AppButton({
-              label: this.t('Local TTS', '本地 TTS'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              isEnabled: !this.audioBusy,
-              onTap: () => this.previewLocalTts()
-            })
-            AppButton({
-              label: this.t('Online audio', '在线发音'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              isEnabled: !this.audioBusy,
-              onTap: () => this.previewRemoteAudio()
-            })
-          }
-          .width('100%')
-
-          Row() {
-            Text(this.t('Local', '本地'))
-              .fontSize(13)
+        Scroll() {
+          Column({ space: 10 }) {
+            Text(this.t('Saving edits a copy. The bundled entry is never modified.',
+              '保存的是副本，系统词条不会被修改。'))
+              .fontSize(11)
               .fontColor(Palette.sub)
+              .width('100%')
+
+            // 两个试听按钮平分一行：AppButton 自带 width 100%，必须外套 layoutWeight 才会等分
+            Row({ space: 8 }) {
+              Column() {
+                AppButton({
+                  label: this.t('Local TTS', '本地 TTS'),
+                  bg: Palette.primarySoft,
+                  fg: Palette.primary,
+                  isEnabled: !this.audioBusy,
+                  buttonHeight: 40,
+                  onTap: () => this.previewLocalTts()
+                })
+              }
               .layoutWeight(1)
-            Text(this.t('Online', '在线'))
-              .fontSize(13)
-              .fontColor(Palette.sub)
+              Column() {
+                AppButton({
+                  label: this.t('Online audio', '在线发音'),
+                  bg: Palette.primarySoft,
+                  fg: Palette.primary,
+                  isEnabled: !this.audioBusy,
+                  buttonHeight: 40,
+                  onTap: () => this.previewRemoteAudio()
+                })
+              }
               .layoutWeight(1)
-          }
-          .width('100%')
-
-          // 单词短语的名字不参与对比：编辑既不能改名，也不需要"用在线"
-          this.compareRow('ipa', this.t('IPA (UK)', '英式音标'))
-          this.compareRow('ipaUs', this.t('IPA (US)', '美式音标'))
-          this.compareRow('pos', this.t('Part of speech', '词性'))
-          this.compareRow('meaningCn', this.t('Chinese meaning', '中文释义'))
-          this.compareRow('meaning', this.t('English meaning', '英文释义'))
-          this.compareRow('example', this.t('Example', '例句'))
-
-          Row({ space: 8 }) {
-            AppButton({
-              label: this.t('All local', '全部用本地'),
-              bg: Palette.chipBg,
-              fg: Palette.ink,
-              onTap: () => this.allChoice('local')
-            })
-            AppButton({
-              label: this.t('All online', '全部用在线'),
-              bg: Palette.chipBg,
-              fg: Palette.ink,
-              onTap: () => this.allChoice('remote')
-            })
-          }
-          .width('100%')
-
-          AppButton({
-            label: this.t('Confirm & save', '确认保存'),
-            onTap: () => {
-              this.confirmCompare();
             }
-          })
-          Text(this.t('Back to form', '返回表单'))
-            .fontSize(12)
-            .fontColor(Palette.sub)
             .width('100%')
-            .textAlign(TextAlign.Center)
-            .padding({ top: 6 })
-            .onClick(() => {
-              this.compareMode = false;
+
+            Row() {
+              Text(this.t('Local', '本地'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+                .layoutWeight(1)
+              Text(this.t('Online', '在线'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+                .layoutWeight(1)
+            }
+            .width('100%')
+
+            // 单词短语的名字不参与对比：编辑既不能改名，也不需要"用在线"
+            this.compareRow('ipa', this.t('IPA (UK)', '英式音标'))
+            this.compareRow('ipaUs', this.t('IPA (US)', '美式音标'))
+            this.compareRow('pos', this.t('Part of speech', '词性'))
+            this.compareRow('meaningCn', this.t('Chinese meaning', '中文释义'))
+            this.compareRow('meaning', this.t('English meaning', '英文释义'))
+            this.compareRow('example', this.t('Example', '例句'))
+
+            Row({ space: 8 }) {
+              Column() {
+                AppButton({
+                  label: this.t('All local', '全部用本地'),
+                  bg: Palette.chipBg,
+                  fg: Palette.ink,
+                  buttonHeight: 40,
+                  onTap: () => this.allChoice('local')
+                })
+              }
+              .layoutWeight(1)
+              Column() {
+                AppButton({
+                  label: this.t('All online', '全部用在线'),
+                  bg: Palette.chipBg,
+                  fg: Palette.ink,
+                  buttonHeight: 40,
+                  onTap: () => this.allChoice('remote')
+                })
+              }
+              .layoutWeight(1)
+            }
+            .width('100%')
+
+            AppButton({
+              label: this.t('Confirm & save', '确认保存'),
+              onTap: () => {
+                this.confirmCompare();
+              }
             })
+            Text(this.t('Back to form', '返回表单'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+              .width('100%')
+              .textAlign(TextAlign.Center)
+              .padding({ top: 6, bottom: 4 })
+              .onClick(() => {
+                this.compareMode = false;
+              })
+          }
+          .width('100%')
         }
+        .constraintSize({ maxHeight: 480 })
+        .scrollBar(BarState.Off)
         .width('100%')
       }
 
