@@ -57,6 +57,8 @@ export struct CalibrateView {
   @State uiLocked: boolean = false;
   // 自动播放兜底超时句柄：音频回调异常时强制解锁，避免界面永久卡死
   private autoPlayGuard: number = -1;
+  // TTS 与在线发音之间的 1 秒间隔定时器句柄
+  private gapTimer: number = -1;
   // 保存/跳过期间 reload 只重建池子不切词条，由 persist/skip 统一处理光标
   private saving: boolean = false;
   // 已校准词条的 normWord 集合（= ipaReviewed，含词条规范页处理过的）
@@ -305,12 +307,17 @@ export struct CalibrateView {
       return;
     }
     if (this.autoPlayStep === 'tts') {
-      this.autoPlayStep = 'online';
-      const word = this.local.word.trim();
-      if (word.length > 0) {
-        AudioFacade.previewWord(word, this.store.settings().ipaAccent);
-      }
-      this.armAutoPlayGuard(15000);
+      // TTS 播完后停 1 秒再播在线发音，避免两段发音挤在一起听不清
+      this.autoPlayStep = 'gap';
+      this.gapTimer = setTimeout(() => {
+        this.gapTimer = -1;
+        this.autoPlayStep = 'online';
+        const word = this.local.word.trim();
+        if (word.length > 0) {
+          AudioFacade.previewWord(word, this.store.settings().ipaAccent);
+        }
+        this.armAutoPlayGuard(15000);
+      }, 1000);
     } else if (this.autoPlayStep === 'online') {
       this.autoPlayStep = 'done';
       this.uiLocked = false;
@@ -332,6 +339,10 @@ export struct CalibrateView {
     if (this.autoPlayGuard !== -1) {
       clearTimeout(this.autoPlayGuard);
       this.autoPlayGuard = -1;
+    }
+    if (this.gapTimer !== -1) {
+      clearTimeout(this.gapTimer);
+      this.gapTimer = -1;
     }
   }
 
