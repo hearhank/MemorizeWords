@@ -43,6 +43,8 @@ export struct SettingsView {
   onOpenDictionary: () => void = () => {};
   onOpenDictionarySpec: () => void = () => {};
   onOpenCalibrate: () => void = () => {};
+  // 导出校准结果：与「数据与备份」里的 app 备份导出区分开，仅导出词典校准副本 + 音频清单
+  onExportCalibration: () => void = () => {};
   onOpenReport: () => void = () => {};
   onOpenCardDemo: (demoId: string) => void = () => {};
 
@@ -91,6 +93,8 @@ export struct SettingsView {
   // 词库内容原地变化时用 tick 让 ForEach 重建对应行，避免名称/数量不刷新
   @State libraryTick: number = 0;
   @State packPickerOpen: boolean = false;
+  // 已校准词条数：用户在校准页保存过副本（dictionaryEdits 里 origin 非空）的数量
+  @State calibratedCount: number = 0;
   @State activeUserId: string = '';
   @State reminderEnabled: boolean = false;
   @State reminderHour: number = 19;
@@ -184,6 +188,14 @@ export struct SettingsView {
     this.editEntrySearch = this.store.settings().editEntrySearch === true;
     this.syncRoundSettings();
     this.ttsPersonValue = ttsPersonOf(this.store.activeUser());
+    // 已校准项：用户保存过的内置词条副本（origin 非空表示从内置词衍生）
+    let n = 0;
+    for (const e of this.store.state.dictionaryEdits) {
+      if (e.origin !== undefined && e.origin.length > 0) {
+        n += 1;
+      }
+    }
+    this.calibratedCount = n;
   }
 
   // listVoices 是 IPC，只在本页出现时拉一次
@@ -1918,6 +1930,7 @@ export struct SettingsView {
             this.actionRow(this.t('Calibrate', '校准'),
               this.t('Compare every entry with the online dictionary, level by level',
                 '按级别逐条与在线词典比对'), 'calibrate')
+            this.calibExportRow()
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -2198,6 +2211,46 @@ export struct SettingsView {
         return;
       }
       this.onOpenDictionarySpec();
+    })
+  }
+
+  // 校准导出行：与「数据与备份」里的 app 备份导出区分，仅导出词典校准副本 + 音频清单
+  @Builder
+  calibExportRow() {
+    Row() {
+      Column({ space: 3 }) {
+        Text(this.t('Export calibration', '导出校准结果'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Text(this.t('Dictionary edits + audio manifest, not the app backup',
+          '仅导出词典校准副本与音频清单，非应用备份'))
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      if (this.calibratedCount > 0) {
+        Text(`${this.calibratedCount}`)
+          .fontSize(12)
+          .fontColor(Palette.onPrimary)
+          .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+          .backgroundColor(Palette.primary)
+          .borderRadius(10)
+          .margin({ right: 8 })
+      }
+      Text('›')
+        .fontSize(20)
+        .fontColor(Palette.sub)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => {
+      this.onExportCalibration();
     })
   }
 

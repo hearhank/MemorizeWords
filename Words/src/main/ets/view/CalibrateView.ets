@@ -3,11 +3,10 @@ import { DictEntry, normWord } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { LookupService } from '../service/LookupService';
 import { LookupResult } from '../logic/DictionaryLookup';
-import { AppButton, Chip, Palette, SectionTitle } from '../common/Ui';
+import { AppButton, Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { common } from '@kit.AbilityKit';
-import { FileService, SaveResult } from '../service/FileService';
-import { hasLocalAudio, localAudioPath } from '../service/WordAudioCache';
+import { hasLocalAudio } from '../service/WordAudioCache';
 import { PACK_INDEX_FILE, LibraryPack, LibraryPackMeta, LibraryPackIndex, packFileName } from '../logic/LibraryPacks';
 import { util } from '@kit.ArkTS';
 import { CalibrateEditDialog } from './CalibrateEditDialog';
@@ -48,7 +47,8 @@ export struct CalibrateView {
   @State done: number = 0;
   @State cursor: number = 0;
   @State busy: boolean = false;
-  @State exporting: boolean = false;
+  // 已校准词条的 normWord 集合：reload 时重建，避免 nextPending 里反复遍历 ipaReviewed
+  private reviewedSet: Set<string> = new Set<string>();
 
   // 当前词条的本地值：来自 store.state.dictionary（内置 + 已有副本合并视图）
   @State local: CalibRow = CalibrateView.blankRow();
@@ -162,24 +162,29 @@ export struct CalibrateView {
   }
 
   private reload(): void {
-    // 当前词库对应的所有词条：优先取内置；用户已有副本时合并视图用副本
+    // 建索引，把 O(n*m) 降到 O(n+m)：否则「全部」级别 7200×7892 会阻塞主线程数百 ms
+    const byWord: Map<string, DictEntry> = new Map<string, DictEntry>();
+    for (const e of this.store.state.dictionary) {
+      byWord.set(normWord(e.word), e);
+    }
+    const reviewedSet: Set<string> = new Set<string>();
+    for (const w of this.store.state.ipaReviewed) {
+      reviewedSet.add(normWord(w));
+    }
+    this.reviewedSet = reviewedSet;
     const keys = this.loadPackWords(this.level);
     const list: DictEntry[] = [];
+    let n = 0;
     for (const k of keys) {
-      const entry = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === k);
+      const entry = byWord.get(k);
       if (entry !== undefined) {
         list.push(entry);
+        if (reviewedSet.has(normWord(entry.word))) {
+          n += 1;
+        }
       }
     }
     this.pool = list;
-    // 已校准 = 在 state.ipaReviewed 里出现过
-    let n = 0;
-    for (const entry of list) {
-      const k = normWord(entry.word);
-      if (this.store.state.ipaReviewed.some((w: string) => normWord(w) === k)) {
-        n += 1;
-      }
-    }
     this.done = n;
     if (this.cursor >= this.pool.length) {
       this.cursor = 0;
@@ -239,7 +244,7 @@ export struct CalibrateView {
   private nextPending(): void {
     for (let i = this.cursor + 1; i < this.pool.length; i++) {
       const k = normWord(this.pool[i].word);
-      const reviewed = this.store.state.ipaReviewed.some((w: string) => normWord(w) === k);
+      const reviewed = this.reviewedSet.has(k);
       if (!reviewed) {
         this.cursor = i;
         this.loadCurrent();
@@ -472,83 +477,6 @@ export struct CalibrateView {
     this.nextPending();
   }
 
-  // —— 导出 ——
-
-  private buildExportJson(): string {
-    // 当前词库范围内、用户保存过副本的词条
-    const keys = new Set<string>();
-    for (const k of this.loadPackWords(this.level)) {
-      keys.add(k);
-    }
-    const list: DictEntry[] = this.store.state.dictionaryEdits.filter((e: DictEntry) =>
-      keys.has(normWord(e.word)));
-    const arr: string[] = [];
-    for (const e of list) {
-      const word = normWord(e.word);
-      const origin = e.origin !== undefined ? e.origin : '';
-      const obj: string = `{
-  "word": ${JSON.stringify(e.word)},
-  "ipa": ${JSON.stringify(e.ipa)},
-  "ipaUs": ${JSON.stringify(e.ipaUs)},
-  "phoneticRaw": ${JSON.stringify(e.ipa.replace(/\//g, ''))},
-  "pos": ${JSON.stringify(e.pos)},
-  "level": ${JSON.stringify(e.level !== undefined && e.level.length > 0 ? e.level : '')},
-  "tags": [],
-  "meaningCn": ${JSON.stringify(e.meaningCn)},
-  "meaning": ${JSON.stringify(e.meaning)},
-  "exchange": "",
-  "collins": "",
-  "oxford": "",
-  "bnc": 0,
-  "frq": 0,
-  "example": ${JSON.stringify(e.example)},
-  "builtin": true,
-  "calibratedFrom": ${JSON.stringify(origin)},
-  "normWord": ${JSON.stringify(word)}
-}`;
-      arr.push(obj);
-    }
-    return `[\n${arr.join(',\n')}\n]`;
-  }
-
-  private async exportJson(): Promise<void> {
-    if (this.exporting) {
-      return;
-    }
-    this.exporting = true;
-    const json = this.buildExportJson();
-    const ctx = this.context() as common.UIAbilityContext;
-    const result = await FileService.saveText(ctx, `calibrated_${this.level}.json`, json);
-    this.exporting = false;
-    if (result === SaveResult.SAVED) {
-      this.onToast(this.t('Exported.', '已导出。'));
-    } else if (result === SaveResult.FAILED) {
-      this.onToast(this.t('Export failed.', '导出失败。'));
-    }
-  }
-
-  private async exportAudioManifest(): Promise<void> {
-    if (this.exporting) {
-      return;
-    }
-    this.exporting = true;
-    const items: string[] = [];
-    for (const e of this.pool) {
-      if (hasLocalAudio(this.context(), e.word)) {
-        const path = localAudioPath(this.context(), e.word);
-        items.push(`  { "word": ${JSON.stringify(e.word)}, "path": ${JSON.stringify(path)} }`);
-      }
-    }
-    const json = `[\n${items.join(',\n')}\n]`;
-    const ctx = this.context() as common.UIAbilityContext;
-    const result = await FileService.saveText(ctx, `audio_manifest_${this.level}.json`, json);
-    this.exporting = false;
-    if (result === SaveResult.SAVED) {
-      this.onToast(this.t('Manifest exported. Run scripts/merge-calibrated.py on your PC.',
-        '清单已导出，电脑端运行合并脚本即可。'));
-    }
-  }
-
   build() {
     Column() {
       Row() {
@@ -714,44 +642,6 @@ export struct CalibrateView {
               .layoutWeight(1)
             }
             .width('100%')
-
-            // 导出
-            Column({ space: 8 }) {
-              SectionTitle({ title: this.t('Export', '导出') })
-              Text(this.t('JSON matches rawfile/pep_dictionary.json. Audio manifest zips on PC via scripts/merge-calibrated.py.',
-                'JSON 与 rawfile/pep_dictionary.json 同结构；音频清单由 scripts/merge-calibrated.py 合并。'))
-                .fontSize(11)
-                .fontColor(Palette.sub)
-                .lineHeight(16)
-                .width('100%')
-              Row({ space: 8 }) {
-                Column() {
-                  AppButton({
-                    label: this.t('Export JSON', '导出 JSON'),
-                    bg: Palette.primarySoft,
-                    fg: Palette.primary,
-                    isEnabled: !this.exporting,
-                    buttonHeight: 36,
-                    onTap: () => this.exportJson()
-                  })
-                }
-                .layoutWeight(1)
-                Column() {
-                  AppButton({
-                    label: this.t('Audio manifest', '音频清单'),
-                    bg: Palette.primarySoft,
-                    fg: Palette.primary,
-                    isEnabled: !this.exporting,
-                    buttonHeight: 36,
-                    onTap: () => this.exportAudioManifest()
-                  })
-                }
-                .layoutWeight(1)
-              }
-              .width('100%')
-            }
-            .width('100%')
-            .margin({ top: 8 })
           } else {
             Text(this.t('No entries in this level.', '这个词库里没有词条。'))
               .fontSize(13)

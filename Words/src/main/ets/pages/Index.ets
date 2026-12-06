@@ -4,6 +4,9 @@ import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, UserProfile, ItemKind, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { PHONEMES } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
+import { FileService, SaveResult } from './../service/FileService';
+import { hasLocalAudio, localAudioPath } from './../service/WordAudioCache';
+import { buildCalibrationJson, buildAudioManifest, calibrationEdits } from './../logic/CalibrationExport';
 
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
@@ -915,6 +918,34 @@ struct Index {
       (prompt: BackupPrompt) => this.askBackupMode(prompt)));
   }
 
+  // 校准结果导出：与 app 备份导出区分，只导出内置词的校准副本 + 已下载录音清单
+  private async exportCalibration(): Promise<void> {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const edits = calibrationEdits(this.store.state.dictionaryEdits);
+    if (edits.length === 0) {
+      this.toast(this.t('No calibrated entries yet. Calibrate some words first.',
+        '还没有校准过的词条，先去校准吧。'));
+      return;
+    }
+    const json = buildCalibrationJson(edits);
+    const result = await FileService.saveText(context, 'calibrated_dictionary.json', json);
+    if (result === SaveResult.SAVED) {
+      this.toast(this.t(`Exported ${edits.length} entries.`, `已导出 ${edits.length} 条校准结果。`));
+    } else if (result === SaveResult.FAILED) {
+      this.toast(this.t('Export failed.', '导出失败。'));
+    }
+    // 同时导出音频清单：列出所有已下载到本机的校准词条录音路径
+    const items: Array<{ word: string; path: string }> = [];
+    for (const e of edits) {
+      if (hasLocalAudio(context, e.word)) {
+        items.push({ word: e.word, path: localAudioPath(context, e.word) });
+      }
+    }
+    if (items.length > 0) {
+      await FileService.saveText(context, 'audio_manifest.json', buildAudioManifest(items));
+    }
+  }
+
   build() {
     Column() {
       ForEach([`${this.themeKey}|${this.pageGen}`], (key: string) => {
@@ -1190,6 +1221,9 @@ struct Index {
             this.nav.enter(ROUTE_CALIBRATE, ROUTE_SETTINGS);
             this.route = ROUTE_CALIBRATE;
             this.bump();
+          },
+          onExportCalibration: () => {
+            this.exportCalibration();
           },
           onOpenReport: () => {
             this.nav.enter(ROUTE_REPORT, ROUTE_SETTINGS);
