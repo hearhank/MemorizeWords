@@ -39,7 +39,7 @@ const FIELDS: string[] = ['ipa', 'ipaUs', 'pos', 'meaningCn', 'meaning', 'exampl
 export struct CalibrateView {
   store: AppStore = AppStore.get();
   @StorageProp('stateRev') @Watch('onRevision') revision: number = 0;
-  @StorageProp('audioBusy') audioBusy: boolean = false;
+  @StorageProp('audioBusy') @Watch('onAudioBusy') audioBusy: boolean = false;
   onBack: () => void = () => {};
   onToast: (message: string) => void = () => {};
   onChange: () => void = () => {};
@@ -51,6 +51,12 @@ export struct CalibrateView {
   @State done: number = 0;
   @State busy: boolean = false;
   @State filter: string = FILTER_PENDING;
+  // 自动播放阶段：'' 空闲 / 'tts' 播本地TTS / 'online' 播在线发音 / 'done' 完成
+  @State autoPlayStep: string = '';
+  // 自动播放期间锁定界面，播完才解锁
+  @State uiLocked: boolean = false;
+  // 自动播放兜底超时句柄：音频回调异常时强制解锁，避免界面永久卡死
+  private autoPlayGuard: number = -1;
   // 保存/跳过期间 reload 只重建池子不切词条，由 persist/skip 统一处理光标
   private saving: boolean = false;
   // 已校准词条的 normWord 集合（= ipaReviewed，含词条规范页处理过的）
@@ -269,6 +275,69 @@ export struct CalibrateView {
     this.choice = next;
     // 进入词条默认查一次在线：用户期望"默认就是对比视图"
     this.fetchOnline();
+    // 自动播放：先本地 TTS，再在线发音；期间锁定界面
+    this.beginAutoPlay();
+  }
+
+  // 自动播放序列：本地 TTS → 在线发音。两步都走完才解锁界面。
+  // 用 audioBusy 的 true→false 跳变驱动下一步；配兜底超时防止回调丢失卡死。
+  private beginAutoPlay(): void {
+    const word = this.local.word.trim();
+    if (word.length === 0) {
+      return;
+    }
+    this.clearAutoPlayGuard();
+    this.uiLocked = true;
+    const ttsOk = AudioFacade.speak(word);
+    if (!ttsOk) {
+      // TTS 引擎不可用：直接跳到在线发音
+      this.autoPlayStep = 'online';
+      AudioFacade.previewWord(word, this.store.settings().ipaAccent);
+    } else {
+      this.autoPlayStep = 'tts';
+    }
+    this.armAutoPlayGuard(10000);
+  }
+
+  private onAudioBusy(): void {
+    // audioBusy 变 false 表示当前播放完成
+    if (this.audioBusy) {
+      return;
+    }
+    if (this.autoPlayStep === 'tts') {
+      this.autoPlayStep = 'online';
+      const word = this.local.word.trim();
+      if (word.length > 0) {
+        AudioFacade.previewWord(word, this.store.settings().ipaAccent);
+      }
+      this.armAutoPlayGuard(15000);
+    } else if (this.autoPlayStep === 'online') {
+      this.autoPlayStep = 'done';
+      this.uiLocked = false;
+      this.clearAutoPlayGuard();
+    }
+  }
+
+  private armAutoPlayGuard(ms: number): void {
+    this.clearAutoPlayGuard();
+    this.autoPlayGuard = setTimeout(() => {
+      this.autoPlayGuard = -1;
+      // 超时兜底：直接解锁，避免界面永久锁定
+      this.autoPlayStep = 'done';
+      this.uiLocked = false;
+    }, ms);
+  }
+
+  private clearAutoPlayGuard(): void {
+    if (this.autoPlayGuard !== -1) {
+      clearTimeout(this.autoPlayGuard);
+      this.autoPlayGuard = -1;
+    }
+  }
+
+  private aboutToDisappear(): void {
+    this.clearAutoPlayGuard();
+    AudioFacade.stopAll();
   }
 
   private setLevel(level: string): void {
@@ -558,13 +627,21 @@ export struct CalibrateView {
             Chip({
               label: this.levelLabel(meta.id),
               active: this.level === meta.id,
-              onTap: () => this.setLevel(meta.id)
+              onTap: () => {
+                if (!this.uiLocked) {
+                  this.setLevel(meta.id);
+                }
+              }
             })
           }, (meta: LibraryPackMeta) => meta.id)
           Chip({
             label: this.t('All', '全部'),
             active: this.level === LEVEL_ALL,
-            onTap: () => this.setLevel(LEVEL_ALL)
+            onTap: () => {
+              if (!this.uiLocked) {
+                this.setLevel(LEVEL_ALL);
+              }
+            }
           })
         }
       }
@@ -578,17 +655,29 @@ export struct CalibrateView {
         Chip({
           label: this.t('Pending', '待校准'),
           active: this.filter === FILTER_PENDING,
-          onTap: () => this.setFilter(FILTER_PENDING)
+          onTap: () => {
+            if (!this.uiLocked) {
+              this.setFilter(FILTER_PENDING);
+            }
+          }
         })
         Chip({
           label: this.t('Calibrated', '已校准'),
           active: this.filter === FILTER_REVIEWED,
-          onTap: () => this.setFilter(FILTER_REVIEWED)
+          onTap: () => {
+            if (!this.uiLocked) {
+              this.setFilter(FILTER_REVIEWED);
+            }
+          }
         })
         Chip({
           label: this.t('Skipped', '已跳过'),
           active: this.filter === FILTER_SKIPPED,
-          onTap: () => this.setFilter(FILTER_SKIPPED)
+          onTap: () => {
+            if (!this.uiLocked) {
+              this.setFilter(FILTER_SKIPPED);
+            }
+          }
         })
       }
       .width('100%')
@@ -624,7 +713,7 @@ export struct CalibrateView {
                   label: this.t('Local TTS', '本地 TTS'),
                   bg: Palette.primarySoft,
                   fg: Palette.primary,
-                  isEnabled: !this.audioBusy,
+                  isEnabled: !this.audioBusy && !this.uiLocked,
                   buttonHeight: 36,
                   onTap: () => this.previewLocal()
                 })
@@ -635,7 +724,7 @@ export struct CalibrateView {
                   label: this.t('Online audio', '在线发音'),
                   bg: Palette.primarySoft,
                   fg: Palette.primary,
-                  isEnabled: !this.audioBusy,
+                  isEnabled: !this.audioBusy && !this.uiLocked,
                   buttonHeight: 36,
                   onTap: () => this.previewRemote()
                 })
@@ -643,11 +732,11 @@ export struct CalibrateView {
               .layoutWeight(1)
               Column() {
                 AppButton({
-                  label: this.audioDownloaded ? this.t('Saved', '已下载') : this.t('Download',
+                  label: this.audioDownloaded ? this.t('Saved', '已下载') : this.t('下载',
                     '下载'),
                   bg: Palette.chipBg,
                   fg: Palette.ink,
-                  isEnabled: !this.audioBusy && !this.audioDownloaded,
+                  isEnabled: !this.audioBusy && !this.audioDownloaded && !this.uiLocked,
                   buttonHeight: 36,
                   onTap: () => this.downloadAudio()
                 })
@@ -663,10 +752,20 @@ export struct CalibrateView {
                   .fontSize(11)
                   .fontColor(Palette.sub)
                   .layoutWeight(1)
-                Text(this.t('Online', '在线'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-                  .layoutWeight(1)
+                Row({ space: 6 }) {
+                  Text(this.t('Online', '在线'))
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                  // 在线查询失败（或未返回）时显示重试按钮
+                  if (!this.fetched && !this.busy) {
+                    Text(this.t('Retry', '重试'))
+                      .fontSize(11)
+                      .fontColor(Palette.primary)
+                      .onClick(() => this.fetchOnline())
+                  }
+                }
+                .layoutWeight(1)
+                .justifyContent(FlexAlign.End)
               }
               .width('100%')
               ForEach(FIELDS, (key: string) => {
@@ -676,11 +775,19 @@ export struct CalibrateView {
                 Text(this.t('All local', '全用本地'))
                   .fontSize(11)
                   .fontColor(Palette.sub)
-                  .onClick(() => this.allChoice('local'))
+                  .onClick(() => {
+                    if (!this.uiLocked) {
+                      this.allChoice('local');
+                    }
+                  })
                 Text(this.t('All online', '全用在线'))
                   .fontSize(11)
                   .fontColor(Palette.sub)
-                  .onClick(() => this.allChoice('remote'))
+                  .onClick(() => {
+                    if (!this.uiLocked) {
+                      this.allChoice('remote');
+                    }
+                  })
               }
               .width('100%')
               .justifyContent(FlexAlign.End)
@@ -693,6 +800,7 @@ export struct CalibrateView {
             // 三个操作：保存并下一条 / 保存并编辑 / 跳过
             AppButton({
               label: this.t('Save & next', '保存并下一条'),
+              isEnabled: !this.uiLocked,
               onTap: () => this.saveAndNext()
             })
             Row({ space: 8 }) {
@@ -702,6 +810,7 @@ export struct CalibrateView {
                   bg: Palette.primarySoft,
                   fg: Palette.primary,
                   buttonHeight: 42,
+                  isEnabled: !this.uiLocked,
                   onTap: () => this.saveAndEdit()
                 })
               }
@@ -712,6 +821,7 @@ export struct CalibrateView {
                   bg: Palette.chipBg,
                   fg: Palette.ink,
                   buttonHeight: 42,
+                  isEnabled: !this.uiLocked,
                   onTap: () => this.skip()
                 })
               }
@@ -767,7 +877,11 @@ export struct CalibrateView {
         .backgroundColor(this.choiceOf(key) === 'local'
           ? Palette.primarySoft
           : (this.fetched && this.fieldDiffers(key) ? Palette.warningSoft : Palette.bg))
-        .onClick(() => this.setChoice(key, 'local'))
+        .onClick(() => {
+          if (!this.uiLocked) {
+            this.setChoice(key, 'local');
+          }
+        })
 
         Column() {
           Text(this.fetched
@@ -784,7 +898,7 @@ export struct CalibrateView {
           ? Palette.primarySoft
           : (this.fetched && this.fieldDiffers(key) ? Palette.warningSoft : Palette.bg))
         .onClick(() => {
-          if (this.fetched) {
+          if (this.fetched && !this.uiLocked) {
             this.setChoice(key, 'remote');
           }
         })
