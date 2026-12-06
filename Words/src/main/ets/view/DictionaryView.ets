@@ -24,10 +24,11 @@ import {
 
 const PAGE_SIZE: number = 50;
 const CATEGORY_ALL: string = 'ALL';
-// 词条规范的类型筛选：单词 / 语句
+// 词条规范的类型筛选：单词 / 语句 / 已规范（已编辑或在线添加）
 const SPEC_KIND_ALL: string = 'ALL';
 const SPEC_KIND_WORD: string = 'WORD';
 const SPEC_KIND_SENTENCE: string = 'SENTENCE';
+const SPEC_KIND_DONE: string = 'DONE';
 // 搜索输入防抖：1 万词条下逐键全量扫描会掉帧
 const SEARCH_DEBOUNCE_MS: number = 200;
 
@@ -57,6 +58,8 @@ export struct DictionaryView {
   // 词条规范：待整理、音标待规范、缺失词条合并成一个列表
   @State specMode: boolean = false;
   @State specKind: string = SPEC_KIND_ALL;
+  // 词条规范的筛选词：只过滤规范列表，不影响浏览页的搜索
+  @State specQuery: string = '';
   @StorageLink('dictCategory') category: string = CATEGORY_ALL;
   @StorageLink('dictPage') page: number = 0;
   @State formWord: string = '';
@@ -99,8 +102,11 @@ export struct DictionaryView {
   private filteredRows(): DictEntry[] {
     const q = normWord(this.query);
     const list = this.specMode
-      ? this.specCache.filter((e: DictEntry) => this.kindMatches(e.word))
+      ? this.specCache.filter((e: DictEntry) => this.specKindMatches(e))
       : this.allEntries();
+    if (this.specMode) {
+      return this.filterSpec(list);
+    }
     if (q.length === 0) {
       return list;
     }
@@ -108,7 +114,20 @@ export struct DictionaryView {
       normWord(e.word).includes(q) ||
       (e.origin !== undefined && normWord(e.origin).includes(q)));
     // 完全匹配排最前，其次是前缀匹配，最后是中间的包含匹配
-    spelling.sort((a: DictEntry, b: DictEntry) => {
+    spelling.sort((a: DictEntry, b: DictEntry) => this.compareByRank(a, b, q));
+    return spelling;
+  }
+
+  // 规范页自己的一份筛选：按输入词过滤，完全匹配排最前，其余保持“已加工在后”的顺序
+  private filterSpec(list: DictEntry[]): DictEntry[] {
+    const q = normWord(this.specQuery);
+    if (q.length === 0) {
+      return list;
+    }
+    const hit = list.filter((e: DictEntry) =>
+      normWord(e.word).includes(q) ||
+      (e.origin !== undefined && normWord(e.origin).includes(q)));
+    hit.sort((a: DictEntry, b: DictEntry) => {
       const ra = this.searchRank(a, q);
       const rb = this.searchRank(b, q);
       if (ra !== rb) {
@@ -116,7 +135,16 @@ export struct DictionaryView {
       }
       return normWord(a.word).localeCompare(normWord(b.word));
     });
-    return spelling;
+    return hit;
+  }
+
+  private compareByRank(a: DictEntry, b: DictEntry, q: string): number {
+    const ra = this.searchRank(a, q);
+    const rb = this.searchRank(b, q);
+    if (ra !== rb) {
+      return ra - rb;
+    }
+    return normWord(a.word).localeCompare(normWord(b.word));
   }
 
   private searchRank(entry: DictEntry, q: string): number {
@@ -146,7 +174,19 @@ export struct DictionaryView {
     if (this.specKind === SPEC_KIND_SENTENCE) {
       return this.isPhrase(word);
     }
+    if (this.specKind === SPEC_KIND_DONE) {
+      // “已规范”只看词典里的词条，缺失词列表不参与
+      return false;
+    }
     return true;
+  }
+
+  // 规范列表的类型筛选：已编辑副本与在线添加的词都算“已规范”
+  private specKindMatches(entry: DictEntry): boolean {
+    if (this.specKind === SPEC_KIND_DONE) {
+      return !entry.builtin;
+    }
+    return this.kindMatches(entry.word);
   }
 
   private specKindLabel(kind: string): string {
@@ -155,6 +195,9 @@ export struct DictionaryView {
     }
     if (kind === SPEC_KIND_SENTENCE) {
       return this.t('Phrases', '语句');
+    }
+    if (kind === SPEC_KIND_DONE) {
+      return this.t('Normalized', '已规范');
     }
     return this.t('All', '全部');
   }
@@ -215,18 +258,23 @@ export struct DictionaryView {
     return list;
   }
 
-  // 词条规范：手动排进来的在最前（后加的在上），其余按待整理与音标待规范合并，缺释义的排最前
+  // 词条规范：手动排进来的在最前（后加的在上），其余待处理的按缺失程度排；
+  // 已编辑的副本与在线添加的词（非内置）统一排到最后。
   private specEntries(): DictEntry[] {
     const seen = new Set<string>();
     const queued: DictEntry[] = [];
-    const rest: DictEntry[] = [];
-    const append = (items: DictEntry[], target: DictEntry[]): void => {
+    const pending: DictEntry[] = [];
+    const processed: DictEntry[] = [];
+    const mark = (entry: DictEntry): void => {
+      seen.add(normWord(entry.word));
+    };
+    const take = (items: DictEntry[], target: DictEntry[]): void => {
       for (const entry of items) {
         const key = normWord(entry.word);
         if (seen.has(key)) {
           continue;
         }
-        seen.add(key);
+        mark(entry);
         target.push(entry);
       }
     };
@@ -237,10 +285,10 @@ export struct DictionaryView {
         queuedEntries.push(entry);
       }
     }
-    append(queuedEntries, queued);
-    append(this.cleanupEntries(), rest);
-    append(this.ipaEntries(), rest);
-    rest.sort((a: DictEntry, b: DictEntry) => {
+    take(queuedEntries, queued);
+    take(this.cleanupEntries(), pending);
+    take(this.ipaEntries(), pending);
+    pending.sort((a: DictEntry, b: DictEntry) => {
       const aRank = this.specRank(a);
       const bRank = this.specRank(b);
       if (aRank !== bRank) {
@@ -248,7 +296,20 @@ export struct DictionaryView {
       }
       return a.word.localeCompare(b.word);
     });
-    return queued.concat(rest);
+    // 已编辑副本 / 在线添加：排在最后，保持字母序
+    const all: DictEntry[] = this.store.state.dictionary.filter((e: DictEntry) => !e.builtin);
+    all.sort((a: DictEntry, b: DictEntry) => a.word.localeCompare(b.word));
+    take(all, processed);
+    return queued.concat(pending, processed);
+  }
+
+  // 已在词典里的词（大小写无关），用于判断输入词是否完全命中
+  private hasExactEntry(word: string): boolean {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return false;
+    }
+    return this.store.state.dictionary.some((e: DictEntry) => normWord(e.word) === key);
   }
 
   private specRank(entry: DictEntry): number {
@@ -294,12 +355,21 @@ export struct DictionaryView {
   }
 
   // 缺失词条沿用在线查词弹窗，查询成功直接写入词典
-  private openMissingLookup(word: string, showForm: boolean = true): void {
+  private openMissingLookup(word: string, showForm: boolean = true, queueAfterSave: boolean = false): void {
+    const target = word.trim();
     const dialog = new CustomDialogController({
       builder: WordLookupDialog({
-        initialWord: word,
+        initialWord: target,
         showForm: showForm,
         onSaved: () => {
+          if (queueAfterSave && target.length > 0) {
+            // 在线查到的词直接排进规范列表，打开就能看到它待处理
+            this.store.queueSpecEntry(target).then(() => {
+              this.specQuery = target;
+              this.onChange();
+            });
+            return;
+          }
           this.onChange();
         },
         onClosed: (): void => {
@@ -313,6 +383,16 @@ export struct DictionaryView {
     });
     this.lookupDialog = dialog;
     dialog.open();
+  }
+
+  // 规范页顶部的「添加」：对输入词做在线查词，保存后加入规范列表
+  private addFromSpecQuery(): void {
+    const word = this.specQuery.trim();
+    if (word.length === 0) {
+      this.onToast(this.t('Enter a word first', '请先输入单词'));
+      return;
+    }
+    this.openMissingLookup(word, true, true);
   }
 
   private openMissingAdd(): void {
@@ -408,8 +488,11 @@ export struct DictionaryView {
     this.pageIndex = this.page;
     const start = this.page * PAGE_SIZE;
     this.rows = all.slice(start, start + PAGE_SIZE);
-    const q = normWord(this.query);
-    const missing = this.missingAll.filter((word: string) => this.kindMatches(word));
+    // 规范页的缺失词列表跟着顶部筛选词走；浏览页用搜索框的词
+    const q = this.specMode ? normWord(this.specQuery) : normWord(this.query);
+    const missing = this.specMode && this.specKind === SPEC_KIND_DONE
+      ? []
+      : this.missingAll.filter((word: string) => this.kindMatches(word));
     this.missingItems = q.length === 0
       ? missing
       : missing.filter((word: string) => normWord(word).includes(q));
@@ -644,22 +727,42 @@ export struct DictionaryView {
   }
 
   // 列表行右滑露出的操作：编辑 / 冻结 / 删除
-  // 删除只对非内置词生效：副本删掉会恢复系统原词条，内置词本身删不了
+  // 规范页里内置词没有“删除”权限，但可以“移出列表”；副本与在线添加的词才真删
   private canDeleteEntry(entry: DictEntry): boolean {
-    return !entry.builtin;
+    return this.specMode || !entry.builtin;
   }
 
   private deleteEntry(entry: DictEntry): void {
+    if (entry.builtin) {
+      this.dismissFromSpec(entry.word);
+      return;
+    }
     const hadCopy = entry.origin !== undefined && entry.origin.length > 0;
     this.store.deleteWord(entry.word).then((ok: boolean) => {
       if (!ok) {
-        this.onToast(this.t('Built-in words cannot be deleted. Edit it and save to make a copy you can delete.',
-          '内置词条不能直接删；编辑保存会生成一份可删的副本。'));
+        this.onToast(this.t('Could not delete this word', '这个词条删不掉'));
         return;
       }
       this.onToast(hadCopy
         ? this.t('Copy deleted, original restored', '已删除副本，恢复原词条')
         : this.t('Word deleted', '词条已删除'));
+      this.onChange();
+    });
+  }
+
+  // 内置词不能从词典删，只能先冻结再标记已处理，才不会再出现在规范列表里
+  private dismissFromSpec(word: string): void {
+    const entry = findEntry(this.store.state, word);
+    const frozen = entry !== undefined && this.isFrozenEntry(entry);
+    const steps: Promise<void | boolean>[] = [];
+    if (frozen) {
+      steps.push(this.store.setWordFrozen(word, false));
+    }
+    steps.push(this.store.markCleanupDone(word));
+    steps.push(this.store.markIpaReviewed(word));
+    steps.push(this.store.unqueueSpecEntry(word));
+    Promise.all(steps).then(() => {
+      this.onToast(this.t('Removed from the list', '已从规范列表移除'));
       this.onChange();
     });
   }
@@ -698,7 +801,7 @@ export struct DictionaryView {
 
       if (this.canDeleteEntry(entry)) {
         Row() {
-          Text(this.t('Delete', '删除'))
+          Text(entry.builtin ? this.t('Remove', '移出列表') : this.t('Delete', '删除'))
             .fontSize(13)
             .fontColor(Palette.onPrimary)
         }
@@ -831,7 +934,37 @@ export struct DictionaryView {
 
       if (this.specMode) {
         Row({ space: 8 }) {
-          ForEach([SPEC_KIND_ALL, SPEC_KIND_WORD, SPEC_KIND_SENTENCE], (kind: string) => {
+          TextInput({
+            placeholder: this.t('Filter entries, or type a new word to add', '筛选词条，或输入新词添加'),
+            text: this.specQuery
+          })
+            .layoutWeight(1)
+            .constraintSize({ minHeight: 44 })
+            .borderRadius(12)
+            .backgroundColor(Palette.surface)
+            .padding({ left: 14, right: 14 })
+            .onChange((value: string) => {
+              this.specQuery = value;
+              this.page = 0;
+              this.reloadRows();
+            })
+          // 输入词在词典里一个都对不上时才给「添加」：查到后自动排进规范列表最前
+          if (this.specQuery.trim().length > 0 && !this.hasExactEntry(this.specQuery)) {
+            Text(this.t('Add', '添加'))
+              .fontSize(12)
+              .fontColor(Palette.onPrimary)
+              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+              .backgroundColor(Palette.primary)
+              .borderRadius(12)
+              .onClick(() => this.addFromSpecQuery())
+          }
+        }
+        .margin({ left: 20, right: 20 })
+      }
+
+      if (this.specMode) {
+        Row({ space: 8 }) {
+          ForEach([SPEC_KIND_ALL, SPEC_KIND_WORD, SPEC_KIND_SENTENCE, SPEC_KIND_DONE], (kind: string) => {
             Text(this.specKindLabel(kind))
               .fontSize(12)
               .fontColor(this.specKind === kind ? Palette.onPrimary : Palette.ink)
