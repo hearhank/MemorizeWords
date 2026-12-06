@@ -8,19 +8,17 @@ import { tr } from '../common/I18n';
 import { common } from '@kit.AbilityKit';
 import { FileService, SaveResult } from '../service/FileService';
 import { hasLocalAudio, localAudioPath } from '../service/WordAudioCache';
+import { PACK_INDEX_FILE, LibraryPack, LibraryPackMeta, LibraryPackIndex, packFileName } from '../logic/LibraryPacks';
+import { util } from '@kit.ArkTS';
+import { CalibrateEditDialog } from './CalibrateEditDialog';
 
-// 校准：开发者/内测家长用。按级别（zk / gk / phrase / 其它）逐个把内置词条与在线词典比对，
-// 编辑后保存为副本（dictionaryEdits），可一键导出为 pep_dictionary.json 同格式与音频打包，
-// 供合并进下一版系统词库。正式版本会下线。
+// 校准：开发者/内测家长用。按内置词库（level-01 ~ level-09，与 LibraryPacks 同源）
+// 逐条把内置词条与在线词典比对，编辑后保存为副本（dictionaryEdits），可一键导出为
+// pep_dictionary.json 同格式与音频清单，供合并进下一版系统词库。正式版本会下线。
 //
-// 进度：复用 state.ipaReviewed（任何入口标过的词条都算"看过了"），按级别分组展示。
+// 进度：复用 state.ipaReviewed（任何入口标过的词条都算"看过了"），按词库分组展示。
 
-// 顶部级别 chip 的取值。'all' 看所有内置词条；其余精确匹配 DictEntry.level。
 const LEVEL_ALL: string = 'all';
-const LEVEL_ZK: string = 'zk';
-const LEVEL_GK: string = 'gk';
-const LEVEL_PHRASE: string = 'phrase';
-const LEVEL_OTHER: string = 'other';
 
 interface CalibRow {
   word: string;
@@ -32,6 +30,9 @@ interface CalibRow {
   example: string;
 }
 
+// 字段集合：word 不参与校准（编辑不能改名），其它 6 个都按字段选择 local / remote
+const FIELDS: string[] = ['ipa', 'ipaUs', 'pos', 'meaningCn', 'meaning', 'example'];
+
 @Component
 export struct CalibrateView {
   store: AppStore = AppStore.get();
@@ -41,31 +42,29 @@ export struct CalibrateView {
   onToast: (message: string) => void = () => {};
   onChange: () => void = () => {};
 
-  @State level: string = LEVEL_ZK;
+  @State packs: LibraryPackMeta[] = [];
+  @State level: string = 'level-01';
   @State pool: DictEntry[] = [];
   @State done: number = 0;
   @State cursor: number = 0;
   @State busy: boolean = false;
   @State exporting: boolean = false;
+
   // 当前词条的本地值：来自 store.state.dictionary（内置 + 已有副本合并视图）
   @State local: CalibRow = CalibrateView.blankRow();
-  // 在线结果：查询后填充
   @State remote: CalibRow = CalibrateView.blankRow();
   @State fetched: boolean = false;
-  // 编辑表单：默认填本地值，查到在线后填在线值；用户在此基础上手改
-  @State formIpa: string = '';
-  @State formIpaUs: string = '';
-  @State formPos: string = '';
-  @State formMeaning: string = '';
-  @State formMeaningCn: string = '';
-  @State formExample: string = '';
+  // 字段选择：'local' / 'remote'，默认 local
+  @State choice: Record<string, string> = {};
   @State audioDownloaded: boolean = false;
+  private editDialog: CustomDialogController | null = null;
 
   private static blankRow(): CalibRow {
     return { word: '', ipa: '', ipaUs: '', pos: '', meaning: '', meaningCn: '', example: '' };
   }
 
   aboutToAppear(): void {
+    this.loadPacks();
     this.reload();
   }
 
@@ -81,49 +80,93 @@ export struct CalibrateView {
     return this.getUIContext().getHostContext() as common.Context;
   }
 
-  private levelLabel(level: string): string {
-    if (level === LEVEL_ZK) {
-      return this.t('ZK', '中考');
+  // 加载内置词库包索引：level-01 ~ level-09
+  private loadPacks(): void {
+    try {
+      const bytes = this.context().resourceManager.getRawFileContentSync(PACK_INDEX_FILE);
+      const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+      const idx = JSON.parse(text) as LibraryPackIndex;
+      this.packs = idx.packs;
+    } catch (e) {
+      this.packs = [];
     }
-    if (level === LEVEL_GK) {
-      return this.t('GK', '高考');
-    }
-    if (level === LEVEL_PHRASE) {
-      return this.t('Phrase', '短语');
-    }
-    if (level === LEVEL_OTHER) {
-      return this.t('Other', '其它');
-    }
-    return this.t('All', '全部');
   }
 
-  private levelMatches(entry: DictEntry): boolean {
-    if (this.level === LEVEL_ALL) {
-      return true;
+  private levelLabel(id: string): string {
+    if (id === LEVEL_ALL) {
+      return this.t('All', '全部');
     }
-    const lv = entry.level !== undefined ? entry.level : '';
-    if (this.level === LEVEL_OTHER) {
-      return lv !== LEVEL_ZK && lv !== LEVEL_GK && lv !== LEVEL_PHRASE;
+    const meta = this.packs.find((p: LibraryPackMeta) => p.id === id);
+    if (meta === undefined) {
+      return id;
     }
-    return lv === this.level;
+    // 显示简短形式：「第 1 级 · 初中（一）」→「1」；不在 packs 里就用 id
+    const m = meta.nameZh.match(/第\s*(\d+)\s*级/);
+    if (m !== null && m.length > 1) {
+      return m[1];
+    }
+    return meta.nameZh;
+  }
+
+  private levelFullLabel(id: string): string {
+    if (id === LEVEL_ALL) {
+      return this.t('All', '全部');
+    }
+    const meta = this.packs.find((p: LibraryPackMeta) => p.id === id);
+    return meta !== undefined ? meta.nameZh : id;
+  }
+
+  // 当前词库 units 里出现的所有 word（去重），按字典序排序
+  private loadPackWords(packId: string): string[] {
+    if (packId === LEVEL_ALL) {
+      // 全部：拼所有词库
+      const all: Set<string> = new Set<string>();
+      for (const meta of this.packs) {
+        for (const w of this.loadPackWords(meta.id)) {
+          all.add(normWord(w));
+        }
+      }
+      return Array.from(all).sort();
+    }
+    try {
+      const bytes = this.context().resourceManager.getRawFileContentSync(packFileName(packId));
+      const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
+      const pack = JSON.parse(text) as LibraryPack;
+      const set: Set<string> = new Set<string>();
+      for (const unit of pack.units) {
+        for (const w of unit.words) {
+          const k = normWord(w);
+          if (k.length > 0) {
+            set.add(k);
+          }
+        }
+      }
+      return Array.from(set).sort();
+    } catch (e) {
+      return [];
+    }
   }
 
   private reload(): void {
-    // 池子：当前级别下所有内置词条；副本（已校准过的）也算进来，因为还要再精修
-    const all: DictEntry[] = this.store.state.dictionary.filter((e: DictEntry) =>
-      (e.builtin || (e.origin !== undefined && e.origin.length > 0)) && this.levelMatches(e));
-    all.sort((a: DictEntry, b: DictEntry) => a.word.localeCompare(b.word));
-    this.pool = all;
-    // 已校准 = 在 state.ipaReviewed 里出现过的（任何入口标过的都算）
+    // 当前词库对应的所有词条：优先取内置；用户已有副本时合并视图用副本
+    const keys = this.loadPackWords(this.level);
+    const list: DictEntry[] = [];
+    for (const k of keys) {
+      const entry = this.store.state.dictionary.find((e: DictEntry) => normWord(e.word) === k);
+      if (entry !== undefined) {
+        list.push(entry);
+      }
+    }
+    this.pool = list;
+    // 已校准 = 在 state.ipaReviewed 里出现过
     let n = 0;
-    for (const entry of all) {
+    for (const entry of list) {
       const k = normWord(entry.word);
       if (this.store.state.ipaReviewed.some((w: string) => normWord(w) === k)) {
         n += 1;
       }
     }
     this.done = n;
-    // 当前指针：跳过已校准的，定位到下一个待处理词条
     if (this.cursor >= this.pool.length) {
       this.cursor = 0;
     }
@@ -144,13 +187,8 @@ export struct CalibrateView {
       this.local = CalibrateView.blankRow();
       this.remote = CalibrateView.blankRow();
       this.fetched = false;
-      this.formIpa = '';
-      this.formIpaUs = '';
-      this.formPos = '';
-      this.formMeaning = '';
-      this.formMeaningCn = '';
-      this.formExample = '';
       this.audioDownloaded = false;
+      this.choice = {};
       return;
     }
     this.local = {
@@ -162,15 +200,17 @@ export struct CalibrateView {
       meaningCn: entry.meaningCn,
       example: entry.example
     };
-    this.formIpa = entry.ipa;
-    this.formIpaUs = entry.ipaUs;
-    this.formPos = entry.pos;
-    this.formMeaning = entry.meaning;
-    this.formMeaningCn = entry.meaningCn;
-    this.formExample = entry.example;
     this.remote = CalibrateView.blankRow();
     this.fetched = false;
     this.audioDownloaded = hasLocalAudio(this.context(), entry.word);
+    // 字段选择默认全部 local：保留本地是更安全的默认；用户点任一侧切换
+    const next: Record<string, string> = {};
+    for (const k of FIELDS) {
+      next[k] = 'local';
+    }
+    this.choice = next;
+    // 进入词条默认查一次在线：用户期望"默认就是对比视图"
+    this.fetchOnline();
   }
 
   private setLevel(level: string): void {
@@ -179,16 +219,7 @@ export struct CalibrateView {
     this.reload();
   }
 
-  private jumpTo(index: number): void {
-    if (index < 0 || index >= this.pool.length) {
-      return;
-    }
-    this.cursor = index;
-    this.loadCurrent();
-  }
-
   private nextPending(): void {
-    // 从当前位置向后找下一条「未校准」词条
     for (let i = this.cursor + 1; i < this.pool.length; i++) {
       const k = normWord(this.pool[i].word);
       const reviewed = this.store.state.ipaReviewed.some((w: string) => normWord(w) === k);
@@ -221,8 +252,7 @@ export struct CalibrateView {
       settings.lookupHosts);
     this.busy = false;
     if (result === null) {
-      this.onToast(this.t('No result. Check the lookup URL in Settings.',
-        '没有查询到结果，请检查设置里的查词地址。'));
+      // 失败不打断流程：用户仍可以只看本地、跳过、或标记
       return;
     }
     this.remote = {
@@ -235,13 +265,6 @@ export struct CalibrateView {
       example: result.example
     };
     this.fetched = true;
-    // 默认覆盖表单（用户可改回本地值）
-    this.formIpa = result.ipa;
-    this.formIpaUs = result.ipaUs;
-    this.formPos = result.pos;
-    this.formMeaning = result.meaning;
-    this.formMeaningCn = result.meaningCn;
-    this.formExample = result.example;
   }
 
   private previewLocal(): void {
@@ -272,28 +295,159 @@ export struct CalibrateView {
       : this.t('Download failed. Check your network.', '下载失败，请检查网络。'));
   }
 
-  private async saveCopy(): Promise<void> {
-    const entry = this.currentEntry();
-    if (entry === undefined) {
-      return;
+  private setChoice(key: string, side: string): void {
+    const next: Record<string, string> = {};
+    for (const k of Object.keys(this.choice)) {
+      next[k] = this.choice[k];
     }
-    const ok = await this.store.updateWord(entry.word, entry.word, this.formIpa, this.formPos,
-      this.formMeaning, this.formExample, this.formMeaningCn, this.formIpaUs);
-    if (!ok) {
-      this.onToast(this.t('Could not save the copy.', '副本保存失败。'));
-      return;
-    }
-    await this.store.markIpaReviewed(entry.word);
-    this.onToast(this.t('Saved.', '已保存。'));
-    this.onChange();
-    // 保存后跳到下一条待校准
-    this.nextPending();
+    next[key] = side;
+    this.choice = next;
   }
 
-  // 仅标记「看过了」，不改词条：用于"这条没问题，下一条"
-  private async markOnly(): Promise<void> {
+  private allChoice(side: string): void {
+    const next: Record<string, string> = {};
+    for (const k of FIELDS) {
+      next[k] = side;
+    }
+    this.choice = next;
+  }
+
+  private choiceOf(key: string): string {
+    const v = this.choice[key];
+    return v === 'remote' ? 'remote' : 'local';
+  }
+
+  private valueFor(key: string): string {
+    const useRemote = this.choiceOf(key) === 'remote';
+    if (key === 'ipa') {
+      return useRemote ? this.remote.ipa : this.local.ipa;
+    }
+    if (key === 'ipaUs') {
+      return useRemote ? this.remote.ipaUs : this.local.ipaUs;
+    }
+    if (key === 'pos') {
+      return useRemote ? this.remote.pos : this.local.pos;
+    }
+    if (key === 'meaning') {
+      return useRemote ? this.remote.meaning : this.local.meaning;
+    }
+    if (key === 'meaningCn') {
+      return useRemote ? this.remote.meaningCn : this.local.meaningCn;
+    }
+    return useRemote ? this.remote.example : this.local.example;
+  }
+
+  private localValueFor(key: string): string {
+    if (key === 'ipa') {
+      return this.local.ipa;
+    }
+    if (key === 'ipaUs') {
+      return this.local.ipaUs;
+    }
+    if (key === 'pos') {
+      return this.local.pos;
+    }
+    if (key === 'meaning') {
+      return this.local.meaning;
+    }
+    if (key === 'meaningCn') {
+      return this.local.meaningCn;
+    }
+    return this.local.example;
+  }
+
+  private remoteValueFor(key: string): string {
+    if (key === 'ipa') {
+      return this.remote.ipa;
+    }
+    if (key === 'ipaUs') {
+      return this.remote.ipaUs;
+    }
+    if (key === 'pos') {
+      return this.remote.pos;
+    }
+    if (key === 'meaning') {
+      return this.remote.meaning;
+    }
+    if (key === 'meaningCn') {
+      return this.remote.meaningCn;
+    }
+    return this.remote.example;
+  }
+
+  private fieldLabel(key: string): string {
+    if (key === 'ipa') {
+      return this.t('IPA (UK)', '英式');
+    }
+    if (key === 'ipaUs') {
+      return this.t('IPA (US)', '美式');
+    }
+    if (key === 'pos') {
+      return this.t('POS', '词性');
+    }
+    if (key === 'meaningCn') {
+      return this.t('Chinese', '中文');
+    }
+    if (key === 'meaning') {
+      return this.t('English', '英文');
+    }
+    return this.t('Example', '例句');
+  }
+
+  // 按当前 choice 保存副本 + 计入已校准 + 跳下一条
+  private async saveAndNext(): Promise<void> {
+    await this.persist(this.valueFor('ipa'), this.valueFor('ipaUs'), this.valueFor('pos'),
+      this.valueFor('meaning'), this.valueFor('meaningCn'), this.valueFor('example'));
+  }
+
+  // 弹出编辑弹窗：用户在已选字段基础上手改；保存走同一 persist
+  private saveAndEdit(): void {
     const entry = this.currentEntry();
     if (entry === undefined) {
+      return;
+    }
+    const dialog = new CustomDialogController({
+      builder: CalibrateEditDialog({
+        word: this.local.word,
+        ipa: this.valueFor('ipa'),
+        ipaUs: this.valueFor('ipaUs'),
+        pos: this.valueFor('pos'),
+        meaning: this.valueFor('meaning'),
+        meaningCn: this.valueFor('meaningCn'),
+        example: this.valueFor('example'),
+        onSave: (ipa: string, ipaUs: string, pos: string, meaning: string, meaningCn: string,
+          example: string) => {
+          this.persist(ipa, ipaUs, pos, meaning, meaningCn, example);
+          if (this.editDialog !== null) {
+            this.editDialog.close();
+            this.editDialog = null;
+          }
+        },
+        onCancel: () => {
+          if (this.editDialog !== null) {
+            this.editDialog.close();
+            this.editDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.editDialog = dialog;
+    dialog.open();
+  }
+
+  private async persist(ipa: string, ipaUs: string, pos: string, meaning: string, meaningCn: string,
+    example: string): Promise<void> {
+    const entry = this.currentEntry();
+    if (entry === undefined) {
+      return;
+    }
+    const ok = await this.store.updateWord(entry.word, entry.word, ipa, pos, meaning, example,
+      meaningCn, ipaUs);
+    if (!ok) {
+      this.onToast(this.t('Could not save the copy.', '副本保存失败。'));
       return;
     }
     await this.store.markIpaReviewed(entry.word);
@@ -303,12 +457,14 @@ export struct CalibrateView {
 
   // —— 导出 ——
 
-  // 把「校准结果」序列化成 pep_dictionary.json 同格式的 JSON 数组。
-  // 只导出当前级别下「用户保存过副本」的词条（state.dictionaryEdits 里 origin 指向内置词的），
-  // 字段顺序 / 缺省值与原文件保持一致，便于直接替换或脚本合并。
   private buildExportJson(): string {
+    // 当前词库范围内、用户保存过副本的词条
+    const keys = new Set<string>();
+    for (const k of this.loadPackWords(this.level)) {
+      keys.add(k);
+    }
     const list: DictEntry[] = this.store.state.dictionaryEdits.filter((e: DictEntry) =>
-      this.levelMatches(e));
+      keys.has(normWord(e.word)));
     const arr: string[] = [];
     for (const e of list) {
       const word = normWord(e.word);
@@ -349,24 +505,18 @@ export struct CalibrateView {
     this.exporting = false;
     if (result === SaveResult.SAVED) {
       this.onToast(this.t('Exported.', '已导出。'));
-    } else if (result === SaveResult.CANCELLED) {
-      // 用户取消，不提示
-    } else {
+    } else if (result === SaveResult.FAILED) {
       this.onToast(this.t('Export failed.', '导出失败。'));
     }
   }
 
-  // 音频打包：把当前级别下所有"已下载到本机"的录音合并成一个 zip。
-  // 因为 .ets 侧没有现成 zip 库，这里退而求其次：导出一个"音频清单 JSON"，
-  // 列出「word → 本机文件路径」，配合 scripts/pack-audio.py（待写）在电脑端打包。
   private async exportAudioManifest(): Promise<void> {
     if (this.exporting) {
       return;
     }
     this.exporting = true;
-    const list: DictEntry[] = this.pool;
     const items: string[] = [];
-    for (const e of list) {
+    for (const e of this.pool) {
       if (hasLocalAudio(this.context(), e.word)) {
         const path = localAudioPath(this.context(), e.word);
         items.push(`  { "word": ${JSON.stringify(e.word)}, "path": ${JSON.stringify(path)} }`);
@@ -377,8 +527,8 @@ export struct CalibrateView {
     const result = await FileService.saveText(ctx, `audio_manifest_${this.level}.json`, json);
     this.exporting = false;
     if (result === SaveResult.SAVED) {
-      this.onToast(this.t('Manifest exported. Run scripts/pack-audio.py on your PC to bundle.',
-        '清单已导出，电脑端运行打包脚本即可。'));
+      this.onToast(this.t('Manifest exported. Run scripts/merge-calibrated.py on your PC.',
+        '清单已导出，电脑端运行合并脚本即可。'));
     }
   }
 
@@ -401,58 +551,52 @@ export struct CalibrateView {
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 8 })
 
-      // 级别 chip + 进度
-      Column({ space: 8 }) {
+      // 词库 chip：9 级 + 全部。横向滚动避免 9 个 chip 挤两行
+      Scroll() {
         Row({ space: 6 }) {
-          ForEach([LEVEL_ZK, LEVEL_GK, LEVEL_PHRASE, LEVEL_OTHER, LEVEL_ALL], (lv: string) => {
+          ForEach(this.packs, (meta: LibraryPackMeta) => {
             Chip({
-              label: this.levelLabel(lv),
-              active: this.level === lv,
-              onTap: () => this.setLevel(lv)
+              label: this.levelLabel(meta.id),
+              active: this.level === meta.id,
+              onTap: () => this.setLevel(meta.id)
             })
-          }, (lv: string) => lv)
+          }, (meta: LibraryPackMeta) => meta.id)
+          Chip({
+            label: this.t('All', '全部'),
+            active: this.level === LEVEL_ALL,
+            onTap: () => this.setLevel(LEVEL_ALL)
+          })
         }
-        .width('100%')
-        Text(this.t(`${this.done} / ${this.pool.length} calibrated`,
-          `已校准 ${this.done} / ${this.pool.length}`))
-          .fontSize(11)
-          .fontColor(Palette.sub)
-          .width('100%')
       }
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
       .width('100%')
       .padding({ left: 20, right: 20 })
+
+      Text(this.t(`${this.levelFullLabel(this.level)} · ${this.done} / ${this.pool.length}`,
+        `${this.levelFullLabel(this.level)} · 已校准 ${this.done} / ${this.pool.length}`))
+        .fontSize(11)
+        .fontColor(Palette.sub)
+        .width('100%')
+        .padding({ left: 20, right: 20, top: 4 })
 
       Scroll() {
         Column({ space: 12 }) {
           if (this.currentEntry() !== undefined) {
-            // 当前词条卡：本地字段（大字突出 word）
-            Column({ space: 8 }) {
-              Row() {
-                Text(this.local.word)
-                  .fontSize(22)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(Palette.ink)
-                  .layoutWeight(1)
-                Text(`${this.cursor + 1} / ${this.pool.length}`)
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-              }
-              .width('100%')
-              this.fieldRow(this.t('IPA (UK)', '英式'), this.local.ipa, this.remote.ipa, this.fetched)
-              this.fieldRow(this.t('IPA (US)', '美式'), this.local.ipaUs, this.remote.ipaUs, this.fetched)
-              this.fieldRow(this.t('POS', '词性'), this.local.pos, this.remote.pos, this.fetched)
-              this.fieldRow(this.t('Meaning (CN)', '中文'), this.local.meaningCn, this.remote.meaningCn,
-                this.fetched)
-              this.fieldRow(this.t('Meaning (EN)', '英文'), this.local.meaning, this.remote.meaning,
-                this.fetched)
-              this.fieldRow(this.t('Example', '例句'), this.local.example, this.remote.example, this.fetched)
+            // 当前词条 word 行
+            Row() {
+              Text(this.local.word)
+                .fontSize(22)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Palette.ink)
+                .layoutWeight(1)
+              Text(`${this.cursor + 1} / ${this.pool.length}`)
+                .fontSize(11)
+                .fontColor(Palette.sub)
             }
             .width('100%')
-            .padding(14)
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
 
-            // 双发音 + 查询/下载
+            // 双发音
             Row({ space: 8 }) {
               Column() {
                 AppButton({
@@ -460,7 +604,7 @@ export struct CalibrateView {
                   bg: Palette.primarySoft,
                   fg: Palette.primary,
                   isEnabled: !this.audioBusy,
-                  buttonHeight: 38,
+                  buttonHeight: 36,
                   onTap: () => this.previewLocal()
                 })
               }
@@ -471,34 +615,19 @@ export struct CalibrateView {
                   bg: Palette.primarySoft,
                   fg: Palette.primary,
                   isEnabled: !this.audioBusy,
-                  buttonHeight: 38,
+                  buttonHeight: 36,
                   onTap: () => this.previewRemote()
                 })
               }
               .layoutWeight(1)
-            }
-            .width('100%')
-
-            Row({ space: 8 }) {
               Column() {
                 AppButton({
-                  label: this.busy ? this.t('Looking up…', '查询中…') : this.t('Fetch online', '查询在线'),
-                  bg: Palette.primary,
-                  fg: Palette.onPrimary,
-                  isEnabled: !this.busy,
-                  buttonHeight: 38,
-                  onTap: () => this.fetchOnline()
-                })
-              }
-              .layoutWeight(1)
-              Column() {
-                AppButton({
-                  label: this.audioDownloaded ? this.t('Saved', '已下载') : this.t('Download audio',
-                    '下载发音'),
-                  bg: Palette.primarySoft,
-                  fg: Palette.primary,
+                  label: this.audioDownloaded ? this.t('Saved', '已下载') : this.t('Download',
+                    '下载'),
+                  bg: Palette.chipBg,
+                  fg: Palette.ink,
                   isEnabled: !this.audioBusy && !this.audioDownloaded,
-                  buttonHeight: 38,
+                  buttonHeight: 36,
                   onTap: () => this.downloadAudio()
                 })
               }
@@ -506,93 +635,74 @@ export struct CalibrateView {
             }
             .width('100%')
 
-            // 编辑表单：基于本地值，查询在线后默认覆盖；用户可手改
+            // 双栏对比：每字段一行，本地 vs 在线，点选切换
             Column({ space: 8 }) {
-              SectionTitle({ title: this.t('Edit copy', '编辑副本') })
-              TextInput({ placeholder: this.t('IPA (UK)', '英式音标'), text: this.formIpa })
-                .constraintSize({ minHeight: 40 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12 })
-                .onChange((v: string) => {
-                  this.formIpa = v;
-                })
-              TextInput({ placeholder: this.t('IPA (US)', '美式音标'), text: this.formIpaUs })
-                .constraintSize({ minHeight: 40 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12 })
-                .onChange((v: string) => {
-                  this.formIpaUs = v;
-                })
-              TextInput({ placeholder: this.t('Part of speech', '词性'), text: this.formPos })
-                .constraintSize({ minHeight: 40 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12 })
-                .onChange((v: string) => {
-                  this.formPos = v;
-                })
-              TextArea({ placeholder: this.t('Chinese meaning', '中文释义'), text: this.formMeaningCn })
-                .constraintSize({ minHeight: 64 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                .onChange((v: string) => {
-                  this.formMeaningCn = v;
-                })
-              TextArea({ placeholder: this.t('English meaning', '英文释义'), text: this.formMeaning })
-                .constraintSize({ minHeight: 64 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                .onChange((v: string) => {
-                  this.formMeaning = v;
-                })
-              TextArea({ placeholder: this.t('Example', '例句'), text: this.formExample })
-                .constraintSize({ minHeight: 64 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                .onChange((v: string) => {
-                  this.formExample = v;
-                })
+              Row() {
+                Text(this.t('Local', '本地'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .layoutWeight(1)
+                Text(this.t('Online', '在线'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .layoutWeight(1)
+              }
+              .width('100%')
+              ForEach(FIELDS, (key: string) => {
+                this.fieldRow(key)
+              }, (key: string) => key)
+              Row({ space: 8 }) {
+                Text(this.t('All local', '全用本地'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .onClick(() => this.allChoice('local'))
+                Text(this.t('All online', '全用在线'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .onClick(() => this.allChoice('remote'))
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.End)
             }
             .width('100%')
+            .padding(12)
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
 
-            // 保存 + 仅标记 + 跳过
+            // 三个操作：保存并下一条 / 保存并编辑 / 跳过
+            AppButton({
+              label: this.t('Save & next', '保存并下一条'),
+              onTap: () => this.saveAndNext()
+            })
             Row({ space: 8 }) {
               Column() {
                 AppButton({
-                  label: this.t('Save & next', '保存并下一条'),
-                  onTap: () => this.saveCopy()
+                  label: this.t('Save & edit', '保存并编辑'),
+                  bg: Palette.primarySoft,
+                  fg: Palette.primary,
+                  buttonHeight: 42,
+                  onTap: () => this.saveAndEdit()
+                })
+              }
+              .layoutWeight(1)
+              Column() {
+                AppButton({
+                  label: this.t('Skip', '跳过'),
+                  bg: Palette.chipBg,
+                  fg: Palette.ink,
+                  buttonHeight: 42,
+                  onTap: () => this.skip()
                 })
               }
               .layoutWeight(1)
             }
             .width('100%')
-            Row({ space: 12 }) {
-              Text(this.t('Mark reviewed', '仅标记已看'))
-                .fontSize(12)
-                .fontColor(Palette.primary)
-                .onClick(() => this.markOnly())
-              Text(this.t('Skip', '跳过'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-                .onClick(() => this.skip())
-              Text(this.t('Next pending', '下一待办'))
-                .fontSize(12)
-                .fontColor(Palette.sub)
-                .onClick(() => this.nextPending())
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
 
             // 导出
             Column({ space: 8 }) {
               SectionTitle({ title: this.t('Export', '导出') })
-              Text(this.t('JSON is in the same shape as rawfile/pep_dictionary.json. Audio manifest can be zipped on PC.',
-                'JSON 与 rawfile/pep_dictionary.json 同结构。音频清单在电脑端打包成 zip。'))
+              Text(this.t('JSON matches rawfile/pep_dictionary.json. Audio manifest zips on PC via scripts/merge-calibrated.py.',
+                'JSON 与 rawfile/pep_dictionary.json 同结构；音频清单由 scripts/merge-calibrated.py 合并。'))
                 .fontSize(11)
                 .fontColor(Palette.sub)
                 .lineHeight(16)
@@ -604,7 +714,7 @@ export struct CalibrateView {
                     bg: Palette.primarySoft,
                     fg: Palette.primary,
                     isEnabled: !this.exporting,
-                    buttonHeight: 38,
+                    buttonHeight: 36,
                     onTap: () => this.exportJson()
                   })
                 }
@@ -615,7 +725,7 @@ export struct CalibrateView {
                     bg: Palette.primarySoft,
                     fg: Palette.primary,
                     isEnabled: !this.exporting,
-                    buttonHeight: 38,
+                    buttonHeight: 36,
                     onTap: () => this.exportAudioManifest()
                   })
                 }
@@ -626,7 +736,7 @@ export struct CalibrateView {
             .width('100%')
             .margin({ top: 8 })
           } else {
-            Text(this.t('No entries in this level.', '这个级别下没有词条。'))
+            Text(this.t('No entries in this level.', '这个词库里没有词条。'))
               .fontSize(13)
               .fontColor(Palette.sub)
               .width('100%')
@@ -647,33 +757,42 @@ export struct CalibrateView {
   }
 
   @Builder
-  fieldRow(label: string, localVal: string, remoteVal: string, hasRemote: boolean) {
+  fieldRow(key: string) {
     Column({ space: 4 }) {
-      Text(label)
-        .fontSize(11)
+      Text(this.fieldLabel(key))
+        .fontSize(10)
         .fontColor(Palette.sub)
         .width('100%')
       Row({ space: 8 }) {
         Column() {
-          Text(localVal.length > 0 ? localVal : '—')
+          Text(this.localValueFor(key).length > 0 ? this.localValueFor(key) : '—')
             .fontSize(12)
-            .fontColor(Palette.ink)
+            .fontColor(this.choiceOf(key) === 'local' ? Palette.ink : Palette.sub)
             .width('100%')
         }
         .layoutWeight(1)
         .padding(8)
         .borderRadius(8)
-        .backgroundColor(Palette.bg)
+        .backgroundColor(this.choiceOf(key) === 'local' ? Palette.primarySoft : Palette.bg)
+        .onClick(() => this.setChoice(key, 'local'))
+
         Column() {
-          Text(hasRemote ? (remoteVal.length > 0 ? remoteVal : '—') : this.t('(not fetched)', '(未查询)'))
+          Text(this.fetched
+            ? (this.remoteValueFor(key).length > 0 ? this.remoteValueFor(key) : '—')
+            : (this.busy ? this.t('…', '…') : this.t('(none)', '(无)')))
             .fontSize(12)
-            .fontColor(hasRemote ? Palette.ink : Palette.sub)
+            .fontColor(this.choiceOf(key) === 'remote' ? Palette.ink : Palette.sub)
             .width('100%')
         }
         .layoutWeight(1)
         .padding(8)
         .borderRadius(8)
-        .backgroundColor(hasRemote ? Palette.primarySoft : Palette.bg)
+        .backgroundColor(this.choiceOf(key) === 'remote' ? Palette.primarySoft : Palette.bg)
+        .onClick(() => {
+          if (this.fetched) {
+            this.setChoice(key, 'remote');
+          }
+        })
       }
       .width('100%')
     }
