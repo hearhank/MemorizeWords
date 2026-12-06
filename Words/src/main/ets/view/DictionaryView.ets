@@ -68,7 +68,6 @@ export struct DictionaryView {
   @State formMeaning: string = '';
   @State formExample: string = '';
   @State editingOriginal: string = '';
-  @State missingAddWord: string = '';
   // 当前页渲染数据：避免 build 里重复扫描整本词典
   @State rows: DictEntry[] = [];
   @State rowTotal: number = 0;
@@ -395,16 +394,7 @@ export struct DictionaryView {
     this.openMissingLookup(word, true, true);
   }
 
-  private openMissingAdd(): void {
-    const word = this.missingAddWord.trim();
-    if (word.length === 0) {
-      this.onToast(this.t('Enter a word first', '请先输入单词'));
-      return;
-    }
-    this.missingAddWord = '';
-    this.openMissingLookup(word, false);
-  }
-
+  // 规范页顶部的「添加」：对输入词做在线查词，保存后加入规范列表
   private canDeleteEditing(): boolean {
     const entry = this.store.state.dictionary.find((e: DictEntry) =>
       normWord(e.word) === normWord(this.editingOriginal));
@@ -1184,33 +1174,11 @@ export struct DictionaryView {
         .fontColor(Palette.ink)
         .width('100%')
       Text(this.t('Words in your libraries that the dictionary does not contain. Look them up online and add them here.',
-        '词库里出现但词典尚未收录的词。可以按已配置的在线词典查询后直接添加。'))
+        '词库里出现但词典尚未收录的词。用上面的输入框输入后即可在线查询并加入。'))
         .fontSize(11)
         .fontColor(Palette.sub)
         .lineHeight(16)
         .width('100%')
-      Row({ space: 8 }) {
-        TextInput({
-          placeholder: this.t('Word or phrase to add', '输入要添加的单词或短语'),
-          text: this.missingAddWord
-        })
-          .layoutWeight(1)
-          .constraintSize({ minHeight: 40 })
-          .borderRadius(10)
-          .backgroundColor(Palette.surface)
-          .padding({ left: 12, right: 12 })
-          .onChange((value: string) => {
-            this.missingAddWord = value;
-          })
-        Text(this.t('Add', '添加'))
-          .fontSize(12)
-          .fontColor(Palette.onPrimary)
-          .padding({ left: 14, right: 14, top: 11, bottom: 11 })
-          .backgroundColor(Palette.primary)
-          .borderRadius(10)
-          .onClick(() => this.openMissingAdd())
-      }
-      .width('100%')
 
       if (this.missingTotal === 0) {
         Text(this.t('Every word in your libraries is already in the dictionary.',
