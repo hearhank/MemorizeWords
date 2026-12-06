@@ -643,6 +643,77 @@ export struct DictionaryView {
     this.onChange();
   }
 
+  // 列表行右滑露出的操作：编辑 / 冻结 / 删除
+  // 删除只对非内置词生效：副本删掉会恢复系统原词条，内置词本身删不了
+  private canDeleteEntry(entry: DictEntry): boolean {
+    return !entry.builtin;
+  }
+
+  private deleteEntry(entry: DictEntry): void {
+    const hadCopy = entry.origin !== undefined && entry.origin.length > 0;
+    this.store.deleteWord(entry.word).then((ok: boolean) => {
+      if (!ok) {
+        this.onToast(this.t('Built-in words cannot be deleted. Edit it and save to make a copy you can delete.',
+          '内置词条不能直接删；编辑保存会生成一份可删的副本。'));
+        return;
+      }
+      this.onToast(hadCopy
+        ? this.t('Copy deleted, original restored', '已删除副本，恢复原词条')
+        : this.t('Word deleted', '词条已删除'));
+      this.onChange();
+    });
+  }
+
+  @Builder
+  entryActions(entry: DictEntry) {
+    Row({ space: 8 }) {
+      Row() {
+        Text(this.t('Edit', '编辑'))
+          .fontSize(13)
+          .fontColor(Palette.primary)
+      }
+      .height(40)
+      .padding({ left: 14, right: 14 })
+      .backgroundColor(Palette.primarySoft)
+      .borderRadius(10)
+      .onClick(() => this.startEdit(entry))
+
+      // 音标修不好时可以先冻结：不进抽卡，但保留在列表里等以后处理
+      if (this.specMode) {
+        Row() {
+          Text(this.isFrozenEntry(entry) ? this.t('Unfreeze', '解冻') : this.t('Freeze', '冻结'))
+            .fontSize(13)
+            .fontColor(this.isFrozenEntry(entry) ? Palette.success : Palette.danger)
+        }
+        .height(40)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(this.isFrozenEntry(entry) ? Palette.successSoft : Palette.dangerSoft)
+        .borderRadius(10)
+        .onClick(() => {
+          this.store.setWordFrozen(entry.word, !this.isFrozenEntry(entry)).then(() => {
+            this.onChange();
+          });
+        })
+      }
+
+      if (this.canDeleteEntry(entry)) {
+        Row() {
+          Text(this.t('Delete', '删除'))
+            .fontSize(13)
+            .fontColor(Palette.onPrimary)
+        }
+        .height(40)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(Palette.danger)
+        .borderRadius(10)
+        .onClick(() => this.deleteEntry(entry))
+      }
+    }
+    .height('100%')
+    .padding({ left: 8 })
+    .alignItems(VerticalAlign.Center)
+  }
+
   build() {
     Column() {
       Row() {
@@ -858,9 +929,9 @@ export struct DictionaryView {
         .width('100%')
         .padding({ left: 20, right: 20 })
 
-      Scroll() {
-        Column({ space: 8 }) {
-          ForEach(this.rows, (entry: DictEntry) => {
+      List({ space: 8 }) {
+        ForEach(this.rows, (entry: DictEntry) => {
+          ListItem() {
             Column({ space: 4 }) {
               Row({ space: 8 }) {
                 Text(entry.word)
@@ -898,38 +969,12 @@ export struct DictionaryView {
                   ForEach(this.specLabels(entry), (label: string) => {
                     Tag({ label: label })
                   }, (label: string) => label)
-                  Text(this.t('Edit', '编辑'))
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .onClick(() => this.startEdit(entry))
-                  // 音标修不好时可以直接冻结：不进抽卡，但保留在列表里等以后处理
-                  Text(this.isFrozenEntry(entry) ? this.t('Unfreeze', '解冻') : this.t('Freeze', '冻结'))
-                    .fontSize(12)
-                    .fontColor(this.isFrozenEntry(entry) ? Palette.success : Palette.danger)
-                    .margin({ left: 10 })
-                    .onClick(() => {
-                      this.store.setWordFrozen(entry.word, !this.isFrozenEntry(entry)).then(() => {
-                        this.onChange();
-                      });
-                    })
                 } else if (entry.origin !== undefined && entry.origin.length > 0) {
                   Tag({ label: this.t('Edited', '已修改') })
-                  Text(this.t('Edit', '编辑'))
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .onClick(() => this.startEdit(entry))
                 } else if (entry.builtin) {
                   Tag({ label: this.t('Built-in', '内置') })
-                  Text(this.t('Edit', '编辑'))
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .onClick(() => this.startEdit(entry))
                 } else {
                   Tag({ label: this.t('User added', '用户添加'), bg: Palette.successSoft, fg: Palette.success })
-                  Text(this.t('Edit', '编辑'))
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .onClick(() => this.startEdit(entry))
                 }
               }
               .width('100%')
@@ -954,14 +999,18 @@ export struct DictionaryView {
             .padding(12)
             .backgroundColor(Palette.surface)
             .borderRadius(12)
-          }, (entry: DictEntry) => entry.word)
-        }
-        .padding({ left: 20, right: 20, bottom: 24 })
-        .width('100%')
+          }
+          .swipeAction({
+            end: {
+              builder: this.entryActions(entry)
+            },
+            edgeEffect: SwipeEdgeEffect.None
+          })
+        }, (entry: DictEntry) => entry.word)
       }
+      .padding({ left: 20, right: 20, bottom: 24 })
       .layoutWeight(1)
       .scrollBar(BarState.Off)
-      .align(Alignment.TopStart)
 
       Row({ space: 16 }) {
         Text(this.t('‹ Previous', '‹ 上一页'))
