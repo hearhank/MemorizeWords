@@ -6,7 +6,7 @@ import { PHONEMES } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
 import { FileService, SaveResult } from './../service/FileService';
 import { hasLocalAudio, localAudioPath } from './../service/WordAudioCache';
-import { buildCalibrationJson, buildAudioManifest, calibrationEdits } from './../logic/CalibrationExport';
+import { buildCalibrationJson, buildAudioManifest, calibrationEdits, AudioManifestItem } from './../logic/CalibrationExport';
 
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
@@ -935,10 +935,11 @@ struct Index {
       this.toast(this.t('Export failed.', '导出失败。'));
     }
     // 同时导出音频清单：列出所有已下载到本机的校准词条录音路径
-    const items: Array<{ word: string; path: string }> = [];
+    const items: AudioManifestItem[] = [];
     for (const e of edits) {
       if (hasLocalAudio(context, e.word)) {
-        items.push({ word: e.word, path: localAudioPath(context, e.word) });
+        const item: AudioManifestItem = { word: e.word, path: localAudioPath(context, e.word) };
+        items.push(item);
       }
     }
     if (items.length > 0) {

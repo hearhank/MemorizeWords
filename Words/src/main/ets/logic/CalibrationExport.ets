@@ -3,6 +3,12 @@ import { DictEntry, normWord } from '../model/Models';
 // 校准结果导出：被 SettingsView（全局导出）与 CalibrateView（按级别导出）共用。
 // 只负责"把数据序列化成字符串"，文件保存由调用方用 FileService 完成。
 
+// 音频清单项：word 与本机录音文件路径
+export interface AudioManifestItem {
+  word: string;
+  path: string;
+}
+
 // 把校准副本（dictionaryEdits）序列化成 pep_dictionary.json 同结构的 JSON 数组。
 // 与 merge-calibrated.py 的读取端字段对齐：保留 level/pos/meaning/example 等，
 // 附 calibratedFrom（原始内置词）与 normWord 便于匹配合并。
@@ -38,7 +44,7 @@ export function buildCalibrationJson(edits: DictEntry[]): string {
 
 // 音频清单：列出所有给定词条里已下载到本机的录音路径。
 // 电脑端 merge-calibrated.py 按此清单把 .mp3 打包进 rawfile/words/。
-export function buildAudioManifest(items: Array<{ word: string; path: string }>): string {
+export function buildAudioManifest(items: AudioManifestItem[]): string {
   const lines: string[] = [];
   for (const item of items) {
     lines.push(`  { "word": ${JSON.stringify(item.word)}, "path": ${JSON.stringify(item.path)} }`);
