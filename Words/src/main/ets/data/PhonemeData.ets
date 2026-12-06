@@ -24,10 +24,10 @@ export const PHONEME_GROUPS: string[] = ['Long Vowels', 'Short Vowels', 'Closing
 
 export const PHONEMES: PhonemeInfo[] = [
   // ── 长单元音 5 ──
-  { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y', 'eo'], displaySpellings: ['ee', 'ea', 'e', 'ie'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
+  { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y', 'eo', 'i'], displaySpellings: ['ee', 'ea', 'e', 'ie'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
   { symbol: 'ɜː', symbolUs: 'ɝ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['er', 'ir', 'ur', 'ear', 'or', 'our'], displaySpellings: ['ir', 'ur', 'er', 'ear', 'or'], description: 'as in bird', fallback: ['bird', 'girl', 'nurse'] },
   { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], displaySpellings: ['ar', 'a', 'ear', 'au', 'o'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
-  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough'], displaySpellings: ['or', 'al', 'au', 'aw', 'oor'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
+  { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough', 'a', 'oa'], displaySpellings: ['or', 'al', 'au', 'aw', 'oor'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
   { symbol: 'uː', symbolUs: 'u', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], displaySpellings: ['oo', 'u', 'ue', 'ui', 'ou'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
 
   // ── 短单元音 7（末位是美式卷舌 ɚ）──
@@ -37,7 +37,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
   { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo'], displaySpellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
   { symbol: 'ʊ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['oo', 'u', 'o', 'ou'], displaySpellings: ['oo', 'u', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
-  { symbol: 'ɚ', symbolUs: 'ɚ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '卷舌短元音', spellings: ['er', 'or', 'ar', 'ure'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
+  { symbol: 'ɚ', symbolUs: 'ɚ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '卷舌短元音', spellings: ['er', 'or', 'ar', 'ure', 'r'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
 
   // ── 合口双元音 5 ──
   { symbol: 'eɪ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['a', 'ai', 'ay', 'ei', 'ey', 'eigh', 'ea'], displaySpellings: ['a', 'ai', 'ay', 'ey'], description: 'as in cake', fallback: ['cake', 'train', 'play'] },
@@ -62,7 +62,7 @@ export const PHONEMES: PhonemeInfo[] = [
 
   // ── 摩擦音 10 ──
   { symbol: 'f', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['f', 'ff', 'ph', 'gh', 'lf'], displaySpellings: ['f', 'ff', 'ph', 'gh'], description: 'as in fish', fallback: ['fish', 'five', 'foot'] },
-  { symbol: 'v', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['v', 've'], displaySpellings: ['v', 've'], description: 'as in five', fallback: ['five', 'river', 'love'] },
+  { symbol: 'v', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['v', 've', 'f'], displaySpellings: ['v', 've'], description: 'as in five', fallback: ['five', 'river', 'love'] },
   { symbol: 'θ', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th'], displaySpellings: ['th'], description: 'as in three', fallback: ['three', 'mouth', 'thank you'] },
   { symbol: 'ð', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['th', 'the'], displaySpellings: ['th'], description: 'as in father', fallback: ['father', 'mother', 'brother'] },
   { symbol: 's', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['s', 'ss', 'c', 'sc', 'ps', 'ce'], displaySpellings: ['s', 'ss', 'c', 'sc'], description: 'as in sun', fallback: ['sun', 'school', 'bus'] },

@@ -18,3 +18,4 @@
 dictionary_cleanup/cmudict.dict
 dictionary_cleanup/ecdict-head.csv
 Words/src/main/resources/rawfile/ecdict.csv
+*.log

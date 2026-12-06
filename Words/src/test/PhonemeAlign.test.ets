@@ -26,13 +26,20 @@ export default function phonemeAlignTest() {
     // 多字母组合拼写要能整块吃下去，而不是逐字母拆
     it('matches_multi_letter_spellings', 0, () => {
       expect(render('permission', '/pəˈmɪʃ(ə)n/')).assertEqual('p:p er:ə m:m i:ɪ ssi:ʃ o:ə n:n');
-      expect(render('antique', '/ænˈtiːk/')).assertEqual('a:æ n:n t:t [i] que:k');
+      expect(render('antique', '/ænˈtiːk/')).assertEqual('a:æ n:n t:t i:iː que:k');
       expect(render('ice', '/aɪs/')).assertEqual('i:aɪ ce:s');
     });
 
     // 元音字母组合若对不上，后面的辅音会被误标成不发音（people 的第二个 p）
     it('keeps_every_written_consonant', 0, () => {
       expect(render('people', '/ˈpiːpəl/')).assertEqual('p:p eo:iː p:p le:l');
+      // 词尾/词中单独出现的 i 就是 iː（police、machine、taxi 这类）
+      expect(render('police', '/pəˈliːs/')).assertEqual('p:p o:ə l:l i:iː ce:s');
+      // 美式卷舌 ɚ 可以由单独的 r 承载（our、teacher）
+      expect(render('our', '/aʊɚ/')).assertEqual('ou:aʊ r:ɚ');
+      // w 后面的 a 是 /ɔː/（water, war），of 的 f 是 /v/
+      expect(render('water', '/ˈwɔːtər/')).assertEqual('w:w a:ɔː t:t e:ə r:r');
+      expect(render('of', '/ʌv/')).assertEqual('o:ʌ f:v');
     });
 
     it('keeps_original_case', 0, () => {
