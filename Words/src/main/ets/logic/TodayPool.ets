@@ -255,12 +255,12 @@ export interface RealProgress {
   covered: number;
   total: number;
   percent: number;
-  // 四圈覆盖率：索引 0..3 依次为当日练过 ≥1 / ≥2 / ≥3 / ≥4 次的项数
+  // 三圈按当日练次累计：索引 0 为练过至少 1 次、1 为至少 2 次、2 为至少 3 次
   rings: number[];
 }
 
 export function emptyRealProgress(): RealProgress {
-  return { covered: 0, total: 0, percent: 0, rings: [0, 0, 0, 0] };
+  return { covered: 0, total: 0, percent: 0, rings: [0, 0, 0] };
 }
 
 // 池内一个词今天的练次：未毕业看 item_state，已毕业看毕业表
@@ -316,27 +316,26 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
     counts.push(phonemePracticeCountToday(phonemeStateOf(state, userId, symbol), day));
   }
   const total = counts.length;
-  let covered = 0;
+  let atLeastOnce = 0;
+  let atLeastTwice = 0;
+  let atLeastThree = 0;
   for (const count of counts) {
-    if (count > 0) {
-      covered += 1;
+    if (count >= 1) {
+      atLeastOnce += 1;
+    }
+    if (count >= 2) {
+      atLeastTwice += 1;
+    }
+    if (count >= 3) {
+      atLeastThree += 1;
     }
   }
-  const rings: number[] = [];
-  for (let threshold = 1; threshold <= 4; threshold++) {
-    let reached = 0;
-    for (const count of counts) {
-      if (count >= threshold) {
-        reached += 1;
-      }
-    }
-    rings.push(reached);
-  }
+  // 中间百分比：外圈（至少练 1 次）占八成、第二圈（至少练 2 次）占两成
   return {
-    covered: covered,
+    covered: atLeastOnce,
     total: total,
-    percent: total === 0 ? 0 : Math.round((covered / total) * 100),
-    rings: rings
+    percent: total === 0 ? 0 : Math.round(((atLeastOnce * 0.8 + atLeastTwice * 0.2) / total) * 100),
+    rings: [atLeastOnce, atLeastTwice, atLeastThree]
   };
 }
 

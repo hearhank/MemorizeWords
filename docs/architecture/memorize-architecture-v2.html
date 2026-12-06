@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Memorize 系统架构与关键流程</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'JetBrains Mono', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot {
+      width: 12px; height: 12px; background: #22d3ee; border-radius: 50%;
+      animation: pulse 2s infinite; flex-shrink: 0;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; }
+    .section-title {
+      color: #e2e8f0; font-size: 0.95rem; font-weight: 600;
+      margin: 1.75rem 0 0.75rem 0.25rem;
+    }
+    .section-title span { color: #64748b; font-size: 0.75rem; font-weight: 400; margin-left: 0.5rem; }
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+    svg { width: 100%; min-width: 900px; display: block; }
+    .cards {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem; margin-top: 2rem;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem;
+    }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; }
+    .card li { margin-bottom: 0.375rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+    .toolbar { display: flex; gap: 0.5rem; margin-left: auto; flex-shrink: 0; align-items: center; }
+    .toolbar-toggle {
+      background: transparent; border: none; color: #475569; cursor: pointer;
+      font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem;
+      border-radius: 0.375rem; transition: color 0.2s, background 0.2s;
+    }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30, 41, 59, 0.5); }
+    .toolbar-actions { display: none; gap: 0.5rem; }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button {
+      background: rgba(30, 41, 59, 0.8); border: 1px solid #334155; color: #94a3b8;
+      padding: 0.375rem 0.75rem; border-radius: 0.375rem; font-family: inherit;
+      font-size: 0.75rem; cursor: pointer; transition: all 0.2s; white-space: nowrap;
+    }
+    .toolbar-actions button:hover {
+      background: rgba(51, 65, 85, 0.8); color: white; border-color: #475569;
+    }
+    @media print {
+      body { background: #020617; padding: 1rem; }
+      .toolbar { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>Memorize 系统架构与关键流程</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions">
+            <button onclick="copyAsImage(this)">📋 Copy</button>
+            <button onclick="downloadPNG(this)">🖼️ PNG</button>
+            <button onclick="downloadPDF(this)">📄 PDF</button>
+          </div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">HarmonyOS ArkTS · 纯本地存储 · 单向依赖 · 学习/练习/毕业/抽查/巩固全链路</p>
+    </div>
+
+    <!-- ================= 1. Layered architecture ================= -->
+    <h2 class="section-title">1. 分层架构<span>ability → pages → store → logic → model/data</span></h2>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 760">
+        <defs>
+          <marker id="ah" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+          </marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <!-- dependency arrow -->
+        <line x1="26" y1="70" x2="26" y2="720" stroke="#64748b" stroke-width="1.5" marker-end="url(#ah)"/>
+        <text x="34" y="400" fill="#64748b" font-size="8" transform="rotate(90 34 400)">单向依赖，禁止反向</text>
+
+        <!-- UI layer -->
+        <rect x="48" y="48" width="916" height="120" rx="12" fill="rgba(8, 51, 68, 0.12)" stroke="#22d3ee" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="60" y="66" fill="#22d3ee" font-size="10" font-weight="600">UI LAYER · pages / view</text>
+        <rect x="64" y="78" width="190" height="70" rx="6" fill="#0f172a"/>
+        <rect x="64" y="78" width="190" height="70" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="159" y="100" fill="white" font-size="11" font-weight="600" text-anchor="middle">pages/Index</text>
+        <text x="159" y="116" fill="#94a3b8" font-size="9" text-anchor="middle">单入口 · 路由状态机</text>
+        <text x="159" y="131" fill="#94a3b8" font-size="8" text-anchor="middle">NavState · IndexActions</text>
+
+        <rect x="272" y="78" width="350" height="70" rx="6" fill="#0f172a"/>
+        <rect x="272" y="78" width="350" height="70" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="447" y="98" fill="white" font-size="11" font-weight="600" text-anchor="middle">Views（35）</text>
+        <text x="447" y="114" fill="#94a3b8" font-size="8" text-anchor="middle">Today · Study · Practice · Sounds · SoundPractice</text>
+        <text x="447" y="128" fill="#94a3b8" font-size="8" text-anchor="middle">Records · Report · Dictionary · Calibrate · Settings</text>
+
+        <rect x="640" y="78" width="150" height="70" rx="6" fill="#0f172a"/>
+        <rect x="640" y="78" width="150" height="70" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="715" y="100" fill="white" font-size="11" font-weight="600" text-anchor="middle">共享组件</text>
+        <text x="715" y="116" fill="#94a3b8" font-size="8" text-anchor="middle">IpaLine · WordLine</text>
+        <text x="715" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">TappableText · WordArt</text>
+
+        <rect x="808" y="78" width="140" height="70" rx="6" fill="#0f172a"/>
+        <rect x="808" y="78" width="140" height="70" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="878" y="100" fill="white" font-size="11" font-weight="600" text-anchor="middle">外部入口</text>
+        <text x="878" y="116" fill="#94a3b8" font-size="8" text-anchor="middle">桌面服务卡片</text>
+        <text x="878" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">深链 · 提醒跳转</text>
+
+        <!-- App layer -->
+        <rect x="48" y="196" width="916" height="150" rx="12" fill="rgba(6, 78, 59, 0.10)" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="60" y="214" fill="#34d399" font-size="10" font-weight="600">APPLICATION LAYER · data</text>
+        <rect x="64" y="226" width="200" height="104" rx="6" fill="#0f172a"/>
+        <rect x="64" y="226" width="200" height="104" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="164" y="248" fill="white" font-size="11" font-weight="600" text-anchor="middle">AppStore 单例门面</text>
+        <text x="164" y="266" fill="#94a3b8" font-size="8" text-anchor="middle">init · persist · 脏标记</text>
+        <text x="164" y="280" fill="#94a3b8" font-size="8" text-anchor="middle">视图查询 · 设置/用户转发</text>
+        <text x="164" y="294" fill="#94a3b8" font-size="8" text-anchor="middle">beginDay 幂等日初始化</text>
+        <text x="164" y="312" fill="#34d399" font-size="7" text-anchor="middle">StoreHost</text>
+
+        <rect x="284" y="226" width="664" height="104" rx="6" fill="#0f172a"/>
+        <rect x="284" y="226" width="664" height="104" rx="6" fill="rgba(6, 78, 59, 0.25)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="616" y="244" fill="white" font-size="10" font-weight="600" text-anchor="middle">9 个领域 Store（单域写入 + 落盘）</text>
+        <rect x="296" y="256" width="150" height="28" rx="4" fill="rgba(6, 78, 59, 0.35)" stroke="#34d399" stroke-width="1"/>
+        <text x="371" y="274" fill="#d1fae5" font-size="8" text-anchor="middle">LearningStore</text>
+        <rect x="456" y="256" width="150" height="28" rx="4" fill="rgba(6, 78, 59, 0.35)" stroke="#34d399" stroke-width="1"/>
+        <text x="531" y="274" fill="#d1fae5" font-size="8" text-anchor="middle">LibraryStore</text>
+        <rect x="616" y="256" width="150" height="28" rx="4" fill="rgba(6, 78, 59, 0.35)" stroke="#34d399" stroke-width="1"/>
+        <text x="691" y="274" fill="#d1fae5" font-size="8" text-anchor="middle">DictionaryStore</text>
+        <rect x="776" y="256" width="160" height="28" rx="4" fill="rgba(6, 78, 59, 0.35)" stroke="#34d399" stroke-width="1"/>
+        <text x="856" y="274" fill="#d1fae5" font-size="8" text-anchor="middle">BackupStore</text>
+        <text x="616" y="303" fill="#94a3b8" font-size="8" text-anchor="middle">UserStore · MessageStore · CardStore · PersistenceStore</text>
+        <text x="616" y="318" fill="#34d399" font-size="7" text-anchor="middle">学习/练习状态机 · 快照恢复 · 计分结算 · 巩固链落地</text>
+
+        <!-- Logic layer -->
+        <rect x="48" y="374" width="916" height="176" rx="12" fill="rgba(120, 53, 15, 0.08)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="60" y="392" fill="#fbbf24" font-size="10" font-weight="600">DOMAIN LOGIC · logic/（36 个纯函数模块，只依赖 model 与纯数据表）</text>
+
+        <rect x="64" y="404" width="212" height="128" rx="6" fill="#0f172a"/>
+        <rect x="64" y="404" width="212" height="128" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="170" y="424" fill="white" font-size="10" font-weight="600" text-anchor="middle">轮次与排程</text>
+        <text x="170" y="443" fill="#94a3b8" font-size="8" text-anchor="middle">RoundPlanner · Scheduler</text>
+        <text x="170" y="458" fill="#94a3b8" font-size="8" text-anchor="middle">QuizQueue · SessionResume</text>
+        <text x="170" y="477" fill="#fbbf24" font-size="7" text-anchor="middle">ensureDailyPool</text>
+        <text x="170" y="491" fill="#fbbf24" font-size="7" text-anchor="middle">buildRoundPlan</text>
+        <text x="170" y="505" fill="#fbbf24" font-size="7" text-anchor="middle">requeueAfterWrong</text>
+
+        <rect x="292" y="404" width="212" height="128" rx="6" fill="#0f172a"/>
+        <rect x="292" y="404" width="212" height="128" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="398" y="424" fill="white" font-size="10" font-weight="600" text-anchor="middle">评分与毕业</text>
+        <text x="398" y="443" fill="#94a3b8" font-size="8" text-anchor="middle">Score · Graduation</text>
+        <text x="398" y="458" fill="#94a3b8" font-size="8" text-anchor="middle">TodayPool · Consolidation</text>
+        <text x="398" y="477" fill="#fbbf24" font-size="7" text-anchor="middle">nextGraduationScore</text>
+        <text x="398" y="491" fill="#fbbf24" font-size="7" text-anchor="middle">settleAndGraduate</text>
+        <text x="398" y="505" fill="#fbbf24" font-size="7" text-anchor="middle">realProgressOf</text>
+
+        <rect x="520" y="404" width="212" height="128" rx="6" fill="#0f172a"/>
+        <rect x="520" y="404" width="212" height="128" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="626" y="424" fill="white" font-size="10" font-weight="600" text-anchor="middle">音标与词典</text>
+        <text x="626" y="443" fill="#94a3b8" font-size="8" text-anchor="middle">PhonemePlan/Index/Split/Align</text>
+        <text x="626" y="458" fill="#94a3b8" font-size="8" text-anchor="middle">Dictionary* · WordForms · SpecQueue</text>
+        <text x="626" y="477" fill="#fbbf24" font-size="7" text-anchor="middle">wordsForSymbol</text>
+        <text x="626" y="491" fill="#fbbf24" font-size="7" text-anchor="middle">phonemesForWord</text>
+        <text x="626" y="505" fill="#fbbf24" font-size="7" text-anchor="middle">parseYoudaoJson</text>
+
+        <rect x="748" y="404" width="200" height="128" rx="6" fill="#0f172a"/>
+        <rect x="748" y="404" width="200" height="128" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="848" y="424" fill="white" font-size="10" font-weight="600" text-anchor="middle">会话与统计</text>
+        <text x="848" y="443" fill="#94a3b8" font-size="8" text-anchor="middle">NavState · Routes · CardStack</text>
+        <text x="848" y="458" fill="#94a3b8" font-size="8" text-anchor="middle">Records · CardData · Pins</text>
+        <text x="848" y="477" fill="#fbbf24" font-size="7" text-anchor="middle">resolveBack</text>
+        <text x="848" y="491" fill="#fbbf24" font-size="7" text-anchor="middle">buildCardSnapshotFor</text>
+        <text x="848" y="505" fill="#fbbf24" font-size="7" text-anchor="middle">normalizeState</text>
+
+        <!-- Data layer -->
+        <rect x="48" y="572" width="916" height="120" rx="12" fill="rgba(76, 29, 149, 0.10)" stroke="#a78bfa" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="60" y="590" fill="#a78bfa" font-size="10" font-weight="600">DATA LAYER · model / data / resources</text>
+
+        <rect x="64" y="602" width="212" height="76" rx="6" fill="#0f172a"/>
+        <rect x="64" y="602" width="212" height="76" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="170" y="622" fill="white" font-size="10" font-weight="600" text-anchor="middle">SQLite · 19 张表</text>
+        <text x="170" y="640" fill="#94a3b8" font-size="8" text-anchor="middle">user_word · item_state · type_score</text>
+        <text x="170" y="654" fill="#94a3b8" font-size="8" text-anchor="middle">graduated_word · phoneme_state</text>
+        <text x="170" y="668" fill="#94a3b8" font-size="8" text-anchor="middle">day_score · day · app_meta</text>
+
+        <rect x="292" y="602" width="212" height="76" rx="6" fill="#0f172a"/>
+        <rect x="292" y="602" width="212" height="76" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="398" y="622" fill="white" font-size="10" font-weight="600" text-anchor="middle">持久化策略</text>
+        <text x="398" y="640" fill="#94a3b8" font-size="8" text-anchor="middle">400ms 合并写入 · 行级 diff</text>
+        <text x="398" y="654" fill="#94a3b8" font-size="8" text-anchor="middle">事务批量提交 · 失败回滚</text>
+        <text x="398" y="668" fill="#94a3b8" font-size="8" text-anchor="middle">降级：整份 memorize-state.json</text>
+
+        <rect x="520" y="602" width="212" height="76" rx="6" fill="#0f172a"/>
+        <rect x="520" y="602" width="212" height="76" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="626" y="622" fill="white" font-size="10" font-weight="600" text-anchor="middle">三个快照</text>
+        <text x="626" y="640" fill="#94a3b8" font-size="8" text-anchor="middle">sessionSnapshot · quizSnapshot</text>
+        <text x="626" y="654" fill="#94a3b8" font-size="8" text-anchor="middle">practiceSnapshot</text>
+        <text x="626" y="668" fill="#94a3b8" font-size="8" text-anchor="middle">30 分钟内恢复内容，不恢复进度</text>
+
+        <rect x="748" y="602" width="200" height="76" rx="6" fill="#0f172a"/>
+        <rect x="748" y="602" width="200" height="76" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="848" y="622" fill="white" font-size="10" font-weight="600" text-anchor="middle">随包资产</text>
+        <text x="848" y="640" fill="#94a3b8" font-size="8" text-anchor="middle">pep_dictionary 7892 条</text>
+        <text x="848" y="654" fill="#94a3b8" font-size="8" text-anchor="middle">library_01..09 · phoneme_index</text>
+        <text x="848" y="668" fill="#94a3b8" font-size="8" text-anchor="middle">audio · words mp3 · wordart</text>
+
+        <!-- external services -->
+        <rect x="48" y="704" width="916" height="40" rx="8" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,4"/>
+        <text x="60" y="729" fill="#94a3b8" font-size="9" font-weight="600">系统能力</text>
+        <text x="150" y="729" fill="#94a3b8" font-size="8">TTS 朗读 · 在线发音 · reminderAgentManager 每日提醒 · 桌面服务卡片快照 · 有道词典 JSON 查词 · CSV/JSON 备份</text>
+
+        <!-- arrows -->
+        <line x1="159" y1="150" x2="159" y2="224" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#ah)"/>
+        <line x1="164" y1="332" x2="164" y2="402" stroke="#34d399" stroke-width="1.5" marker-end="url(#ah)"/>
+        <line x1="170" y1="534" x2="170" y2="600" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#ah)"/>
+        <text x="178" y="572" fill="#64748b" font-size="8">state 读写 / 落盘</text>
+
+        <text x="760" y="742" fill="#475569" font-size="7" text-anchor="end">logic 不 import data/store，保持纯函数可测</text>
+      </svg>
+    </div>
+
+    <!-- ================= 2. Round workflow ================= -->
+    <h2 class="section-title">2. 一轮学习主流程<span>建池 → 抽卡 → 学习 → 回想 → 练习 → 结算 → 巩固</span></h2>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 660">
+        <defs>
+          <marker id="ah2" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+          </marker>
+          <marker id="ah2r" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb7185" />
+          </marker>
+          <pattern id="grid2" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid2)" />
+
+        <!-- row 1 -->
+        <rect x="40" y="52" width="200" height="66" rx="6" fill="#0f172a"/>
+        <rect x="40" y="52" width="200" height="66" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="140" y="74" fill="white" font-size="11" font-weight="600" text-anchor="middle">beginDay（幂等）</text>
+        <text x="140" y="92" fill="#94a3b8" font-size="8" text-anchor="middle">结算昨日音标天数</text>
+        <text x="140" y="106" fill="#94a3b8" font-size="8" text-anchor="middle">定当天音标集合 · 建池</text>
+
+        <rect x="280" y="52" width="200" height="66" rx="6" fill="#0f172a"/>
+        <rect x="280" y="52" width="200" height="66" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="380" y="74" fill="white" font-size="11" font-weight="600" text-anchor="middle">ensureDailyPool</text>
+        <text x="380" y="92" fill="#94a3b8" font-size="8" text-anchor="middle">词 + 音标共用容量</text>
+        <text x="380" y="106" fill="#94a3b8" font-size="8" text-anchor="middle">默认 12 × 10 = 120</text>
+
+        <rect x="520" y="52" width="220" height="66" rx="6" fill="#0f172a"/>
+        <rect x="520" y="52" width="220" height="66" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="630" y="74" fill="white" font-size="11" font-weight="600" text-anchor="middle">buildRoundPlan</text>
+        <text x="630" y="92" fill="#94a3b8" font-size="8" text-anchor="middle">补考 → 新词(仅第1轮) → 抽查</text>
+        <text x="630" y="106" fill="#94a3b8" font-size="8" text-anchor="middle">→ 即将毕业 → 负分 → 练次升序</text>
+
+        <rect x="780" y="52" width="180" height="66" rx="6" fill="#0f172a"/>
+        <rect x="780" y="52" width="180" height="66" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="870" y="74" fill="white" font-size="11" font-weight="600" text-anchor="middle">学习卡</text>
+        <text x="870" y="92" fill="#94a3b8" font-size="8" text-anchor="middle">Good 推进记忆曲线</text>
+        <text x="870" y="106" fill="#94a3b8" font-size="8" text-anchor="middle">朗读中禁用切换</text>
+
+        <line x1="240" y1="85" x2="278" y2="85" stroke="#34d399" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <line x1="480" y1="85" x2="518" y2="85" stroke="#34d399" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <line x1="740" y1="85" x2="778" y2="85" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#ah2)"/>
+
+        <!-- row 2 -->
+        <rect x="60" y="200" width="190" height="66" rx="6" fill="#0f172a"/>
+        <rect x="60" y="200" width="190" height="66" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="155" y="222" fill="white" font-size="11" font-weight="600" text-anchor="middle">闭眼回想倒计时</text>
+        <text x="155" y="240" fill="#94a3b8" font-size="8" text-anchor="middle">默认 30s，可按用户设置</text>
+        <text x="155" y="254" fill="#94a3b8" font-size="8" text-anchor="middle">设为 0 直接进入练习</text>
+
+        <rect x="300" y="200" width="230" height="66" rx="6" fill="#0f172a"/>
+        <rect x="300" y="200" width="230" height="66" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="415" y="222" fill="white" font-size="11" font-weight="600" text-anchor="middle">练习作答</text>
+        <text x="415" y="240" fill="#94a3b8" font-size="8" text-anchor="middle">题型随机 · 仅首答写入曲线</text>
+        <text x="415" y="254" fill="#94a3b8" font-size="8" text-anchor="middle">作答前选项不显示音标</text>
+
+        <rect x="580" y="200" width="190" height="66" rx="6" fill="#0f172a"/>
+        <rect x="580" y="200" width="190" height="66" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="675" y="222" fill="white" font-size="11" font-weight="600" text-anchor="middle">末题结算</text>
+        <text x="675" y="240" fill="#94a3b8" font-size="8" text-anchor="middle">轮次 +1 · 写 DayState</text>
+        <text x="675" y="254" fill="#94a3b8" font-size="8" text-anchor="middle">清理练习/待练快照</text>
+
+        <rect x="820" y="200" width="150" height="66" rx="6" fill="#0f172a"/>
+        <rect x="820" y="200" width="150" height="66" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="895" y="222" fill="white" font-size="11" font-weight="600" text-anchor="middle">毕业判定</text>
+        <text x="895" y="240" fill="#94a3b8" font-size="8" text-anchor="middle">分数满 100 即毕业</text>
+        <text x="895" y="254" fill="#94a3b8" font-size="8" text-anchor="middle">不再检查跨自然日</text>
+
+        <line x1="870" y1="118" x2="870" y2="150" stroke="#22d3ee" stroke-width="1.5"/>
+        <line x1="870" y1="150" x2="160" y2="150" stroke="#22d3ee" stroke-width="1.5"/>
+        <line x1="160" y1="150" x2="155" y2="198" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <line x1="250" y1="233" x2="298" y2="233" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <line x1="530" y1="233" x2="578" y2="233" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#ah2)"/>
+        <line x1="770" y1="233" x2="818" y2="233" stroke="#34d399" stroke-width="1.5" marker-end="url(#ah2)"/>
+
+        <!-- wrong answer branch -->
+        <rect x="300" y="330" width="230" height="70" rx="6" fill="#0f172a"/>
+        <rect x="300" y="330" width="230" height="70" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="415" y="352" fill="white" font-size="10" font-weight="600" text-anchor="middle">答错 → 弹出学习卡复习</text>
+        <text x="415" y="370" fill="#94a3b8" font-size="8" text-anchor="middle">首次 + 当轮最多再练 2 次</text>
+        <text x="415" y="384" fill="#94a3b8" font-size="8" text-anchor="middle">重试沿用原题型 · 重新洗牌选项</text>
+        <text x="415" y="396" fill="#fb7185" font-size="7" text-anchor="middle">答错扣分 → 负分进入薄弱项</text>
+
+        <rect x="560" y="330" width="200" height="70" rx="6" fill="#0f172a"/>
+        <rect x="560" y="330" width="200" height="70" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="660" y="352" fill="white" font-size="10" font-weight="600" text-anchor="middle">错题插回剩余队列</text>
+        <text x="660" y="370" fill="#94a3b8" font-size="8" text-anchor="middle">移除已答记录，避免题号错位</text>
+        <text x="660" y="384" fill="#94a3b8" font-size="8" text-anchor="middle">不影响本轮已学词范围</text>
+
+        <line x1="415" y1="266" x2="415" y2="328" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ah2r)"/>
+        <line x1="530" y1="365" x2="558" y2="365" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ah2r)"/>
+        <path d="M 660 330 L 660 300 L 520 300 L 520 266" fill="none" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ah2r)"/>
+
+        <!-- consolidation -->
+        <rect x="60" y="470" width="300" height="80" rx="6" fill="#0f172a"/>
+        <rect x="60" y="470" width="300" height="80" rx="6" fill="rgba(251, 146, 60, 0.3)" stroke="#fb923c" stroke-width="1.5"/>
+        <text x="210" y="492" fill="white" font-size="10" font-weight="600" text-anchor="middle">短时巩固链（每一轮结束都会创建）</text>
+        <text x="210" y="510" fill="#94a3b8" font-size="8" text-anchor="middle">轮结束 +5 分钟首次提示：直接出练习卡</text>
+        <text x="210" y="524" fill="#94a3b8" font-size="8" text-anchor="middle">首次巩固完成后 +30 分钟发第二次提示</text>
+        <text x="210" y="538" fill="#fb923c" font-size="7" text-anchor="middle">不计轮次上限，计入总轮次与总卡数</text>
+
+        <rect x="400" y="470" width="280" height="80" rx="6" fill="#0f172a"/>
+        <rect x="400" y="470" width="280" height="80" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="540" y="492" fill="white" font-size="10" font-weight="600" text-anchor="middle">中途退出（30 分钟内）</text>
+        <text x="540" y="510" fill="#94a3b8" font-size="8" text-anchor="middle">只恢复本轮卡片/题目内容</text>
+        <text x="540" y="524" fill="#94a3b8" font-size="8" text-anchor="middle">进度从第 1 卡/第 1 题重新开始</text>
+        <text x="540" y="538" fill="#94a3b8" font-size="7" text-anchor="middle">已评分不回滚记忆曲线</text>
+
+        <rect x="720" y="470" width="240" height="80" rx="6" fill="#0f172a"/>
+        <rect x="720" y="470" width="240" height="80" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="840" y="492" fill="white" font-size="10" font-weight="600" text-anchor="middle">落盘与推送</text>
+        <text x="840" y="510" fill="#94a3b8" font-size="8" text-anchor="middle">400ms 合并写入 · 退后台强制落盘</text>
+        <text x="840" y="524" fill="#94a3b8" font-size="8" text-anchor="middle">刷新桌面卡片快照 · 重排提醒</text>
+        <text x="840" y="538" fill="#a78bfa" font-size="7" text-anchor="middle">答题过程中不推送卡片</text>
+
+        <line x1="675" y1="266" x2="675" y2="300" stroke="#34d399" stroke-width="1.5"/>
+        <line x1="675" y1="300" x2="210" y2="300" stroke="#34d399" stroke-width="1.5"/>
+        <line x1="210" y1="300" x2="210" y2="468" stroke="#34d399" stroke-width="1.5" marker-end="url(#ah2)"/>
+
+        <text x="40" y="600" fill="#64748b" font-size="8">说明：每轮固定「学习 → 练习 → 小结」，只有到达练习总结页才计入已完成轮次；新卡仅在每日第 1 轮投放。</text>
+        <text x="40" y="620" fill="#64748b" font-size="8">练习队列只使用本轮刚学过的词与音标，题型可随机变化，不混入其他轮次内容。</text>
+        <text x="40" y="640" fill="#64748b" font-size="8">补考只来自毕业抽查答错：下一轮优先重考原题型；当前未实现单轮最多 2 题补考的截断，受卡位与当日抽查额度约束。</text>
+      </svg>
+    </div>
+
+    <!-- ================= 3. Word lifecycle ================= -->
+    <h2 class="section-title">3. 词生命周期<span>新词 → 未毕业 → 毕业 → 抽查 / 补考 → 降级</span></h2>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 560">
+        <defs>
+          <marker id="ah3" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+          </marker>
+          <marker id="ah3r" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb7185" />
+          </marker>
+          <marker id="ah3g" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#34d399" />
+          </marker>
+          <pattern id="grid3" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid3)" />
+
+        <rect x="40" y="70" width="160" height="70" rx="6" fill="#0f172a"/>
+        <rect x="40" y="70" width="160" height="70" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="120" y="94" fill="white" font-size="11" font-weight="600" text-anchor="middle">新词</text>
+        <text x="120" y="112" fill="#94a3b8" font-size="8" text-anchor="middle">未引入</text>
+        <text x="120" y="126" fill="#94a3b8" font-size="8" text-anchor="middle">计入「待学习」</text>
+
+        <rect x="250" y="70" width="170" height="70" rx="6" fill="#0f172a"/>
+        <rect x="250" y="70" width="170" height="70" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="335" y="94" fill="white" font-size="11" font-weight="600" text-anchor="middle">未毕业</text>
+        <text x="335" y="112" fill="#94a3b8" font-size="8" text-anchor="middle">分数 −100..100</text>
+        <text x="335" y="126" fill="#94a3b8" font-size="8" text-anchor="middle">按题型累计 / 扣分</text>
+
+        <rect x="470" y="70" width="170" height="70" rx="6" fill="#0f172a"/>
+        <rect x="470" y="70" width="170" height="70" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="555" y="94" fill="white" font-size="11" font-weight="600" text-anchor="middle">毕业</text>
+        <text x="555" y="112" fill="#94a3b8" font-size="8" text-anchor="middle">≥100 分</text>
+        <text x="555" y="126" fill="#94a3b8" font-size="8" text-anchor="middle">启用题型只决定素材</text>
+
+        <rect x="700" y="70" width="190" height="70" rx="6" fill="#0f172a"/>
+        <rect x="700" y="70" width="190" height="70" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="795" y="94" fill="white" font-size="11" font-weight="600" text-anchor="middle">毕业抽查</text>
+        <text x="795" y="112" fill="#94a3b8" font-size="8" text-anchor="middle">满 7 天进候选池</text>
+        <text x="795" y="126" fill="#94a3b8" font-size="8" text-anchor="middle">每轮 0~2 · 比例 5–60%</text>
+
+        <line x1="200" y1="105" x2="248" y2="105" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#ah3)"/>
+        <line x1="420" y1="105" x2="468" y2="105" stroke="#34d399" stroke-width="1.5" marker-end="url(#ah3)"/>
+        <line x1="640" y1="105" x2="698" y2="105" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#ah3)"/>
+
+        <!-- recheck pass -->
+        <rect x="700" y="210" width="190" height="62" rx="6" fill="#0f172a"/>
+        <rect x="700" y="210" width="190" height="62" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="795" y="232" fill="white" font-size="10" font-weight="600" text-anchor="middle">保持毕业 · 进入冷却</text>
+        <text x="795" y="250" fill="#94a3b8" font-size="8" text-anchor="middle">固定 7 天冷却</text>
+        <text x="795" y="264" fill="#94a3b8" font-size="8" text-anchor="middle">按抽查次数升序排队</text>
+
+        <rect x="460" y="210" width="190" height="62" rx="6" fill="#0f172a"/>
+        <rect x="460" y="210" width="190" height="62" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="555" y="232" fill="white" font-size="10" font-weight="600" text-anchor="middle">抽查答错 → 补考</text>
+        <text x="555" y="250" fill="#94a3b8" font-size="8" text-anchor="middle">pendingRecheck 标记</text>
+        <text x="555" y="264" fill="#94a3b8" font-size="8" text-anchor="middle">下一轮优先 · 题型冻结</text>
+
+        <line x1="795" y1="140" x2="795" y2="208" stroke="#34d399" stroke-width="1.5" marker-end="url(#ah3g)"/>
+        <line x1="700" y1="241" x2="652" y2="241" stroke="#fb7185" stroke-width="1.5" marker-end="url(#ah3r)"/>
+
+        <!-- recheck fail -->
+        <rect x="250" y="210" width="170" height="62" rx="6" fill="#0f172a"/>
+        <rect x="250" y="210" width="170" height="62" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="335" y="232" fill="white" font-size="10" font-weight="600" text-anchor="middle">补考再错 → 清零</text>
+        <text x="335" y="250" fill="#94a3b8" font-size="8" text-anchor="middle">重新走学习流程</text>
+        <text x="335" y="264" fill="#94a3b8" font-size="8" text-anchor="middle">不占新词名额</text>
+
+        <line x1="460" y1="241" x2="422" y2="241" stroke="#fb7185" stroke-width="1.5" marker-end="url(#ah3r)"/>
+        <line x1="335" y1="210" x2="335" y2="142" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ah3r)"/>
+
+        <!-- degrade -->
+        <rect x="40" y="340" width="300" height="76" rx="6" fill="#0f172a"/>
+        <rect x="40" y="340" width="300" height="76" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="190" y="362" fill="white" font-size="10" font-weight="600" text-anchor="middle">降级（−100 分）</text>
+        <text x="190" y="380" fill="#94a3b8" font-size="8" text-anchor="middle">分数归零 + graduateCount − 1</text>
+        <text x="190" y="394" fill="#94a3b8" font-size="8" text-anchor="middle">计数归零后退回旧词，重新学</text>
+
+        <rect x="380" y="340" width="300" height="76" rx="6" fill="#0f172a"/>
+        <rect x="380" y="340" width="300" height="76" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="530" y="362" fill="white" font-size="10" font-weight="600" text-anchor="middle">断档</text>
+        <text x="530" y="380" fill="#94a3b8" font-size="8" text-anchor="middle">连续 5 天未练成功</text>
+        <text x="530" y="394" fill="#94a3b8" font-size="8" text-anchor="middle">或学习起点起 15 天未毕业 → 归零重学</text>
+
+        <rect x="720" y="340" width="240" height="76" rx="6" fill="#0f172a"/>
+        <rect x="720" y="340" width="240" height="76" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="840" y="362" fill="white" font-size="10" font-weight="600" text-anchor="middle">持久化</text>
+        <text x="840" y="380" fill="#94a3b8" font-size="8" text-anchor="middle">graduated_word 独立表</text>
+        <text x="840" y="394" fill="#94a3b8" font-size="8" text-anchor="middle">check_count · last_check_at · fail_count</text>
+
+        <path d="M 250 340 L 250 310 L 335 310 L 335 274" fill="none" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#ah3r)"/>
+        <text x="258" y="304" fill="#94a3b8" font-size="8">分数跌到 −100</text>
+        <path d="M 530 340 L 530 310 L 335 310" fill="none" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,4"/>
+
+        <!-- legend -->
+        <text x="40" y="470" fill="white" font-size="10" font-weight="600">Legend</text>
+        <rect x="120" y="461" width="16" height="10" rx="2" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1"/>
+        <text x="142" y="470" fill="#94a3b8" font-size="8">未毕业</text>
+        <rect x="210" y="461" width="16" height="10" rx="2" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
+        <text x="232" y="470" fill="#94a3b8" font-size="8">毕业</text>
+        <rect x="290" y="461" width="16" height="10" rx="2" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1"/>
+        <text x="312" y="470" fill="#94a3b8" font-size="8">抽查</text>
+        <rect x="370" y="461" width="16" height="10" rx="2" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1"/>
+        <text x="392" y="470" fill="#94a3b8" font-size="8">失败 / 降级 / 断档</text>
+        <line x1="500" y1="466" x2="522" y2="466" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="528" y="470" fill="#94a3b8" font-size="8">回到上游状态</text>
+
+        <text x="40" y="512" fill="#64748b" font-size="8">毕业门槛：毕业分 ≥ 100，不再检查跨自然日或题型通过数；启用题型只决定出题素材与进度展示。</text>
+        <text x="40" y="532" fill="#64748b" font-size="8">抽查排序：毕业等级 graduateCount 升序 → 抽查次数 → 毕业时间 → 上次抽查时间；每轮 0~2，受每日额度约束。</text>
+      </svg>
+    </div>
+
+    <!-- Info Cards -->
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>分层与边界</h3>
+        </div>
+        <ul>
+          <li>• ability → pages → data(store) → logic → model</li>
+          <li>• logic 只依赖 model 与纯数据表，可单测</li>
+          <li>• 视图只读 state + 调 AppStore API</li>
+          <li>• logic 36 / view 35 / store 9</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>持久化与恢复</h3>
+        </div>
+        <ul>
+          <li>• SQLite 19 表，行级 diff + 事务批量提交</li>
+          <li>• 400ms 合并写入，退后台强制落盘</li>
+          <li>• 失败降级为整份 JSON，下次启动兜底重写</li>
+          <li>• 三个快照：会话 / 练习 / 待练</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot amber"></div>
+          <h3>关键口径</h3>
+        </div>
+        <ul>
+          <li>• 抽卡优先级：补考 → 新词 → 抽查 → 将毕业 → 负分</li>
+          <li>• 首页圆环：≥1/≥2/≥3 次，中心 = 外圈 80% + 第二圈 20%</li>
+          <li>• 音标：分号多读音取第一份，点击 1/2 切换</li>
+          <li>• 每词每日最多 3 次，尾局放宽到 5 次；毕业只看分数满 100</li>
+          <li>• 抽查按毕业等级排序，每轮 0~2</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="footer">
+      Memorize · HarmonyOS ArkTS · 更新于 2026-12-06 · 图谱 9103 nodes / 37236 edges
+    </p>
+  </div>
+
+  <script>
+    async function copyAsImage(btn) {
+      const orig = btn.textContent;
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.textContent = '✓ Copied!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPNG(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const link = document.createElement('a');
+        link.download = 'memorize-architecture.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPDF(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('memorize-architecture.pdf');
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+  </script>
+</body>
+</html>

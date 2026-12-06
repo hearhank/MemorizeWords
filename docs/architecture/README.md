@@ -1,18 +1,18 @@
 # 架构与流程可视化
 
-每张图都是 archify 的 JSON 规格 + 自包含 HTML。改图只改 JSON，然后重新交付：
+架构图由 `architecture-diagram` 技能生成，单个自包含 HTML，内联 SVG，无外部图片依赖。
 
-```bash
-node "C:/Users/Hank/.agents/skills/archify/bin/archify.mjs" deliver <type> <json> <html> --quality showcase --json
-```
+| 文件 | 回答什么问题 |
+|---|---|
+| `memorize-architecture-v2.html` | 系统分几层、谁依赖谁、数据落到哪，以及一轮学习主流程、词生命周期 |
 
-| 文件 | 回答什么问题 | 类型 |
-|---|---|---|
-| `memorize-architecture.html` | 系统分几层、谁依赖谁、数据落到哪 | architecture |
-| `memorize-feature-map.html` | 有哪些功能，它们怎么串起来 | architecture |
-| `memorize-round-flow.html` | 点「开始一轮」后发生了什么，词从哪来，错了怎么办，怎么加强记忆 | workflow |
-| `memorize-word-lifecycle.html` | 一个词怎么从生词走到毕业，毕业后抽查、出错、降级怎么走 | lifecycle |
-| `memorize-settings-map.html` | 有哪些配置项，各自影响什么 | architecture |
+图内包含三部分：
+
+1. **分层架构**：UI → AppStore/域 Store → logic → model/data，含系统能力边界。
+2. **一轮学习主流程**：建池、抽卡优先级、学习、闭眼回想、练习与答错复习、结算、短时巩固、退出恢复；毕业只看分数满 100，不检查跨自然日。
+3. **词生命周期**：新词、未毕业、毕业、抽查（按毕业等级排序，每轮 0~2）、补考、降级、断档。
+
+改图直接编辑 `memorize-architecture-v2.html` 中的 SVG 与卡片文案，不需要额外的 JSON 规格。
 
 ## 代码事实来源
 
@@ -27,13 +27,13 @@ node "C:/Users/Hank/.agents/skills/archify/bin/archify.mjs" deliver <type> <json
 | 巩固时机与范围 | `logic/Consolidation.ets`（提示不过期，只保留跨日作废） |
 | 配置项字段与范围 | `model/Models.ets` `Settings` / `UserProfile`，`logic/Scheduler.ets` `dailySettings` |
 | 进度条、四档分布与「将毕业」 | `logic/TodayPool.ets` `wordProgress` / `progressBucketIndex` / `pendingProgressSpread` |
+| 首页真实进度圆环与中心百分比 | `logic/TodayPool.ets` `realProgressOf`（三圈累计 + 外圈 80%/第二圈 20%） |
+| 音标口音与多读音 | `model/Models.ets` `ipaAccentOf` / `ipaFor` / `ipaReadings`，`view/IpaLine.ets` |
 | 薄弱项判定 | `logic/TodayPool.ets` `isWeak` |
 | 路由与返回键策略 | `logic/NavState.ets` `resolveBack` / `resolveMainBack` |
 
 ## 校验状态
 
-2026-11-30 更新：`memorize-architecture` / `memorize-feature-map` / `memorize-word-lifecycle` / `memorize-settings-map` 四张图重新 `deliver`，全部 9/9 artifact checks、0 error、0 warning。`memorize-round-flow` 本轮未改动（取词与计分链路无变化）。
+2026-12-06 重新绘制 `memorize-architecture-v2.html` 并通过浏览器实测：三张 SVG 完整渲染、模块框无重叠、文字无溢出、图例与导出工具栏正常。
 
-> 注：图中模块数与词库规模为 2026-11-30 快照，仅示意。当前代码为 logic 35 / view 32 / store 9、19 张表、7892 条词库；以 `implementation-reference.md` 与代码为准。
-
-桌面截图证据缺失：`visual-check` 需要本机 Chrome/Chromium，当前环境不可用（exit 2，receipt 记为 skipped）。容器宽度与可读性未做像素级实测。
+> 注：图中模块数为当前代码快照（logic 36 / view 35 / store 9、19 张表、7892 条词库），绘图时点以 `implementation-reference.md` 与代码为准。

@@ -13,8 +13,8 @@ const NOTICE_POLL_MS: number = 30000;
 const METRIC_TODO: string = 'todo';
 const METRIC_REVIEW: string = 'review';
 const METRIC_WEAK: string = 'weak';
-// 首页真实进度四圈：由外到内为当日练过 ≥1 / ≥2 / ≥3 / ≥4 次
-const RING_COLORS: string[] = ['#4F7CFF', '#7A5CFF', '#19B5A5', '#F2994A'];
+// 首页真实进度三圈：由外到内为当日练过至少 1 次 / 2 次 / 3 次
+const RING_COLORS: string[] = ['#4F7CFF', '#7A5CFF', '#19B5A5'];
 
 @Component
 export struct TodayView {

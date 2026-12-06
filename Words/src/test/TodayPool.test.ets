@@ -283,30 +283,30 @@ export default function todayPoolTest() {
       // 昨天练过不算今天
       countDailyPractice(third, dayKeyOf(DAY_START - DAY_MS), 1);
       expect(realProgressOf(state, USER, day).covered).assertEqual(0);
-      // 今天练一个 → 25%
+      // 中心百分比 = 外圈 80% + 第二圈 20%：练 1 次的一项占 4 项的 25%，折算后 20%
       countDailyPractice(first, day, 1);
-      expect(realProgressOf(state, USER, day).percent).assertEqual(25);
-      // 同一个词再练一轮也不多算
+      expect(realProgressOf(state, USER, day).percent).assertEqual(20);
+      // 同一个词再练一轮仍在外圈，同时计入第二圈
       countDailyPractice(first, day, 2);
       expect(realProgressOf(state, USER, day).covered).assertEqual(1);
+      expect(realProgressOf(state, USER, day).percent).assertEqual(25);
       // 记录页/巩固这类不计轮次的练习也只写每日练次，照样计入
       countDailyPractice(second, day, -7);
-      expect(realProgressOf(state, USER, day).percent).assertEqual(50);
+      expect(realProgressOf(state, USER, day).percent).assertEqual(45);
       // 音标练过（当天练次 ≥1）算一项
       const sound = phonemeState('aɪ', 2);
       sound.dayPracticeDay = day;
       sound.dayPracticeCount = 1;
       state.phonemeStates.push(sound);
-      expect(realProgressOf(state, USER, day).percent).assertEqual(75);
-      // 第三个词也练完 → 100%
+      expect(realProgressOf(state, USER, day).percent).assertEqual(65);
+      // 第三个词练 1 次后：四项至少练 1 次、一项至少练 2 次
       countDailyPractice(third, day, 1);
-      expect(realProgressOf(state, USER, day).percent).assertEqual(100);
-      // 四圈：first 练了 2 次，其余各 1 次
+      expect(realProgressOf(state, USER, day).percent).assertEqual(85);
+      // 三圈按累计口径：至少 1 次 4 项、至少 2 次 1 项、至少 3 次 0 项
       const rings = realProgressOf(state, USER, day).rings;
       expect(rings[0]).assertEqual(4);
       expect(rings[1]).assertEqual(1);
       expect(rings[2]).assertEqual(0);
-      expect(rings[3]).assertEqual(0);
       // 空池子不能除零
       const empty = realProgressOf(createEmptyState(), USER, day);
       expect(empty.total).assertEqual(0);

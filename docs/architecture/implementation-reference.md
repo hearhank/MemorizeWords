@@ -19,7 +19,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 ## 2. 模块职责
 
-### 2.1 `logic/`（35 个文件，按职责分组）
+### 2.1 `logic/`（36 个文件，按职责分组）
 
 | 主题 | 文件 | 关键导出 |
 |---|---|---|
@@ -47,12 +47,14 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `store/DictionaryStore` | 随包词典合并、词条增删改、CSV 导入导出 |
 | `store/BackupStore` / `UserStore` / `MessageStore` / `CardStore` / `PersistenceStore` | 备份、用户、消息与通知、桌面卡片、落盘 |
 | `AppDatabase` / `RowShape` / `TableDdl` / `DirtyFlags` / `StateFiles` | 19 张表的 DDL、行映射、脏域、JSON 降级存档 |
-| `PhonemeData` | 48 音标定义（符号/美式写法/例词/配色/音频映射）+ IPA 分词；分组按 julebu 48 表排 10 组，卷舌 ɚ 归入短元音（ADR 0013） |
+| `PhonemeData` | 48 音标定义（符号/美式写法/例词/配色/音频映射）+ IPA 分词；分组按 julebu 48 表排 10 组，卷舌 ɚ 归入短元音（ADR 0013）；分词前按分号截断多读音，避免 `;` 被当成未识别字符 |
 | `DictRow` / `SeedData` / `WordAudioFiles` / `MessageCenter` | 词典行签名、兜底词库、单词录音清单、消息纯函数 |
 
-### 2.3 `view/`（32 个）
+### 2.3 `view/`（35 个）
 
-只读 `store.state` + 调 `AppStore` API。主要入口：`TodayView`（首页三档/四档/轮次）、`StudyView`（学习卡）、`PracticeView`（练习卡）、`RecordsView`（学习列表/收藏）、`ReportView`（学习报告）、`DictionaryView`（词条规范）、`SettingsView`（设置全集）、`SoundsView`/`SoundPracticeView`（音标）。
+只读 `store.state` + 调 `AppStore` API。主要入口：`TodayView`（首页三档/四档/真实进度圆环/轮次）、`StudyView`（学习卡）、`PracticeView`（练习卡）、`RecordsView`（学习列表/收藏）、`ReportView`（学习报告）、`DictionaryView`（词条规范）、`CalibrateView`（词典校准流水线，内测功能）、`SettingsView`（设置全集）、`SoundsView`/`SoundPracticeView`（音标）。
+
+音标展示统一走 `IpaLine`：同一口音字段里用分号并列多个读音时，注脚显示 `US 1/2`，点击注脚循环切换，折叠与打散两种形态都生效。`CalibrateView` 的已校准/已跳过列表每页 20 条，进入列表不自动发音、不发起在线查询，左滑「重新校准」由 `@Builder` 提供。
 
 学习卡与词卡的「编辑此词条」由设置 `editEntrySearch` 决定：默认关闭时只把词排进 `state.specQueue`（meta 键 `spec_queue`），由「词条规范」页按加入时间倒序展示并标「手动待处理」，保存即出队；已在队列里的词链接置灰，再点一次刷新时间上浮到最前；打开时维持原来的 PIN 门 + 在线搜索弹窗。
 
@@ -62,22 +64,27 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 | 主题 | 结论 | 位置 |
 |---|---|---|
-| 毕业 | 分数制：每个题型分值可在设置里调到 1–99（默认选择 40 / 拼写 60），夹在 [−100,100]，≥100 毕业 | `Score.ets:17-52`、`Graduation.ets:69-90` |
+| 毕业 | 分数制：每个题型分值可在设置里调到 1–99（默认选择 40 / 拼写 60），夹在 [−100,100]，**≥100 即毕业，不再检查跨自然日**；启用题型只决定出题素材与进度展示，不构成毕业门槛；全部启用题型 N/A 时直接放行 | `Score.ets:17-52`、`Graduation.ets:69-90` |
 | 降级 | 毕业词跌到 −100 → 归零 + `graduateCount−1`；减到 0 退回旧词 | `Graduation.ets:299-320` |
 | 断档 | 连续 5 天未练成功，或学习起点起 15 天未毕业 → 归零重学 | `Graduation.ets:167-211` |
 | 学习池 | `wordsPerSession × poolMultiplier`（默认 12×10=120），词与音标共用容量 | `RoundPlanner.ets:19-36, 274-367` |
 | 池填充顺序 | 新词名额 → 补考 → 到期抽查 → 未毕业旧词按难度 → 超名额继续引新词 | `RoundPlanner.ets:304-361` |
-| 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 即将毕业 0~2（仅第一轮以外，分数 ≥ 设置阈值，默认 80） → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底；「抽查 + 即将毕业 + 负分」合计不超过卡位一半；当天毕业的词不参与补位与重复。尾局（未毕业词总数 ≤ 卡位）不保护高分词，并把当日已练满的词放回来；同轮同词最多 2 份，宁可本轮短一点；单词填不满卡位时用当天还有额度（< 2 轮）的音标补位 | `RoundPlanner.ets:400-740` |
-| 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；素材不足只在「已启用题型」内降级；全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-13` |
+| 抽卡 | 补考 → 第一轮新词 → 抽查 0~2 → 即将毕业 0~2（仅第一轮以外，分数 ≥ 设置阈值，默认 80） → 负分 0~2 → 按当日练次升序 → 毕业词补位 → 同轮重复兜底；「抽查 + 即将毕业 + 负分」合计不超过卡位一半；当天毕业的词不参与补位与重复。尾局（未毕业词总数 ≤ 卡位）不保护高分词，并把当日已练满的词放回来；同轮同词最多 2 份，宁可本轮短一点；单词填不满卡位时用当天还有额度（< 2 轮）的音标补位；补考排在最前但不设单轮条数上限，只受卡位与当日抽查额度/积压约束 | `RoundPlanner.ets:400-740` |
+| 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；出题在「已启用题型」内按 `typeIndex` 轮转，所以答对题型随设置变化；设置页强制至少保留一个词题型与一个音标题型；音标题型开关对所有用户生效；素材不足只在已启用题型内降级，全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-13, 246-265`、`SettingsView.ets:701-723` |
+| 抽查 | 候选：毕业满 7 天且距上次抽查满 7 天；排序：毕业等级 `graduateCount` 升序 → 抽查次数 → 毕业时间 → 上次抽查时间；每轮随机 0~2，同时受每日额度、补考积压与「抽查+将毕业+负分合计 ≤ 卡位一半」约束；每日额度 = `min(2×轮数, ceil(比例 × 每轮卡位 × 每天轮数))`，比例 5–60%（默认 20%） | `Graduation.ets:7-143`、`RoundPlanner.ets:555-571` |
+| 补考 | 只有毕业抽查首次答错才挂补考（`pendingRecheck`），下一轮优先，题型固定为最后一次抽查题型；答对恢复毕业，答错清零重学；当前未实现「每轮最多 2 题补考」的截断 | `Graduation.ets:392-449`、`RoundPlanner.ets:527-541` |
 | 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
 | 每词每日上限 | 3 次练习；尾局（未毕业词 ≤ 卡位）放宽到 5 次，否则剩下的词当天毕不了业 | `Score.ets:712-716` |
-| 巩固 | 每轮普通练习建链，+5 分钟首提示、+30 分钟第二提示，题型冻结；链不过期，未完成就一直提醒（跨天也保留），开屏到点即出应用内消息；系统提醒上限 = 当日轮数 × 2，不写死常量 | `LearningStore.ets:1379-1388, trimChainReminders`、`Consolidation.ets:194-230` |
+| 巩固 | **每一轮普通练习结束都会建一条链（不是仅第一轮）**：轮结束 +5 分钟发首次提示；**首次巩固完成后再过 30 分钟发第二次提示**；题型冻结；链不过期，未完成就一直提醒（跨天也保留），开屏到点即出应用内消息；系统提醒上限 = 当日轮数 × 2，不写死常量 | `Consolidation.ets:15-20, 194-264`、`LearningStore.ets:1474-1523` |
+| 答错重练 | 当轮答错立即弹学习卡，随后把错题插回当轮剩余队列；同一题首次 + 最多再练 2 次（`MAX_ATTEMPTS_PER_ROUND=3`），重试沿用原题型并重洗选项；答错扣毕业分，负分即进入薄弱项 | `Score.ets:232-233`、`LearningStore.ets:1275-1290`、`Score.nextGraduationScore` |
 | 应用内消息 | 不按时间清除：只在解决时删（`removeWhenResolved`），另留 500 条保底 | `MessageCenter.pruneMessages`、`MESSAGE_KEEP_LIMIT` |
 | 一次性提醒 | 到点已过也发（换算成立即），不再因提前量不足静默丢弃；配额自愈只取消「已无链引用」的提醒（`staleReminderIds`） | `ReminderService.scheduleOnce / recoverQuota` |
 | 音标 | 每天 3 个集合，每轮最多 1 个，同一音标每天最多 2 轮；分数 −100..100，100 掌握、负分薄弱，不毕业；旧 0–5 分迁移时 ×20 | `PhonemePlan.ets`、`RoundPlanner.ets:259-268, 403-420`、`StateNormalize.ets` |
 | 跟读 | 单词跟读与音标跟读：本地录音回放，四级自评 优 100% / 良 80% / 中 60% / 差 0%，按题型分值折算；总开关关闭则两个题型一起失效；学习卡/词卡入口只做不计分自练 | `ShadowCardView.ets`、`LearningStore.answerShadow`、`Score.shadowDelta` |
-| 首页三档 | 池内：已毕业→不计入任何一档；未引入→待学习；分数<0→薄弱；今日已练→待复习。**含池内音标** | `TodayPool.ets:385-470` |
+| 首页三档 | 池内：已毕业→不计入任何一档；未引入→待学习；分数<0→薄弱；今日已练→待复习。**含池内音标** | `TodayPool.ets:400-470` |
 | 进度四档 | 同池口径，未引入与未练音标记 0%；池内毕业词不进分布 | `TodayPool.ets:346-389` |
+| 真实进度圆环 | 三圈按当日练次累计：至少 1 次 / 至少 2 次 / 至少 3 次；中心百分比 = 外圈占比 × 80% + 第二圈占比 × 20% | `TodayPool.ets:304-339`、`TodayView.ets:567-595` |
+| 音标多读音 | `ipaFor` 默认取分号前第一份；`ipaReadings` 拆出全部读音供卡片 1/2 切换；分号不是音标字符，不能因此判美式不可用 | `Models.ets:87-127`、`view/IpaLine.ets` |
 
 ## 4. 底层数据
 
