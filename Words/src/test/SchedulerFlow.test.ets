@@ -442,7 +442,7 @@ export default function schedulerFlowTest() {
       }
       expect(itemStateOf(state, USER, word) === undefined).assertTrue();
 
-      // 4. 抽查答错：只记失败，不再挂补考
+      // 4. 抽查答错：挂补考并冻结题型，下一轮优先重考
       const spotRow = graduatedOf(state, USER, word);
       if (spotRow) {
         spotRow.graduatedAt = 0;
@@ -451,7 +451,7 @@ export default function schedulerFlowTest() {
       const spotted = graduatedOf(state, USER, word);
       expect(spotted === undefined).assertFalse();
       if (spotted) {
-        expect(spotted.pendingRecheck).assertEqual(0);
+        expect(spotted.pendingRecheck).assertEqual(1);
         expect(spotted.failCount).assertEqual(1);
       }
 

@@ -50,7 +50,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `PhonemeData` | 48 音标定义（符号/美式写法/例词/配色/音频映射）+ IPA 分词；分组按 julebu 48 表排 10 组，卷舌 ɚ 归入短元音（ADR 0013） |
 | `DictRow` / `SeedData` / `WordAudioFiles` / `MessageCenter` | 词典行签名、兜底词库、单词录音清单、消息纯函数 |
 
-### 2.3 `view/`（29 个）
+### 2.3 `view/`（32 个）
 
 只读 `store.state` + 调 `AppStore` API。主要入口：`TodayView`（首页三档/四档/轮次）、`StudyView`（学习卡）、`PracticeView`（练习卡）、`RecordsView`（学习列表/收藏）、`ReportView`（学习报告）、`DictionaryView`（词条规范）、`SettingsView`（设置全集）、`SoundsView`/`SoundPracticeView`（音标）。
 

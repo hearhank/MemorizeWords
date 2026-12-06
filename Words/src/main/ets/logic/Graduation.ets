@@ -359,9 +359,15 @@ export function settleAndGraduate(
   return { settled: settled.rows, graduated: graduated, downgraded: downgraded };
 }
 
-// 补考机制已取消：不再有待补考积压占额
+// 待补考积压数：补考词占用当日抽查名额，避免抽查与补考叠加超出配额
 export function spotBacklog(state: AppState, userId: string): number {
-  return 0;
+  let count = 0;
+  for (const word of state.graduatedWords) {
+    if (word.userId === userId && word.graduated === 1 && word.pendingRecheck === 1) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 // 当天已抽查个数：以 last_check_at 是否落在当天为准
@@ -408,6 +414,8 @@ export function applySpotResult(
   word.lastCheckAt = now;
   if (!correct) {
     word.failCount += 1;
+    // 抽查答错挂补考：下一轮优先重考同一题型，答对恢复、答错降级
+    word.pendingRecheck = 1;
   }
 }
 

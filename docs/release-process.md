@@ -11,11 +11,11 @@
 | 应用名称 | Memorize（应用内显示名 `app_name`） |
 | 包名 bundleName | `com.chenhan.Memorize` |
 | 模块 | `Words`（entry，phone） |
-| 版本 | versionName `0.1.3` / versionCode `1003` |
+| 版本 | versionName `0.1.4` / versionCode `1004` |
 | 兼容 SDK | `6.1.0(23)`，target `26` |
 | 开发工具 | DevEco Studio `26.0.1.290`（Release 版） |
 | 签名配置 | 当前为调试证书（`debugKey`），不可用于正式上架 |
-| 数据形态 | 纯本地存储（SQLite）；内置 3726 条考纲词库随包以 JSON 分发、启动时重建，库中只存用户自建词与学习记录；无账号、无自有服务器；仅在线查词会访问第三方接口 |
+| 数据形态 | 纯本地存储（SQLite）；内置 7892 条考纲词库随包以 JSON 分发、启动时重建，库中只存用户自建词与学习记录；无账号、无自有服务器；仅在线查词会访问第三方接口 |
 
 > 说明：本文同时覆盖 DevEco Studio 26.0.0 及以上版本的「云管理证书自动重签名」流程，以及传统的手动发布证书流程。AGC 界面会随版本调整，具体以实际界面和官方文档为准。
 
@@ -47,8 +47,8 @@ AGC 注册开发者账号并创建 HarmonyOS 应用
 
 | 检查项 | 要求 | 本项目状态 |
 | --- | --- | --- |
-| versionCode | 每次上架必须大于历史版本，且同一版本号不可重复上传 | 当前为 `1003`（尚未上架） |
-| versionName | 面向用户的版本号，建议语义化 | ✅ `0.1.3` |
+| versionCode | 每次上架必须大于历史版本，且同一版本号不可重复上传 | 当前为 `1004`（尚未上架） |
+| versionName | 面向用户的版本号，建议语义化 | ✅ `0.1.4` |
 | bundleName | 必须与 AGC 创建应用时填写的包名完全一致 | ⚠ 待创建 AGC 应用 |
 | bundleType | `app.json5` 中为 `app`（或不配置） | ✅ |
 | installationFree | 必须为 `false`（非免安装） | ✅ |
@@ -67,6 +67,7 @@ AGC 注册开发者账号并创建 HarmonyOS 应用
 | --- | --- | --- |
 | `ohos.permission.INTERNET` | 在线查词（有道词典接口） | 需在 AGC 填写权限使用说明，并在隐私政策中披露第三方接口 |
 | `ohos.permission.PUBLISH_AGENT_REMINDER` | 每日学习提醒（本地提醒） | 需说明仅用于本地学习提醒，不涉及个人信息 |
+| `ohos.permission.MICROPHONE` | 练习卡跟读录音 | 需说明仅用于跟读发音评测，录音在本地处理、不上传 |
 
 合规要求：
 

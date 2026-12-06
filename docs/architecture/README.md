@@ -34,4 +34,6 @@ node "C:/Users/Hank/.agents/skills/archify/bin/archify.mjs" deliver <type> <json
 
 2026-11-30 更新：`memorize-architecture` / `memorize-feature-map` / `memorize-word-lifecycle` / `memorize-settings-map` 四张图重新 `deliver`，全部 9/9 artifact checks、0 error、0 warning。`memorize-round-flow` 本轮未改动（取词与计分链路无变化）。
 
+> 注：图中模块数与词库规模为 2026-11-30 快照，仅示意。当前代码为 logic 35 / view 32 / store 9、19 张表、7892 条词库；以 `implementation-reference.md` 与代码为准。
+
 桌面截图证据缺失：`visual-check` 需要本机 Chrome/Chromium，当前环境不可用（exit 2，receipt 记为 skipped）。容器宽度与可读性未做像素级实测。

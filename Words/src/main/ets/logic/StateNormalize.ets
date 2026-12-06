@@ -324,10 +324,6 @@ export function normalizeState(raw: AppState): AppState {
     if (word.graduateCount === undefined) {
       word.graduateCount = word.graduated === 1 ? 2 : 0;
     }
-    // 补考机制已取消：旧存档里的挂起标记清零，词自然回到抽查候选
-    if (word.pendingRecheck === 1) {
-      word.pendingRecheck = 0;
-    }
   }
   for (const phoneme of state.phonemeStates) {
     // v2 及以前音标分是 0–5，v3 起改为 -100..100；只在旧版本乘 20 一次

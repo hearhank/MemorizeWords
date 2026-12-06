@@ -502,15 +502,15 @@ export default function graduationTest() {
       expect(sorted[2].wordKey).assertEqual('ape');
     });
 
-    // 抽查答错只累计错误，不再挂补考
-    it('wrong_spot_answer_records_failure_only', 0, () => {
+    // 抽查答错挂补考并冻结题型，下一轮优先重考
+    it('wrong_spot_answer_hangs_recheck', 0, () => {
       const state = createEmptyState();
       const now = 30 * DAY_MS;
       const row = addGraduated(state, 'cat', 1, 1000);
       applySpotResult(state, USER, 'cat', 'spelling', false, now);
       expect(row.checkCount).assertEqual(1);
       expect(row.failCount).assertEqual(1);
-      expect(row.pendingRecheck).assertEqual(0);
+      expect(row.pendingRecheck).assertEqual(1);
       expect(row.lastCheckType).assertEqual('spelling');
       expect(row.lastCheckAt).assertEqual(now);
     });
