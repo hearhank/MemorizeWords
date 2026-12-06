@@ -465,6 +465,12 @@ export struct WordLookupDialog {
       // 编辑模式：查到在线结果后进入双栏对比，逐字段选择 + 双发音试听
       if (this.compareMode) {
         Column({ space: 10 }) {
+          Text(this.t('Saving edits a copy. The bundled entry is never modified.',
+            '保存的是副本，系统词条不会被修改。'))
+            .fontSize(11)
+            .fontColor(Palette.sub)
+            .width('100%')
+
           Row({ space: 8 }) {
             AppButton({
               label: this.t('Local TTS', '本地 TTS'),
