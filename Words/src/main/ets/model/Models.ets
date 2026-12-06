@@ -403,6 +403,8 @@ export interface AppState {
   cleanupDone: string[];
   // 人工确认过音标的词：学习卡上持续显示「已规范」
   ipaReviewed: string[];
+  // 校准页里跳过的词：用户选择"跳过"后从待校准列表里移除，可在「已跳过」过滤里找回
+  calibrateSkipped: string[];
   // 音标无法修正、暂停参与抽卡的词：学习卡上显示「·冻结」
   frozenWords: string[];
   // 手动排进「词条规范」的词，按加入时间倒序展示，处理完移除
@@ -628,6 +630,7 @@ export function createEmptyState(): AppState {
     dictionaryEdits: [],
     cleanupDone: [],
     ipaReviewed: [],
+    calibrateSkipped: [],
     frozenWords: [],
     specQueue: [],
     specSeed: '',

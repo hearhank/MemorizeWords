@@ -18,6 +18,9 @@ import { CalibrateEditDialog } from './CalibrateEditDialog';
 // 进度：复用 state.ipaReviewed（任何入口标过的词条都算"看过了"），按词库分组展示。
 
 const LEVEL_ALL: string = 'all';
+const FILTER_PENDING: string = 'pending';
+const FILTER_REVIEWED: string = 'reviewed';
+const FILTER_SKIPPED: string = 'skipped';
 
 interface CalibRow {
   word: string;
@@ -42,13 +45,18 @@ export struct CalibrateView {
   onChange: () => void = () => {};
 
   @State packs: LibraryPackMeta[] = [];
-  @State level: string = 'level-01';
+  @StorageLink('calibrate_level') level: string = 'level-01';
+  @StorageLink('calibrate_cursor') cursor: number = 0;
   @State pool: DictEntry[] = [];
   @State done: number = 0;
-  @State cursor: number = 0;
   @State busy: boolean = false;
-  // 已校准词条的 normWord 集合：reload 时重建，避免 nextPending 里反复遍历 ipaReviewed
+  @State filter: string = FILTER_PENDING;
+  // 保存/跳过期间 reload 只重建池子不切词条，由 persist/skip 统一处理光标
+  private saving: boolean = false;
+  // 已校准词条的 normWord 集合（= ipaReviewed，含词条规范页处理过的）
   private reviewedSet: Set<string> = new Set<string>();
+  // 已跳过词条的 normWord 集合（= calibrateSkipped）
+  private skippedSet: Set<string> = new Set<string>();
 
   // 当前词条的本地值：来自 store.state.dictionary（内置 + 已有副本合并视图）
   @State local: CalibRow = CalibrateView.blankRow();
@@ -172,24 +180,55 @@ export struct CalibrateView {
       reviewedSet.add(normWord(w));
     }
     this.reviewedSet = reviewedSet;
+    const skippedSet: Set<string> = new Set<string>();
+    for (const w of this.store.state.calibrateSkipped) {
+      skippedSet.add(normWord(w));
+    }
+    this.skippedSet = skippedSet;
     const keys = this.loadPackWords(this.level);
     const list: DictEntry[] = [];
-    let n = 0;
+    let reviewedCount = 0;
+    let skippedCount = 0;
     for (const k of keys) {
       const entry = byWord.get(k);
-      if (entry !== undefined) {
+      if (entry === undefined) {
+        continue;
+      }
+      const nk = normWord(entry.word);
+      const isReviewed = reviewedSet.has(nk);
+      const isSkipped = skippedSet.has(nk);
+      if (isReviewed) {
+        reviewedCount += 1;
+      } else if (isSkipped) {
+        skippedCount += 1;
+      }
+      // 按当前过滤筛选：默认「待校准」= 既没校准也没跳过
+      let keep = false;
+      if (this.filter === FILTER_REVIEWED) {
+        keep = isReviewed;
+      } else if (this.filter === FILTER_SKIPPED) {
+        keep = isSkipped;
+      } else {
+        keep = !isReviewed && !isSkipped;
+      }
+      if (keep) {
         list.push(entry);
-        if (reviewedSet.has(normWord(entry.word))) {
-          n += 1;
-        }
       }
     }
     this.pool = list;
-    this.done = n;
+    this.done = this.filter === FILTER_REVIEWED ? list.length : reviewedCount;
     if (this.cursor >= this.pool.length) {
       this.cursor = 0;
     }
-    this.loadCurrent();
+    // 保存/跳过期间不自动切换词条，由调用方统一处理光标
+    if (this.saving) {
+      return;
+    }
+    // 仅当当前词条变化时才重置 remote/fetched（避免 stateRev 刷新时把在线结果冲掉）
+    const current = this.currentEntry();
+    if (current === undefined || normWord(current.word) !== normWord(this.local.word)) {
+      this.loadCurrent();
+    }
   }
 
   private currentEntry(): DictEntry | undefined {
@@ -241,37 +280,42 @@ export struct CalibrateView {
     this.reload();
   }
 
-  private nextPending(): void {
-    for (let i = this.cursor + 1; i < this.pool.length; i++) {
-      const k = normWord(this.pool[i].word);
-      const reviewed = this.reviewedSet.has(k);
-      if (!reviewed) {
-        this.cursor = i;
-        this.loadCurrent();
-        return;
-      }
+  private setFilter(filter: string): void {
+    if (this.filter === filter) {
+      return;
     }
-    this.onToast(this.t('No more pending entries in this level.', '本级别下没有待校准的词条了。'));
+    this.filter = filter;
+    this.cursor = 0;
+    this.reload();
   }
 
-  private skip(): void {
-    if (this.cursor + 1 < this.pool.length) {
-      this.cursor += 1;
-      this.loadCurrent();
-    } else {
-      this.onToast(this.t('End of the list.', '已经到最后一条。'));
+  private async skip(): Promise<void> {
+    const entry = this.currentEntry();
+    if (entry === undefined) {
+      return;
     }
+    this.saving = true;
+    await this.store.markCalibrateSkipped(entry.word);
+    this.onChange();
+    this.saving = false;
+    // 已跳过的词从待校准池移除，光标位置不变但已指向下一条
+    this.loadCurrent();
   }
 
   private async fetchOnline(): Promise<void> {
-    const word = this.local.word.trim();
-    if (word.length === 0 || this.busy) {
+    const targetWord = this.local.word.trim();
+    if (targetWord.length === 0) {
       return;
     }
     this.busy = true;
     const settings = this.store.settings();
-    const result: LookupResult | null = await LookupService.fetchWord(word, settings.lookupUrl,
+    const result: LookupResult | null = await LookupService.fetchWord(targetWord, settings.lookupUrl,
       settings.lookupHosts);
+    // 结果回来时若词条已切换，丢弃旧结果，避免上一词的在线数据串到下一词
+    if (normWord(this.local.word) !== normWord(targetWord)) {
+      this.busy = false;
+      return;
+    }
     this.busy = false;
     if (result === null) {
       // 失败不打断流程：用户仍可以只看本地、跳过、或标记
@@ -416,6 +460,13 @@ export struct CalibrateView {
     return this.t('Example', '例句');
   }
 
+  // 本地与在线是否不一致（都非空且不相等才算差异；空值不高亮，避免误导）
+  private fieldDiffers(key: string): boolean {
+    const l = this.localValueFor(key).trim();
+    const r = this.remoteValueFor(key).trim();
+    return l.length > 0 && r.length > 0 && l !== r;
+  }
+
   // 按当前 choice 保存副本 + 计入已校准 + 跳下一条
   private async saveAndNext(): Promise<void> {
     await this.persist(this.valueFor('ipa'), this.valueFor('ipaUs'), this.valueFor('pos'),
@@ -466,15 +517,19 @@ export struct CalibrateView {
     if (entry === undefined) {
       return;
     }
+    this.saving = true;
     const ok = await this.store.updateWord(entry.word, entry.word, ipa, pos, meaning, example,
       meaningCn, ipaUs);
     if (!ok) {
+      this.saving = false;
       this.onToast(this.t('Could not save the copy.', '副本保存失败。'));
       return;
     }
     await this.store.markIpaReviewed(entry.word);
     this.onChange();
-    this.nextPending();
+    this.saving = false;
+    // 已校准的词从待校准池移除，光标位置不变但已指向下一条
+    this.loadCurrent();
   }
 
   build() {
@@ -517,6 +572,27 @@ export struct CalibrateView {
       .scrollBar(BarState.Off)
       .width('100%')
       .padding({ left: 20, right: 20 })
+
+      // 状态过滤：待校准（默认，不含已校准+已跳过+词条规范处理过的）/ 已校准 / 已跳过
+      Row({ space: 6 }) {
+        Chip({
+          label: this.t('Pending', '待校准'),
+          active: this.filter === FILTER_PENDING,
+          onTap: () => this.setFilter(FILTER_PENDING)
+        })
+        Chip({
+          label: this.t('Calibrated', '已校准'),
+          active: this.filter === FILTER_REVIEWED,
+          onTap: () => this.setFilter(FILTER_REVIEWED)
+        })
+        Chip({
+          label: this.t('Skipped', '已跳过'),
+          active: this.filter === FILTER_SKIPPED,
+          onTap: () => this.setFilter(FILTER_SKIPPED)
+        })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 8 })
 
       Text(this.t(`${this.levelFullLabel(this.level)} · ${this.done} / ${this.pool.length}`,
         `${this.levelFullLabel(this.level)} · 已校准 ${this.done} / ${this.pool.length}`))
@@ -666,10 +742,18 @@ export struct CalibrateView {
   @Builder
   fieldRow(key: string) {
     Column({ space: 4 }) {
-      Text(this.fieldLabel(key))
-        .fontSize(10)
-        .fontColor(Palette.sub)
-        .width('100%')
+      Row() {
+        Text(this.fieldLabel(key))
+          .fontSize(10)
+          .fontColor(Palette.sub)
+          .layoutWeight(1)
+        if (this.fetched && this.fieldDiffers(key)) {
+          Text(this.t('Differs', '不一致'))
+            .fontSize(10)
+            .fontColor(Palette.warning)
+        }
+      }
+      .width('100%')
       Row({ space: 8 }) {
         Column() {
           Text(this.localValueFor(key).length > 0 ? this.localValueFor(key) : '—')
@@ -680,7 +764,9 @@ export struct CalibrateView {
         .layoutWeight(1)
         .padding(8)
         .borderRadius(8)
-        .backgroundColor(this.choiceOf(key) === 'local' ? Palette.primarySoft : Palette.bg)
+        .backgroundColor(this.choiceOf(key) === 'local'
+          ? Palette.primarySoft
+          : (this.fetched && this.fieldDiffers(key) ? Palette.warningSoft : Palette.bg))
         .onClick(() => this.setChoice(key, 'local'))
 
         Column() {
@@ -694,7 +780,9 @@ export struct CalibrateView {
         .layoutWeight(1)
         .padding(8)
         .borderRadius(8)
-        .backgroundColor(this.choiceOf(key) === 'remote' ? Palette.primarySoft : Palette.bg)
+        .backgroundColor(this.choiceOf(key) === 'remote'
+          ? Palette.primarySoft
+          : (this.fetched && this.fieldDiffers(key) ? Palette.warningSoft : Palette.bg))
         .onClick(() => {
           if (this.fetched) {
             this.setChoice(key, 'remote');

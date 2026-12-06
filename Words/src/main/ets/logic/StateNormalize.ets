@@ -30,6 +30,9 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.ipaReviewed) {
     state.ipaReviewed = [];
   }
+  if (!state.calibrateSkipped) {
+    state.calibrateSkipped = [];
+  }
   if (!state.frozenWords) {
     state.frozenWords = [];
   }

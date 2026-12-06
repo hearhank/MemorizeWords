@@ -585,6 +585,7 @@ export class AppDatabase {
       dictionaryEdits: await this.loadDictionary('dict_edit'),
       cleanupDone: await this.loadCleanup(),
       ipaReviewed: parseStringList(meta.get('ipa_reviewed')),
+      calibrateSkipped: parseStringList(meta.get('calibrate_skipped')),
       frozenWords: parseStringList(meta.get('frozen_words')),
       specQueue: parseSpecQueue(meta.get('spec_queue')),
       specSeed: text(meta.get('spec_seed')),
@@ -911,6 +912,7 @@ export class AppDatabase {
     meta.set('settings', JSON.stringify(state.settings));
     // 词条规范的人工结论：体量小，跟 settings 一样直接放 meta
     meta.set('ipa_reviewed', JSON.stringify(state.ipaReviewed));
+    meta.set('calibrate_skipped', JSON.stringify(state.calibrateSkipped));
     meta.set('frozen_words', JSON.stringify(state.frozenWords));
     meta.set('spec_queue', JSON.stringify(state.specQueue));
     meta.set('spec_seed', state.specSeed);

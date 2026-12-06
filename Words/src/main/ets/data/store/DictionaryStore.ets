@@ -329,6 +329,21 @@ export class DictionaryStore {
     await this.host.persist();
   }
 
+  // 校准页「跳过」：把词从待校准列表里移除，可在「已跳过」过滤里找回
+  async markCalibrateSkipped(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    for (const done of this.host.state.calibrateSkipped) {
+      if (normWord(done) === key) {
+        return;
+      }
+    }
+    this.host.state.calibrateSkipped.push(key);
+    await this.host.persist();
+  }
+
   // 构建期清单并入「词条规范」：只并入一次，用户润色完不会被重新塞回来
   async seedMeaningReview(context: common.Context): Promise<void> {
     if (this.host.state.specSeed === MEANING_SEED_VERSION) {
