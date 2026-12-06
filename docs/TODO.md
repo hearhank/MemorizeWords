@@ -313,3 +313,4 @@
 - [x] 音标录音文件名看不出是哪个音 → 改成 `phoneme-01-iː.aac` 这种「序号-符号」形式，`ɚ` 保留 `phoneme-12-ɚ.mp3`。已验证 rawfile 下的 UTF-8 文件名可以正常 `getRawFd` 播放。
 - [x] `people` 的字母-音标对齐错位：第二个 `p` 被标成不发音 → 元音表里缺少 `eo → iː`（people / video / geography），DP 只能把 `e` 记成 iː、`o` 记成 ə，于是把 `p` 挤成静音。已补 `eo` 到 `iː` 的 `spellings` 并重生成索引（新增一行 `iː/eo`），加回归测试 `keeps_every_written_consonant`。
 - [x] 字母-音标对齐的批量排查 → 离线复算教材词库 7892 词的「有字母被标静音 + 有音素没有字母承载」组合，562 处可疑。按出现频率补了四条拼写，降到 291：`iː += i`（police/machine/taxi/piano，-140）、`ɚ += r`（our/direction/surprise，-109）、`ɔː += a, oa`（water/war/abroad/board，-13）、`v += f`（of，-11）；再加重生成索引与 5 条回归断言。`antique` 的旧断言（把 i 当静音）随之修正为 `i:iː`。
+- [x] 启动时弹出「未识别成功 / 使用指纹 / 使用密码」的生物验证 → 不是应用代码：全仓没有 `@kit.UserAuthenticationKit`，唯一的 `authResults` 是跟读录音申请麦克风权限（`ShadowCardView.ensurePermission`）。这是设备侧的**应用锁 / 生物识别**在拦，需在系统设置里对 Memorize 关闭应用锁。
