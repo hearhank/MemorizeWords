@@ -24,6 +24,7 @@ import { ReportView } from './../view/ReportView';
 import { RoundWordsView } from './../view/RoundWordsView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
+import { CalibrateView } from './../view/CalibrateView';
 import { SettingsView } from './../view/SettingsView';
 import { CardConfigView } from './../view/CardConfigView';
 import { MessagesView } from './../view/MessagesView';
@@ -35,7 +36,7 @@ import { BackCommand, BackKind, NavState, resolveBack, resolveMainBack } from '.
 import { ActionOutcome, BackupPrompt, IndexActions } from './IndexActions';
 import {
   CARD_LINK_CHART, CARD_LINK_CONFIG, CARD_LINK_SETTINGS, CARD_LINK_STUDY, CARD_LINK_WORD,
-  ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
+  ROUTE_BOOT, ROUTE_CALIBRATE, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
   ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
   ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
@@ -1106,6 +1107,12 @@ struct Index {
           onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_REPORT)
         })
+      } else if (this.route === ROUTE_CALIBRATE) {
+        CalibrateView({
+          onBack: () => this.back(),
+          onToast: (message: string) => this.toast(message),
+          onChange: () => this.bump()
+        })
       } else if (this.route === ROUTE_LIBRARY_MANAGE) {
         LibraryManageView({
           libraryId: this.routeLibraryId,
@@ -1178,6 +1185,11 @@ struct Index {
           },
           onOpenDictionarySpec: () => {
             this.openDictionary(true, this.t('Normalize entries', '词条规范'), ROUTE_SETTINGS);
+          },
+          onOpenCalibrate: () => {
+            this.nav.enter(ROUTE_CALIBRATE, ROUTE_SETTINGS);
+            this.route = ROUTE_CALIBRATE;
+            this.bump();
           },
           onOpenReport: () => {
             this.nav.enter(ROUTE_REPORT, ROUTE_SETTINGS);

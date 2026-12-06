@@ -42,6 +42,7 @@ export struct SettingsView {
   onExportBackup: () => void = () => {};
   onOpenDictionary: () => void = () => {};
   onOpenDictionarySpec: () => void = () => {};
+  onOpenCalibrate: () => void = () => {};
   onOpenReport: () => void = () => {};
   onOpenCardDemo: (demoId: string) => void = () => {};
 
@@ -1914,6 +1915,9 @@ export struct SettingsView {
             this.actionRow(this.t('Normalize entries', '词条规范'),
               this.t('Empty English meaning, non-standard IPA, or missing words',
                 '英文释义缺失、音标不规范或缺词'), 'spec')
+            this.actionRow(this.t('Calibrate', '校准'),
+              this.t('Compare every entry with the online dictionary, level by level',
+                '按级别逐条与在线词典比对'), 'calibrate')
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -2187,6 +2191,10 @@ export struct SettingsView {
     .onClick(() => {
       if (kind === 'browse') {
         this.onOpenDictionary();
+        return;
+      }
+      if (kind === 'calibrate') {
+        this.onOpenCalibrate();
         return;
       }
       this.onOpenDictionarySpec();
