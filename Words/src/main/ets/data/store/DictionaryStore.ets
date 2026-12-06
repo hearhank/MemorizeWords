@@ -344,6 +344,26 @@ export class DictionaryStore {
     await this.host.persist();
   }
 
+  // 从已校准列表移除：用户在「已校准」列表点「重新校准」时调用，把词放回待校准池
+  async unmarkIpaReviewed(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    this.host.state.ipaReviewed = this.host.state.ipaReviewed.filter((w: string) => normWord(w) !== key);
+    await this.host.persist();
+  }
+
+  // 从已跳过列表移除：用户在「已跳过」列表点「重新校准」时调用
+  async unmarkCalibrateSkipped(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    this.host.state.calibrateSkipped = this.host.state.calibrateSkipped.filter((w: string) => normWord(w) !== key);
+    await this.host.persist();
+  }
+
   // 构建期清单并入「词条规范」：只并入一次，用户润色完不会被重新塞回来
   async seedMeaningReview(context: common.Context): Promise<void> {
     if (this.host.state.specSeed === MEANING_SEED_VERSION) {

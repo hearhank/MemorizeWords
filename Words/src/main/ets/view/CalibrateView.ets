@@ -51,6 +51,10 @@ export struct CalibrateView {
   @State done: number = 0;
   @State busy: boolean = false;
   @State filter: string = FILTER_PENDING;
+  // 保存并下一条时跳过下一词的自动发音
+  private skipNextAutoPlay: boolean = false;
+  // 列表搜索词（已校准/已跳过视图用）
+  @State searchText: string = '';
   // 自动播放阶段：'' 空闲 / 'tts' 播本地TTS / 'online' 播在线发音 / 'done' 完成
   @State autoPlayStep: string = '';
   // 自动播放期间锁定界面，播完才解锁
@@ -193,38 +197,58 @@ export struct CalibrateView {
       skippedSet.add(normWord(w));
     }
     this.skippedSet = skippedSet;
-    const keys = this.loadPackWords(this.level);
+    const packKeys = new Set<string>(this.loadPackWords(this.level));
     const list: DictEntry[] = [];
     let reviewedCount = 0;
     let skippedCount = 0;
-    for (const k of keys) {
-      const entry = byWord.get(k);
-      if (entry === undefined) {
-        continue;
+    if (this.filter === FILTER_REVIEWED) {
+      // 已校准：按加入时间倒序（数组末尾最新），只取当前词库内的词
+      const arr = this.store.state.ipaReviewed;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const k = normWord(arr[i]);
+        if (packKeys.has(k)) {
+          const entry = byWord.get(k);
+          if (entry !== undefined) {
+            list.push(entry);
+          }
+        }
       }
-      const nk = normWord(entry.word);
-      const isReviewed = reviewedSet.has(nk);
-      const isSkipped = skippedSet.has(nk);
-      if (isReviewed) {
-        reviewedCount += 1;
-      } else if (isSkipped) {
-        skippedCount += 1;
+      reviewedCount = list.length;
+    } else if (this.filter === FILTER_SKIPPED) {
+      // 已跳过：按加入时间倒序
+      const arr = this.store.state.calibrateSkipped;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const k = normWord(arr[i]);
+        if (packKeys.has(k)) {
+          const entry = byWord.get(k);
+          if (entry !== undefined) {
+            list.push(entry);
+          }
+        }
       }
-      // 按当前过滤筛选：默认「待校准」= 既没校准也没跳过
-      let keep = false;
-      if (this.filter === FILTER_REVIEWED) {
-        keep = isReviewed;
-      } else if (this.filter === FILTER_SKIPPED) {
-        keep = isSkipped;
-      } else {
-        keep = !isReviewed && !isSkipped;
-      }
-      if (keep) {
-        list.push(entry);
+      skippedCount = list.length;
+    } else {
+      // 待校准：词库顺序，排除已校准+已跳过
+      for (const k of packKeys) {
+        const entry = byWord.get(k);
+        if (entry === undefined) {
+          continue;
+        }
+        const nk = normWord(entry.word);
+        const isReviewed = reviewedSet.has(nk);
+        const isSkipped = skippedSet.has(nk);
+        if (isReviewed) {
+          reviewedCount += 1;
+        } else if (isSkipped) {
+          skippedCount += 1;
+        }
+        if (!isReviewed && !isSkipped) {
+          list.push(entry);
+        }
       }
     }
     this.pool = list;
-    this.done = this.filter === FILTER_REVIEWED ? list.length : reviewedCount;
+    this.done = reviewedCount;
     if (this.cursor >= this.pool.length) {
       this.cursor = 0;
     }
@@ -284,6 +308,11 @@ export struct CalibrateView {
   // 自动播放序列：本地 TTS → 在线发音。两步都走完才解锁界面。
   // 用 audioBusy 的 true→false 跳变驱动下一步；配兜底超时防止回调丢失卡死。
   private beginAutoPlay(): void {
+    // 保存并下一条后不自动播放下一词的发音
+    if (this.skipNextAutoPlay) {
+      this.skipNextAutoPlay = false;
+      return;
+    }
     const word = this.local.word.trim();
     if (word.length === 0) {
       return;
@@ -380,6 +409,35 @@ export struct CalibrateView {
     this.saving = false;
     // 已跳过的词从待校准池移除，光标位置不变但已指向下一条
     this.loadCurrent();
+  }
+
+  // 列表里点「重新校准」：把词从已校准/已跳过移除，切回待校准并定位到该词
+  private async recalibrate(word: string): Promise<void> {
+    if (this.filter === FILTER_REVIEWED) {
+      await this.store.unmarkIpaReviewed(word);
+    } else {
+      await this.store.unmarkCalibrateSkipped(word);
+    }
+    this.onChange();
+    // 切到待校准，光标指向该词
+    this.filter = FILTER_PENDING;
+    this.searchText = '';
+    this.reload();
+    const idx = this.pool.findIndex((e: DictEntry) => normWord(e.word) === normWord(word));
+    if (idx >= 0) {
+      this.cursor = idx;
+      this.loadCurrent();
+    }
+  }
+
+  // 搜索过滤后的列表（已校准/已跳过视图用）
+  private filteredList(): DictEntry[] {
+    const q = this.searchText.trim().toLowerCase();
+    if (q.length === 0) {
+      return this.pool;
+    }
+    return this.pool.filter((e: DictEntry) =>
+      normWord(e.word).indexOf(q) >= 0 || e.meaningCn.toLowerCase().indexOf(q) >= 0);
   }
 
   private async fetchOnline(): Promise<void> {
@@ -608,6 +666,8 @@ export struct CalibrateView {
     await this.store.markIpaReviewed(entry.word);
     this.onChange();
     this.saving = false;
+    // 保存并下一条：不自动播放下一词的发音
+    this.skipNextAutoPlay = true;
     // 已校准的词从待校准池移除，光标位置不变但已指向下一条
     this.loadCurrent();
   }
@@ -701,6 +761,7 @@ export struct CalibrateView {
         .width('100%')
         .padding({ left: 20, right: 20, top: 4 })
 
+      if (this.filter === FILTER_PENDING) {
       Scroll() {
         Column({ space: 12 }) {
           if (this.currentEntry() !== undefined) {
@@ -854,10 +915,77 @@ export struct CalibrateView {
       .layoutWeight(1)
       .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
+      } else {
+        this.listView()
+      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
+  }
+
+  // 已校准/已跳过列表视图：搜索框 + 词条列表，左滑显示「重新校准」
+  @Builder
+  listView() {
+    Column() {
+      TextInput({ placeholder: this.t('Search word or phrase', '搜索单词或短语'), text: this.searchText })
+        .height(38)
+        .borderRadius(10)
+        .backgroundColor(Palette.surface)
+        .padding({ left: 12, right: 12 })
+        .margin({ left: 20, right: 20, top: 4, bottom: 8 })
+        .onChange((v: string) => {
+          this.searchText = v;
+        })
+
+      List() {
+        ForEach(this.filteredList(), (entry: DictEntry) => {
+          ListItem() {
+            Row() {
+              Column({ space: 2 }) {
+                Text(entry.word)
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.ink)
+                if (entry.meaningCn.length > 0) {
+                  Text(entry.meaningCn)
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              .padding({ left: 4, right: 4 })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(10)
+            .swipeAction({
+              end: {
+                builder: () => {
+                  Text(this.t('Recalibrate', '重新校准'))
+                    .fontSize(13)
+                    .fontColor(Palette.onPrimary)
+                    .padding({ left: 16, right: 16 })
+                    .height('100%')
+                    .backgroundColor(Palette.primary)
+                    .onClick(() => this.recalibrate(entry.word))
+                }
+              }
+            })
+          }
+          .padding({ left: 20, right: 20, bottom: 6 })
+        }, (entry: DictEntry) => entry.word)
+      }
+      .layoutWeight(1)
+      .width('100%')
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder

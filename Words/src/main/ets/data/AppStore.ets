@@ -1125,6 +1125,14 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.dictionaryStore.markCalibrateSkipped(word);
   }
 
+  async unmarkIpaReviewed(word: string): Promise<void> {
+    return this.dictionaryStore.unmarkIpaReviewed(word);
+  }
+
+  async unmarkCalibrateSkipped(word: string): Promise<void> {
+    return this.dictionaryStore.unmarkCalibrateSkipped(word);
+  }
+
   // 点「编辑此词条」的排队模式：返回 false 表示该词已在队列里
   async queueSpecEntry(word: string): Promise<boolean> {
     return this.dictionaryStore.queueSpecEntry(word);
