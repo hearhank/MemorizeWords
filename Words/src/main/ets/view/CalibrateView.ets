@@ -963,21 +963,21 @@ export struct CalibrateView {
             .padding({ left: 16, right: 16, top: 12, bottom: 12 })
             .backgroundColor(Palette.surface)
             .borderRadius(10)
-            .swipeAction({
-              end: {
-                builder: () => {
-                  Text(this.t('Recalibrate', '重新校准'))
-                    .fontSize(13)
-                    .fontColor(Palette.onPrimary)
-                    .padding({ left: 16, right: 16 })
-                    .height('100%')
-                    .backgroundColor(Palette.primary)
-                    .onClick(() => this.recalibrate(entry.word))
-                }
-              }
-            })
           }
           .padding({ left: 20, right: 20, bottom: 6 })
+          .swipeAction({
+            end: {
+              builder: () => {
+                Text(this.t('Recalibrate', '重新校准'))
+                  .fontSize(13)
+                  .fontColor(Palette.onPrimary)
+                  .padding({ left: 16, right: 16 })
+                  .height('100%')
+                  .backgroundColor(Palette.primary)
+                  .onClick(() => this.recalibrate(entry.word))
+              }
+            }
+          })
         }, (entry: DictEntry) => entry.word)
       }
       .layoutWeight(1)
