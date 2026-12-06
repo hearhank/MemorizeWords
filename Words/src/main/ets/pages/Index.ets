@@ -94,6 +94,9 @@ struct Index {
   @State pinnedStudyKeys: string[] = [];
   @State settingsSection: string = '';
   @State settingsBackTick: number = 0;
+  // 从用户信息页跳「词条规范」：'' 表示普通设置；'spec' 表示解锁后直接落到词条规范页；
+  // 其它字符串表示解锁后落到词条规范页并预填这个词
+  @State pinThenSpec: string = '';
   private switchDialog: CustomDialogController | null = null;
   private importDialog: CustomDialogController | null = null;
   // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
@@ -509,6 +512,7 @@ struct Index {
 
   // 进设置页：三态门禁（总开关放行 / 要密码 / 只要一次确认），分区入口留给调用方
   private openSettings(section: string = ''): void {
+    this.pinThenSpec = '';
     const settings = this.store.settings();
     const mode = gateMode(settings.pinSettings, settings.pinDisabled);
     if (mode === GATE_NONE) {
@@ -541,6 +545,51 @@ struct Index {
     });
     this.gateDialog = dialog;
     dialog.open();
+  }
+
+  // 从用户信息页跳「词条规范」：与设置 › 数据 › 词条规范同一道 PIN 门，
+  // 解锁后直接落到词条规范页（不再停在设置 data 分区）。
+  // word 为空串时进入词条规范列表；非空时进入并预填该词。
+  private openSpecFromUser(word: string = ''): void {
+    this.pinThenSpec = word.length > 0 ? word : 'spec';
+    const settings = this.store.settings();
+    const mode = gateMode(settings.pinSettings, settings.pinDisabled);
+    if (mode === GATE_NONE) {
+      this.enterSpecFromUser(word, ROUTE_USER);
+      return;
+    }
+    if (mode === GATE_PIN) {
+      // 进 PIN 解锁页：解锁后走 PinView.onSuccess 的分支，落到词条规范
+      this.nav.enter(ROUTE_PIN, ROUTE_USER);
+      this.route = ROUTE_PIN;
+      this.bump();
+      return;
+    }
+    const dialog = new CustomDialogController({
+      builder: GateDialog({
+        title: this.t('Normalize entries', '词条规范'),
+        message: this.t('Settings are not PIN-protected. Continue?',
+          '设置没有密码保护，确认进入？'),
+        needPin: false,
+        onDone: () => this.enterSpecFromUser(word, ROUTE_USER),
+        onClosed: () => {
+          if (this.gateDialog !== null) {
+            this.gateDialog.close();
+            this.gateDialog = null;
+          }
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.gateDialog = dialog;
+    dialog.open();
+  }
+
+  private enterSpecFromUser(word: string, backRoute: string): void {
+    this.pinThenSpec = '';
+    this.openDictionary(true, this.t('Normalize entries', '词条规范'), backRoute, word);
   }
 
   private enterSettings(section: string, route: string): void {
@@ -927,6 +976,9 @@ struct Index {
           },
           // 备份没有独立页面：进设置的数据与工具分区（返回按设置页自己的规则回主界面）
           onOpenBackup: () => this.openSettings('data'),
+          // 词条规范：与设置 › 数据 › 词条规范同一道 PIN 门，解锁后直接落到词条规范页
+          onOpenSpec: () => this.openSpecFromUser(),
+          onOpenSpecWord: (word: string) => this.openSpecFromUser(word),
           onChange: () => this.bump()
         })
       } else if (this.route === ROUTE_ROUND_WORDS) {
@@ -1019,12 +1071,23 @@ struct Index {
       } else if (this.route === ROUTE_PIN) {
         PinView({
           onSuccess: () => {
+            // 从用户信息页跳「词条规范」：解锁后把 PIN 页替换回我的页，再落到词条规范
+            if (this.pinThenSpec.length > 0) {
+              const word = this.pinThenSpec === 'spec' ? '' : this.pinThenSpec;
+              this.pinThenSpec = '';
+              this.nav.replace(ROUTE_USER, ROUTE_MAIN);
+              this.openDictionary(true, this.t('Normalize entries', '词条规范'), ROUTE_USER, word);
+              return;
+            }
             // 不清 settingsSection：解锁后要直接落到调用方指定的分区
             this.nav.replace(ROUTE_SETTINGS, this.nav.backTo());
             this.route = ROUTE_SETTINGS;
             this.bump();
           },
-          onBack: () => this.goMain(1)
+          onBack: () => {
+            this.pinThenSpec = '';
+            this.goMain(1);
+          }
         })
       } else if (this.route === ROUTE_LIBRARY) {
         LibraryDetailView({

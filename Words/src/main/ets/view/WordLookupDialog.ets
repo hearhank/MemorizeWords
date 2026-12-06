@@ -40,6 +40,27 @@ export struct WordLookupDialog {
   @State savingAudio: boolean = false;
   @State audioSaved: boolean = false;
 
+  // —— 编辑模式：本地 vs 在线 双栏对比 ——
+  // 编辑既有词条且查询到在线结果时进入对比模式，不再直接覆盖表单
+  // 每个字段独立选择 'local' / 'remote'，默认 local（保留本地，避免误覆盖）
+  @State compareMode: boolean = false;
+  @State localWord: string = '';
+  @State localIpa: string = '';
+  @State localIpaUs: string = '';
+  @State localPos: string = '';
+  @State localMeaning: string = '';
+  @State localMeaningCn: string = '';
+  @State localExample: string = '';
+  @State remoteWord: string = '';
+  @State remoteIpa: string = '';
+  @State remoteIpaUs: string = '';
+  @State remotePos: string = '';
+  @State remoteMeaning: string = '';
+  @State remoteMeaningCn: string = '';
+  @State remoteExample: string = '';
+  // 字段选择：键是 fieldKey()，值 'local' | 'remote'
+  @State fieldChoice: Record<string, string> = {};
+
   aboutToAppear(): void {
     if (this.initialWord.length > 0) {
       this.query = this.initialWord;
@@ -157,6 +178,142 @@ export struct WordLookupDialog {
     this.formExample = result.example;
     this.found = true;
     this.refreshExisting(this.formWord);
+    // 编辑既有词条：进入对比模式，把本地值与在线值分开存放，等用户逐字段选择
+    if (this.editOriginal.length > 0) {
+      this.enterCompare();
+    }
+  }
+
+  // 进入对比模式：把本地词条原值与在线查询结果分别装进 localXxx / remoteXxx
+  // 不在 lookup 里直接覆盖 formXxx，避免在线结果悄悄冲掉用户已经修过的字段
+  private enterCompare(): void {
+    const local = findEntry(this.store.state, this.editOriginal);
+    this.localWord = local !== undefined ? local.word : this.editOriginal;
+    this.localIpa = local !== undefined ? local.ipa : '';
+    this.localIpaUs = local !== undefined ? local.ipaUs : '';
+    this.localPos = local !== undefined ? local.pos : '';
+    this.localMeaning = local !== undefined ? local.meaning : '';
+    this.localMeaningCn = local !== undefined ? local.meaningCn : '';
+    this.localExample = local !== undefined ? local.example : '';
+    this.remoteWord = this.formWord;
+    this.remoteIpa = this.formIpa;
+    this.remoteIpaUs = this.formIpaUs;
+    this.remotePos = this.formPos;
+    this.remoteMeaning = this.formMeaning;
+    this.remoteMeaningCn = this.formMeaningCn;
+    this.remoteExample = this.formExample;
+    // 字段选择默认全部 'local'：保留本地是更安全的默认；用户逐项 / 一键切换到在线
+    const keys: string[] = ['word', 'ipa', 'ipaUs', 'pos', 'meaning', 'meaningCn', 'example'];
+    const next: Record<string, string> = {};
+    for (const k of keys) {
+      next[k] = 'local';
+    }
+    this.fieldChoice = next;
+    this.compareMode = true;
+  }
+
+  // 字段值读取：按当前选择返回 local / remote
+  private choiceOf(key: string): string {
+    const v = this.fieldChoice[key];
+    return v === 'remote' ? 'remote' : 'local';
+  }
+
+  private setChoice(key: string, side: string): void {
+    const next: Record<string, string> = {};
+    for (const k of Object.keys(this.fieldChoice)) {
+      next[k] = this.fieldChoice[k];
+    }
+    next[key] = side;
+    this.fieldChoice = next;
+  }
+
+  private allChoice(side: string): void {
+    const next: Record<string, string> = {};
+    for (const k of Object.keys(this.fieldChoice)) {
+      next[k] = side;
+    }
+    this.fieldChoice = next;
+  }
+
+  private valueFor(key: string): string {
+    const useRemote = this.choiceOf(key) === 'remote';
+    if (key === 'word') {
+      return useRemote ? this.remoteWord : this.localWord;
+    }
+    if (key === 'ipa') {
+      return useRemote ? this.remoteIpa : this.localIpa;
+    }
+    if (key === 'ipaUs') {
+      return useRemote ? this.remoteIpaUs : this.localIpaUs;
+    }
+    if (key === 'pos') {
+      return useRemote ? this.remotePos : this.localPos;
+    }
+    if (key === 'meaning') {
+      return useRemote ? this.remoteMeaning : this.localMeaning;
+    }
+    if (key === 'meaningCn') {
+      return useRemote ? this.remoteMeaningCn : this.localMeaningCn;
+    }
+    return useRemote ? this.remoteExample : this.localExample;
+  }
+
+  private isDiff(key: string): boolean {
+    let l = '';
+    let r = '';
+    if (key === 'word') {
+      l = this.localWord;
+      r = this.remoteWord;
+    } else if (key === 'ipa') {
+      l = this.localIpa;
+      r = this.remoteIpa;
+    } else if (key === 'ipaUs') {
+      l = this.localIpaUs;
+      r = this.remoteIpaUs;
+    } else if (key === 'pos') {
+      l = this.localPos;
+      r = this.remotePos;
+    } else if (key === 'meaning') {
+      l = this.localMeaning;
+      r = this.remoteMeaning;
+    } else if (key === 'meaningCn') {
+      l = this.localMeaningCn;
+      r = this.remoteMeaningCn;
+    } else {
+      l = this.localExample;
+      r = this.remoteExample;
+    }
+    return l.trim() !== r.trim();
+  }
+
+  // 试听本地：当前用户的 TTS 配置（音素、语速）
+  private previewLocalTts(): void {
+    const word = this.localWord.trim();
+    if (word.length === 0 || this.audioBusy) {
+      return;
+    }
+    AudioFacade.speak(word);
+  }
+
+  // 试听在线：走有道音频 url，与预览/保存录制的是同一个源
+  private previewRemoteAudio(): void {
+    const word = this.remoteWord.trim().length > 0 ? this.remoteWord.trim() : this.localWord.trim();
+    if (word.length === 0 || this.audioBusy) {
+      return;
+    }
+    AudioFacade.previewWord(word, this.accent());
+  }
+
+  // 确认对比结果：把每个字段按用户选择合成最终 formXxx，再走原 confirm 的保存路径
+  private async confirmCompare(): Promise<void> {
+    this.formWord = this.valueFor('word');
+    this.formIpa = this.valueFor('ipa');
+    this.formIpaUs = this.valueFor('ipaUs');
+    this.formPos = this.valueFor('pos');
+    this.formMeaning = this.valueFor('meaning');
+    this.formMeaningCn = this.valueFor('meaningCn');
+    this.formExample = this.valueFor('example');
+    await this.confirm();
   }
 
   // 保存门槛：至少一个音标（英式或美式）+ 至少一种释义（中文或英文）
@@ -305,7 +462,83 @@ export struct WordLookupDialog {
         .width('100%')
       }
 
-      if (this.found) {
+      // 编辑模式：查到在线结果后进入双栏对比，逐字段选择 + 双发音试听
+      if (this.compareMode) {
+        Column({ space: 10 }) {
+          Row({ space: 8 }) {
+            AppButton({
+              label: this.t('Local TTS', '本地 TTS'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              isEnabled: !this.audioBusy,
+              onTap: () => this.previewLocalTts()
+            })
+            AppButton({
+              label: this.t('Online audio', '在线发音'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              isEnabled: !this.audioBusy,
+              onTap: () => this.previewRemoteAudio()
+            })
+          }
+          .width('100%')
+
+          Row() {
+            Text(this.t('Local', '本地'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .layoutWeight(1)
+            Text(this.t('Online', '在线'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .layoutWeight(1)
+          }
+          .width('100%')
+
+          this.compareRow('word', this.t('Word', '单词'))
+          this.compareRow('ipa', this.t('IPA (UK)', '英式音标'))
+          this.compareRow('ipaUs', this.t('IPA (US)', '美式音标'))
+          this.compareRow('pos', this.t('Part of speech', '词性'))
+          this.compareRow('meaningCn', this.t('Chinese meaning', '中文释义'))
+          this.compareRow('meaning', this.t('English meaning', '英文释义'))
+          this.compareRow('example', this.t('Example', '例句'))
+
+          Row({ space: 8 }) {
+            AppButton({
+              label: this.t('All local', '全部用本地'),
+              bg: Palette.chipBg,
+              fg: Palette.ink,
+              onTap: () => this.allChoice('local')
+            })
+            AppButton({
+              label: this.t('All online', '全部用在线'),
+              bg: Palette.chipBg,
+              fg: Palette.ink,
+              onTap: () => this.allChoice('remote')
+            })
+          }
+          .width('100%')
+
+          AppButton({
+            label: this.t('Confirm & save', '确认保存'),
+            onTap: () => {
+              this.confirmCompare();
+            }
+          })
+          Text(this.t('Back to form', '返回表单'))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .padding({ top: 6 })
+            .onClick(() => {
+              this.compareMode = false;
+            })
+        }
+        .width('100%')
+      }
+
+      if (this.found && !this.compareMode) {
         Scroll() {
           Column({ space: 8 }) {
             TextInput({ placeholder: this.t('Word', '单词'), text: this.formWord })
@@ -407,5 +640,99 @@ export struct WordLookupDialog {
   private lookupSource(): string {
     const url = this.store.settings().lookupUrl;
     return url.length > 0 ? url : DEFAULT_LOOKUP_URL;
+  }
+
+  // 一个字段的双栏对比行：标签 + 本地值 + 在线值 + 当前选中态切换。
+  // 字段值不同的行用浅底色高亮，提示「这里需要决定」；相同的行也能切，但视觉更平静。
+  @Builder
+  compareRow(key: string, label: string) {
+    Column({ space: 6 }) {
+      Row() {
+        Text(label)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .layoutWeight(1)
+        if (this.isDiff(key)) {
+          Text(this.t('differs', '不一致'))
+            .fontSize(10)
+            .fontColor(Palette.warning)
+        }
+      }
+      .width('100%')
+      Row({ space: 8 }) {
+        Column() {
+          Text(this.localValueFor(key).length > 0 ? this.localValueFor(key) : '—')
+            .fontSize(12)
+            .fontColor(this.choiceOf(key) === 'local' ? Palette.ink : Palette.sub)
+            .width('100%')
+        }
+        .layoutWeight(1)
+        .padding(8)
+        .borderRadius(8)
+        .backgroundColor(this.choiceOf(key) === 'local' ? Palette.primarySoft : Palette.surface)
+        .onClick(() => this.setChoice(key, 'local'))
+
+        Column() {
+          Text(this.remoteValueFor(key).length > 0 ? this.remoteValueFor(key) : '—')
+            .fontSize(12)
+            .fontColor(this.choiceOf(key) === 'remote' ? Palette.ink : Palette.sub)
+            .width('100%')
+        }
+        .layoutWeight(1)
+        .padding(8)
+        .borderRadius(8)
+        .backgroundColor(this.choiceOf(key) === 'remote' ? Palette.primarySoft : Palette.surface)
+        .onClick(() => this.setChoice(key, 'remote'))
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(10)
+    .borderRadius(10)
+    .backgroundColor(this.isDiff(key) ? Palette.chipBg : Palette.bg)
+  }
+
+  private localValueFor(key: string): string {
+    if (key === 'word') {
+      return this.localWord;
+    }
+    if (key === 'ipa') {
+      return this.localIpa;
+    }
+    if (key === 'ipaUs') {
+      return this.localIpaUs;
+    }
+    if (key === 'pos') {
+      return this.localPos;
+    }
+    if (key === 'meaning') {
+      return this.localMeaning;
+    }
+    if (key === 'meaningCn') {
+      return this.localMeaningCn;
+    }
+    return this.localExample;
+  }
+
+  private remoteValueFor(key: string): string {
+    if (key === 'word') {
+      return this.remoteWord;
+    }
+    if (key === 'ipa') {
+      return this.remoteIpa;
+    }
+    if (key === 'ipaUs') {
+      return this.remoteIpaUs;
+    }
+    if (key === 'pos') {
+      return this.remotePos;
+    }
+    if (key === 'meaning') {
+      return this.remoteMeaning;
+    }
+    if (key === 'meaningCn') {
+      return this.remoteMeaningCn;
+    }
+    return this.remoteExample;
   }
 }

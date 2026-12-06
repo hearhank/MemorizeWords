@@ -1,10 +1,12 @@
 import { AppStore } from '../data/AppStore';
-import { Library, MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { Library, MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, DictEntry, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
+// 用户信息页只展示最近几条用户自己加的词条，没有就不显示整块列表
+const RECENT_USER_WORDS: number = 5;
 
 @Component
 export struct UserView {
@@ -16,6 +18,10 @@ export struct UserView {
   onOpenLibraries: () => void = () => {};
   // 备份在设置 › 数据与工具 里，这里只做跳转
   onOpenBackup: () => void = () => {};
+  // 词条规范在设置 › 数据与工具 › 词条规范里，这里只做跳转
+  onOpenSpec: () => void = () => {};
+  // 点击某个具体词条：跳到词条规范页并预填该词
+  onOpenSpecWord: (word: string) => void = () => {};
   onChange: () => void = () => {};
   @State recallValue: number = 30;
   // 朗读：速度 + 音色（音色选择已移到设置 › 显示与发音）
@@ -142,6 +148,15 @@ export struct UserView {
     return this.recallValue;
   }
 
+  // 用户自己加的词条：非内置、也不是修改内置产生的副本
+  // DictEntry 没有加入时间字段，按字母序稳序，列表里前 5 条
+  private recentUserWords(): DictEntry[] {
+    const custom = this.store.state.dictionary.filter((e: DictEntry) =>
+      !e.builtin && (e.origin === undefined || e.origin.length === 0));
+    custom.sort((a: DictEntry, b: DictEntry) => a.word.localeCompare(b.word));
+    return custom.slice(0, RECENT_USER_WORDS);
+  }
+
   private setRecall(seconds: number): void {
     const user = this.user();
     if (!user) {
@@ -254,8 +269,52 @@ export struct UserView {
             .backgroundColor(Palette.surface)
             .borderRadius(14)
             .onClick(() => this.onOpenBackup())
+
+            Row() {
+              Text(this.t('Normalize entries', '词条规范'))
+                .fontSize(15)
+                .fontColor(Palette.ink)
+              Blank()
+              Text('›')
+                .fontSize(18)
+                .fontColor(Palette.sub)
+                .padding({ left: 6 })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
+            .onClick(() => this.onOpenSpec())
           }
           .width('100%')
+
+          // 用户自己加的词条：没有就不显示这一块
+          if (this.recentUserWords().length > 0) {
+            Column({ space: 8 }) {
+              Text(this.t('Your recent words', '我最近添加的词条'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+                .width('100%')
+              ForEach(this.recentUserWords(), (entry: DictEntry) => {
+                Row() {
+                  Text(entry.word)
+                    .fontSize(15)
+                    .fontColor(Palette.ink)
+                    .layoutWeight(1)
+                  Text('›')
+                    .fontSize(18)
+                    .fontColor(Palette.sub)
+                    .padding({ left: 6 })
+                }
+                .width('100%')
+                .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+                .backgroundColor(Palette.surface)
+                .borderRadius(12)
+                .onClick(() => this.onOpenSpecWord(entry.word))
+              }, (entry: DictEntry) => entry.word)
+            }
+            .width('100%')
+          }
 
           Column({ space: 10 }) {
             Row() {
