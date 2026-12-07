@@ -330,11 +330,14 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
       atLeastThree += 1;
     }
   }
-  // 中间百分比：外圈（至少练 1 次）占八成、第二圈（至少练 2 次）占两成
+  // 中间百分比按练次深化加权：至少 1 次 120%、至少 2 次 60%、至少 3 次 40%，
+  // 三档合计最高 220%，中心百分比封顶 200%
+  const weighted = atLeastOnce * 1.2 + atLeastTwice * 0.6 + atLeastThree * 0.4;
+  const percent = total === 0 ? 0 : Math.min(200, Math.round((weighted / total) * 100));
   return {
     covered: atLeastOnce,
     total: total,
-    percent: total === 0 ? 0 : Math.round(((atLeastOnce * 0.8 + atLeastTwice * 0.2) / total) * 100),
+    percent: percent,
     rings: [atLeastOnce, atLeastTwice, atLeastThree]
   };
 }
