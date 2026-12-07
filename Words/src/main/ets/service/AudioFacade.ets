@@ -3,7 +3,7 @@ import { TtsService } from './TtsService';
 import { PhonemeAudio } from './PhonemeAudio';
 import { VoicePlayer } from './VoicePlayer';
 import { WordAudioPlayer } from './WordAudioPlayer';
-import { downloadLocalAudio, hasLocalAudio, localAudioPath, youdaoAudioUrl } from './WordAudioCache';
+import { downloadLocalAudio, hasLocalAudio, localAudioPath, removeLocalAudio, youdaoAudioUrl } from './WordAudioCache';
 import { wordAudioFile } from '../data/WordAudioFiles';
 import { TtsVoice } from '../logic/VoiceOrder';
 
@@ -66,6 +66,20 @@ export class AudioFacade {
 
   static hasWordRecording(context: common.Context, word: string): boolean {
     return hasLocalAudio(context, word);
+  }
+
+  // 只播放已下载到本机的真人发音；没有录音时不回退到 TTS
+  static playSavedRecording(context: common.Context, word: string): void {
+    const trimmed = word.trim();
+    if (trimmed.length === 0 || !hasLocalAudio(context, trimmed)) {
+      return;
+    }
+    WordAudioPlayer.get().playFile(localAudioPath(context, trimmed));
+  }
+
+  // 删除已保存的真人发音：之后这个单词回到「随包录音 → TTS」的默认优先级
+  static removeWordRecording(context: common.Context, word: string): void {
+    removeLocalAudio(context, word);
   }
 
   // 用户主动点播放：跳过 30 秒冷却，立即重新创建一次引擎

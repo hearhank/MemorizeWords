@@ -70,7 +70,8 @@ export struct PhoneticsGuideView {
       AudioFacade.playRawFile(context, file);
       return;
     }
-    AudioFacade.speak(word);
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, word,
+      this.store.settings().ipaAccent);
   }
 
   private toggleFaq(index: number): void {

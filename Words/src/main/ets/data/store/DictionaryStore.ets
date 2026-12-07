@@ -203,6 +203,34 @@ export class DictionaryStore {
     return findEntry(this.host.state, word) !== undefined;
   }
 
+  // 编辑前的词条定位：优先走索引；索引失效或合并遗漏时退回线性扫描与随包词典，
+  // 避免“页面上明明有这个词，保存却提示无法更新”。
+  private entryForEdit(original: string): DictEntry | undefined {
+    const key = normWord(original);
+    if (key.length === 0) {
+      return undefined;
+    }
+    const found = findEntry(this.host.state, original);
+    if (found !== undefined) {
+      return found;
+    }
+    // 索引可能因原地改名没被标记而失效：线性扫描兜底并重建索引
+    for (const entry of this.host.state.dictionary) {
+      if (normWord(entry.word) === key) {
+        markDictionaryIndexDirty();
+        return entry;
+      }
+    }
+    // 系统词条被合并流程意外丢掉：用随包数据补回来后再查一次
+    for (const entry of this.bundledEntries()) {
+      if (normWord(entry.word) === key) {
+        this.mergeBundledDictionary();
+        return findEntry(this.host.state, original);
+      }
+    }
+    return undefined;
+  }
+
   // 编辑既有词条：只能改 IPA/词性/释义/例句，单词短语的名字本身不可改
   // （前端表单与对比模式都已禁用 word 字段，这里再兜一层：忽略传入的 word 参数）
   async updateWord(original: string, word: string, ipa: string, pos: string, meaning: string, example: string,
@@ -210,7 +238,7 @@ export class DictionaryStore {
     if (this.host.demo) {
       return false;
     }
-    const entry = findEntry(this.host.state, original);
+    const entry = this.entryForEdit(original);
     if (!entry) {
       return false;
     }

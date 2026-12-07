@@ -19,13 +19,13 @@ import { isQueued } from '../logic/SpecQueue';
 import { phonemesForWord } from '../logic/PhonemeSplit';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { GateDialog } from './GateDialog';
+import { firstMeaning, inlineMeanings, splitMeanings } from '../logic/MeaningList';
+import { MeaningDialog } from './MeaningDialog';
 
 @Component
 export struct StudyView {
   store: AppStore = AppStore.get();
   @State revealed: boolean = false;
-  // 释义默认最多三行；只有点 more... 才展开并允许卡片变高
-  @State meaningExpanded: boolean = false;
   // 打散：音标与单词（含短语）一起拆成色块着色；默认值由设置决定
   @State expanded: boolean = false;
   @State meaningOverflow: boolean = false;
@@ -46,6 +46,8 @@ export struct StudyView {
   @State cardIpa: string = '';
   @State cardPos: string = '';
   @State cardMeaning: string = '';
+  // 词条配了真实例句才显示；没有例句时学习卡保持原样
+  @State cardExample: string = '';
   @State cardCounter: string = '';
   // 同一口音有多个读音时的展示序号，点注脚切换
   @State ipaReading: number = 0;
@@ -64,6 +66,7 @@ export struct StudyView {
   private timerId: number = -1;
   private gateDialog: CustomDialogController | null = null;
   private shadowDialog: CustomDialogController | null = null;
+  private meaningDialog: CustomDialogController | null = null;
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
@@ -267,9 +270,34 @@ export struct StudyView {
     return (this.isWordCard || canPlayPhoneme(this.cardKey)) && !this.audioBusy;
   }
 
+  // 释义条目：按分号拆分后的多条释义
+  private meaningItems(): string[] {
+    return splitMeanings(this.cardMeaning);
+  }
+
+  // 多条释义或单条被截断时显示 more，点开弹窗按列表展示全部释义
+  private showMeaningMore(): boolean {
+    return this.meaningOverflow || this.meaningItems().length > 1;
+  }
+
+  private openMeaningDialog(): void {
+    this.meaningDialog = new CustomDialogController({
+      builder: MeaningDialog({
+        word: this.cardWord.length > 0 ? this.cardWord : this.cardKey,
+        items: this.meaningItems(),
+        tr: (en: string, zh: string) => this.t(en, zh)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.meaningDialog.open();
+  }
+
   // 判断释义是否超过三行，超过才显示 more...
   private refreshMeaningOverflow(): void {
-    if (this.cardMeaning.length === 0) {
+    const text = firstMeaning(this.cardMeaning);
+    if (text.length === 0) {
       this.meaningOverflow = false;
       return;
     }
@@ -282,13 +310,13 @@ export struct StudyView {
     // 页面左右各 20vp，卡片左右各 22vp
     const widthVp = Math.max(120, screenVp - 84);
     const full = this.getUIContext().getMeasureUtils().measureTextSize({
-      textContent: this.cardMeaning,
+      textContent: text,
       fontSize: 20,
       lineHeight: 28,
       constraintWidth: widthVp
     });
     const clipped = this.getUIContext().getMeasureUtils().measureTextSize({
-      textContent: this.cardMeaning,
+      textContent: text,
       fontSize: 20,
       lineHeight: 28,
       constraintWidth: widthVp,
@@ -299,15 +327,15 @@ export struct StudyView {
     if (!Number.isFinite(fullHeight) || !Number.isFinite(clippedHeight) ||
       fullHeight <= 0 || clippedHeight <= 0) {
       // 测量不可用时退化为字符数判断
-      this.meaningOverflow = this.cardMeaning.length > 70;
+      this.meaningOverflow = text.length > 70;
       return;
     }
     this.meaningOverflow = fullHeight > clippedHeight + 0.5;
   }
 
   private syncFromStore(): void {
-    this.meaningExpanded = false;
     this.meaningOverflow = false;
+    this.cardExample = '';
     this.expanded = this.store.settings().studyIpaExpanded === true;
     const session = this.store.session;
     if (!session) {
@@ -335,7 +363,12 @@ export struct StudyView {
     this.cardIpa = live === undefined ? card.ipa : live.ipa;
     this.ipaReading = 0;
     this.cardPos = live === undefined ? card.pos : live.pos;
-    this.cardMeaning = live === undefined ? card.meaning : live.meaning;
+    this.cardMeaning = inlineMeanings(live === undefined ? card.meaning : live.meaning);
+    // 例句不在会话快照里，按当前词典现取：用户刚补过例句也能立刻显示
+    if (this.isWordCard) {
+      const entry = findEntry(this.store.state, normWord(this.cardWord.length > 0 ? this.cardWord : this.cardKey));
+      this.cardExample = entry === undefined ? '' : entry.example;
+    }
     this.refreshMeaningOverflow();
   }
 
@@ -611,41 +644,32 @@ export struct StudyView {
 
               Divider().color(Palette.line)
 
-              // 未揭示提示和揭示后的释义共用固定高度；只有点 more... 才允许卡片变高
+              // 未揭示提示和揭示后的释义共用固定高度
               Column({ space: 6 }) {
                 if (this.revealed) {
                   Text(this.t('Meaning', '释义'))
                     .fontSize(11)
                     .fontColor(Palette.sub)
                     .width('100%')
-                  // 释义始终可点词跳转；未展开时最多三行，超出显示 more...
+                  // 释义始终可点词跳转；默认只显示第一条，最多三行
                   Column() {
                     TappableText({
-                      text: this.cardMeaning,
+                      text: firstMeaning(this.cardMeaning),
                       fontSize: 20,
                       onWord: (word: string) => this.onOpenWord(word)
                     })
                   }
                   .width('100%')
-                  .constraintSize({ maxHeight: this.meaningExpanded ? 10000 : 90 })
+                  .constraintSize({ maxHeight: 90 })
                   .clip(true)
 
-                  if (this.meaningExpanded) {
-                    Text(this.t('Underlined words open their own card.', '带下划线的单词可以打开独立卡片。'))
-                      .fontSize(11)
-                      .fontColor(Palette.sub)
-                      .width('100%')
-                  } else {
-                    Text(this.t('more...', '更多...'))
-                      .fontSize(12)
-                      .fontColor(Palette.primary)
-                      .width('100%')
-                      .textAlign(TextAlign.End)
-                      .visibility(this.meaningOverflow ? Visibility.Visible : Visibility.Hidden)
-                      .onClick(() => {
-                        this.meaningExpanded = true;
-                      })
-                  }
+                  Text(this.t('more...', '更多...'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .width('100%')
+                    .textAlign(TextAlign.End)
+                    .visibility(this.showMeaningMore() ? Visibility.Visible : Visibility.Hidden)
+                    .onClick(() => this.openMeaningDialog())
                 } else {
                   Text(this.t('Tap to reveal the meaning', '点击显示释义'))
                     .fontSize(14)
@@ -657,16 +681,30 @@ export struct StudyView {
               }
               .width('100%')
               .justifyContent(this.revealed ? FlexAlign.Start : FlexAlign.Center)
-              .constraintSize({
-                minHeight: 140,
-                maxHeight: this.revealed && this.meaningExpanded ? 10000 : 140
-              })
+              .constraintSize({ minHeight: 140, maxHeight: 140 })
               .padding({ top: 4, bottom: 4 })
               .onClick(() => {
                 if (!this.revealed) {
                   this.reveal();
                 }
               })
+
+              // 揭示释义后再显示例句；没有例句时不占位
+              if (this.revealed && this.cardExample.length > 0) {
+                Divider().color(Palette.line)
+                Column({ space: 6 }) {
+                  Text(this.t('Example', '例句'))
+                    .fontSize(11)
+                    .fontColor(Palette.sub)
+                    .width('100%')
+                  TappableText({
+                    text: this.cardExample,
+                    fontSize: 15,
+                    onWord: (word: string) => this.onOpenWord(word)
+                  })
+                }
+                .width('100%')
+              }
             }
             .width('100%')
             .padding(22)

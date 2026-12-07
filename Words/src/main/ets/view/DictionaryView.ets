@@ -9,6 +9,7 @@ import { resolveBaseForm } from '../logic/WordForms';
 import { findEntry } from '../logic/Scheduler';
 import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
+import { IpaEditorDialog } from './IpaEditorDialog';
 import { ipaNeedsNotationReview, displayIpa } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
@@ -96,6 +97,31 @@ export struct DictionaryView {
   private missingAll: string[] = [];
   private specCache: DictEntry[] = [];
   private lookupDialog: CustomDialogController | null = null;
+  // 英式/美式音标各一个编辑弹窗：弹窗创建时绑定参数，所以用闭包读取当前表单值
+  private ipaUkDialog: CustomDialogController = new CustomDialogController({
+    builder: IpaEditorDialog({
+      readValue: () => this.formIpa,
+      accentLabel: 'IPA (UK)',
+      tr: (en: string, zh: string) => this.t(en, zh),
+      onConfirm: (value: string) => {
+        this.formIpa = value;
+      }
+    }),
+    customStyle: true,
+    autoCancel: true
+  });
+  private ipaUsDialog: CustomDialogController = new CustomDialogController({
+    builder: IpaEditorDialog({
+      readValue: () => this.formIpaUs,
+      accentLabel: 'IPA (US)',
+      tr: (en: string, zh: string) => this.t(en, zh),
+      onConfirm: (value: string) => {
+        this.formIpaUs = value;
+      }
+    }),
+    customStyle: true,
+    autoCancel: true
+  });
 
   aboutToAppear(): void {
     this.specMode = this.startSpec;
@@ -1149,7 +1175,8 @@ export struct DictionaryView {
                 SpeakerButton({
                   canPlay: !this.audioBusy,
                   diameter: 28,
-                  onTap: () => AudioFacade.speak(entry.word)
+                  onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
+                    entry.word, this.store.settings().ipaAccent)
                 })
               }
               .width('100%')
@@ -1369,27 +1396,41 @@ export struct DictionaryView {
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
-        TextInput({ placeholder: '/ˈæpl/', text: this.formIpa })
-          .constraintSize({ minHeight: 46 })
-          .borderRadius(12)
-          .backgroundColor(Palette.surface)
-          .padding({ left: 14, right: 14 })
-          .onChange((value: string) => {
-            this.formIpa = value;
-          })
+        Row() {
+          Text(this.formIpa.length > 0 ? this.formIpa : '/ˈæpl/')
+            .fontSize(15)
+            .fontColor(this.formIpa.length > 0 ? Palette.ink : Palette.sub)
+            .layoutWeight(1)
+          Text(this.t('Edit', '编辑'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+        }
+        .width('100%')
+        .constraintSize({ minHeight: 46 })
+        .borderRadius(12)
+        .backgroundColor(Palette.surface)
+        .padding({ left: 14, right: 14 })
+        .onClick(() => this.ipaUkDialog.open())
 
         Text(this.t('IPA (US)', '美式音标'))
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
-        TextInput({ placeholder: '/ˈæpl/', text: this.formIpaUs })
-          .constraintSize({ minHeight: 46 })
-          .borderRadius(12)
-          .backgroundColor(Palette.surface)
-          .padding({ left: 14, right: 14 })
-          .onChange((value: string) => {
-            this.formIpaUs = value;
-          })
+        Row() {
+          Text(this.formIpaUs.length > 0 ? this.formIpaUs : '/ˈæpl/')
+            .fontSize(15)
+            .fontColor(this.formIpaUs.length > 0 ? Palette.ink : Palette.sub)
+            .layoutWeight(1)
+          Text(this.t('Edit', '编辑'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+        }
+        .width('100%')
+        .constraintSize({ minHeight: 46 })
+        .borderRadius(12)
+        .backgroundColor(Palette.surface)
+        .padding({ left: 14, right: 14 })
+        .onClick(() => this.ipaUsDialog.open())
 
         Text(this.t('Part of speech', '词性'))
           .fontSize(12)
@@ -1408,11 +1449,11 @@ export struct DictionaryView {
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
-        TextInput({ placeholder: this.t('a kind of fruit', '一种水果'), text: this.formMeaningCn })
-          .constraintSize({ minHeight: 46 })
+        TextArea({ placeholder: this.t('a kind of fruit', '一种水果'), text: this.formMeaningCn })
+          .constraintSize({ minHeight: 76 })
           .borderRadius(12)
           .backgroundColor(Palette.surface)
-          .padding({ left: 14, right: 14 })
+          .padding({ left: 14, right: 14, top: 8, bottom: 8 })
           .onChange((value: string) => {
             this.formMeaningCn = value;
           })
@@ -1421,11 +1462,11 @@ export struct DictionaryView {
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
-        TextInput({ placeholder: 'a round fruit with red or green skin', text: this.formMeaning })
-          .constraintSize({ minHeight: 46 })
+        TextArea({ placeholder: 'a round fruit with red or green skin', text: this.formMeaning })
+          .constraintSize({ minHeight: 76 })
           .borderRadius(12)
           .backgroundColor(Palette.surface)
-          .padding({ left: 14, right: 14 })
+          .padding({ left: 14, right: 14, top: 8, bottom: 8 })
           .onChange((value: string) => {
             this.formMeaning = value;
           })
@@ -1434,11 +1475,11 @@ export struct DictionaryView {
           .fontSize(12)
           .fontColor(Palette.sub)
           .width('100%')
-        TextInput({ placeholder: 'I eat an apple every day.', text: this.formExample })
-          .constraintSize({ minHeight: 46 })
+        TextArea({ placeholder: 'I eat an apple every day.', text: this.formExample })
+          .constraintSize({ minHeight: 76 })
           .borderRadius(12)
           .backgroundColor(Palette.surface)
-          .padding({ left: 14, right: 14 })
+          .padding({ left: 14, right: 14, top: 8, bottom: 8 })
           .onChange((value: string) => {
             this.formExample = value;
           })

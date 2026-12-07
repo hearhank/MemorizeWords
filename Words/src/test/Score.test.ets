@@ -254,6 +254,7 @@ export default function scoreTest() {
       addScore(state, 'cat', 'sound', 4, DAY);
       addScore(state, 'cat', 'listen-spell', 3, DAY);
       addScore(state, 'cat', 'listen-word', 5, DAY);
+      addScore(state, 'cat', 'form', 5, DAY);
       addScore(state, 'cat', WORD_SHADOW_TYPE, 5, DAY);
       const scores = state.typeScores;
       const disabled = ['meaning'];
@@ -363,6 +364,7 @@ export default function scoreTest() {
       counts.set('spelling', 5);
       counts.set('listen-spell', 7);
       counts.set('listen-word', 3);
+      counts.set('form', 6);
       counts.set('shadow', 4);
       const picked = balancedTypes(WORD_QUIZ_TYPES, counts, 1, () => 0);
       expect(picked.length).assertEqual(1);

@@ -33,8 +33,9 @@ interface CalibRow {
   example: string;
 }
 
-// 字段集合：word 不参与校准（编辑不能改名），其它 6 个都按字段选择 local / remote
-const FIELDS: string[] = ['ipa', 'ipaUs', 'pos', 'meaningCn', 'meaning', 'example'];
+// 字段集合：word 不参与校准（编辑不能改名），英式音标不参与对比（保存时固定沿用原值），
+// 其余 5 个字段按 local / remote 选择
+const FIELDS: string[] = ['ipaUs', 'pos', 'meaningCn', 'meaning', 'example'];
 
 @Component
 export struct CalibrateView {
@@ -64,7 +65,6 @@ export struct CalibrateView {
   // 自动播放兜底超时句柄：音频回调异常时强制解锁，避免界面永久卡死
   private autoPlayGuard: number = -1;
   // TTS 与在线发音之间的 1 秒间隔定时器句柄
-  private gapTimer: number = -1;
   // 保存/跳过期间 reload 只重建池子不切词条，由 persist/skip 统一处理光标
   private saving: boolean = false;
   // 已校准词条的 normWord 集合（= ipaReviewed，含词条规范页处理过的）
@@ -314,8 +314,7 @@ export struct CalibrateView {
     }
   }
 
-  // 自动播放序列：本地 TTS → 在线发音。两步都走完才解锁界面。
-  // 用 audioBusy 的 true→false 跳变驱动下一步；配兜底超时防止回调丢失卡死。
+  // 自动播放只读本地 TTS；在线发音改为手动试听，不再自动连播
   private beginAutoPlay(): void {
     // 保存并下一条后不自动播放下一词的发音
     if (this.skipNextAutoPlay) {
@@ -330,12 +329,12 @@ export struct CalibrateView {
     this.uiLocked = true;
     const ttsOk = AudioFacade.speak(word);
     if (!ttsOk) {
-      // TTS 引擎不可用：直接跳到在线发音
-      this.autoPlayStep = 'online';
-      AudioFacade.previewWord(word, this.store.settings().ipaAccent);
-    } else {
-      this.autoPlayStep = 'tts';
+      // TTS 引擎不可用：直接解锁，不自动改播在线发音
+      this.autoPlayStep = 'done';
+      this.uiLocked = false;
+      return;
     }
+    this.autoPlayStep = 'tts';
     this.armAutoPlayGuard(10000);
   }
 
@@ -345,18 +344,6 @@ export struct CalibrateView {
       return;
     }
     if (this.autoPlayStep === 'tts') {
-      // TTS 播完后停 1 秒再播在线发音，避免两段发音挤在一起听不清
-      this.autoPlayStep = 'gap';
-      this.gapTimer = setTimeout(() => {
-        this.gapTimer = -1;
-        this.autoPlayStep = 'online';
-        const word = this.local.word.trim();
-        if (word.length > 0) {
-          AudioFacade.previewWord(word, this.store.settings().ipaAccent);
-        }
-        this.armAutoPlayGuard(15000);
-      }, 1000);
-    } else if (this.autoPlayStep === 'online') {
       this.autoPlayStep = 'done';
       this.uiLocked = false;
       this.clearAutoPlayGuard();
@@ -377,10 +364,6 @@ export struct CalibrateView {
     if (this.autoPlayGuard !== -1) {
       clearTimeout(this.autoPlayGuard);
       this.autoPlayGuard = -1;
-    }
-    if (this.gapTimer !== -1) {
-      clearTimeout(this.gapTimer);
-      this.gapTimer = -1;
     }
   }
 
@@ -628,6 +611,10 @@ export struct CalibrateView {
 
   // 本地与在线是否不一致（都非空且不相等才算差异；空值不高亮，避免误导）
   private fieldDiffers(key: string): boolean {
+    // 英式音标只展示，不参与对比，也不在校准中修改
+    if (key === 'ipa') {
+      return false;
+    }
     const l = this.localValueFor(key).trim();
     const r = this.remoteValueFor(key).trim();
     return l.length > 0 && r.length > 0 && l !== r;
@@ -684,7 +671,8 @@ export struct CalibrateView {
       return;
     }
     this.saving = true;
-    const ok = await this.store.updateWord(entry.word, entry.word, ipa, pos, meaning, example,
+    // 英式音标固定沿用原词条值：校准只修订美式音标与其他字段
+    const ok = await this.store.updateWord(entry.word, entry.word, entry.ipa, pos, meaning, example,
       meaningCn, ipaUs);
     if (!ok) {
       this.saving = false;
@@ -1072,7 +1060,8 @@ export struct CalibrateView {
           ? Palette.primarySoft
           : (this.fetched && this.fieldDiffers(key) ? Palette.warningSoft : Palette.bg))
         .onClick(() => {
-          if (!this.uiLocked) {
+          // 英式音标只作为参考展示，不参与选择
+          if (!this.uiLocked && key !== 'ipa') {
             this.setChoice(key, 'local');
           }
         })
@@ -1092,7 +1081,7 @@ export struct CalibrateView {
           ? Palette.primarySoft
           : (this.fetched && this.fieldDiffers(key) ? Palette.warningSoft : Palette.bg))
         .onClick(() => {
-          if (this.fetched && !this.uiLocked) {
+          if (this.fetched && !this.uiLocked && key !== 'ipa') {
             this.setChoice(key, 'remote');
           }
         })

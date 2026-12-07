@@ -69,7 +69,7 @@ export default function cardDemoTest() {
         expect(card.labelEn.length > 0).assertTrue();
         expect(card.labelZh.length > 0).assertTrue();
       }
-      expect(DEMO_CARDS.length).assertEqual(13);
+      expect(DEMO_CARDS.length).assertEqual(14);
     });
 
     it('quiz_cards_carry_a_two_char_alias', 0, () => {

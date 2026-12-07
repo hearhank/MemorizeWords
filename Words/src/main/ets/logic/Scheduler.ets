@@ -907,6 +907,36 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     }
     return null;
   }
+  if (type === 'form') {
+    // 看形选义：直接给出单词拼写与音标，选项只用英文释义
+    const correctText = entry.meaning;
+    if (correctText.length > 0) {
+      const extras = sampleMeaningDistractors(state.dictionary, correctText, 3);
+      if (extras.length >= 1) {
+        const texts: string[] = [correctText];
+        for (const text of extras) {
+          texts.push(text);
+        }
+        const options = shuffle(texts);
+        let correct = 0;
+        for (let j = 0; j < options.length; j++) {
+          if (options[j] === correctText) {
+            correct = j;
+          }
+        }
+        return {
+          kind: ItemKind.WORD,
+          type: 'form',
+          key: key,
+          prompt: entry.word,
+          hint: ipaFor(entry, state.settings.ipaAccent),
+          options: options,
+          correctIndex: correct
+        };
+      }
+    }
+    return null;
+  }
   if (type === 'meaning') {
     const others = sampleWordDistractors(state.dictionary, key, 3, '');
     const words: string[] = [entry.word];

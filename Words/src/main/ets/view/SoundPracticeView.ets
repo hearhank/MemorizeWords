@@ -514,7 +514,8 @@ export struct SoundPracticeView {
               .backgroundColor(Palette.bg)
               .borderRadius(10)
               .width('100%')
-              .onClick(() => AudioFacade.speak(card.word))
+              .onClick(() => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
+                card.word, this.store.settings().ipaAccent))
             }, (card: SessionCard) => card.key)
           }
 

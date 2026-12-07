@@ -1,13 +1,13 @@
 import { AppState, DayScore, GraduatedWord, ItemState, Settings, TypeScore } from '../model/Models';
 
-// 六个词题型及其固定顺序，分数并列时按此顺序取舍。
+// 七个词题型及其固定顺序，分数并列时按此顺序取舍。
 // 音标辨词（sound）与音标跟读（sound-shadow）只用于音标卡，不进单词的题型与毕业判定
 export const WORD_SHADOW_TYPE: string = 'shadow';
 // 音标辨音卡沿用历史题型 id 'phoneme'；单词里的 'sound' 是另一张演示题，两者不能合并
 export const PHONEME_SOUND_TYPE: string = 'phoneme';
 export const PHONEME_SHADOW_TYPE: string = 'sound-shadow';
 export const WORD_QUIZ_TYPES: string[] = ['audio', 'meaning', 'spelling', 'listen-spell', 'listen-word',
-  WORD_SHADOW_TYPE];
+  'form', WORD_SHADOW_TYPE];
 export const PHONEME_QUIZ_TYPES: string[] = [PHONEME_SOUND_TYPE, PHONEME_SHADOW_TYPE];
 export const ALL_QUIZ_TYPES: string[] = WORD_QUIZ_TYPES.concat(PHONEME_QUIZ_TYPES);
 
@@ -183,6 +183,9 @@ export function quizTypeLabelEn(type: string): string {
   if (type === 'audio') {
     return 'Listen and choose the meaning';
   }
+  if (type === 'form') {
+    return 'See the form and choose the meaning';
+  }
   if (type === 'meaning') {
     return 'Choose the word for a meaning';
   }
@@ -207,6 +210,9 @@ export function quizTypeLabelEn(type: string): string {
 export function quizTypeLabelZh(type: string): string {
   if (type === 'audio') {
     return '听音选义';
+  }
+  if (type === 'form') {
+    return '看形选义';
   }
   if (type === 'meaning') {
     return '看义选词';

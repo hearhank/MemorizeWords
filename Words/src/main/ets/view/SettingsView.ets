@@ -2143,7 +2143,14 @@ export struct SettingsView {
   }
 
   private practiceCardCount(): number {
-    return this.shadowEnabled ? 8 : 6;
+    // 练习卡目录里 quiz-* 卡的数量：题型增减时不用再改这里
+    let count = 0;
+    for (const item of this.catalogCards()) {
+      if (item.id.indexOf('quiz-') === 0) {
+        count += 1;
+      }
+    }
+    return count;
   }
 
   // 题型名与说明直接取卡片示例的同一条目，两处不会再说两套话

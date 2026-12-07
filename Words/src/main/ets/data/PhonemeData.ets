@@ -35,7 +35,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'e', symbolUs: 'ɛ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['e', 'ea', 'a', 'ai'], displaySpellings: ['e', 'ea'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
   { symbol: 'æ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a'], displaySpellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
   { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
-  { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo'], displaySpellings: ['u', 'o', 'ou', 'oo'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
+  { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo', 'a'], displaySpellings: ['u', 'o', 'ou', 'oo', 'a'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
   { symbol: 'ʊ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['oo', 'u', 'o', 'ou'], displaySpellings: ['oo', 'u', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
   { symbol: 'ɚ', symbolUs: 'ɚ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '卷舌短元音', spellings: ['er', 'or', 'ar', 'ure', 'r'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
 

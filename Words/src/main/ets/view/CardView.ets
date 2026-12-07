@@ -22,6 +22,9 @@ import { WordLine } from './WordLine';
 import { GateDialog } from './GateDialog';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { isQueued } from '../logic/SpecQueue';
+import { firstMeaning, splitMeanings } from '../logic/MeaningList';
+import { MeaningDialog } from './MeaningDialog';
+import { display } from '@kit.ArkUI';
 
 // 音标卡的示例单词最多展示几个
 const EXAMPLE_LIMIT: number = 4;
@@ -29,7 +32,7 @@ const EXAMPLE_LIMIT: number = 4;
 @Component
 export struct CardView {
   store: AppStore = AppStore.get();
-  @StorageProp('stateRev') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevision') revision: number = 0;
   @Prop cardKind: string = 'word';
   @Prop @Watch('onCardChanged') cardKey: string = '';
   @Prop cardIndex: number = 0;
@@ -65,6 +68,9 @@ export struct CardView {
   private lastAutoKey: string = '';
   private gateDialog: CustomDialogController | null = null;
   private shadowDialog: CustomDialogController | null = null;
+  private meaningDialog: CustomDialogController | null = null;
+  // 释义超过三行时右下角显示 more
+  @State meaningOverflow: boolean = false;
   private shadowAvailable(): boolean {
     return this.store.settings().shadowEnabled !== false && this.cardKey.length > 0 &&
       (this.isSoundCard() || (this.isWord() && !this.isLetterCard()));
@@ -162,6 +168,7 @@ export struct CardView {
 
   aboutToAppear(): void {
     AudioFacade.ensure();
+    this.refreshMeaningOverflow();
     if (this.isSoundCard()) {
       this.autoSpeak();
     } else {
@@ -175,13 +182,20 @@ export struct CardView {
     this.ipaReading = 0;
     this.activeSpelling = '';
     this.showTip = false;
+    this.meaningOverflow = false;
     this.resetLookup();
+    this.refreshMeaningOverflow();
     if (this.isSoundCard()) {
       this.autoSpeak();
     } else {
       this.startLookup();
       this.autoSpeak();
     }
+  }
+
+  // 释义显示语言或词条内容变化后重新判断是否需要 more
+  private onRevision(): void {
+    this.refreshMeaningOverflow();
   }
 
   // 打开或切卡时自动发声：音标走录音，单词/短语/字母走 TTS
@@ -742,11 +756,24 @@ export struct CardView {
             .fontSize(11)
             .fontColor(Palette.sub)
             .width('100%')
-          TappableText({
-            text: this.entryMeaning(),
-            fontSize: 20,
-            onWord: (word: string) => this.onOpenWord(word)
-          })
+          // 释义最多三行，超出或多条时右下角显示 more，点开弹窗查看全部
+          Column() {
+            TappableText({
+              text: this.displayedMeaning(),
+              fontSize: 20,
+              onWord: (word: string) => this.onOpenWord(word)
+            })
+          }
+          .width('100%')
+          .constraintSize({ maxHeight: 90 })
+          .clip(true)
+          Text(this.t('more...', '更多...'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+            .width('100%')
+            .textAlign(TextAlign.End)
+            .visibility(this.showMeaningMore() ? Visibility.Visible : Visibility.Hidden)
+            .onClick(() => this.openMeaningDialog())
           Text(this.t('Underlined words open their own card.', '带下划线的单词可以打开独立卡片。'))
             .fontSize(11)
             .fontColor(Palette.sub)
@@ -1207,6 +1234,74 @@ export struct CardView {
     const entry = this.entry();
     const settings = this.store.settings();
     return entry ? meaningFor(entry, cardShowsChinese(settings.showMeaningCn, settings.uiLanguage)) : '';
+  }
+
+  // 卡片默认只显示第一条释义，其余条目在 more 弹窗里查看
+  private displayedMeaning(): string {
+    return firstMeaning(this.entryMeaning());
+  }
+
+  // 释义条目：按分号拆分后的多条释义
+  private meaningItems(): string[] {
+    return splitMeanings(this.entryMeaning());
+  }
+
+  // 多条释义或单条被截断时显示 more，点开弹窗按列表展示全部释义
+  private showMeaningMore(): boolean {
+    return this.meaningOverflow || this.meaningItems().length > 1;
+  }
+
+  private openMeaningDialog(): void {
+    this.meaningDialog = new CustomDialogController({
+      builder: MeaningDialog({
+        word: this.cardKey,
+        items: this.meaningItems(),
+        tr: (en: string, zh: string) => this.t(en, zh)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.meaningDialog.open();
+  }
+
+  // 判断释义是否超过三行，超过才显示 more...
+  private refreshMeaningOverflow(): void {
+    const text = this.displayedMeaning();
+    if (text.length === 0) {
+      this.meaningOverflow = false;
+      return;
+    }
+    let screenVp = 360;
+    try {
+      screenVp = this.getUIContext().px2vp(display.getDefaultDisplaySync().width);
+    } catch (err) {
+      screenVp = 360;
+    }
+    // 页面左右各 24vp，卡片左右各 20vp
+    const widthVp = Math.max(120, screenVp - 88);
+    const measure = this.getUIContext().getMeasureUtils();
+    const full = measure.measureTextSize({
+      textContent: text,
+      fontSize: 20,
+      lineHeight: 28,
+      constraintWidth: widthVp
+    });
+    const clipped = measure.measureTextSize({
+      textContent: text,
+      fontSize: 20,
+      lineHeight: 28,
+      constraintWidth: widthVp,
+      maxLines: 3
+    });
+    const fullHeight = full.height === undefined ? 0 : parseFloat(String(full.height));
+    const clippedHeight = clipped.height === undefined ? 0 : parseFloat(String(clipped.height));
+    if (!Number.isFinite(fullHeight) || !Number.isFinite(clippedHeight) ||
+      fullHeight <= 0 || clippedHeight <= 0) {
+      this.meaningOverflow = text.length > 70;
+      return;
+    }
+    this.meaningOverflow = fullHeight > clippedHeight + 0.5;
   }
 
   private entryExample(): string {

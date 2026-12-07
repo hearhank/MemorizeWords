@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
 import { UserProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
 import { displayIpa } from '../data/PhonemeData';
@@ -161,7 +162,8 @@ export struct UnitDetailView {
                   SpeakerButton({
                     canPlay: !this.audioBusy,
                     diameter: 28,
-                    onTap: () => AudioFacade.speak(spelling)
+                    onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
+                      spelling, this.store.settings().ipaAccent)
                   })
                 } else {
                   Text(this.t('Add entry', '添加词条'))

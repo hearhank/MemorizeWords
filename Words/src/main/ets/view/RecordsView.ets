@@ -384,7 +384,8 @@ export struct RecordsView {
       AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, item.key);
       return;
     }
-    AudioFacade.speak(item.key);
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, item.key,
+      this.store.settings().ipaAccent);
   }
 
   private clockText(ms: number): string {

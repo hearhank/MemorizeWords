@@ -19,6 +19,7 @@ import { PHONEME_SHADOW_TYPE } from './Score';
 export const DEMO_STUDY_WORD: string = 'study-word';
 export const DEMO_STUDY_PHONEME: string = 'study-phoneme';
 export const DEMO_QUIZ_AUDIO: string = 'quiz-audio';
+export const DEMO_QUIZ_FORM: string = 'quiz-form';
 export const DEMO_QUIZ_MEANING: string = 'quiz-meaning';
 export const DEMO_QUIZ_SPELLING: string = 'quiz-spelling';
 export const DEMO_QUIZ_SOUND: string = 'quiz-sound';
@@ -69,6 +70,15 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     labelZh: '听音选义',
     noteEn: 'Hear the word, choose the English meaning',
     noteZh: '听单词，选出对应的英文释义'
+  },
+  {
+    id: DEMO_QUIZ_FORM,
+    aliasEn: 'Form→Meaning',
+    aliasZh: '形义',
+    labelEn: 'See the form and choose the meaning',
+    labelZh: '看形选义',
+    noteEn: 'Read the word and its IPA, choose the English meaning',
+    noteZh: '看单词拼写与音标，选出对应的英文释义'
   },
   {
     id: DEMO_QUIZ_MEANING,

@@ -2,6 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
 import { LookupService } from '../service/LookupService';
 import { AudioFacade } from '../service/AudioFacade';
+import { IpaEditorDialog } from './IpaEditorDialog';
 import { findEntry } from '../logic/Scheduler';
 import { DictEntry } from '../model/Models';
 import { AppButton, Palette } from '../common/Ui';
@@ -62,6 +63,30 @@ export struct WordLookupDialog {
   @State remoteExample: string = '';
   // 字段选择：键是 fieldKey()，值 'local' | 'remote'
   @State fieldChoice: Record<string, string> = {};
+  private ipaUkDialog: CustomDialogController = new CustomDialogController({
+    builder: IpaEditorDialog({
+      readValue: () => this.formIpa,
+      accentLabel: 'IPA (UK)',
+      tr: (en: string, zh: string) => this.t(en, zh),
+      onConfirm: (value: string) => {
+        this.formIpa = value;
+      }
+    }),
+    customStyle: true,
+    autoCancel: true
+  });
+  private ipaUsDialog: CustomDialogController = new CustomDialogController({
+    builder: IpaEditorDialog({
+      readValue: () => this.formIpaUs,
+      accentLabel: 'IPA (US)',
+      tr: (en: string, zh: string) => this.t(en, zh),
+      onConfirm: (value: string) => {
+        this.formIpaUs = value;
+      }
+    }),
+    customStyle: true,
+    autoCancel: true
+  });
 
   aboutToAppear(): void {
     if (this.initialWord.length > 0) {
@@ -109,13 +134,7 @@ export struct WordLookupDialog {
     return this.store.settings().ipaAccent;
   }
 
-  // 试听：有道在线发音，不落盘
-  private previewAudio(): void {
-    const word = this.targetWord();
-    if (word.length > 0 && !this.audioBusy) {
-      AudioFacade.previewWord(word, this.accent());
-    }
-  }
+  // 试听已由下方「本地 TTS / 在线发音」承担，这里不再单独提供
 
   private refreshAudioSaved(): void {
     const word = this.targetWord();
@@ -134,6 +153,26 @@ export struct WordLookupDialog {
     this.onToast(ok
       ? this.t('Recording saved. This word will play the recording.', '发音已保存，以后这个单词播放录音。')
       : this.t('Download failed. Check your network.', '下载失败，请检查网络。'));
+  }
+
+  // 播放已下载到本机的真人发音
+  private playSavedAudio(): void {
+    const word = this.targetWord();
+    if (word.length > 0 && !this.audioBusy) {
+      AudioFacade.playSavedRecording(this.context(), word);
+    }
+  }
+
+  // 删除已保存的真人发音，恢复默认的随包录音 / TTS 播放
+  private removeAudio(): void {
+    const word = this.targetWord();
+    if (word.length === 0 || this.savingAudio) {
+      return;
+    }
+    AudioFacade.removeWordRecording(this.context(), word);
+    this.refreshAudioSaved();
+    this.onToast(this.t('Recording deleted. This word will use TTS again.',
+      '发音已删除，这个单词会重新使用 TTS。'));
   }
 
   // 当前准备保存的词：优先用表单里的词，还没查询时用输入框内容
@@ -208,8 +247,8 @@ export struct WordLookupDialog {
     this.remoteMeaning = this.formMeaning;
     this.remoteMeaningCn = this.formMeaningCn;
     this.remoteExample = this.formExample;
-    // 字段选择默认全部 'local'：保留本地是更安全的默认；用户逐项 / 一键切换到在线
-    const keys: string[] = ['word', 'ipa', 'ipaUs', 'pos', 'meaning', 'meaningCn', 'example'];
+    // 字段选择默认全部 'local'：英式音标不参与对比，只保留本地值
+    const keys: string[] = ['word', 'ipaUs', 'pos', 'meaning', 'meaningCn', 'example'];
     const next: Record<string, string> = {};
     for (const k of keys) {
       next[k] = 'local';
@@ -314,7 +353,8 @@ export struct WordLookupDialog {
   // word 字段不在对比列表里：保持原词（编辑不允许改名），后端 updateWord 也会强制忽略它
   private async confirmCompare(): Promise<void> {
     this.formWord = this.localWord;
-    this.formIpa = this.valueFor('ipa');
+    // 英式音标不参与对比：无论选择哪一侧，都保留本地英式音标
+    this.formIpa = this.localIpa;
     this.formIpaUs = this.valueFor('ipaUs');
     this.formPos = this.valueFor('pos');
     this.formMeaning = this.valueFor('meaning');
@@ -338,6 +378,19 @@ export struct WordLookupDialog {
     return this.hasIpa() && this.hasMeaning();
   }
 
+  // 保存失败时的原因提示：示例模式 / 原词条已消失 / 其它存储问题
+  private updateFailedMessage(): string {
+    if (this.store.demo) {
+      return this.t('Demo mode cannot save changes.', '示例模式不能保存修改。');
+    }
+    const key = this.editOriginal.length > 0 ? this.editOriginal : this.formWord.trim();
+    if (key.length > 0 && findEntry(this.store.state, key) === undefined) {
+      return this.t('This entry no longer exists. Reopen it and try again.',
+        '原词条已不存在，请重新打开后再试。');
+    }
+    return this.t('Could not update this word', '无法更新该词条');
+  }
+
   private async confirm(): Promise<void> {
     const word = this.formWord.trim();
     if (word.length === 0) {
@@ -356,7 +409,7 @@ export struct WordLookupDialog {
       const updated = await this.store.updateWord(this.editOriginal, word, this.formIpa, this.formPos,
         this.formMeaning, this.formExample, this.formMeaningCn, this.formIpaUs);
       if (!updated) {
-        this.onToast(this.t('Could not update this word', '无法更新该词条'));
+        this.onToast(this.updateFailedMessage());
         return;
       }
       this.onToast(this.t('Word overwritten', '词条已覆盖'));
@@ -370,7 +423,7 @@ export struct WordLookupDialog {
       const updated = await this.store.updateWord(existing.word, word, this.formIpa, this.formPos,
         this.formMeaning, this.formExample, this.formMeaningCn, this.formIpaUs);
       if (!updated) {
-        this.onToast(this.t('Could not update this word', '无法更新该词条'));
+        this.onToast(this.updateFailedMessage());
         return;
       }
       this.onToast(this.t('This word already existed and was updated', '该词条已存在，已更新'));
@@ -405,7 +458,8 @@ export struct WordLookupDialog {
       }
       .width('100%')
 
-      if (!this.compareMode) {
+      // 在线编辑（对比模式）直接用待编辑词查询，不再先弹“输入框 + 查询”这一层
+      if (!this.compareMode && !this.autoCompare) {
         Text(this.t(`Source: ${this.lookupSource()}`, `查词地址：${this.lookupSource()}`))
           .fontSize(10)
           .fontColor(Palette.sub)
@@ -438,6 +492,21 @@ export struct WordLookupDialog {
         .width('100%')
       }
 
+      if (!this.compareMode && this.autoCompare) {
+        Text(this.busy
+          ? this.t('Looking up the online dictionary…', '正在查询在线词典…')
+          : this.t('Look up online again', '重新查询在线词典'))
+          .fontSize(12)
+          .fontColor(this.busy ? Palette.sub : Palette.primary)
+          .width('100%')
+          .padding({ top: 4, bottom: 4 })
+          .onClick(() => {
+            if (!this.busy) {
+              this.lookup();
+            }
+          })
+      }
+
       if (this.status.length > 0) {
         Text(this.status)
           .fontSize(11)
@@ -447,26 +516,39 @@ export struct WordLookupDialog {
 
       if (this.targetWord().length > 0) {
         Row({ space: 8 }) {
-          Text(this.t('Preview', '试听'))
-            .fontSize(12)
-            .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-            .backgroundColor(Palette.surface)
-            .borderRadius(8)
-            .onClick(() => this.previewAudio())
-          Text(this.audioSaved
-            ? this.t('Recording saved', '已有录音')
-            : (this.savingAudio ? this.t('Saving…', '保存中…') : this.t('Save recording', '保存发音')))
-            .fontSize(12)
-            .fontColor(this.audioSaved || this.savingAudio ? Palette.sub : Palette.primary)
-            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-            .backgroundColor(Palette.surface)
-            .borderRadius(8)
-            .onClick(() => {
-              if (!this.audioSaved && !this.savingAudio) {
-                this.saveAudio();
-              }
-            })
+          if (this.audioSaved) {
+            // 已保存：直接播放下载到本机的录音，不需要再走在线发音
+            Text(this.t('Play recording', '播放录音'))
+              .fontSize(12)
+              .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+              .backgroundColor(Palette.surface)
+              .borderRadius(8)
+              .onClick(() => {
+                if (!this.audioBusy) {
+                  this.playSavedAudio();
+                }
+              })
+            Text(this.t('Delete recording', '删除发音'))
+              .fontSize(12)
+              .fontColor(Palette.danger)
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+              .backgroundColor(Palette.dangerSoft)
+              .borderRadius(8)
+              .onClick(() => this.removeAudio())
+          } else {
+            Text(this.savingAudio ? this.t('Saving…', '保存中…') : this.t('Save recording', '保存发音'))
+              .fontSize(12)
+              .fontColor(this.savingAudio ? Palette.sub : Palette.primary)
+              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+              .backgroundColor(Palette.surface)
+              .borderRadius(8)
+              .onClick(() => {
+                if (!this.savingAudio) {
+                  this.saveAudio();
+                }
+              })
+          }
           Blank()
         }
         .width('100%')
@@ -521,8 +603,7 @@ export struct WordLookupDialog {
             }
             .width('100%')
 
-            // 单词短语的名字不参与对比：编辑既不能改名，也不需要"用在线"
-            this.compareRow('ipa', this.t('IPA (UK)', '英式音标'))
+            // 单词短语的名字不参与对比；英式音标也不对比，只对比美式音标及其它字段
             this.compareRow('ipaUs', this.t('IPA (US)', '美式音标'))
             this.compareRow('pos', this.t('Part of speech', '词性'))
             this.compareRow('meaningCn', this.t('Chinese meaning', '中文释义'))
@@ -597,24 +678,44 @@ export struct WordLookupDialog {
                 .width('100%')
             }
             Row({ space: 8 }) {
-              TextInput({ placeholder: this.t('IPA (UK)', '英式音标'), text: this.formIpa })
-                .layoutWeight(1)
-                .constraintSize({ minHeight: 42 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12 })
-                .onChange((value: string) => {
-                  this.formIpa = value;
-                })
-              TextInput({ placeholder: this.t('IPA (US)', '美式音标'), text: this.formIpaUs })
-                .layoutWeight(1)
-                .constraintSize({ minHeight: 42 })
-                .borderRadius(10)
-                .backgroundColor(Palette.surface)
-                .padding({ left: 12, right: 12 })
-                .onChange((value: string) => {
-                  this.formIpaUs = value;
-                })
+              Column({ space: 2 }) {
+                Text(this.t('IPA (UK)', '英式音标'))
+                  .fontSize(9)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+                Text(this.formIpa.length > 0 ? this.formIpa : '/ˈæpl/')
+                  .fontSize(14)
+                  .fontColor(this.formIpa.length > 0 ? Palette.ink : Palette.sub)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+              }
+              .layoutWeight(1)
+              .constraintSize({ minHeight: 42 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+              .justifyContent(FlexAlign.Center)
+              .onClick(() => this.ipaUkDialog.open())
+              Column({ space: 2 }) {
+                Text(this.t('IPA (US)', '美式音标'))
+                  .fontSize(9)
+                  .fontColor(Palette.sub)
+                  .width('100%')
+                Text(this.formIpaUs.length > 0 ? this.formIpaUs : '/ˈæpl/')
+                  .fontSize(14)
+                  .fontColor(this.formIpaUs.length > 0 ? Palette.ink : Palette.sub)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .width('100%')
+              }
+              .layoutWeight(1)
+              .constraintSize({ minHeight: 42 })
+              .borderRadius(10)
+              .backgroundColor(Palette.surface)
+              .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+              .justifyContent(FlexAlign.Center)
+              .onClick(() => this.ipaUsDialog.open())
             }
             .width('100%')
             TextInput({ placeholder: this.t('Part of speech', '词性'), text: this.formPos })

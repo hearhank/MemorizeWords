@@ -6,7 +6,6 @@ import { SHADOW_EXCELLENT, SHADOW_FAIR, SHADOW_GOOD, SHADOW_POOR, shadowDelta } 
 import { AudioFacade } from '../service/AudioFacade';
 import { VoicePlayer } from '../service/VoicePlayer';
 import { VoiceRecorder } from '../service/VoiceRecorder';
-import { wordAudioFile } from '../data/WordAudioFiles';
 import {
   SHADOW_CODE_OK,
   SHADOW_CODE_CLIPPED,
@@ -120,18 +119,13 @@ export struct ShadowCardView {
       } else {
         const sample = phonemeSampleWord(this.itemKey);
         if (sample.length > 0) {
-          AudioFacade.speak(sample);
+          AudioFacade.playWord(context, sample, this.store.settings().ipaAccent);
         }
       }
       return;
     }
     const word = this.wordCard();
-    const file = wordAudioFile(context, word, this.store.settings().ipaAccent);
-    if (file.length > 0) {
-      AudioFacade.playRawFile(context, file);
-    } else {
-      AudioFacade.speak(word);
-    }
+    AudioFacade.playWord(context, word, this.store.settings().ipaAccent);
   }
 
   private playOwn(): void {

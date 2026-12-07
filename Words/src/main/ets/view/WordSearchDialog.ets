@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
 import { findEntry } from '../logic/Scheduler';
 import { displayIpa } from '../data/PhonemeData';
@@ -245,7 +246,8 @@ export struct WordSearchDialog {
     if (this.audioBusy) {
       return;
     }
-    AudioFacade.speak(word);
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, word,
+      this.store.settings().ipaAccent);
   }
 
   build() {

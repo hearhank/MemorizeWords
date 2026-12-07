@@ -51,14 +51,7 @@ export struct CalibrateEditDialog {
 
       Scroll() {
         Column({ space: 10 }) {
-          TextInput({ placeholder: this.t('IPA (UK)', '英式音标'), text: this.formIpa })
-            .constraintSize({ minHeight: 40 })
-            .borderRadius(10)
-            .backgroundColor(Palette.bg)
-            .padding({ left: 12, right: 12 })
-            .onChange((v: string) => {
-              this.formIpa = v;
-            })
+          // 英式音标不在校准中修改，这里只保留美式
           TextInput({ placeholder: this.t('IPA (US)', '美式音标'), text: this.formIpaUs })
             .constraintSize({ minHeight: 40 })
             .borderRadius(10)

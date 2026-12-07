@@ -12,6 +12,8 @@ import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr } from '../common/I18n';
 import { ShadowCardView } from './ShadowCardView';
+import { firstMeaning, splitMeanings } from '../logic/MeaningList';
+import { MeaningDialog } from './MeaningDialog';
 
 // 填词与拼写两种作答区共用同一个按钮；这两个值只当标识用，不含任何状态。
 // 把它们当参数传是安全的；把「能不能点」也当参数传就不安全了（见 answerButton 注释）。
@@ -94,9 +96,63 @@ export struct PracticeView {
   onToast: (message: string) => void = () => {};
   private lastReviewing: boolean = false;
   private fillSig: string = '';
+  private meaningDialog: CustomDialogController | null = null;
+  // 左滑露出 more 的选项下标；-1 表示全部收起
+  @State openOption: number = -1;
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
+  }
+
+  // 释义默认只显示第一条；有多条时右下角出现 more
+  private meaningItems(text: string): string[] {
+    return splitMeanings(text);
+  }
+
+  private firstMeaningOf(text: string): string {
+    return firstMeaning(text);
+  }
+
+  private hasMoreMeaning(text: string): boolean {
+    return this.meaningItems(text).length > 1;
+  }
+
+  // 选项是否为释义：听音选义与看形选义的选项都是释义，需要单条显示 + more
+  private meaningOptionType(): boolean {
+    return this.qType === 'audio' || this.qType === 'form';
+  }
+
+  // 释义选项只显示第一条；还有其它释义时在末尾加省略号，提示可左滑看 more
+  private optionMainText(option: string): string {
+    if (!this.meaningOptionType()) {
+      return option;
+    }
+    const text = this.firstMeaningOf(option);
+    return this.hasMoreMeaning(option) ? `${text}...` : text;
+  }
+
+  // 弹窗标题用词条原形；找不到时退回 key 本身
+  private wordForDialog(key: string): string {
+    const entry = findEntry(this.store.state, normWord(key));
+    return entry !== undefined ? entry.word : key;
+  }
+
+  private openMeaningDialog(word: string, text: string): void {
+    const items = this.meaningItems(text);
+    if (items.length === 0) {
+      return;
+    }
+    this.meaningDialog = new CustomDialogController({
+      builder: MeaningDialog({
+        word: word,
+        items: items,
+        tr: (en: string, zh: string) => this.t(en, zh)
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.meaningDialog.open();
   }
 
   // 答题后 sync() 会刷新：不依赖 stateRev 的异步通知，避免界面停在旧值
@@ -195,6 +251,8 @@ export struct PracticeView {
   }
 
   private sync(): void {
+    // 换题或作答后收起所有左滑选项
+    this.openOption = -1;
     const quiz = this.store.quiz;
     if (!quiz) {
       this.qDone = true;
@@ -598,7 +656,8 @@ export struct PracticeView {
       return;
     }
     if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
-      AudioFacade.speak(this.qPrompt);
+      AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, this.qPrompt,
+        this.store.settings().ipaAccent);
     }
   }
 
@@ -697,7 +756,8 @@ export struct PracticeView {
       }
       return;
     }
-    AudioFacade.speak(this.reviewWord);
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, this.reviewWord,
+      this.store.settings().ipaAccent);
   }
 
   // 防止一次点击在卡片切换瞬间穿透到下一题
@@ -745,7 +805,8 @@ export struct PracticeView {
   private speakCorrectWord(): void {
     const word = this.resultInfo();
     if (word.trim().length > 0) {
-      AudioFacade.speak(word);
+      AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, word,
+        this.store.settings().ipaAccent);
     }
   }
 
@@ -918,11 +979,19 @@ export struct PracticeView {
               .width('100%')
             }
             if (this.unavailableMeaning.length > 0) {
-              Text(this.unavailableMeaning)
+              Text(this.firstMeaningOf(this.unavailableMeaning))
                 .fontSize(15)
                 .fontColor(Palette.ink)
                 .textAlign(TextAlign.Center)
                 .width('100%')
+              if (this.hasMoreMeaning(this.unavailableMeaning)) {
+                Text(this.t('more...', '更多...'))
+                  .fontSize(12)
+                  .fontColor(Palette.primary)
+                  .width('100%')
+                  .textAlign(TextAlign.End)
+                  .onClick(() => this.openMeaningDialog(this.wordForDialog(this.qKey), this.unavailableMeaning))
+              }
             }
             Text(this.t('None of your enabled question types have enough material for this word, so it is skipped this round.',
               '你启用的题型都凑不出这个词的素材，这一轮跳过它。'))
@@ -1137,14 +1206,56 @@ export struct PracticeView {
                 .width('100%')
                 .maxLines(1)
                 .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
+            } else if (this.qType === 'form') {
+              // 看形选义：直接展示单词与音标，选项是释义；作答后可点单词进卡片
+              Column({ space: 6 }) {
+                Text(this.qPrompt)
+                  .fontSize(30)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Palette.ink)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .onClick(() => {
+                    if (this.qAnswered) {
+                      this.openWordCard();
+                    }
+                  })
+                if (this.displayHint().length > 0) {
+                  Text(this.displayHint())
+                    .fontSize(16)
+                    .fontColor(Palette.sub)
+                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                }
+                Text(this.t('Tap the word for its card', '点击单词查看卡片'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .maxLines(1)
+                  .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
+              }
+              .width('100%')
             } else {
-              Text(this.qPrompt)
+              // 通过词义选单词/拼写：默认只显示第一条释义，其余走 more 弹窗
+              Text(this.firstMeaningOf(this.qPrompt))
                 .fontSize(24)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Palette.ink)
                 .textAlign(TextAlign.Center)
                 .lineHeight(32)
                 .width('100%')
+              if (this.hasMoreMeaning(this.qPrompt)) {
+                Text(this.t('more...', '更多...'))
+                  .fontSize(12)
+                  .fontColor(Palette.primary)
+                  .width('100%')
+                  .textAlign(TextAlign.End)
+                  .onClick(() => this.openMeaningDialog(
+                    this.qAnswered ? this.wordForDialog(this.qKey) : '', this.qPrompt))
+              }
               if (this.displayHint().length > 0) {
                 Row({ space: 4 }) {
                   Text(this.displayHint())
@@ -1201,43 +1312,79 @@ export struct PracticeView {
   choiceArea() {
     Column({ space: 10 }) {
       ForEach(this.qOptions, (option: string, index: number) => {
-        Column({ space: 3 }) {
-          Text(option)
-            .fontSize(16)
-            .fontColor(this.optionColor(index))
-            .textAlign(TextAlign.Center)
-            .width('100%')
-            .decoration({
-              type: this.qAnswered && this.pairOpenable(option)
-                ? TextDecorationType.Underline : TextDecorationType.None,
-              color: this.optionColor(index)
-            })
-          // 选项是单词时预留音标行高度，作答后再填入内容，避免卡片变高
-          if (this.optionShowsIpa()) {
-            Text(this.qAnswered ? this.optionIpa(option) : ' ')
+        Stack({ alignContent: Alignment.End }) {
+          // 左滑露出的 more：只有释义选项、存在多条释义且当前项已滑开时才渲染
+          if (this.meaningOptionType() && this.hasMoreMeaning(option) && this.openOption === index) {
+            Text(this.t('more', '更多'))
               .fontSize(12)
-              .minFontSize(9)
-              .maxFontSize(12)
+              .fontColor(Palette.onPrimary)
+              .width(64)
+              // 不能用 height('100%')：Stack 高度由内容决定，百分比会导致选项被撑到整屏高
+              .padding({ top: 12, bottom: 12 })
+              .textAlign(TextAlign.Center)
+              .backgroundColor(Palette.primary)
+              .borderRadius(14)
+              .onClick(() => {
+                this.openOption = -1;
+                this.openMeaningDialog('', option);
+              })
+          }
+          Column({ space: 3 }) {
+            // 通过单词选词义（audio）：选项默认只显示第一条释义，多条时末尾加省略号
+            Text(this.optionMainText(option))
+              .fontSize(16)
               .fontColor(this.optionColor(index))
               .textAlign(TextAlign.Center)
               .width('100%')
-              .height(16)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .decoration({
+                type: this.qAnswered && this.pairOpenable(option)
+                  ? TextDecorationType.Underline : TextDecorationType.None,
+                color: this.optionColor(index)
+              })
+            // 选项是单词时预留音标行高度，作答后再填入内容，避免卡片变高
+            if (this.optionShowsIpa()) {
+              Text(this.qAnswered ? this.optionIpa(option) : ' ')
+                .fontSize(12)
+                .minFontSize(9)
+                .maxFontSize(12)
+                .fontColor(this.optionColor(index))
+                .textAlign(TextAlign.Center)
+                .width('100%')
+                .height(16)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
           }
+          .width('100%')
+          .padding({ top: 12, bottom: 12, left: 12, right: 12 })
+          .backgroundColor(this.optionBg(index))
+          .borderRadius(14)
+          .translate({ x: this.openOption === index ? -64 : 0 })
+          .animation({ duration: 150, curve: Curve.EaseOut })
+          .gesture(
+            PanGesture({ direction: PanDirection.Horizontal, distance: 16 })
+              .onActionEnd((event: GestureEvent) => {
+                if (!this.meaningOptionType() || !this.hasMoreMeaning(option)) {
+                  return;
+                }
+                if (event.offsetX <= -16) {
+                  this.openOption = index;
+                } else if (event.offsetX >= 16) {
+                  this.openOption = -1;
+                }
+              })
+          )
+          .onClick(() => {
+            if (this.qAnswered) {
+              // 标题是释义时，入口挂在单词选项上
+              this.openWordCardByOption(option);
+              return;
+            }
+            this.answer(index);
+          })
         }
         .width('100%')
-        .padding({ top: 12, bottom: 12, left: 12, right: 12 })
-        .backgroundColor(this.optionBg(index))
-        .borderRadius(14)
-        .onClick(() => {
-          if (this.qAnswered) {
-            // 标题是释义时，入口挂在单词选项上
-            this.openWordCardByOption(option);
-            return;
-          }
-          this.answer(index);
-        })
+        .clip(true)
       }, (option: string, index: number) => `${this.qIndex}_${index}_${option}`)
       // 按钮常驻占位：不可见时叠 isEnabled 兜底，避免看不见却点到直接跳题
       Column() {
@@ -1532,21 +1679,40 @@ export struct PracticeView {
             Divider().color(Palette.line)
 
             if (this.reviewIsSound) {
-              Text(this.reviewMeaning)
-                .fontSize(17)
-                .fontColor(Palette.ink)
-                .textAlign(TextAlign.Center)
-                .width('100%')
+              Column({ space: 4 }) {
+                Text(this.firstMeaningOf(this.reviewMeaning))
+                  .fontSize(17)
+                  .fontColor(Palette.ink)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                if (this.hasMoreMeaning(this.reviewMeaning)) {
+                  Text(this.t('more...', '更多...'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .width('100%')
+                    .textAlign(TextAlign.End)
+                    .onClick(() => this.openMeaningDialog(this.reviewWord, this.reviewMeaning))
+                }
+              }
+              .width('100%')
             } else {
               Column({ space: 8 }) {
                 Text(this.t('Meaning', '释义'))
                   .fontSize(11)
                   .fontColor(Palette.sub)
                   .width('100%')
-                Text(this.reviewMeaning)
+                Text(this.firstMeaningOf(this.reviewMeaning))
                   .fontSize(20)
                   .fontColor(Palette.ink)
                   .width('100%')
+                if (this.hasMoreMeaning(this.reviewMeaning)) {
+                  Text(this.t('more...', '更多...'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .width('100%')
+                    .textAlign(TextAlign.End)
+                    .onClick(() => this.openMeaningDialog(this.reviewWord, this.reviewMeaning))
+                }
               }
               .width('100%')
             }
@@ -1762,6 +1928,9 @@ export struct PracticeView {
     if (this.qType === 'audio') {
       return this.t('Listen and choose the meaning', '听音选择释义');
     }
+    if (this.qType === 'form') {
+      return this.t('See the form and choose the meaning', '看形选择释义');
+    }
     if (this.qType === 'listen-word') {
       return this.t('Listen and choose the word', '听音选词');
     }
@@ -1920,7 +2089,8 @@ export struct PracticeView {
 
   // 答对弹层里朗读当前单词
   private speakResultWord(): void {
-    AudioFacade.speak(this.qKey);
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, this.qKey,
+      this.store.settings().ipaAccent);
   }
 
   private resultIpa(): string {
