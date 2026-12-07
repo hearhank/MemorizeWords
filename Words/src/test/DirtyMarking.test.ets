@@ -475,15 +475,23 @@ export default function dirtyMarkingTest() {
       row.pendingRecheck = 1;
       row.lastCheckType = 'spelling';
       store.startStudy(USER, false);
-      const snap = parseStudySnapshot(state.sessionSnapshot);
-      expect(snap === null).assertFalse();
-      if (snap !== null) {
-        expect(snap.content.words[0]).assertEqual('w0');
-        expect(snap.content.wordTypes !== undefined).assertTrue();
-        if (snap.content.wordTypes !== undefined) {
-          expect(snap.content.wordTypes[0]).assertEqual('spelling');
+      // 挂补考的词按抽查额度随机出现（每轮 0~1 个），多开几轮直到抽到它
+      let frozenType = '';
+      for (let attempt = 0; attempt < 10 && frozenType.length === 0; attempt++) {
+        if (attempt > 0) {
+          store.startStudy(USER, false);
+        }
+        const snap = parseStudySnapshot(state.sessionSnapshot);
+        if (snap === null) {
+          continue;
+        }
+        const at = snap.content.words.indexOf('w0');
+        if (at >= 0 && snap.content.wordTypes !== undefined) {
+          frozenType = snap.content.wordTypes[at];
         }
       }
+      // 出现时必须沿用挂补考时冻结的题型
+      expect(frozenType).assertEqual('spelling');
     });
 
     // 不计轮次的练习也占每日上限：每次会话给词记一次

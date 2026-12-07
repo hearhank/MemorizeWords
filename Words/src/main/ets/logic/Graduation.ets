@@ -7,6 +7,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
 
+// 一个毕业词累计抽查满 3 次后不再抽查
+export const SPOT_CHECK_LIMIT: number = 3;
+
 // 抽查占每轮卡位的比例与单轮上限
 export const SPOT_PER_ROUND: number = 2;
 // 抽查比例的允许区间与默认值（百分比）
@@ -90,11 +93,15 @@ export function syncGraduation(
   return true;
 }
 
-// 抽查候选：毕业满 7 天、距上次抽查满 7 天
+// 抽查候选：毕业满 7 天、距上次抽查满 7 天，且累计抽查未满 3 次
 export function spotCandidates(state: AppState, userId: string, now: number): GraduatedWord[] {
   const result: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
     if (word.userId !== userId || word.graduated !== 1) {
+      continue;
+    }
+    // 抽查满 3 次视为稳定：不再纳入抽查（组卡补位仍可出现，但不再计次）
+    if (word.checkCount >= SPOT_CHECK_LIMIT) {
       continue;
     }
     if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
@@ -388,6 +395,14 @@ export function checksToday(state: AppState, userId: string, dayStart: number, d
   return count;
 }
 
+// 两个时间戳是否落在同一个自然日（本地时区）
+function sameLocalDay(a: number, b: number): boolean {
+  const da = new Date(a);
+  const db = new Date(b);
+  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth()
+    && da.getDate() === db.getDate();
+}
+
 // 抽查作答：答对只推进时间；答错挂补考并冻结题型
 export function applySpotResult(
   state: AppState,
@@ -401,12 +416,16 @@ export function applySpotResult(
   if (!word || word.graduated !== 1) {
     return;
   }
-  // 不到抽查间隔的毕业词只是本轮补位占卡，不是抽查：不记次数，更不能挂补考。
-  // 真实抽查在组卡时必然已满足这两个闸门，所以不会被误挡。
+  // 累计抽查满 3 次后不再计次（仍可作为普通卡片练，但不再算抽查、也不挂补考）
+  if (word.checkCount >= SPOT_CHECK_LIMIT) {
+    return;
+  }
+  // 毕业不满 7 天的词只是本轮补位占卡，不是抽查：不记次数，更不能挂补考
   if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
     return;
   }
-  if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+  // 同一天同一个词只算一次抽查：后面作为补位或重复出现时不再计次
+  if (word.lastCheckAt > 0 && sameLocalDay(word.lastCheckAt, now)) {
     return;
   }
   word.checkCount += 1;

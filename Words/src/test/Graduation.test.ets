@@ -525,6 +525,20 @@ export default function graduationTest() {
       expect(row.lastCheckAt).assertEqual(0);
     });
 
+    // 同一天同一个词只算一次抽查：补位或重复出现再作答也不计次
+    it('same_day_second_spot_does_not_count_again', 0, () => {
+      const state = createEmptyState();
+      const now = 30 * DAY_MS;
+      const row = addGraduated(state, 'cat', 1, 1000);
+      applySpotResult(state, USER, 'cat', 'spelling', true, now);
+      expect(row.checkCount).assertEqual(1);
+      applySpotResult(state, USER, 'cat', 'choice', true, now + 60 * 60 * 1000);
+      expect(row.checkCount).assertEqual(1);
+      // 换到第二天才可以再算一次
+      applySpotResult(state, USER, 'cat', 'choice', true, now + DAY_MS);
+      expect(row.checkCount).assertEqual(2);
+    });
+
     it('checks_today_counts_graduated_words_only', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'done', 1, 1000, 2000, 0);

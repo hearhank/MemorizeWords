@@ -3,6 +3,7 @@ import { AppState, CardTarget, DictEntry, ItemKind, UserProfile, createEmptyStat
 import {
   dailySettings,
   dayKeyOf,
+  dayStartOf,
   newWordCandidates,
   nextRoundIndex,
   questionTypeFor,
@@ -122,6 +123,10 @@ export default function schedulerFlowTest() {
       addEntry(state, 'c');
       const now = Date.now();
       const day = dayKeyOf(now);
+      // 头天有词毕业，当天才继续引入新词
+      const seed = ensureGraduated(state, USER, 'seed');
+      seed.graduated = 1;
+      seed.graduatedAt = dayStartOf(now) - 1;
       // 第一轮（复习入口没有候选）也会建池，并装进今日新词
       const review = buildRoundPlan(state, USER, now, 1, []);
       expect(review.newWords.length).assertEqual(3);
@@ -364,6 +369,10 @@ export default function schedulerFlowTest() {
         }
       }
       const now = Date.now();
+      // 头天有词毕业，当天才继续引入新词
+      const seed = ensureGraduated(state, USER, 'seed');
+      seed.graduated = 1;
+      seed.graduatedAt = dayStartOf(now) - 1;
       const pool = ensureDailyPool(state, USER, dayKeyOf(now), now, []);
       expect(pool.words.length).assertEqual(120);
       // 本单元（50）不够就继续从后继单元取

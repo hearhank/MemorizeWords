@@ -1468,7 +1468,8 @@ export struct SettingsView {
                 Text(this.t('Refill with graduated words first', '补位优先用已毕业词'))
                   .fontSize(14)
                   .fontColor(Palette.ink)
-                Text(this.t('Off: new words get the free slots first.', '关闭时优先补新词。'))
+                Text(this.t('Off: new words get the free slots first. On: spot words take 70%.',
+                  '关闭时池子补位优先新词；开启时优先抽查词（新词:抽查 = 3:7，优先方占七成）。'))
                   .fontSize(11)
                   .fontColor(Palette.sub)
               }

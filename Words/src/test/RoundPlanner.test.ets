@@ -2,7 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import { DAILY_PRACTICE_LIMIT, DAILY_PRACTICE_LIMIT_TAIL, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
 import { phonemeStateOf } from '../main/ets/logic/PhonemePlan';
-import { dailySpotQuota } from '../main/ets/logic/Graduation';
+import { dailySpotQuota, spotCandidates } from '../main/ets/logic/Graduation';
 import {
   RoundContext,
   buildRound,
@@ -232,6 +232,8 @@ export default function queueTest() {
       behind.passDays = 2;
       recordDayRound(behind, DAY, false);
       recordDayRound(behind, DAY, false);
+      // 只测「用满轮数的词回填卡位」，清掉上轮失败标记避免按补考额外名额出场（补考另有测试）
+      behind.dayLastRoundFailed = 0;
       const plan = buildRound(makeCtx(state, 3));
       // 12 个卡位里有 11 个 0 轮词 → 第 12 个回填给进度最高的 behind
       expect(plan.words.includes('behind')).assertTrue();
@@ -318,6 +320,8 @@ export default function queueTest() {
     // 池子：先装当日新词，不够容量就用更多新词补满
     it('daily_pool_takes_new_words_then_fills_to_cap', 0, () => {
       const state = createEmptyState();
+      // 头天有词毕业，才允许今天继续引入新词
+      addGraduated(state, 'seed', 1, NOW - DAY_MS);
       const candidates: string[] = [];
       for (let i = 0; i < 200; i++) {
         candidates.push(`n${i}`);
@@ -330,13 +334,107 @@ export default function queueTest() {
       expect(pool.words.includes('n120')).assertFalse();
     });
 
+    // 池子装不满时，固定新词之外的剩余卡位按「新词 : 抽查」3:7 补，优先方占七成
+    it('pool_fills_new_and_spot_by_three_to_seven', 0, () => {
+      const spotKeys: string[] = [];
+      const candidates: string[] = [];
+      for (let i = 0; i < 100; i++) {
+        spotKeys.push(`s${i}`);
+        candidates.push(`n${i}`);
+      }
+      const spotFirstState = createEmptyState();
+      spotFirstState.settings.refillPreference = 'graduated';
+      // 头天有词毕业，才允许今天继续引入新词与抽查词
+      addGraduated(spotFirstState, 'seed', 1, NOW - DAY_MS);
+      for (const key of spotKeys) {
+        addGraduated(spotFirstState, key, 1, NOW - 8 * DAY_MS);
+      }
+      const spotFirstPool = ensureDailyPool(spotFirstState, USER, DAY, NOW, [], candidates).words;
+      let spotFirstSpots = 0;
+      let spotFirstNews = 0;
+      for (const key of spotFirstPool) {
+        if (key.startsWith('s')) {
+          spotFirstSpots += 1;
+        } else if (key.startsWith('n')) {
+          spotFirstNews += 1;
+        }
+      }
+      // 固定新词 6 + 当日抽查额度 20；余下 94 个按 新词:抽查 = 3:7
+      expect(spotFirstSpots).assertEqual(86);
+      expect(spotFirstNews).assertEqual(34);
+
+      const newFirstState = createEmptyState();
+      newFirstState.settings.refillPreference = 'new';
+      addGraduated(newFirstState, 'seed', 1, NOW - DAY_MS);
+      for (const key of spotKeys) {
+        addGraduated(newFirstState, key, 1, NOW - 8 * DAY_MS);
+      }
+      const newFirstPool = ensureDailyPool(newFirstState, USER, DAY, NOW, [], candidates).words;
+      let newFirstSpots = 0;
+      let newFirstNews = 0;
+      for (const key of newFirstPool) {
+        if (key.startsWith('s')) {
+          newFirstSpots += 1;
+        } else if (key.startsWith('n')) {
+          newFirstNews += 1;
+        }
+      }
+      // 新词优先：余下 94 个按 新词:抽查 = 7:3
+      expect(newFirstSpots).assertEqual(49);
+      expect(newFirstNews).assertEqual(71);
+    });
+
     // 池子当天只建一次：再调用不会变
     it('daily_pool_is_fixed_within_the_day', 0, () => {
       const state = createEmptyState();
+      addGraduated(state, 'seed', 1, NOW - DAY_MS);
       const first = ensureDailyPool(state, USER, DAY, NOW, [], ['a', 'b']);
       const second = ensureDailyPool(state, USER, DAY, NOW, [], ['a', 'b', 'c']);
       expect(second.words.length).assertEqual(first.words.length);
       expect(second.words.includes('c')).assertFalse();
+    });
+
+    // 头天没有词毕业：当天不引新词、不加抽查词，只练现存未毕业词
+    it('no_graduation_yesterday_holds_new_and_spot', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 10; i++) {
+        addItem(state, `w${i}`, '2025-12-01');
+      }
+      // 毕业很久的词也不加：当天处于停止引入状态
+      addGraduated(state, 'g', 1, NOW - 30 * DAY_MS);
+      const pool = ensureDailyPool(state, USER, DAY, NOW, [], ['n0', 'n1']);
+      expect(pool.words.length).assertEqual(10);
+      expect(pool.words.includes('n0')).assertFalse();
+      expect(pool.words.includes('g')).assertFalse();
+    });
+
+    // 昨天有毕业，但现存未毕业词已达池子上限：同样不添加任何词
+    it('full_backlog_holds_new_and_spot', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'seed', 1, NOW - DAY_MS);
+      addGraduated(state, 'old', 1, NOW - 30 * DAY_MS);
+      for (let i = 0; i < 120; i++) {
+        addItem(state, `w${i}`, '2025-12-01');
+      }
+      const pool = ensureDailyPool(state, USER, DAY, NOW, [], ['n0']);
+      expect(pool.words.length).assertEqual(120);
+      expect(pool.words.includes('n0')).assertFalse();
+      expect(pool.words.includes('old')).assertFalse();
+    });
+
+    // 停止引入的当天：卡位之外也不追加固定抽查词
+    it('hold_back_disables_fixed_spot_extras', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'g0', 1, NOW - 8 * DAY_MS);
+      addGraduated(state, 'g1', 1, NOW - 8 * DAY_MS);
+      for (let i = 0; i < 12; i++) {
+        addItem(state, `o${i}`, '2025-12-01');
+      }
+      const ctx = makeCtx(state, 1);
+      ctx.random = () => 0.5;
+      ctx.holdBack = true;
+      const plan = buildRound(ctx);
+      expect(plan.words.length).assertEqual(plan.wordSlots);
     });
 
     it('pool_returns_to_capacity_ten_times_per_round', 0, () => {
@@ -359,12 +457,55 @@ export default function queueTest() {
       expect(plan.words.includes('fresh')).assertFalse();
     });
 
-    it('recheck_stays_first', 0, () => {
+    it('recheck_takes_last_round_failures_at_most_two', 0, () => {
       const state = createEmptyState();
-      addGraduated(state, 'w', 1, 0, 0, 1);
+      const a = addItem(state, 'a');
+      const b = addItem(state, 'b');
+      const c = addItem(state, 'c');
+      a.dayRoundDay = DAY;
+      a.dayLastRoundFailed = 1;
+      b.dayRoundDay = DAY;
+      b.dayLastRoundFailed = 1;
+      c.dayRoundDay = DAY;
+      c.dayLastRoundFailed = 1;
+      const second = buildRound(makeCtx(state, 2));
+      // 上轮失败的词最多补考 2 个，且排在最前
+      expect(second.recheckWords.length).assertEqual(2);
+      expect(second.recheckWords.includes('a')).assertTrue();
+      expect(second.recheckWords.includes('b')).assertTrue();
+      expect(second.words[0]).assertEqual('a');
+      // 第一轮没有上一轮，不补考
+      const first = buildRound(makeCtx(state, 1));
+      expect(first.recheckWords.length).assertEqual(0);
+    });
+
+    // 补考词占卡位之外的名额：本轮实际比设置多 1 个
+    it('recheck_word_is_extra_beyond_slots', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 12; i++) {
+        const item = addItem(state, `o${i}`, '2025-12-01');
+        if (i === 0) {
+          item.dayRoundDay = DAY;
+          item.dayLastRoundFailed = 1;
+        }
+      }
       const plan = buildRound(makeCtx(state, 2));
-      expect(plan.words[0]).assertEqual('w');
-      expect(plan.recheckWords.includes('w')).assertTrue();
+      expect(plan.recheckWords.length).assertEqual(1);
+      expect(plan.words[0]).assertEqual('o0');
+      // 12 个词都在时，补考词额外占 1 个名额，本轮 13 个
+      expect(plan.words.length).assertEqual(plan.wordSlots + 1);
+    });
+
+    // 同一天已抽查过的毕业词不再固定追加：同日不做重复抽查
+    it('same_day_spot_word_is_not_appended_again', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'g', 1, NOW - 8 * DAY_MS, DAY_START + 10);
+      for (let i = 0; i < 12; i++) {
+        addItem(state, `o${i}`, '2025-12-01');
+      }
+      const plan = buildRound(makeCtx(state, 2));
+      expect(plan.words.length).assertEqual(plan.wordSlots);
+      expect(plan.words.includes('g')).assertFalse();
     });
 
     it('unfinished_word_appears_in_later_rounds', 0, () => {
@@ -392,15 +533,17 @@ export default function queueTest() {
       expect(plan.words.includes('g2')).assertTrue();
     });
 
-    // 补考排最前 → 抽查 0~2 个 → 其余按练习次数升序
+    // 补考（上轮失败）排最前 → 抽查 → 其余按练习次数升序
     it('recheck_first_then_spot_then_practice_order', 0, () => {
       const state = createEmptyState();
-      addGraduated(state, 'r', 1, 0, 0, 1);
+      const r = addItem(state, 'r');
+      r.dayRoundDay = DAY;
+      r.dayLastRoundFailed = 1;
       addGraduated(state, 's', 1, NOW - 8 * DAY_MS);
       const w = addItem(state, 'w');
       w.dayPracticeDay = DAY;
       w.dayPracticeCount = 2;
-      const plan = buildRound(makeCtx(state, 1));
+      const plan = buildRound(makeCtx(state, 2));
       expect(indexOf(plan.words, 'r')).assertEqual(0);
       expect(indexOf(plan.words, 's') > 0).assertTrue();
       expect(indexOf(plan.words, 'w') > indexOf(plan.words, 's')).assertTrue();
@@ -417,12 +560,11 @@ export default function queueTest() {
       expect(plan.words.includes('fresh')).assertTrue();
     });
 
-    it('spot_check_respects_per_round_and_daily_quota', 0, () => {
+    it('spot_check_uses_half_round_average', 0, () => {
       const state = createEmptyState();
       for (let i = 0; i < 5; i++) {
         addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
       }
-      // 学习列表填到下限以上（120 × 50% = 60），抽查才走「每轮 2 个」的正常规则
       for (let i = 0; i < 60; i++) {
         addItem(state, `o${i}`, '2025-12-01');
       }
@@ -435,8 +577,9 @@ export default function queueTest() {
           firstSpot += 1;
         }
       }
-      expect(firstSpot).assertEqual(2);
-      // 模拟当天已抽查 3 个
+      // 当天 5 个抽查词、3 轮：每轮上限 = ceil(5 / (3 / 2)) = 4
+      expect(firstSpot).assertEqual(4);
+      // 模拟当天已抽查 3 个：当天抽查总数仍是 5，本轮只剩 2 个候选
       for (let i = 0; i < 3; i++) {
         state.graduatedWords[i].lastCheckAt = DAY_START + 10;
       }
@@ -453,6 +596,30 @@ export default function queueTest() {
       expect(dailySpotQuota(12, 3)).assertEqual(6);
     });
 
+    it('few_graduated_words_add_fixed_spot_beyond_slots', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'g0', 1, NOW - 8 * DAY_MS);
+      addGraduated(state, 'g1', 1, NOW - 8 * DAY_MS);
+      for (let i = 0; i < 12; i++) {
+        addItem(state, `o${i}`, '2025-12-01');
+      }
+      const ctx = makeCtx(state, 1);
+      ctx.random = () => 0.5;
+      const plan = buildRound(ctx);
+      // 可抽查毕业词少于轮数：卡位之外固定追加，本轮会比设置多 1 个
+      expect(plan.words.length > plan.wordSlots).assertTrue();
+      expect(plan.words.includes('g0')).assertTrue();
+      expect(plan.words.includes('g1')).assertTrue();
+    });
+
+    it('graduated_word_retires_after_three_checks', 0, () => {
+      const state = createEmptyState();
+      const word = addGraduated(state, 'g', 1, NOW - 30 * DAY_MS);
+      word.checkCount = 3;
+      // 抽查满 3 次后不再进入抽查候选
+      expect(spotCandidates(state, USER, NOW).length).assertEqual(0);
+    });
+
     it('thin_pool_raises_spot_limit', 0, () => {
       const state = createEmptyState();
       for (let i = 0; i < 5; i++) {
@@ -462,7 +629,7 @@ export default function queueTest() {
         addItem(state, `o${i}`, '2025-12-01');
       }
       const plan = buildRound(makeCtx(state, 1));
-      // 抽查排在复习词之后：只要名额放宽，5 个候选都应进本轮
+      // 抽查排在复习词之后：池子填不满时，5 个候选都应进本轮
       let spotInPlan = 0;
       for (const key of plan.words) {
         if (key.startsWith('s')) {
@@ -472,7 +639,7 @@ export default function queueTest() {
       expect(spotInPlan >= 5).assertTrue();
     });
 
-    it('full_pool_keeps_spot_limit_at_two', 0, () => {
+    it('full_pool_uses_half_round_spot_average', 0, () => {
       const state = createEmptyState();
       for (let i = 0; i < 5; i++) {
         addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
@@ -480,15 +647,17 @@ export default function queueTest() {
       for (let i = 0; i < 60; i++) {
         addItem(state, `o${i}`, '2025-12-01');
       }
-      const plan = buildRound(makeCtx(state, 1));
-      // 正常额度下抽查最多 2 个，无论排在哪
+      const ctx = makeCtx(state, 1);
+      ctx.random = () => 0.99;
+      const plan = buildRound(ctx);
+      // 当天 5 个抽查词、3 轮：每轮上限 4，而不是固定 2
       let spotInPlan = 0;
       for (const key of plan.words) {
         if (key.startsWith('s')) {
           spotInPlan += 1;
         }
       }
-      expect(spotInPlan <= 2).assertTrue();
+      expect(spotInPlan).assertEqual(4);
       // 抽查排在其余复习词之前
       expect(plan.words[0].startsWith('s')).assertTrue();
     });

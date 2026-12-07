@@ -988,8 +988,9 @@ export class LearningStore {
     if (quizRound > dailySettings(this.host.state, userId).maxSessionsPerDay) {
       return REASON_ROUNDS_DONE;
     }
-    // 只练本轮学过的词：没有本轮内容就明确告知，不再回退到全库出题
-    const recent = this.host.lastStudyWords.slice(0, 10);
+    // 只练本轮学过的词：没有本轮内容就明确告知，不再回退到全库出题。
+    // 毕业词少时本轮会固定追加抽查词，因此不再截前 10 个
+    const recent = this.host.lastStudyWords.slice();
     if (recent.length === 0) {
       return REASON_NO_LEARNED;
     }
