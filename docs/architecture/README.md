@@ -10,7 +10,7 @@
 
 1. **分层架构**：UI → AppStore/域 Store → logic → model/data，含系统能力边界。
 2. **一轮学习主流程**：建池、抽卡优先级、学习、闭眼回想、练习与答错复习、结算、短时巩固、退出恢复；毕业只看分数满 100，不检查跨自然日。
-3. **词生命周期**：新词、未毕业、毕业、抽查（按毕业等级排序，每轮 0~2）、补考、降级、断档。
+3. **词生命周期**：新词、未毕业、毕业、抽查（按毕业等级排序，每轮上限 = 当天抽查词 ÷ 一半轮数，至少 1；同一天同一个词只抽查一次，累计满 3 次退役）、补考（上一轮失败，每轮 ≤2，占卡位之外的额外名额）、降级、断档。
 
 改图直接编辑 `memorize-architecture-v2.html` 中的 SVG 与卡片文案，不需要额外的 JSON 规格。
 
@@ -27,7 +27,7 @@
 | 巩固时机与范围 | `logic/Consolidation.ets`（提示不过期，只保留跨日作废） |
 | 配置项字段与范围 | `model/Models.ets` `Settings` / `UserProfile`，`logic/Scheduler.ets` `dailySettings` |
 | 进度条、四档分布与「将毕业」 | `logic/TodayPool.ets` `wordProgress` / `progressBucketIndex` / `pendingProgressSpread` |
-| 首页真实进度圆环与中心百分比 | `logic/TodayPool.ets` `realProgressOf`（三圈累计 + 外圈 80%/第二圈 20%） |
+| 首页真实进度圆环与中心百分比 | `logic/TodayPool.ets` `realProgressOf`（三圈累计 + 120%/60%/40% 加权、封顶 200%） |
 | 音标口音与多读音 | `model/Models.ets` `ipaAccentOf` / `ipaFor` / `ipaReadings`，`view/IpaLine.ets` |
 | 薄弱项判定 | `logic/TodayPool.ets` `isWeak` |
 | 路由与返回键策略 | `logic/NavState.ets` `resolveBack` / `resolveMainBack` |
