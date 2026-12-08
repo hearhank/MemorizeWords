@@ -130,6 +130,22 @@ export struct UserView {
     return user ? this.store.pinnedWords(user.id).length : 0;
   }
 
+  // 学习池组成：新词 / 旧词 / 抽查词
+  private poolNewCount(): number {
+    const user = this.user();
+    return user ? this.store.poolComposition(user.id).newWords : 0;
+  }
+
+  private poolOldCount(): number {
+    const user = this.user();
+    return user ? this.store.poolComposition(user.id).oldWords : 0;
+  }
+
+  private poolSpotCount(): number {
+    const user = this.user();
+    return user ? this.store.poolComposition(user.id).spotWords : 0;
+  }
+
   private two(value: number): string {
     return value < 10 ? `0${value}` : `${value}`;
   }
@@ -209,6 +225,54 @@ export struct UserView {
                   this.onSwitch(users[index].id);
                 }
               })
+          }
+          .width('100%')
+
+          // 学习池构成：新词 / 旧词 / 抽查词
+          Column({ space: 8 }) {
+            Text(this.t('Today\'s pool', '学习池构成'))
+              .fontSize(13)
+              .fontColor(Palette.sub)
+              .width('100%')
+            Row() {
+              Column({ space: 4 }) {
+                Text(`${this.poolNewCount()}`)
+                  .fontSize(20)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.ink)
+                Text(this.t('New words', '新词'))
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Center)
+              Column({ space: 4 }) {
+                Text(`${this.poolOldCount()}`)
+                  .fontSize(20)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.ink)
+                Text(this.t('Old words', '旧词'))
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Center)
+              Column({ space: 4 }) {
+                Text(`${this.poolSpotCount()}`)
+                  .fontSize(20)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.ink)
+                Text(this.t('Spot checks', '抽查词'))
+                  .fontSize(12)
+                  .fontColor(Palette.sub)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Center)
+            }
+            .width('100%')
+            .padding({ top: 14, bottom: 14 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(14)
           }
           .width('100%')
 

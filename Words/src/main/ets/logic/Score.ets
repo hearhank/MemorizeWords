@@ -638,16 +638,15 @@ export function dayWonOf(item: ItemState, day: string): boolean {
 }
 
 // 学习/练习卡上的词类型标记：'new' 新卡 / 'review' 复习 / 'spot' 抽查 / 'recheck' 补考。
-// 判定优先级：补考 > 抽查 > 新卡 > 复习。
-// - 补考：毕业词待补考（pendingRecheck），或未毕业词上一轮答错、本轮再次出现（dayLastRoundFailed）；
-// - 抽查：毕业次数大于 0（当前已毕业）的词；
+// 判定优先级：抽查 > 新卡 > 复习；未毕业词上一轮答错、本轮再次出现时算补考。
+// - 抽查：已毕业的词（毕业后按分数循环，满 100 重新毕业）；
 // - 新卡：今天首次引入、且当天还没完成过一轮（当天第一次学习）；
 // - 复习：其余，包括之前学过、以及今天第一次之后再次出现的卡。
 // createdDay 与当日轮次都不随单次作答改变，因此学习卡与练习卡上读到的类型一致。
 export function studyWordKindOf(state: AppState, userId: string, wordKey: string, day: string): string {
   const graduated = graduatedOf(state, userId, wordKey);
   if (graduated !== undefined && graduated.graduated === 1) {
-    return graduated.pendingRecheck === 1 ? 'recheck' : 'spot';
+    return 'spot';
   }
   const item = itemStateOf(state, userId, wordKey);
   if (item === undefined) {

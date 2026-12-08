@@ -261,9 +261,11 @@ export interface GraduatedWord {
   graduated: number;
   fiveTypesDoneAt: number;
   graduatedAt: number;
+  // 抽查次数：等于 graduateCount - 2（首次毕业为 0 次）
   checkCount: number;
   lastCheckAt: number;
   lastCheckType: string;
+  // 旧版补考标记，保留字段兼容旧存档；新流程不再使用
   pendingRecheck: number;
   failCount: number;
   // 抽查/补考的出错净计数，与 ItemState 同规则；降级时清零
@@ -271,13 +273,13 @@ export interface GraduatedWord {
   correctStreak: number;
   correctCount: number;
   wrongStreak: number;
-  // 毕业等级：毕业时置 2，此后只减不增（降一级减 1，减到 0 退回旧词）；没有「抽查重新毕业 +1」
+  // 毕业等级：首次毕业置 2，每重新毕业 +1、降级 -1；到 5 退役，减到 0 回炉重学
   graduateCount?: number;
   // 当日练次：今天在练习里出现过几次（与 ItemState 同一口径）
   dayPracticeDay?: string;
   dayPracticeCount?: number;
   dayPracticeMark?: number;
-  // 毕业分数：毕业后继续按作答加减，跌到 -100 降一级
+  // 抽查循环分数：毕业与重新毕业时归 0，答对加、答错减，满 100 重新毕业，跌到 -100 降级
   graduationScore?: number;
 }
 

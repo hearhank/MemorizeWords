@@ -1833,7 +1833,7 @@ export class AppDatabase {
           dayPracticeCount: iDayPracticeCount >= 0 ? rs.getLong(iDayPracticeCount) : 0,
           dayPracticeMark: iDayPracticeMark >= 0 ? rs.getLong(iDayPracticeMark) : -1,
           graduateCount: iGraduateCount >= 0 ? rs.getLong(iGraduateCount) : 0,
-          graduationScore: iGradScore >= 0 ? rs.getLong(iGradScore) : 100
+          graduationScore: iGradScore >= 0 ? rs.getLong(iGradScore) : 0
         });
       }
     } finally {

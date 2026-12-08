@@ -11,7 +11,6 @@ import {
   POOL_GRADUATED,
   POOL_OTHER,
   POOL_SOURCE_GRAD_TODAY,
-  POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
   POOL_SOURCE_NEW,
     POOL_SOURCE_UNFINISHED,
@@ -404,9 +403,6 @@ export struct RecordsView {
     }
     if (source === POOL_SOURCE_SPOT) {
       return this.t('Spot', '抽查');
-    }
-    if (source === POOL_SOURCE_RECHECK) {
-      return this.t('Recheck', '补考');
     }
     return '';
   }
@@ -852,7 +848,8 @@ export struct RecordsView {
               .fontSize(11)
               .fontColor(Palette.primary)
           }
-          if (entry.source === POOL_SOURCE_UNFINISHED && this.progressText(entry).length > 0) {
+          if ((entry.source === POOL_SOURCE_UNFINISHED || entry.source === POOL_SOURCE_SPOT) &&
+            this.progressText(entry).length > 0) {
             Text(this.progressText(entry))
               .fontSize(11)
               .fontColor(Palette.sub)

@@ -81,7 +81,7 @@ import {
   withShadowDisabled
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
-import { applyRecheckResult, applySpotResult, recheckTypeOf, settleAndGraduate } from '../../logic/Graduation';
+import { settleAndGraduate } from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
   SECOND_PROMPT_DELAY_MS,
@@ -302,7 +302,7 @@ export class LearningStore {
     return this.wordQuestionFor(userId, question.key, type);
   }
 
-  // 取冻结题型：补考沿用 last_check_type，其余取最低分的未通过题型
+  // 取最低分的未通过题型
   private typeFor(userId: string, key: string): string {
     const disabled = this.disabledTypes();
     // 补齐题型行：新增题型对旧词也可立即参与出题
@@ -352,7 +352,7 @@ export class LearningStore {
   }
 
   // 一组词的一次性题型分配：当天练得少的题型优先，次数相同随机。
-  // 学习轮与练习轮共用；补考词的冻结题型由调用方覆盖。
+  // 学习轮与练习轮共用。
   private practiceTypes(userId: string, count: number, allowed: string[]): string[] {
     const pool = allowed.length > 0 ? allowed : WORD_QUIZ_TYPES;
     const counts = dayTypeCounts(this.host.state, userId, todayKey(), 'word');
@@ -785,9 +785,7 @@ export class LearningStore {
     }
     // 整轮一次性分配题型：按当日题型练次升序、平手随机，保证一轮内题型分散。
     // 旧实现逐词独立挑，平手时按固定题型顺序取第一个，于是整轮退化成单一题型。
-    // 补考词例外：沿用挂补考时的题型，换题型会让用户重新猜测试规则。
     const allowed = enabledTypes(this.disabledTypes());
-    const disabled = this.disabledTypes();
     const types: string[] = this.practiceTypes(userId, plan.words.length, allowed);
     for (let i = 0; i < plan.words.length; i++) {
       const key = plan.words[i];
@@ -796,11 +794,6 @@ export class LearningStore {
           ensureTypeScore(state, userId, key, type);
           this.host.markTypeScoresDirty();
         }
-      }
-      const frozen = recheckTypeOf(state, userId, key);
-      if (frozen.length > 0 && !disabled.includes(frozen)) {
-        types[i] = frozen;
-        continue;
       }
       if (allowed.length === 0) {
         types[i] = 'audio';
@@ -1133,7 +1126,7 @@ export class LearningStore {
     this.host.markItemStatesDirty();
   }
 
-  // 逐次作答记入 day_score；音标同时更新掌握分，抽查/补考在题目处理完时更新毕业表
+  // 逐次作答记入 day_score；音标同时更新掌握分，毕业词分数由 applyAnswerScore 更新
   private tallyDayScore(userId: string, item: QuizItem, correct: boolean, now: number): void {
     const state = this.host.state;
     const quiz = this.host.quiz;
@@ -1152,7 +1145,7 @@ export class LearningStore {
     }
     const word = graduatedOf(state, userId, item.question.key);
     if (word && word.graduated === 1) {
-      // 抽查与补考走毕业表，不进当日结算，避免重建 item_state
+      // 毕业词分数走毕业表，不进当日结算，避免重建 item_state
       return;
     }
     tallyAttempt(state, userId, roundDay, 'word', item.question.key, item.question.type, correct,
@@ -1227,50 +1220,13 @@ export class LearningStore {
     this.host.markItemStatesDirty();
   }
 
-  // 题目处理完（答对或三次答错）后应用抽查/补考结果，以首次作答判定对错
-  private applyCheckOutcome(quiz: QuizSession, item: QuizItem, now: number): void {
-    if (quiz.noRound || item.question.kind !== ItemKind.WORD) {
-      return;
-    }
-    const state = this.host.state;
-    const key = item.question.key;
-    const word = graduatedOf(state, quiz.userId, key);
-    if (!word || word.graduated !== 1) {
-      return;
-    }
-    const passed = item.firstTry === 1;
-    if (word.pendingRecheck === 1) {
-      applyRecheckResult(state, quiz.userId, key, passed, now);
-      // 补考再次答错 = 降级重学：进度清零，不告知的话“学过的词又回到学习列表”看起来像丢数据
-      if (!passed) {
-        this.logDowngrade(key);
-      }
-      // 补考失败会清零该词全部题型的 type_score 并重建 item_state
-      this.host.markTypeScoresDirty();
-      this.host.markGraduatedWordsDirty();
-      this.host.markItemStatesDirty();
-      return;
-    }
-    applySpotResult(state, quiz.userId, key, item.question.type, passed, now);
-    this.host.markGraduatedWordsDirty();
-  }
-
-  // 降级重学写一条消息：进度凭空归零必须能解释
+  // 进度清零写一条消息：分数掉到最低或断档退化，用户需要知道词回到了学习列表
   private logDowngrade(wordKey: string): void {
     const zh = this.host.state.settings.uiLanguage === 'zh';
     this.host.logMessage('progress',
       zh ? `「${wordKey}」进度已清零` : `"${wordKey}" was reset`,
-      zh ? '抽查补考再次答错，这个词要重新走一遍题型与天数。'
-        : 'Missed again on the recheck, so this word starts over from the first type.');
-  }
-
-  // 断档降级：和补考降级分开报，用户才知道是因为太久没练
-  private logDecayDowngrade(wordKey: string): void {
-    const zh = this.host.state.settings.uiLanguage === 'zh';
-    this.host.logMessage('progress',
-      zh ? `「${wordKey}」进度已清零` : `"${wordKey}" was reset`,
-      zh ? '太久没有答对，这个词要重新走一遍题型与天数。'
-        : 'Too long without a correct answer, so this word starts over.');
+      zh ? '这个词要重新走一遍题型与天数。'
+        : 'This word starts over from the first type.');
   }
 
   // 只有首次作答计入记忆；答错后进入学习卡复习，错题随机插回剩余题目中
@@ -1291,9 +1247,6 @@ export class LearningStore {
     if (correct) {
       item.resolved = true;
       quiz.answered = true;
-      if (!this.host.demo) {
-        this.applyCheckOutcome(quiz, item, now);
-      }
       this.saveQuizSnapshot();
       await this.host.persist();
       // 最后一题处理完立即结算并落盘：之后即使直接退出，本轮也算完成
@@ -1305,9 +1258,6 @@ export class LearningStore {
     if (item.attempts >= 3) {
       // 第三次答错：不再入队，但保留在列表里用于最后的小结统计
       item.resolved = true;
-      if (!this.host.demo) {
-        this.applyCheckOutcome(quiz, item, now);
-      }
     }
     // 重排与推进都交给 nextQuestion：答错后题目原地不动，反馈才能落在同一道题上
     this.saveQuizSnapshot();
@@ -1589,7 +1539,7 @@ export class LearningStore {
   private settleDayOf(userId: string, day: string, now: number): void {
     const outcome = settleAndGraduate(this.host.state, userId, day, now, this.disabledTypes());
     for (const key of outcome.downgraded) {
-      this.logDecayDowngrade(key);
+      this.logDowngrade(key);
     }
     this.host.markDayScoresDirty();
     this.host.markTypeScoresDirty();
@@ -1953,7 +1903,6 @@ export class LearningStore {
             item.question.type, correct, roundIndex);
           this.host.markDayScoresDirty();
         }
-        this.applyCheckOutcome(quiz, item, now);
       }
     }
     this.saveQuizSnapshot();

@@ -10,7 +10,6 @@ import {
   POOL_SOURCE_GRAD_TODAY,
   POOL_SOURCE_NEW,
   POOL_SOURCE_PHONEME,
-  POOL_SOURCE_RECHECK,
   POOL_SOURCE_SPOT,
   POOL_SOURCE_UNFINISHED,
   PoolEntry,
@@ -23,7 +22,8 @@ import {
   progressBucketIndex,
   realProgressOf,
   sortEntries,
-  statusCountsOf
+  statusCountsOf,
+  wordCoveredToday
 } from '../main/ets/logic/TodayPool';
 
 const USER = 'u1';
@@ -90,7 +90,7 @@ function baseState(): AppState {
   ];
   state.graduatedWords = [
     graduated('cat', DAY_START - 1000, DAY_START + 200, 0, 1),
-    graduated('dog', DAY_START - 9000, DAY_START - 5000, 1, 0),
+    graduated('dog', DAY_START - 9000, DAY_START - 5000, 0, 0),
     graduated('fox', 0, 0, 0, 0, 0),
     graduated('bird', DAY_START + 50, 0, 0, 0),
     graduated('wolf', DAY_END, DAY_END, 0, 0)
@@ -135,13 +135,12 @@ function addPassedTypes(state: AppState, wordKey: string, count: number): void {
 
 export default function todayPoolTest() {
   describe('TodayPool', () => {
-    it('collects_five_sources', 0, () => {
+    it('collects_all_sources', 0, () => {
       const state = baseState();
       const entries = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END);
-      expect(entries.length).assertEqual(6);
+      expect(entries.length).assertEqual(5);
       const list = sources(entries);
       expect(list.includes(POOL_SOURCE_SPOT)).assertTrue();
-      expect(list.includes(POOL_SOURCE_RECHECK)).assertTrue();
       expect(list.includes(POOL_SOURCE_PHONEME)).assertTrue();
       expect(list.includes(POOL_SOURCE_UNFINISHED)).assertTrue();
       expect(list.includes(POOL_SOURCE_GRAD_TODAY)).assertTrue();
@@ -171,7 +170,7 @@ export default function todayPoolTest() {
       // 人为制造脏数据：抽查过的词又出现在 item_state 里
       state.itemStates.push(item('cat', DAY_START + 900, 0));
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
-      expect(entries.length).assertEqual(5);
+      expect(entries.length).assertEqual(4);
       const cat = entries.find((entry: PoolEntry) => entry.key === 'cat');
       if (cat) {
         expect(cat.source).assertEqual(POOL_SOURCE_SPOT);
@@ -186,6 +185,32 @@ export default function todayPoolTest() {
       });
       const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
       expect(entries.some((entry: PoolEntry) => entry.key === 'yak')).assertFalse();
+    });
+
+    // 今天池里的毕业词即使还没重新毕业，也必须按「抽查」展示并带出当前分数
+    it('spot_word_in_today_pool_keeps_spot_source_and_score', 0, () => {
+      const state = baseState();
+      const day = getDayState(state, USER, dayKeyOf(DAY_START));
+      day.poolReady = 1;
+      day.poolWords = ['be'];
+      day.poolPhonemes = [];
+      const row = graduated('be', DAY_START - 10 * DAY_MS, 0, 0, 0);
+      row.graduationScore = 40;
+      row.graduateCount = 2;
+      row.dayPracticeDay = dayKeyOf(DAY_START);
+      row.dayPracticeCount = 1;
+      state.graduatedWords.push(row);
+
+      const entries = poolEntries(state, USER, [], DAY_START, DAY_END);
+      const be = entries.find((entry: PoolEntry) => entry.key === 'be');
+      expect(be === undefined).assertFalse();
+      if (be) {
+        expect(be.source).assertEqual(POOL_SOURCE_SPOT);
+        expect(be.score).assertEqual(40);
+        expect(Math.abs(be.progress - 0.4) < 1e-6).assertTrue();
+      }
+      // 今天练过就算覆盖，不再依赖是否当天重新毕业
+      expect(wordCoveredToday(state, USER, 'be', dayKeyOf(DAY_START))).assertTrue();
     });
 
     it('progress_is_zero_for_new_words_and_full_for_graduates', 0, () => {
@@ -330,8 +355,8 @@ export default function todayPoolTest() {
       expect(sorted[1].key).assertEqual('cat');
       // lastAt 为 0 的项排在所有已学项之后
       const rankOfAɪ = sorted.findIndex((entry: PoolEntry) => entry.key === 'aɪ');
-      const rankOfDog = sorted.findIndex((entry: PoolEntry) => entry.key === 'dog');
-      expect(rankOfAɪ > rankOfDog).assertTrue();
+      const rankOfCat = sorted.findIndex((entry: PoolEntry) => entry.key === 'cat');
+      expect(rankOfAɪ > rankOfCat).assertTrue();
     });
 
     it('all_mode_sinks_graduates', 0, () => {
@@ -356,8 +381,8 @@ export default function todayPoolTest() {
     it('other_filter_excludes_errors', 0, () => {
       const state = baseState();
       const other = filterEntries(poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END), POOL_OTHER);
-      // 非当天毕业、非薄弱：两个抽查词 + 音标
-      expect(other.length).assertEqual(3);
+      // 非当天毕业、非薄弱：一个抽查词 + 音标
+      expect(other.length).assertEqual(2);
       for (const entry of other) {
         expect(entry.roundFail).assertEqual(0);
       }
@@ -678,7 +703,7 @@ export default function todayPoolTest() {
       expect(spread.buckets[3]).assertEqual(1);
     });
 
-    // 池里的已毕业词（补考/抽查候选）不属于三档：待复习 = 池内未毕业 - 待学习 - 薄弱
+    // 池里的已毕业词（抽查候选）不属于三档：待复习 = 池内未毕业 - 待学习 - 薄弱
     it('status_counts_skip_graduated_pool_words', 0, () => {
       const state = createEmptyState();
       const day = dayKeyOf(DAY_START);

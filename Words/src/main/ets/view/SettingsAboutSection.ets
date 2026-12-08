@@ -42,10 +42,10 @@ export struct SettingsAboutSection {
 
         this.aboutLine(this.t('Cards read themselves out: words, phrases, letters and phonemes. Turn this off under Card autoplay.',
           '卡片学习：单词、短语、字母、音标，打开即朗读；可在「卡片自动发声」里关掉。'))
-        this.aboutLine(this.t('How a word graduates: every correct answer adds that type\'s points, a wrong one subtracts the same. 100 graduates it; -100 drops it one level and resets the score. Two drops send it back as an old word.',
-          '毕业机制：答对按该题型的分值加分、答错扣同样的分；累积到 100 毕业。掉到 −100 降一级并归零，连降两次就变回旧词。分值可在上面的「练习题型」里调。'))
-        this.aboutLine(this.t('After each round you do a short recall, then practice; graduated words come back for spot checks — 7 days after graduation at full level, any time once dropped a level.',
-          '练习与抽查：每轮学完先闭眼回想再练习；毕业词会定期抽查——满级毕业满 7 天开始，降过级的词毕业后即可抽查。'))
+        this.aboutLine(this.t('How a word graduates: every correct answer adds that type\'s points, a wrong one subtracts the same. 100 graduates it and starts a spot cycle from 0; inside the cycle 100 re-graduates it (+1 level), -100 drops one level. At level 0 it becomes an old word again; level 5 retires it.',
+          '毕业机制：答对按该题型的分值加分、答错扣同样的分；累积到 100 毕业，并从 0 分开始抽查循环。循环内再满 100 算重新毕业（等级 +1），跌到 −100 降一级；等级减到 0 变回旧词，升到 5 级退役。'))
+        this.aboutLine(this.t('After each round you do a short recall, then practice; graduated words join the normal pool and are spot-checked until they retire — each re-graduation starts a 7-day rest before the next check.',
+          '练习与抽查：每轮学完先闭眼回想再练习；毕业词会像普通词一样进池，靠跨轮、跨天练习把分数练回 100。每次重新毕业休息 7 天，累计 3 次重新毕业后退役。'))
         this.aboutLine(this.t('Quick reviews: one 5 minutes after a round ends, another 30 minutes after you finish the first.',
           '短时巩固：每轮结束后 5 分钟提醒一次，首次巩固完成后再过 30 分钟提醒一次。'))
         this.aboutLine(this.t('Several learners can share one device, each with a separate local profile.',

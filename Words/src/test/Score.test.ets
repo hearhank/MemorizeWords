@@ -113,11 +113,11 @@ export default function scoreTest() {
   describe('Score', () => {
     it('word_kind_marks_spot_recheck_new_and_review', 0, () => {
       const state = createEmptyState();
-      // 毕业词：待补考为补，其余为抽
+      // 毕业词统一是抽查（新模型不再有毕业词补考）
       addGraduated(state, 'spot', 0);
       expect(studyWordKindOf(state, USER, 'spot', DAY)).assertEqual('spot');
       addGraduated(state, 're', 1);
-      expect(studyWordKindOf(state, USER, 're', DAY)).assertEqual('recheck');
+      expect(studyWordKindOf(state, USER, 're', DAY)).assertEqual('spot');
       // 未毕业词：上一轮失败为补；今天引入为新；更早引入为复
       const failed = addItem(state, 'failed');
       failed.dayRoundDay = DAY;

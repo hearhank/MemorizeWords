@@ -21,7 +21,6 @@ export interface PickedText {
 }
 
 const MAX_TEXT_BYTES = 1024 * 1024;
-const MAX_BACKUP_BYTES = 4 * 1024 * 1024;
 const MAX_CSV_BYTES = 20 * 1024 * 1024;
 
 export class FileService {
@@ -29,8 +28,9 @@ export class FileService {
     return FileService.pickWithFilters(context, ['Text files|.txt'], MAX_TEXT_BYTES);
   }
 
+  // 备份不设大小上限：能导出就应该能还原
   static async pickBackup(context: common.UIAbilityContext): Promise<PickedText | null> {
-    return FileService.pickWithFilters(context, ['Backup files|.json'], MAX_BACKUP_BYTES);
+    return FileService.pickWithFilters(context, ['Backup files|.json']);
   }
 
   static async pickCsv(context: common.UIAbilityContext): Promise<PickedText | null> {
@@ -38,7 +38,7 @@ export class FileService {
   }
 
   private static async pickWithFilters(context: common.UIAbilityContext, filters: string[],
-    maxBytes: number): Promise<PickedText | null> {
+    maxBytes: number = Number.MAX_SAFE_INTEGER): Promise<PickedText | null> {
     try {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSelectOptions = {

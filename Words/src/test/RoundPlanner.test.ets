@@ -320,8 +320,6 @@ export default function queueTest() {
     // 池子：先装当日新词，不够容量就用更多新词补满
     it('daily_pool_takes_new_words_then_fills_to_cap', 0, () => {
       const state = createEmptyState();
-      // 头天有词毕业，才允许今天继续引入新词
-      addGraduated(state, 'seed', 1, NOW - DAY_MS);
       const candidates: string[] = [];
       for (let i = 0; i < 200; i++) {
         candidates.push(`n${i}`);
@@ -667,16 +665,16 @@ export default function queueTest() {
       expect(plan.words.includes('g1')).assertTrue();
     });
 
-    it('graduated_word_retires_after_three_checks', 0, () => {
+    it('graduated_word_retires_at_level_five', 0, () => {
       const state = createEmptyState();
       const word = addGraduated(state, 'g', 1, NOW - 30 * DAY_MS);
-      word.checkCount = 3;
-      // 抽查满 3 次后不再进入抽查候选
+      word.graduateCount = 5;
+      // 达到退役等级后不再进入抽查候选
       expect(spotCandidates(state, USER, NOW).length).assertEqual(0);
     });
 
-    // 毕业 1 级（降过级）的词：没有毕业时间限制，刚毕业也进入抽查候选
-    it('level_one_word_skips_graduation_interval', 0, () => {
+    // 毕业 1 级（降过级）的词也在抽查循环里，首次毕业立即可抽
+    it('level_one_word_is_spot_candidate', 0, () => {
       const state = createEmptyState();
       const word = addGraduated(state, 'g', 1, NOW - 1000);
       word.graduateCount = 1;
@@ -689,17 +687,16 @@ export default function queueTest() {
       expect(plan.words.includes('g')).assertTrue();
     });
 
-    // 毕业 2 级（初次/重新毕业）的词：仍需毕业满 7 天
-    it('level_two_word_requires_graduation_interval', 0, () => {
+    // 新模型不再看毕业时间：各等级都立即可抽，只有重新毕业后的冷却期会拦住
+    it('all_levels_spot_without_graduation_interval', 0, () => {
       const state = createEmptyState();
       const word = addGraduated(state, 'g', 1, NOW - 1000);
-      word.graduateCount = 2;
+      word.graduateCount = 4;
+      expect(spotCandidates(state, USER, NOW).length).assertEqual(1);
+      // 重新毕业后的冷却期内不抽
+      word.lastCheckAt = NOW - 1000;
       expect(spotCandidates(state, USER, NOW).length).assertEqual(0);
-      // 未设置 graduateCount（旧数据默认 2 级）同样受限
-      addGraduated(state, 'h', 1, NOW - 1000);
-      expect(spotCandidates(state, USER, NOW).length).assertEqual(0);
-      // 满 7 天后放行
-      addGraduated(state, 'old', 1, NOW - 8 * DAY_MS);
+      word.lastCheckAt = NOW - 8 * DAY_MS;
       expect(spotCandidates(state, USER, NOW).length).assertEqual(1);
     });
 
@@ -1007,28 +1004,14 @@ export default function queueTest() {
       expect(second.words[1]).assertEqual('a');
     });
 
-    // 当天毕业的词不能再被补位拉回后续轮次；历史毕业（抽查属性）的照旧参与
-    it('words_graduated_today_are_not_refilled', 0, () => {
-      const state = createEmptyState();
-      const todayAt = new Date(2026, 0, 1, 12, 0, 0).getTime();
-      // 池里唯一的未毕业词今天已练满，尾局会把它放回来（上限抬到 TAIL），但不复制成 12 格
-      const only = addItem(state, 'a');
-      countDailyPractice(only, DAY, 3);
-      addGraduated(state, 'today', 1, todayAt);
-      addGraduated(state, 'old', 1, NOW);
-      const plan = buildRound(makeCtx(state, 2, ['a', 'today', 'old']));
-      expect(plan.words.includes('today')).assertFalse();
-      expect(plan.words.includes('old')).assertTrue();
-      expect(plan.words.includes('a')).assertTrue();
-      expect(plan.words.length).assertEqual(4);
-    });
-
     // 尾局：三个词都打满了当日 3 次，仍要被排出来（上限抬到 TAIL），且每词最多两份
     it('tail_round_brings_back_limit_reached_words', 0, () => {
       const state = createEmptyState();
       const at = new Date(2026, 0, 1, 12, 0, 0).getTime();
       for (let i = 0; i < 114; i++) {
-        addGraduated(state, `g${i}`, 1, at);
+        // 退役词不再抽到，排除抽查干扰（保留尾局语义）
+        const g = addGraduated(state, `g${i}`, 1, at);
+        g.graduateCount = 5;
       }
       const will = addItem(state, 'will');
       will.graduationScore = 40;
@@ -1062,7 +1045,9 @@ export default function queueTest() {
       const state = createEmptyState();
       const at = new Date(2026, 0, 1, 12, 0, 0).getTime();
       for (let i = 0; i < 114; i++) {
-        addGraduated(state, `g${i}`, 1, at);
+        // 退役词不再抽到，排除抽查干扰（保留尾局语义）
+        const g = addGraduated(state, `g${i}`, 1, at);
+        g.graduateCount = 5;
       }
       const will = addItem(state, 'will');
       will.graduationScore = 40;

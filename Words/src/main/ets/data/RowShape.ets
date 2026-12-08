@@ -187,7 +187,7 @@ export function graduatedWordRow(g: GraduatedWord): Record<string, string | numb
     'day_practice_count': g.dayPracticeCount === undefined ? 0 : g.dayPracticeCount,
     'day_practice_mark': g.dayPracticeMark === undefined ? -1 : g.dayPracticeMark,
     'graduate_count': g.graduateCount === undefined ? 0 : g.graduateCount,
-    'graduation_score': g.graduationScore === undefined ? 100 : g.graduationScore
+    'graduation_score': g.graduationScore === undefined ? 0 : g.graduationScore
   };
 }
 

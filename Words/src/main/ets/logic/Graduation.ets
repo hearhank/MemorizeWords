@@ -1,21 +1,17 @@
-import { AppState, GraduatedWord, ItemState, Settings } from '../model/Models';
+import { AppState, GraduatedWord, ItemState } from '../model/Models';
 import { allTypesNA, ensureItemState, graduationScoreOf, graduatedOf, itemStateOf,
   SCORE_MAX, SCORE_MIN, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 抽查间隔常量：毕业满 7 天（仅 2 级及以上词）与距上次抽查满 7 天
+// 重新毕业后的冷却间隔：分数回到 100 算完成一次抽查，之后 7 天内不再抽到
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
 
-// 是否需要「最近一次毕业满 7 天」的限制：毕业 2 级及以上（graduateCount >= 2，初次/重新毕业）
-// 的词需要等满 7 天；降到 1 级的词说明掌握不牢，取消毕业时间限制，可立即抽查。
-export function needsGraduationInterval(word: GraduatedWord): boolean {
-  const level = word.graduateCount === undefined ? 2 : word.graduateCount;
-  return level >= 2;
-}
+// 首次毕业等级；graduateCount 每次重新毕业 +1、降级 -1，减到 0 回炉重学
+export const FIRST_GRADUATE_LEVEL: number = 2;
 
-// 一个毕业词累计抽查满 3 次后不再抽查
-export const SPOT_CHECK_LIMIT: number = 3;
+// 达到该等级即退役：之后不再抽查，分数是多少都不再关心
+export const SPOT_RETIRE_LEVEL: number = 5;
 
 export function ensureGraduated(state: AppState, userId: string, wordKey: string): GraduatedWord {
   const existing = graduatedOf(state, userId, wordKey);
@@ -52,7 +48,7 @@ function removeItemState(state: AppState, userId: string, wordKey: string): void
   }
 }
 
-// 日终结算后调用：required 题型齐 → 建/更新毕业行；天数够且当天练成功 → 毕业并删 item_state
+// 日终结算后调用：分数满 100 → 毕业并删除 item_state；已毕业的词不再回写
 // 返回本次是否"新毕业"
 export function syncGraduation(
   state: AppState,
@@ -79,8 +75,12 @@ export function syncGraduation(
   word.graduated = 1;
   word.graduatedAt = now;
   word.pendingRecheck = 0;
-  word.graduateCount = 2;
-  word.graduationScore = SCORE_MAX;
+  word.graduateCount = FIRST_GRADUATE_LEVEL;
+  // 毕业即进入抽查循环：分数从 0 重新累积，满 100 算一次重新毕业
+  word.graduationScore = 0;
+  word.checkCount = 0;
+  word.lastCheckAt = 0;
+  word.lastCheckType = '';
   // 毕业会删掉 item_state，先把当日练次搬过来：否则刚刚答对的那一次当场归零
   if (item !== undefined) {
     word.dayPracticeDay = item.dayPracticeDay;
@@ -91,18 +91,17 @@ export function syncGraduation(
   return true;
 }
 
-// 抽查候选：毕业满 7 天（1 级词免限）、距上次抽查满 7 天，且累计抽查未满 3 次
+// 抽查候选：未退役（graduateCount < 5），且不在重新毕业后的 7 天冷却期内。
+// 首次毕业（lastCheckAt = 0）立即可抽；之后每完成一次 0 → 100 的循环才重新计时。
 export function spotCandidates(state: AppState, userId: string, now: number): GraduatedWord[] {
   const result: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
     if (word.userId !== userId || word.graduated !== 1) {
       continue;
     }
-    // 抽查满 3 次视为稳定：不再纳入抽查（组卡补位仍可出现，但不再计次）
-    if (word.checkCount >= SPOT_CHECK_LIMIT) {
-      continue;
-    }
-    if (needsGraduationInterval(word) && now - word.graduatedAt < SPOT_INTERVAL_MS) {
+    // 达到退役等级后不再抽查，分数与状态都不再关心
+    const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
+    if (level >= SPOT_RETIRE_LEVEL) {
       continue;
     }
     if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
@@ -117,8 +116,8 @@ export function spotCandidates(state: AppState, userId: string, now: number): Gr
 export function sortSpotCandidates(words: GraduatedWord[]): GraduatedWord[] {
   const sorted = words.slice();
   sorted.sort((a: GraduatedWord, b: GraduatedWord) => {
-    const ga = a.graduateCount === undefined ? 2 : a.graduateCount;
-    const gb = b.graduateCount === undefined ? 2 : b.graduateCount;
+    const ga = a.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : a.graduateCount;
+    const gb = b.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : b.graduateCount;
     if (ga !== gb) {
       return ga - gb;
     }
@@ -260,58 +259,45 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
   }
 }
 
-interface GraduatedDayStat {
-  correct: number;
-  wrong: number;
-  // 当天答对过的题型
-  typesCorrect: string[];
-}
-
-// 毕业词当天的作答统计：结算前扫一次，结算后 day_score 会被清零
-function graduatedDayStats(state: AppState, userId: string, day: string): Map<string, GraduatedDayStat> {
-  const map: Map<string, GraduatedDayStat> = new Map<string, GraduatedDayStat>();
-  for (const row of state.dayScores) {
-    if (row.userId !== userId || row.day !== day || row.settled !== 0 || row.kind !== 'word') {
-      continue;
-    }
-    let stat = map.get(row.itemKey);
-    if (stat === undefined) {
-      stat = { correct: 0, wrong: 0, typesCorrect: [] };
-      map.set(row.itemKey, stat);
-    }
-    stat.correct += row.correct;
-    stat.wrong += row.wrong;
-    if (row.correct > 0 && !stat.typesCorrect.includes(row.type)) {
-      stat.typesCorrect.push(row.type);
-    }
-  }
-  return map;
-}
-
-// 毕业词结算：分数跌到 -100 降一级并把分数归零；等级减到 0 退回旧词。
-// 分数答对能加回满分，加回来就不再降级。
-function applyGraduatedLevel(state: AppState, userId: string, wordKey: string, now: number): boolean {
+// 已毕业词的分数结算：
+//   满 100 → 重新毕业：等级 +1、分数归零、记录抽查时间（开始 7 天冷却）；
+//   跌到 -100 → 降一级：分数归零，等级减到 0 退回旧词。
+// 达标等级后不再参与结算，分数保持不变也不再抽查。
+export function settleGraduatedWord(state: AppState, userId: string, wordKey: string,
+  now: number): SettleLevelResult {
   const word = graduatedOf(state, userId, wordKey);
   if (word === undefined || word.graduated !== 1) {
-    return false;
+    return 'none';
   }
-  if (graduationScoreOf(word) > SCORE_MIN) {
-    return false;
+  const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
+  if (level >= SPOT_RETIRE_LEVEL) {
+    return 'none';
   }
-  // 降级后归零，防止同一天连续掉级
-  word.graduationScore = 0;
-  const current = word.graduateCount === undefined ? 2 : word.graduateCount;
-  if (current <= 0) {
-    return false;
+  const score = graduationScoreOf(word);
+  if (score >= SCORE_MAX) {
+    const next = level + 1;
+    word.graduateCount = next;
+    word.graduationScore = 0;
+    // 统计口径：抽查次数 = graduateCount - 2
+    word.checkCount = Math.max(0, next - FIRST_GRADUATE_LEVEL);
+    // 完成一次 0 → 100 的抽查循环，从此刻开始冷却
+    word.lastCheckAt = now;
+    return 'regraduated';
   }
-  const next = current - 1;
-  if (next <= 0) {
-    downgradeToNewWord(state, userId, wordKey, now, false);
-    return true;
+  if (score <= SCORE_MIN) {
+    word.graduationScore = 0;
+    if (level <= 1) {
+      downgradeToNewWord(state, userId, wordKey, now, false);
+      return 'downgraded';
+    }
+    const next = level - 1;
+    word.graduateCount = next;
+    word.checkCount = Math.max(0, next - FIRST_GRADUATE_LEVEL);
   }
-  word.graduateCount = next;
-  return false;
+  return 'none';
 }
+
+export type SettleLevelResult = 'none' | 'regraduated' | 'downgraded';
 
 // 结算当天未结算的作答，并对涉及的词执行毕业判定。
 // 从 Scheduler 搬入：它是「毕业判定」的对外入口，而非排程逻辑。
@@ -331,7 +317,6 @@ export function settleAndGraduate(
       touched.push(row.itemKey);
     }
   }
-  const graduatedTouched = graduatedDayStats(state, userId, day);
   const settled = settleDay(state, userId, day);
   // 断档太久或学太久的词先回炉，再判毕业
   const downgraded: string[] = degradeStaleWords(state, userId, day, now);
@@ -341,31 +326,23 @@ export function settleAndGraduate(
       graduated.push(key);
     }
   }
-  // 本次刚毕业的词不参与降级（毕业时分数就是满分）
-  for (const key of graduatedTouched.keys()) {
-    if (graduated.includes(key)) {
+  // 毕业词的分数在每次作答时累加，结算时统一判定重新毕业 / 降级
+  for (const word of state.graduatedWords) {
+    if (word.userId !== userId || word.graduated !== 1) {
       continue;
     }
-    if (applyGraduatedLevel(state, userId, key, now)) {
-      downgraded.push(key);
+    // 本次刚毕业的词分数已归零，不需要再判
+    if (graduated.includes(word.wordKey)) {
+      continue;
+    }
+    if (settleGraduatedWord(state, userId, word.wordKey, now) === 'downgraded') {
+      downgraded.push(word.wordKey);
     }
   }
   return { settled: settled.rows, graduated: graduated, downgraded: downgraded };
 }
 
-// 待补考积压数：补考词占用当日抽查名额，避免抽查与补考叠加超出配额
-export function spotBacklog(state: AppState, userId: string): number {
-  let count = 0;
-  for (const word of state.graduatedWords) {
-    if (word.userId === userId && word.graduated === 1 && word.pendingRecheck === 1) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-// 当天已抽查个数：以 last_check_at 是否落在当天为准
-// 只统计"已完成抽查"（已毕业且不在补考中），待补考数另由 spotBacklog 计入
+// 当天完成的抽查数：以重新毕业时写入的 last_check_at 是否落在当天为准
 export function checksToday(state: AppState, userId: string, dayStart: number, dayEnd: number): number {
   let count = 0;
   for (const word of state.graduatedWords) {
@@ -380,77 +357,4 @@ export function checksToday(state: AppState, userId: string, dayStart: number, d
     }
   }
   return count;
-}
-
-// 两个时间戳是否落在同一个自然日（本地时区）
-function sameLocalDay(a: number, b: number): boolean {
-  const da = new Date(a);
-  const db = new Date(b);
-  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth()
-    && da.getDate() === db.getDate();
-}
-
-// 抽查作答：答对只推进时间；答错挂补考并冻结题型
-export function applySpotResult(
-  state: AppState,
-  userId: string,
-  wordKey: string,
-  type: string,
-  correct: boolean,
-  now: number
-): void {
-  const word = graduatedOf(state, userId, wordKey);
-  if (!word || word.graduated !== 1) {
-    return;
-  }
-  // 累计抽查满 3 次后不再计次（仍可作为普通卡片练，但不再算抽查、也不挂补考）
-  if (word.checkCount >= SPOT_CHECK_LIMIT) {
-    return;
-  }
-  // 毕业不满 7 天的 2 级词只是本轮补位占卡，不是抽查：不记次数，更不能挂补考
-  // 1 级词没有毕业时间限制，出现即算抽查
-  if (needsGraduationInterval(word) && now - word.graduatedAt < SPOT_INTERVAL_MS) {
-    return;
-  }
-  // 同一天同一个词只算一次抽查：后面作为补位或重复出现时不再计次
-  if (word.lastCheckAt > 0 && sameLocalDay(word.lastCheckAt, now)) {
-    return;
-  }
-  word.checkCount += 1;
-  word.lastCheckType = type;
-  word.lastCheckAt = now;
-  if (!correct) {
-    word.failCount += 1;
-    // 抽查答错挂补考：下一轮优先重考同一题型，答对恢复、答错降级
-    word.pendingRecheck = 1;
-  }
-}
-
-// 补考作答：答对恢复；答错降级，清空分数与通过记录后重新走毕业流程
-export function applyRecheckResult(
-  state: AppState,
-  userId: string,
-  wordKey: string,
-  correct: boolean,
-  now: number
-): void {
-  const word = graduatedOf(state, userId, wordKey);
-  if (!word || word.pendingRecheck !== 1) {
-    return;
-  }
-  if (correct) {
-    word.pendingRecheck = 0;
-    word.lastCheckAt = now;
-    return;
-  }
-  downgradeToNewWord(state, userId, wordKey, now);
-}
-
-// 补考冻结的题型；没有待补考时返回空串
-export function recheckTypeOf(state: AppState, userId: string, wordKey: string): string {
-  const word = graduatedOf(state, userId, wordKey);
-  if (word && word.pendingRecheck === 1) {
-    return word.lastCheckType;
-  }
-  return '';
 }

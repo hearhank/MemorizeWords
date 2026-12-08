@@ -10,7 +10,7 @@
 
 1. **分层架构**：UI → AppStore/域 Store → logic → model/data，含系统能力边界。
 2. **一轮学习主流程**：建池、抽卡优先级、学习、闭眼回想、练习与答错复习、结算、短时巩固、退出恢复；毕业只看分数满 100，不检查跨自然日。
-3. **词生命周期**：新词、未毕业、毕业、抽查（按毕业等级排序，每轮上限 = 当天抽查词 ÷ 一半轮数，至少 1；同一天同一个词只抽查一次，累计满 3 次退役）、补考（上一轮失败，每轮 ≤2，占卡位之外的额外名额）、降级、断档。
+3. **词生命周期**：新词、未毕业、毕业、抽查（毕业后从 0 分开始循环，满 100 重新毕业并冷却 7 天，满 5 级退役；每轮至少 1 个）、补考（仅未毕业词，上一轮失败，每轮 ≤2，占卡位之外的额外名额）、降级、断档。
 
 改图直接编辑 `memorize-architecture-v2.html` 中的 SVG 与卡片文案，不需要额外的 JSON 规格。
 
@@ -22,7 +22,7 @@
 |---|---|
 | 学习列表上限与下限 | `logic/RoundPlanner.ets` `learningPoolSize` / `poolMultiplierOf` |
 | 取词优先级与学习池 | `logic/RoundPlanner.ets` `buildRound`、`ensureDailyPool` |
-| 毕业条件、抽查间隔、补考与降级 | `logic/Graduation.ets` |
+| 毕业条件、抽查循环与降级 | `logic/Graduation.ets` |
 | 题型与通过判定 | `logic/Score.ets` `WORD_QUIZ_TYPES` / `requiredTypes` |
 | 巩固时机与范围 | `logic/Consolidation.ets`（提示不过期，只保留跨日作废） |
 | 配置项字段与范围 | `model/Models.ets` `Settings` / `UserProfile`，`logic/Scheduler.ets` `dailySettings` |

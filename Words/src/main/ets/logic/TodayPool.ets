@@ -10,7 +10,6 @@ import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
 export const POOL_SOURCE_UNFINISHED: string = 'unfinished';
 export const POOL_SOURCE_PHONEME: string = 'phoneme';
 export const POOL_SOURCE_SPOT: string = 'spot';
-export const POOL_SOURCE_RECHECK: string = 'recheck';
 // 池子里还没进过学习卡的词：首页三档与记录页都按池子算，它们必须显形
 export const POOL_SOURCE_NEW: string = 'new';
 // 与过滤模式名隔开，避免自动补全误选后静默返回空列表
@@ -95,12 +94,16 @@ function errorOf(value: number | undefined): number {
   return value === undefined || value < 0 ? 0 : value;
 }
 
-// 记录页全集：未毕业词 + 当天音标集合 + 今天抽查过的词 + 待补考词 + 当天毕业的词
+// 记录页全集：未毕业词 + 当天音标集合 + 今日池内/今天练过的抽查词 + 当天毕业的词
 export function poolEntries(state: AppState, userId: string, dayPhonemes: string[],
   dayStart: number, dayEnd: number, disabled: string[] = []): PoolEntry[] {
   const entries: PoolEntry[] = [];
   const seen: Set<string> = new Set<string>();
   const day = dayKeyOf(dayStart);
+  // 今天的固定池：毕业词只要进了池，就按「抽查」展示，不能落到下面的补位分支变成新词
+  const dayState = getDayState(state, userId, day);
+  const poolWords = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
+  const poolWordSet: Set<string> = new Set<string>(poolWords);
 
   // 一次分组：池内上百条时避免逐条扫 typeScores 全表
   const scoresByKey: Map<string, TypeScore[]> = groupScoresByWord(state, userId);
@@ -114,36 +117,32 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     entries.push(entry);
   };
 
-  // 补考优先于抽查与毕业，同一词不会同时命中多个分支
+  // 毕业词：今天刚毕业的记为「毕业」，其余仍在抽查循环里的记为「抽查」。
+  // 抽查词不会在当天重新毕业时就消失，只要还在今日池子里、或今天练过，就继续按抽查展示。
   for (const word of state.graduatedWords) {
-    if (word.userId !== userId) {
+    if (word.userId !== userId || word.graduated !== 1) {
       continue;
     }
+    const score = graduationScoreOf(word);
     const lastAt = word.lastCheckAt > 0 ? word.lastCheckAt : word.graduatedAt;
-    if (word.pendingRecheck === 1) {
-      push({
-        kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_RECHECK,
-        errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1, score: graduationScoreOf(word), roundFail: 0, weak: false,
-        typesPassed: 0, typesRequired: 0
-      });
-      continue;
-    }
-    if (word.graduated === 1 && word.graduatedAt >= dayStart && word.graduatedAt < dayEnd) {
+    if (word.graduatedAt >= dayStart && word.graduatedAt < dayEnd) {
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_GRAD_TODAY,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, score: graduationScoreOf(word),
+        lastAt: lastAt, graduatedAt: word.graduatedAt, progress: 1, score: score,
         roundFail: 0, weak: false,
         typesPassed: 0, typesRequired: 0
       });
       continue;
     }
-    if (word.graduated === 1 && word.lastCheckAt >= dayStart && word.lastCheckAt < dayEnd) {
+    const checkedToday = word.lastCheckAt >= dayStart && word.lastCheckAt < dayEnd;
+    const inTodayPool = poolWordSet.has(word.wordKey);
+    const practicedToday = graduatedPracticeCountToday(word, day) > 0;
+    if (checkedToday || inTodayPool || practicedToday) {
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_SPOT,
         errorCount: errorOf(word.errorCount), correctCount: errorOf(word.correctCount),
-        lastAt: lastAt, graduatedAt: 0, progress: 1, score: graduationScoreOf(word), roundFail: 0, weak: false,
+        lastAt: lastAt, graduatedAt: 0, progress: scoreProgressOf(score), score: score, roundFail: 0, weak: false,
         typesPassed: 0, typesRequired: 0
       });
     }
@@ -188,8 +187,6 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
   }
 
   // 当天池子里还没引入的词：学习列表应当就是那个池子的全貌
-  const dayState = getDayState(state, userId, day);
-  const poolWords = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
   for (const key of poolWords) {
     push({
       kind: ItemKind.WORD, key: key, source: POOL_SOURCE_NEW,
@@ -249,7 +246,7 @@ export function progressBucketIndex(progress: number): number {
 
 // 首页状态框的「真实进度」。
 // 分母 = 当天固定学习池的大小（`DayState.poolWords` + `poolPhonemes`，由 ensureDailyPool 生成）。
-// 分子 = 池子里今天「练过」的项：词看今天有没有作答，毕业词看当天抽查/补考，音标看当天作答。
+// 分子 = 池子里今天「练过」的项：词看今天有没有作答，毕业词看当天是否完成抽查，音标看当天作答。
 // 分母为 0（池子还没建或确实没内容）时返回全零，界面仍显示「未开始」。
 export interface RealProgress {
   covered: number;
@@ -284,7 +281,7 @@ export function wordCoveredToday(state: AppState, userId: string, wordKey: strin
   }
   const word = state.graduatedWords.find((row: GraduatedWord) => row.userId === userId && row.wordKey === wordKey);
   if (word !== undefined) {
-    return word.lastCheckAt > 0 && dayKeyOf(word.lastCheckAt) === day;
+    return graduatedPracticeCountToday(word, day) > 0;
   }
   return false;
 }
@@ -345,7 +342,7 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
 // 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致
 // 待毕业进度分布：与首页三档同一口径，按当天池子算。
 // 池内还没引入的词进度就是 0%，必须落在 0–25 档，否则「大半没学」在图上完全看不出来。
-// 池内的毕业词（补考 / 抽查）不算待毕业，不参与分布。
+// 池内的毕业词（抽查）不算待毕业，不参与分布。
 export function pendingProgressSpread(state: AppState, userId: string, disabled: string[],
   day: string = ''): ProgressSpread {
   const spread = emptyProgressSpread();
@@ -423,7 +420,7 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     return counts;
   }
   // 三档只统计「未毕业」的项：池内未引入 = 待学习，已引入 = 按分数分档。
-  // 池里的已毕业词（补考 / 抽查候选）不计入任何一档，否则待复习会把它们也算进去。
+  // 池里的已毕业词（抽查候选）不计入任何一档，否则待复习会把它们也算进去。
   for (const key of pool) {
     const graduated = graduatedOf(state, userId, key);
     if (graduated !== undefined && graduated.graduated === 1) {
@@ -464,6 +461,48 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
   }
   return counts;
+}
+
+// 学习池组成：新词（今天新引入或尚未引入）、旧词（以前学过仍未毕业）、抽查词（池内的已毕业词）
+export interface PoolComposition {
+  newWords: number;
+  oldWords: number;
+  spotWords: number;
+}
+
+// 池子还没建时退回「已引入词」口径，避免用户信息页在进过学习页之前显示三个 0
+export function poolCompositionOf(state: AppState, userId: string, day: string): PoolComposition {
+  const result: PoolComposition = { newWords: 0, oldWords: 0, spotWords: 0 };
+  const dayState = getDayState(state, userId, day);
+  const pool = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
+  if (pool.length === 0) {
+    for (const item of state.itemStates) {
+      if (item.userId !== userId) {
+        continue;
+      }
+      if (item.createdDay === day) {
+        result.newWords += 1;
+      } else {
+        result.oldWords += 1;
+      }
+    }
+    return result;
+  }
+  for (const key of pool) {
+    const graduated = graduatedOf(state, userId, key);
+    if (graduated !== undefined && graduated.graduated === 1) {
+      result.spotWords += 1;
+      continue;
+    }
+    const item = itemStateOf(state, userId, key);
+    // 池内还没建行的词是今日待引入的新词；今天新建的也算新词，其余是旧词
+    if (item === undefined || item.createdDay === day) {
+      result.newWords += 1;
+    } else {
+      result.oldWords += 1;
+    }
+  }
+  return result;
 }
 
 // 薄弱项：分数为负（未毕业的词）。分数为负优先级高于待学习/待复习。

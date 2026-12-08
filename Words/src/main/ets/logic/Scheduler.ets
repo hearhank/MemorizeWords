@@ -33,10 +33,7 @@ import { wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
   PHONEME_SHADOW_TYPE, PHONEME_SOUND_TYPE, UNAVAILABLE_TYPE, WORD_QUIZ_TYPES, WORD_SHADOW_TYPE } from './Score';
-import {
-  recheckTypeOf,
-  spotCandidates
-} from './Graduation';
+import { spotCandidates } from './Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
 import { IpaSource, phonemesForWord } from './PhonemeSplit';
 
@@ -1555,17 +1552,13 @@ export function newWordCandidates(state: AppState, userId: string): string[] {
 
 // 抽卡入口已搬到 logic/RoundPlanner.ets（buildRoundPlan / buildRound）
 
-// 出题题型：补考沿用冻结题型；否则取最低分的未通过已启用题型
+// 出题题型：取最低分的未通过已启用题型
 export function questionTypeFor(
   state: AppState,
   userId: string,
   wordKey: string,
   disabledTypes: string[] = []
 ): string {
-  const pending = recheckTypeOf(state, userId, wordKey);
-  if (pending !== '') {
-    return pending;
-  }
   return pickType(typeScoresOf(state, userId, wordKey), disabledTypes);
 }
 
@@ -1635,7 +1628,7 @@ export function ungraduatedCount(state: AppState, userId: string): number {
   return count;
 }
 
-// 今日待抽查：2 级及以上需毕业满 7 天（1 级词免限），距上次抽查均需满 7 天
+// 今日待抽查：未退役且不在重新毕业冷却期内的毕业词
 export function spotDueCount(state: AppState, userId: string, now: number): number {
   return spotCandidates(state, userId, now).length;
 }

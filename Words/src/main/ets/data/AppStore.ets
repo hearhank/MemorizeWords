@@ -28,7 +28,6 @@ import {
   installPhonemeIndex,
   parsePhonemeIndexAsset
 } from '../logic/PhonemeIndex';
-import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import { consolidationDoneCount } from '../logic/Consolidation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
@@ -70,8 +69,8 @@ import {
   streakDays,
   ungraduatedCount
 } from '../logic/Scheduler';
-import { ProgressSpread, RealProgress, WordStatusCounts, pendingProgressSpread, realProgressOf, statusCountsOf,
-  weakCount } from '../logic/TodayPool';
+import { PoolComposition, ProgressSpread, RealProgress, WordStatusCounts, pendingProgressSpread,
+  poolCompositionOf, realProgressOf, statusCountsOf, weakCount } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemePracticeCountToday, phonemeStateOf } from '../logic/PhonemePlan';
 import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday,
   effectiveDisabledTypes, PHONEME_SOUND_TYPE, quizPointsOf } from '../logic/Score';
@@ -671,6 +670,11 @@ export class AppStore implements StoreHost, ReminderContext {
   // 首页三档：未毕业词的待学习 / 待复习 / 薄弱项
   wordStatusCounts(userId: string): WordStatusCounts {
     return statusCountsOf(this.state, userId, todayKey());
+  }
+
+  // 学习池组成：新词 / 旧词 / 抽查词的数量
+  poolComposition(userId: string): PoolComposition {
+    return poolCompositionOf(this.state, userId, todayKey());
   }
 
   // 今天还没碰过的未毕业词（提醒文案用）

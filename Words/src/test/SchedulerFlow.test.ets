@@ -10,9 +10,9 @@ import {
   startConsolidationAfterRound
 } from '../main/ets/logic/Scheduler';
 import { buildRoundPlan, ensureDailyPool } from '../main/ets/logic/RoundPlanner';
-import { WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord, recordRoundOutcome,
-  tallyAttempt } from '../main/ets/logic/Score';
-import { applyRecheckResult, applySpotResult, ensureGraduated, settleAndGraduate } from '../main/ets/logic/Graduation';
+import { SCORE_MAX, WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord,
+  recordRoundOutcome, tallyAttempt } from '../main/ets/logic/Score';
+import { ensureGraduated, settleAndGraduate } from '../main/ets/logic/Graduation';
 import { CONSOLIDATION_SAMPLE, chainsOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
 import { claimRoundCount } from '../main/ets/logic/Scheduler';
 
@@ -139,7 +139,7 @@ export default function schedulerFlowTest() {
       expect(second.words.length > 0).assertTrue();
     });
 
-    it('question_type_prefers_recheck_then_lowest', 0, () => {
+    it('question_type_picks_lowest_passed_type', 0, () => {
       const state = createEmptyState();
       addUser(state);
       addScore(state, 'cat', 'audio', 5, '2026-01-01');
@@ -148,10 +148,10 @@ export default function schedulerFlowTest() {
       addScore(state, 'cat', 'sound', 5, '2026-01-01');
       addScore(state, 'cat', 'listen-spell', 5, '2026-01-01');
       expect(questionTypeFor(state, USER, 'cat')).assertEqual('meaning');
+      // 毕业词同样按最低分题型，不再冻结补考题型
       const word = ensureGraduated(state, USER, 'cat');
-      word.pendingRecheck = 1;
       word.lastCheckType = 'spelling';
-      expect(questionTypeFor(state, USER, 'cat')).assertEqual('spelling');
+      expect(questionTypeFor(state, USER, 'cat')).assertEqual('meaning');
     });
 
     it('settle_and_graduate_reports_new_graduates', 0, () => {
@@ -451,17 +451,15 @@ export default function schedulerFlowTest() {
       }
       expect(itemStateOf(state, USER, word) === undefined).assertTrue();
 
-      // 4. 抽查答错：挂补考并冻结题型，下一轮优先重考
+      // 4. 毕业即进入抽查循环：分数归零，满 100 重新毕业
       const spotRow = graduatedOf(state, USER, word);
+      expect(spotRow === undefined).assertFalse();
       if (spotRow) {
-        spotRow.graduatedAt = 0;
-      }
-      applySpotResult(state, USER, word, 'meaning', false, now);
-      const spotted = graduatedOf(state, USER, word);
-      expect(spotted === undefined).assertFalse();
-      if (spotted) {
-        expect(spotted.pendingRecheck).assertEqual(1);
-        expect(spotted.failCount).assertEqual(1);
+        expect(spotRow.graduationScore).assertEqual(0);
+        spotRow.graduationScore = SCORE_MAX;
+        settleAndGraduate(state, USER, day, now + 1000, []);
+        expect(spotRow.graduateCount).assertEqual(3);
+        expect(spotRow.graduationScore).assertEqual(0);
       }
 
       // 5. 第 1 轮结束生成巩固链，两次完成进入 done

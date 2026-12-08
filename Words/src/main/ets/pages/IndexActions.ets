@@ -165,11 +165,6 @@ export class IndexActions {
       if (picked === null) {
         return outcome;
       }
-      if (picked.tooLarge) {
-        outcome.message = this.t('This backup file is too large', '备份文件太大');
-        outcome.record = 'error';
-        return outcome;
-      }
       const preview = this.store.previewBackup(picked.text);
       if (preview === null) {
         outcome.message = this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件');

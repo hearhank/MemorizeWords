@@ -1,7 +1,7 @@
 import { AppState, RoundLog, defaultSettings, normWord } from '../model/Models';
 import { PHONEME_SHADOW_TYPE, WORD_SHADOW_TYPE } from './Score';
 
-export const STATE_VERSION: number = 4;
+export const STATE_VERSION: number = 5;
 
 // 兼容旧版本存档：补齐缺失字段与默认值，保证后续逻辑不必到处判空
 export function normalizeState(raw: AppState): AppState {
@@ -309,6 +309,20 @@ export function normalizeState(raw: AppState): AppState {
     }
     if (item.dayLastRoundFailed === undefined) {
       item.dayLastRoundFailed = 0;
+    }
+  }
+  // v5：抽查改为「毕业后 0 → 100 的循环」。旧存档毕业时分数是满分，直接沿用会在结算时
+  // 立刻判成一次重新毕业；这里把已毕业词的抽查进度统一清零，重新开始一轮。
+  if (oldVersion < 5) {
+    for (const word of state.graduatedWords) {
+      if (word.graduated !== 1) {
+        continue;
+      }
+      word.graduationScore = 0;
+      word.checkCount = 0;
+      word.lastCheckAt = 0;
+      word.lastCheckType = '';
+      word.pendingRecheck = 0;
     }
   }
   for (const word of state.graduatedWords) {

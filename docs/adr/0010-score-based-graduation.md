@@ -36,24 +36,25 @@ accepted（2026-12-05）。取代 [0006](0006-round-plan-and-graduation-spec.md)
 
 唯一条件：`graduationScore >= 100`（`Graduation.ets:69-73`）。兜底：全部已启用题型都记为 N/A 时也视为毕业，避免永远毕不了业。
 
-毕业时（`Graduation.ets:74-90`）：
+毕业时（`Graduation.ets:66-92`）：
 
-- 写 `graduated_word`：`graduated = 1`、`graduateCount = 2`、`graduationScore = 100`
+- 写 `graduated_word`：`graduated = 1`、`graduateCount = 2`、`graduationScore = 0`、`checkCount = 0`、`lastCheckAt = 0`
 - 把当天已累计的练习次数从 `item_state` 搬到毕业行，然后**删除**该 `item_state` 行
+
+毕业后分数归 0，进入「0 → 100」的抽查循环：首次毕业立即可被抽，答对加分、答错扣分，分数满 100 算一次重新毕业。
 
 `pass_days` 仍在 `settleDay` 累加（`Score.ets:550-563`），但**不再参与毕业判定**，只作统计。
 
-### 4. 降级
+### 4. 抽查循环与降级
 
-两种互不相干的降级，别混为一谈：
+**（a）毕业词重新毕业 / 掉级**（`Graduation.ets:262-300`）
 
-**（a）毕业词掉级**（`Graduation.ets:299-320`）
-
-- 毕业词在抽查/补考中把分数打到 `<= SCORE_MIN` → **分数立即归零**，同时 `graduateCount -= 1`
-- 归零是为了防止同一天连续掉级：归零后要再错满 100 分才会掉第二级
+- 分数满 `SCORE_MAX` → **重新毕业**：`graduateCount += 1`、分数归零、`lastCheckAt = now`（之后 7 天不再抽到）、`checkCount = graduateCount - 2`
+- 分数跌到 `<= SCORE_MIN` → **掉一级**：分数归零，`graduateCount -= 1`；归零是为了防止同一天连续掉级
 - `graduateCount` 减到 0 → `downgradeToNewWord(..., asNewWord=false)` 退回**旧词**（`is_new = 0`），不是新词
+- `graduateCount` 升到 `SPOT_RETIRE_LEVEL = 5` → 退役，不再抽查，之后分数不再关心
 
-`graduateCount` 的语义：毕业时置 2，之后只减不增。**没有「抽查重新毕业 +1」这回事**（`Models.ets` 里那句注释是错的）。
+`graduateCount` 的语义：首次毕业置 2；每次重新毕业 +1、掉级 −1。抽查次数（`checkCount`）恒等于 `graduateCount - 2`。首次毕业与重新毕业后的 7 天冷却只看 `lastCheckAt`，不再看 `graduatedAt`。
 
 **（b）未毕业词断档**（`Graduation.ets:167-211`）
 
@@ -70,7 +71,7 @@ accepted（2026-12-05）。取代 [0006](0006-round-plan-and-graduation-spec.md)
 
 - 题型通过（`type_score.score > 0`）仍然决定**单个题型**是否算过，但不再决定毕业；毕业只看总分。两者关系：题型分进 `type_score`，总分进 `item_state.graduation_score`。
 - 用户感受：连续答对 2 次拼写题（+120，夹到 100）就能毕业，不需要跨自然日。这是刻意的取舍——旧的天数制会让「一天学会的词」卡在第二天才能毕业。
-- 代价：短时间内可以靠运气连对毕业。抽查机制（毕业满 7 天、间隔 7 天）承担质量兜底。
+- 代价：短时间内可以靠运气连对毕业。抽查循环（首次毕业立即可抽、重新毕业后再练满 100、每次重新毕业冷却 7 天、累计 3 次退役）承担质量兜底。
 
 ## 与其他文档的关系
 

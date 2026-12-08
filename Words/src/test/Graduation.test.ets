@@ -7,15 +7,14 @@ import {
   DEGRADE_IDLE_DAYS,
   DEGRADE_MAX_LEARN_DAYS,
   SPOT_INTERVAL_MS,
-  applyRecheckResult,
-  applySpotResult,
+  SPOT_RETIRE_LEVEL,
   checksToday,
   daysBetweenDays,
   degradeStaleWords,
   downgradeToNewWord,
   settleAndGraduate,
+  settleGraduatedWord,
   sortSpotCandidates,
-  spotBacklog,
   spotCandidates,
   syncGraduation
 } from '../main/ets/logic/Graduation';
@@ -99,6 +98,17 @@ function mustGraduated(state: AppState, key: string): GraduatedWord {
 
 export default function graduationTest() {
   describe('Graduation', () => {
+    it('fresh_graduate_starts_spot_cycle_at_zero', 0, () => {
+      const state = createEmptyState();
+      addItem(state, 'cat', STUDY_DAYS);
+      passAllTypes(state, 'cat', DAY);
+      expect(syncGraduation(state, USER, 'cat', [], 1000)).assertTrue();
+      const row = mustGraduated(state, 'cat');
+      expect(row.graduationScore).assertEqual(0);
+      expect(row.checkCount).assertEqual(0);
+      expect(row.lastCheckAt).assertEqual(0);
+    });
+
     it('graduates_as_soon_as_types_pass', 0, () => {
       const state = createEmptyState();
       addItem(state, 'cat', 2);
@@ -332,7 +342,8 @@ export default function graduationTest() {
       item.graduationScore = nextGraduationScore(item.graduationScore, 'listen-word', true);
       expect(item.graduationScore).assertEqual(SCORE_MAX);
       expect(syncGraduation(state, USER, 'cat', [], 1000)).assertTrue();
-      expect(mustGraduated(state, 'cat').graduationScore).assertEqual(SCORE_MAX);
+      // 毕业即进入抽查循环：分数归零
+      expect(mustGraduated(state, 'cat').graduationScore).assertEqual(0);
     });
 
     // 一次填词（60）+ 一次选择（40）正好 100
@@ -471,13 +482,19 @@ export default function graduationTest() {
       expect(scores[4].score).assertEqual(5);
     });
 
-    it('spot_needs_seven_days_since_graduation', 0, () => {
+    it('retires_at_level_five', 0, () => {
       const state = createEmptyState();
       const now = 30 * DAY_MS;
-      addGraduated(state, 'cat', 1, now - 6 * DAY_MS);
+      const row = addGraduated(state, 'cat', 1, now - 6 * DAY_MS);
+      row.graduateCount = SPOT_RETIRE_LEVEL;
       expect(spotCandidates(state, USER, now).length).assertEqual(0);
-      const row = mustGraduated(state, 'cat');
-      row.graduatedAt = now - SPOT_INTERVAL_MS;
+    });
+
+    // 首次毕业（lastCheckAt = 0）立即可抽，不受毕业时间限制
+    it('fresh_graduate_is_spot_candidate', 0, () => {
+      const state = createEmptyState();
+      const now = 30 * DAY_MS;
+      addGraduated(state, 'cat', 1, now);
       expect(spotCandidates(state, USER, now).length).assertEqual(1);
     });
 
@@ -501,52 +518,55 @@ export default function graduationTest() {
       expect(sorted[2].wordKey).assertEqual('ape');
     });
 
-    // 抽查答错挂补考并冻结题型，下一轮优先重考
-    it('wrong_spot_answer_hangs_recheck', 0, () => {
+    // 分数满 100：重新毕业，等级 +1、分数归零并开始 7 天冷却
+    it('full_score_regraduates_and_starts_cooldown', 0, () => {
       const state = createEmptyState();
-      const now = 30 * DAY_MS;
       const row = addGraduated(state, 'cat', 1, 1000);
-      applySpotResult(state, USER, 'cat', 'spelling', false, now);
+      row.graduateCount = 2;
+      row.graduationScore = SCORE_MAX;
+      expect(settleGraduatedWord(state, USER, 'cat', 5000)).assertEqual('regraduated');
+      expect(row.graduateCount).assertEqual(3);
       expect(row.checkCount).assertEqual(1);
-      expect(row.failCount).assertEqual(1);
-      expect(row.pendingRecheck).assertEqual(1);
-      expect(row.lastCheckType).assertEqual('spelling');
-      expect(row.lastCheckAt).assertEqual(now);
+      expect(row.graduationScore).assertEqual(0);
+      expect(row.lastCheckAt).assertEqual(5000);
+      // 冷却期内不再抽到，满 7 天后重新进入候选
+      expect(spotCandidates(state, USER, 5000 + SPOT_INTERVAL_MS - 1).length).assertEqual(0);
+      expect(spotCandidates(state, USER, 5000 + SPOT_INTERVAL_MS).length).assertEqual(1);
     });
 
-    // 补位卡只是占卡：没到抽查间隔就答错，不记次数也不挂补考
-    it('spot_result_ignored_before_interval', 0, () => {
+    // 结算扫描全部毕业词：分数满 100 不依赖当日 day_score
+    it('settle_regraduates_full_score_word', 0, () => {
       const state = createEmptyState();
-      const row = addGraduated(state, 'cat', 1, 10 * DAY_MS);
-      applySpotResult(state, USER, 'cat', 'spelling', false, 12 * DAY_MS);
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduationScore = SCORE_MAX;
+      settleAndGraduate(state, USER, DAY, 6000, []);
+      expect(row.graduateCount).assertEqual(3);
+      expect(row.graduationScore).assertEqual(0);
+      expect(row.lastCheckAt).assertEqual(6000);
+    });
+
+    // 第 4 级再满 100：升到 5 级退役，之后不再抽查
+    it('regraduates_to_level_five_then_retires', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduateCount = SPOT_RETIRE_LEVEL - 1;
+      row.graduationScore = SCORE_MAX;
+      expect(settleGraduatedWord(state, USER, 'cat', 5000)).assertEqual('regraduated');
+      expect(row.graduateCount).assertEqual(SPOT_RETIRE_LEVEL);
+      expect(row.checkCount).assertEqual(SPOT_RETIRE_LEVEL - 2);
+      expect(spotCandidates(state, USER, 5000 + SPOT_INTERVAL_MS).length).assertEqual(0);
+    });
+
+    // 分数跌到 -100：降一级，分数归零（防止同一天连续掉级）
+    it('min_score_drops_one_level', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduateCount = 2;
+      row.graduationScore = SCORE_MIN;
+      expect(settleGraduatedWord(state, USER, 'cat', 5000)).assertEqual('none');
+      expect(row.graduateCount).assertEqual(1);
       expect(row.checkCount).assertEqual(0);
-      expect(row.pendingRecheck).assertEqual(0);
-      expect(row.lastCheckAt).assertEqual(0);
-    });
-
-    // 毕业 1 级词没有毕业时间限制：刚毕业作答也计次、答错挂补考
-    it('level_one_spot_counts_without_graduation_interval', 0, () => {
-      const state = createEmptyState();
-      const row = addGraduated(state, 'cat', 1, 10 * DAY_MS);
-      row.graduateCount = 1;
-      applySpotResult(state, USER, 'cat', 'spelling', false, 12 * DAY_MS);
-      expect(row.checkCount).assertEqual(1);
-      expect(row.pendingRecheck).assertEqual(1);
-      expect(row.lastCheckAt).assertEqual(12 * DAY_MS);
-    });
-
-    // 同一天同一个词只算一次抽查：补位或重复出现再作答也不计次
-    it('same_day_second_spot_does_not_count_again', 0, () => {
-      const state = createEmptyState();
-      const now = 30 * DAY_MS;
-      const row = addGraduated(state, 'cat', 1, 1000);
-      applySpotResult(state, USER, 'cat', 'spelling', true, now);
-      expect(row.checkCount).assertEqual(1);
-      applySpotResult(state, USER, 'cat', 'choice', true, now + 60 * 60 * 1000);
-      expect(row.checkCount).assertEqual(1);
-      // 换到第二天才可以再算一次
-      applySpotResult(state, USER, 'cat', 'choice', true, now + DAY_MS);
-      expect(row.checkCount).assertEqual(2);
+      expect(row.graduationScore).assertEqual(0);
     });
 
     it('checks_today_counts_graduated_words_only', 0, () => {
@@ -555,37 +575,25 @@ export default function graduationTest() {
       addGraduated(state, 'other', 1, 1000, 2000, 0);
       addGraduated(state, 'dropped', 0, 1000, 2000, 0);
       expect(checksToday(state, USER, 1500, 2500)).assertEqual(2);
-      expect(spotBacklog(state, USER)).assertEqual(0);
     });
 
-    it('recheck_correct_restores_without_new_check_count', 0, () => {
-      const state = createEmptyState();
-      const row = addGraduated(state, 'cat', 1, 1000, 0, 1);
-      row.checkCount = 4;
-      applyRecheckResult(state, USER, 'cat', true, 6000);
-      expect(row.pendingRecheck).assertEqual(0);
-      expect(row.checkCount).assertEqual(4);
-      expect(row.lastCheckAt).assertEqual(6000);
-    });
-
-    it('recheck_wrong_downgrades_word', 0, () => {
+    // 等级减到 0 退回旧词：答题数据清零，created_day 保留
+    it('level_zero_downgrade_returns_old_word', 0, () => {
       const state = createEmptyState();
       const item = addItem(state, 'cat', 3, '2025-12-01');
       item.showCount = 9;
       item.lastAt = 77;
-      const row = addGraduated(state, 'cat', 1, 1000, 0, 1);
-      row.checkCount = 5;
-      row.failCount = 2;
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduateCount = 1;
+      row.graduationScore = SCORE_MIN;
       for (const type of WORD_QUIZ_TYPES) {
         addScore(state, 'cat', type, 7, DAY, 3);
       }
-      applyRecheckResult(state, USER, 'cat', false, 7000);
+      expect(settleGraduatedWord(state, USER, 'cat', 7000)).assertEqual('downgraded');
       expect(row.graduated).assertEqual(0);
       expect(row.graduatedAt).assertEqual(0);
       expect(row.fiveTypesDoneAt).assertEqual(0);
-      expect(row.pendingRecheck).assertEqual(0);
       expect(row.checkCount).assertEqual(0);
-      expect(row.failCount).assertEqual(0);
       const scores = typeScoresOf(state, USER, 'cat');
       for (const score of scores) {
         expect(score.score).assertEqual(0);
@@ -604,9 +612,11 @@ export default function graduationTest() {
 
     it('downgraded_word_does_not_take_today_new_quota', 0, () => {
       const state = createEmptyState();
-      const row = addGraduated(state, 'cat', 1, 1000, 0, 1);
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduateCount = 1;
+      row.graduationScore = SCORE_MIN;
       addScore(state, 'cat', 'meaning', 3, DAY);
-      applyRecheckResult(state, USER, 'cat', false, 8000);
+      settleGraduatedWord(state, USER, 'cat', 8000);
       expect(row.graduated).assertEqual(0);
       const item = itemStateOf(state, USER, 'cat');
       expect(item === undefined).assertFalse();

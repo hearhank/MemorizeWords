@@ -1338,9 +1338,6 @@ export struct CardView {
     if (word && word.graduated === 1) {
       return this.t('Graduated. Spot checks keep it fresh.', '已毕业，抽查会帮助巩固。');
     }
-    if (word && word.pendingRecheck === 1) {
-      return this.t('Waiting for a recheck.', '等待补考。');
-    }
     const user = this.user();
     if (!user) {
       return '';
