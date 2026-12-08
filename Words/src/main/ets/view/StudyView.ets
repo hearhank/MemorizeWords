@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { ItemKind, ipaAccentOf, ipaReadings, normWord, recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme, phonemeHasUsNote, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { graduatedOf, itemStateOf } from '../logic/Score';
+import { studyWordKindOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
 import { display } from '@kit.ArkUI';
@@ -21,6 +21,7 @@ import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { GateDialog } from './GateDialog';
 import { firstMeaning, inlineMeanings, splitMeanings } from '../logic/MeaningList';
 import { MeaningDialog } from './MeaningDialog';
+import { WordKindTag } from './WordKindTag';
 
 @Component
 export struct StudyView {
@@ -213,6 +214,18 @@ export struct StudyView {
       return undefined;
     }
     return wordArtOf(normWord(this.cardWord.length > 0 ? this.cardWord : this.cardKey));
+  }
+
+  // 学习卡的词类型（新/复/抽/补）；音标卡或没有词时不显示
+  private wordKind(): string {
+    if (!this.isWordCard || this.cardKey.length === 0) {
+      return '';
+    }
+    const user = this.store.activeUser();
+    if (!user) {
+      return '';
+    }
+    return studyWordKindOf(this.store.state, user.id, this.cardKey, todayKey());
   }
 
   // 变形词与原形的关系（如 plural of study）；不是变形词时为空
@@ -460,27 +473,17 @@ export struct StudyView {
     .backgroundColor(Palette.bg)
   }
 
-  // 卡片身份：新 / 复 / 抽；音标卡显示还差多少掌握
+  // 音标卡显示还差多少掌握；单词卡的新 / 复 / 抽 / 补由卡片中部的 WordKindTag 统一显示，
+  // 这里不再重复，避免同一张卡出现两个不一致的状态。
   private sourceBadge(): string {
     const user = this.store.activeUser();
-    if (!user) {
+    if (!user || this.isWordCard) {
       return '';
     }
-    if (!this.isWordCard) {
-      const state = phonemeStateOf(this.store.state, user.id, this.cardKey);
-      const score = state ? state.score : 0;
-      const left = Math.max(0, Math.round((1 - score / PHONEME_MAX_SCORE) * 100));
-      return this.t(`${left}% to go`, `还差 ${left}%`);
-    }
-    const grad = graduatedOf(this.store.state, user.id, this.cardKey);
-    if (grad && grad.graduated === 1) {
-      return this.t('Spot', '抽');
-    }
-    const item = itemStateOf(this.store.state, user.id, this.cardKey);
-    if (item && item.isNew === 1) {
-      return this.t('New', '新');
-    }
-    return this.t('Review', '复');
+    const state = phonemeStateOf(this.store.state, user.id, this.cardKey);
+    const score = state ? state.score : 0;
+    const left = Math.max(0, Math.round((1 - score / PHONEME_MAX_SCORE) * 100));
+    return this.t(`${left}% to go`, `还差 ${left}%`);
   }
 
   @Builder
@@ -572,6 +575,16 @@ export struct StudyView {
                 .height(72)
                 .margin({ top: -6, bottom: -6 })
                 .justifyContent(FlexAlign.Center)
+
+                // 词类型标签：新 / 复 / 抽 / 补（仅单词卡）
+                if (this.wordKind().length > 0) {
+                  Row() {
+                    WordKindTag({ kind: this.wordKind(), zh: this.store.settings().uiLanguage === 'zh' })
+                  }
+                  .width('100%')
+                  .justifyContent(FlexAlign.Center)
+                  .margin({ bottom: 4 })
+                }
 
                 // 单词和音标的字形高度不同，标题行按最高字形固定高度
                 Row() {

@@ -4,20 +4,18 @@ import { allTypesNA, ensureItemState, graduationScoreOf, graduatedOf, itemStateO
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 毕业满 7 天且距上次抽查满 7 天才进入抽查候选
+// 抽查间隔常量：毕业满 7 天（仅 2 级及以上词）与距上次抽查满 7 天
 export const SPOT_INTERVAL_MS: number = 7 * DAY_MS;
+
+// 是否需要「最近一次毕业满 7 天」的限制：毕业 2 级及以上（graduateCount >= 2，初次/重新毕业）
+// 的词需要等满 7 天；降到 1 级的词说明掌握不牢，取消毕业时间限制，可立即抽查。
+export function needsGraduationInterval(word: GraduatedWord): boolean {
+  const level = word.graduateCount === undefined ? 2 : word.graduateCount;
+  return level >= 2;
+}
 
 // 一个毕业词累计抽查满 3 次后不再抽查
 export const SPOT_CHECK_LIMIT: number = 3;
-
-// 抽查占每轮卡位的比例与单轮上限
-export const SPOT_PER_ROUND: number = 2;
-// 抽查比例的允许区间与默认值（百分比）
-export const SPOT_RATIO_MIN: number = 5;
-export const SPOT_RATIO_MAX: number = 60;
-export const SPOT_RATIO_DEFAULT: number = 20;
-// 设置页的调节步长：按 5% 一档
-export const SPOT_RATIO_STEP: number = 5;
 
 export function ensureGraduated(state: AppState, userId: string, wordKey: string): GraduatedWord {
   const existing = graduatedOf(state, userId, wordKey);
@@ -93,7 +91,7 @@ export function syncGraduation(
   return true;
 }
 
-// 抽查候选：毕业满 7 天、距上次抽查满 7 天，且累计抽查未满 3 次
+// 抽查候选：毕业满 7 天（1 级词免限）、距上次抽查满 7 天，且累计抽查未满 3 次
 export function spotCandidates(state: AppState, userId: string, now: number): GraduatedWord[] {
   const result: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
@@ -104,7 +102,7 @@ export function spotCandidates(state: AppState, userId: string, now: number): Gr
     if (word.checkCount >= SPOT_CHECK_LIMIT) {
       continue;
     }
-    if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
+    if (needsGraduationInterval(word) && now - word.graduatedAt < SPOT_INTERVAL_MS) {
       continue;
     }
     if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
@@ -136,17 +134,6 @@ export function sortSpotCandidates(words: GraduatedWord[]): GraduatedWord[] {
     return a.wordKey.localeCompare(b.wordKey);
   });
   return sorted;
-}
-
-// 每天抽查额度 = min(2 × 普通轮数, ceil(比例 × 每轮卡位 × 每天轮数))；
-// 比例由设置页可调（5–60%，默认 20），单轮 2 个的硬顶不变。
-// 用整数百分比算，不乘 0.xx：浮点会让 0.2×6×10 变成 12.000000000000002，ceil 多进一位
-export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: number,
-  ratioPercent: number = SPOT_RATIO_DEFAULT): number {
-  const percent = Math.min(SPOT_RATIO_MAX, Math.max(SPOT_RATIO_MIN, Math.floor(ratioPercent)));
-  const ratioQuota = Math.ceil((percent * wordsPerSession * maxSessionsPerDay) / 100);
-  const roundQuota = SPOT_PER_ROUND * maxSessionsPerDay;
-  return Math.min(roundQuota, ratioQuota);
 }
 
 // 一次结算的结果：结算了多少行作答，哪些词因此新毕业
@@ -420,8 +407,9 @@ export function applySpotResult(
   if (word.checkCount >= SPOT_CHECK_LIMIT) {
     return;
   }
-  // 毕业不满 7 天的词只是本轮补位占卡，不是抽查：不记次数，更不能挂补考
-  if (now - word.graduatedAt < SPOT_INTERVAL_MS) {
+  // 毕业不满 7 天的 2 级词只是本轮补位占卡，不是抽查：不记次数，更不能挂补考
+  // 1 级词没有毕业时间限制，出现即算抽查
+  if (needsGraduationInterval(word) && now - word.graduatedAt < SPOT_INTERVAL_MS) {
     return;
   }
   // 同一天同一个词只算一次抽查：后面作为补位或重复出现时不再计次

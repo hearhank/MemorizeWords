@@ -91,7 +91,6 @@ flowchart TD
 | `maxSessionsPerDay` | 每天轮数（默认 3，范围 2–6） |
 | `newWordsPerDay` | 每天新词定额（默认 6，范围 0–12） |
 | `phonemesPerDay` / `phonemeEnabled` | 音标每日上限与开关 |
-| `spotRatio` | 抽查比例，默认 20%，范围 5–60 |
 | `dailyPhonemes` | 当天选中的音标集合 |
 | `newCandidates` | 尚未学过的词，按课程顺序 |
 | `roundIndex` | 当天第几轮，从 1 开始 |

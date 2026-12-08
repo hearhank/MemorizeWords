@@ -10,7 +10,7 @@ export interface ReminderContext {
   ungraduatedTotal(userId: string): number;
   // 今天还没碰过的未毕业词
   todoTotal(userId: string): number;
-  // 今日待抽查：毕业满 7 天的词
+  // 今日待抽查：已到抽查时间的毕业词（1 级词不受毕业 7 天限制）
   spotDueTotal(userId: string): number;
   bundleName(): string;
   // 仍被链引用的系统提醒 id（含每日提醒）：配额自愈时只能取消不在这个集合里的

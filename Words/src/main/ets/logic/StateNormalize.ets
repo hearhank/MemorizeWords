@@ -94,10 +94,6 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.consolidationSize) {
       state.settings.consolidationSize = 6;
     }
-    // 旧存档没有抽查比例：沿用原来的固定 20%
-    if (!state.settings.spotRatio) {
-      state.settings.spotRatio = 20;
-    }
     if (!state.settings.uiLanguage) {
       state.settings.uiLanguage = 'en';
     }

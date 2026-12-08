@@ -6,7 +6,7 @@ import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, ph
 import { PhonemeNote } from './PhonemeNote';
 import { ItemKind, ipaAccentOf, ipaFor, ipaReadings, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { graduatedOf, graduationScoreOf, itemStateOf, UNAVAILABLE_TYPE } from '../logic/Score';
+import { graduatedOf, graduationScoreOf, itemStateOf, studyWordKindOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
@@ -14,6 +14,7 @@ import { cardTr } from '../common/I18n';
 import { ShadowCardView } from './ShadowCardView';
 import { firstMeaning, splitMeanings } from '../logic/MeaningList';
 import { MeaningDialog } from './MeaningDialog';
+import { WordKindTag } from './WordKindTag';
 
 // 填词与拼写两种作答区共用同一个按钮；这两个值只当标识用，不含任何状态。
 // 把它们当参数传是安全的；把「能不能点」也当参数传就不安全了（见 answerButton 注释）。
@@ -180,8 +181,8 @@ export struct PracticeView {
       `任务已完成 · 第 ${rounds}/${max} 轮`);
   }
 
-  // 当前题的来源标识：巩固 / 补考 / 抽查；普通练习返回空串
-  // 卡片身份：新 / 复 / 抽；音标卡改成「还差多少掌握」
+  // 当前题的来源标识：巩固 / 音标掌握度；普通练习返回空串。
+  // 单词的新 / 复 / 抽 / 补类型由 WordKindTag（studyWordKindOf）统一显示，这里不再重复。
   private roundBadge(): string {
     const quiz = this.store.quiz;
     if (!quiz) {
@@ -193,25 +194,23 @@ export struct PracticeView {
     if (quiz.reviewing) {
       return '';
     }
+    if (this.qKind === 'phoneme') {
+      const user = this.store.activeUser();
+      return user ? this.masteryBadge(user.id) : '';
+    }
+    return '';
+  }
+
+  // 练习卡的词类型（新/复/抽/补）；音标题或没有词时不显示
+  private wordKind(): string {
+    if (this.qKind !== 'word' || this.qKey.length === 0) {
+      return '';
+    }
     const user = this.store.activeUser();
     if (!user) {
       return '';
     }
-    const word = graduatedOf(this.store.state, user.id, this.qKey);
-    if (word && word.pendingRecheck === 1) {
-      return this.t('Recheck', '补考');
-    }
-    if (word && word.graduated === 1) {
-      return this.t('Spot', '抽');
-    }
-    if (this.qKind === 'phoneme') {
-      return this.masteryBadge(user.id);
-    }
-    const item = itemStateOf(this.store.state, user.id, this.qKey);
-    if (item && item.isNew === 1) {
-      return this.t('New', '新');
-    }
-    return this.t('Review', '复');
+    return studyWordKindOf(this.store.state, user.id, this.qKey, todayKey());
   }
 
   // 音标还差多少掌握：score 0–5，差 20% × (5 − score)
@@ -1058,6 +1057,9 @@ export struct PracticeView {
                 .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                 .backgroundColor(Palette.primarySoft)
                 .borderRadius(6)
+              if (this.wordKind().length > 0) {
+                WordKindTag({ kind: this.wordKind(), zh: this.store.settings().uiLanguage === 'zh' })
+              }
             }
             .width('100%')
 

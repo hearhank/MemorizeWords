@@ -44,8 +44,8 @@ export struct SettingsAboutSection {
           '卡片学习：单词、短语、字母、音标，打开即朗读；可在「卡片自动发声」里关掉。'))
         this.aboutLine(this.t('How a word graduates: every correct answer adds that type\'s points, a wrong one subtracts the same. 100 graduates it; -100 drops it one level and resets the score. Two drops send it back as an old word.',
           '毕业机制：答对按该题型的分值加分、答错扣同样的分；累积到 100 毕业。掉到 −100 降一级并归零，连降两次就变回旧词。分值可在上面的「练习题型」里调。'))
-        this.aboutLine(this.t('After each round you do a short recall, then practice; words that graduated 7 days ago come back for spot checks.',
-          '练习与抽查：每轮学完先闭眼回想再练习；毕业满 7 天的词开始定期抽查。'))
+        this.aboutLine(this.t('After each round you do a short recall, then practice; graduated words come back for spot checks — 7 days after graduation at full level, any time once dropped a level.',
+          '练习与抽查：每轮学完先闭眼回想再练习；毕业词会定期抽查——满级毕业满 7 天开始，降过级的词毕业后即可抽查。'))
         this.aboutLine(this.t('Quick reviews: one 5 minutes after a round ends, another 30 minutes after you finish the first.',
           '短时巩固：每轮结束后 5 分钟提醒一次，首次巩固完成后再过 30 分钟提醒一次。'))
         this.aboutLine(this.t('Several learners can share one device, each with a separate local profile.',

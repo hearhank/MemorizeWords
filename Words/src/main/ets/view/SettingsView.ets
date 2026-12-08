@@ -7,7 +7,6 @@ import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
-import { SPOT_RATIO_MAX, SPOT_RATIO_MIN, SPOT_RATIO_STEP, dailySpotQuota } from '../logic/Graduation';
 import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { WORD_QUIZ_TYPES, PHONEME_QUIZ_TYPES, PHONEME_SOUND_TYPE, isShadowType,
@@ -64,7 +63,6 @@ export struct SettingsView {
   @State newWordsPerDay: number = 6;
   @State phonemeEnabled: boolean = true;
   @State phonemesPerDay: number = 3;
-  @State spotRatio: number = 20;
   @State poolMultiplier: number = 10;
   // 即将毕业阈值：毕业分达到这个百分比就优先回收，50–99
   @State nearingProgress: number = 80;
@@ -87,6 +85,7 @@ export struct SettingsView {
   // 点「编辑此词条」直接开搜索弹窗；关着时只把词排进词条规范
   @State editEntrySearch: boolean = false;
   @State resetUserConfirm: boolean = false;
+  @State resetTodayConfirm: boolean = false;
   @State resetAllConfirm: boolean = false;
   @State resetAllText: string = '';
   @State learnerList: UserProfile[] = [];
@@ -334,7 +333,6 @@ export struct SettingsView {
     this.newWordsPerDay = cfg.newWordsPerDay;
     this.phonemeEnabled = cfg.phonemeEnabled;
     this.phonemesPerDay = cfg.phonemesPerDay;
-    this.spotRatio = cfg.spotRatio;
     this.poolMultiplier = poolMultiplierOf(this.store.state.settings);
     this.nearingProgress = nearingProgressOf(this.store.state.settings);
     this.refillGraduated = this.store.state.settings.refillPreference !== 'new';
@@ -510,15 +508,23 @@ export struct SettingsView {
 
   private gateReset(kind: string): void {
     const resetUser = kind === 'reset-user';
-    this.runGate(this.store.settings().pinReset,
-      resetUser ? this.t('Reset progress', '重置进度') : this.t('Reset everything', '重置全部数据'),
-      resetUser
+    const resetToday = kind === 'reset-today';
+    const title = resetToday
+      ? this.t('Reset today\'s plan', '重置当日学习计划')
+      : resetUser ? this.t('Reset progress', '重置进度') : this.t('Reset everything', '重置全部数据');
+    const message = resetToday
+      ? this.t('This clears today\'s ungraduated word progress, rounds and records, then rebuilds today\'s pool. Graduated words are kept.',
+        '这会清零当天未毕业词的学习状态，还原当天轮次、学习记录与报告，并按条件重新拉取词组。毕业词不受影响。')
+      : resetUser
         ? this.t('This clears the current learner\'s progress and keeps other accounts.',
           '这会清空当前学习者的学习进度，其它账号不受影响。')
         : this.t('This clears every account and all progress. It cannot be undone.',
-          '这会清空所有账号与全部进度，不可恢复。'),
+          '这会清空所有账号与全部进度，不可恢复。');
+    this.runGate(this.store.settings().pinReset, title, message,
       () => {
-        if (resetUser) {
+        if (resetToday) {
+          this.resetToday();
+        } else if (resetUser) {
           this.resetCurrentProgress();
         } else {
           this.resetEverything();
@@ -538,9 +544,6 @@ export struct SettingsView {
     }
     if (kind === 'consolidation') {
       return `${this.consolidationSize}`;
-    }
-    if (kind === 'spotRatio') {
-      return `${this.spotRatio}%`;
     }
     if (kind === 'poolMultiplier') {
       return `${this.poolMultiplier}×`;
@@ -594,15 +597,6 @@ export struct SettingsView {
       }
       return;
     }
-    if (kind === 'spotRatio') {
-      // 比例按 5% 一档
-      const value = this.spotRatio + delta * SPOT_RATIO_STEP;
-      if (value >= SPOT_RATIO_MIN && value <= SPOT_RATIO_MAX) {
-        this.spotRatio = value;
-        this.saveSpotRatio(value);
-      }
-      return;
-    }
     if (kind === 'poolMultiplier') {
       const value = this.poolMultiplier + delta;
       if (value >= POOL_MULTIPLIER_MIN && value <= POOL_MULTIPLIER_MAX) {
@@ -618,14 +612,6 @@ export struct SettingsView {
         this.saveNearingProgress(value);
       }
     }
-  }
-
-  // 抽查比例是全局设置，对所有学习者生效
-  private saveSpotRatio(value: number): void {
-    this.spotRatio = value;
-    const next = this.store.settings();
-    next.spotRatio = value;
-    this.saveSettings(next);
   }
 
   // 学习池容量倍率：每轮词数 × N
@@ -650,15 +636,6 @@ export struct SettingsView {
     const next = this.store.settings();
     next.refillPreference = enabled ? 'graduated' : 'new';
     this.saveSettings(next);
-  }
-
-  // 把比例换算成实际额度：min(2 × 轮数, ceil(比例 × 每轮词 × 轮数))
-  private spotQuotaHint(): string {
-    const user = this.store.activeUser();
-    const cfg = dailySettings(this.store.state, user ? user.id : '');
-    const quota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay, cfg.spotRatio);
-    return this.t(`Up to ${quota} checks a day at ${cfg.wordsPerSession} words × ${cfg.maxSessionsPerDay} rounds.`,
-      `按每轮 ${cfg.wordsPerSession} 词 × 每天 ${cfg.maxSessionsPerDay} 轮计算，每天最多抽查 ${quota} 个。`);
   }
 
   // 巩固范围是全局设置，对所有学习者生效
@@ -875,6 +852,18 @@ export struct SettingsView {
   private async importBackup(): Promise<void> {
     await this.onImportBackup();
     this.refreshLists();
+  }
+
+  private async resetToday(): Promise<void> {
+    const user = this.store.activeUser();
+    if (!user) {
+      return;
+    }
+    await this.store.resetTodayPlan(user.id);
+    this.resetTodayConfirm = false;
+    this.refreshLists();
+    this.onToast(this.t('Today\'s plan reset', '已重置当日学习计划'));
+    this.onChange();
   }
 
   private async resetCurrentProgress(): Promise<void> {
@@ -1394,6 +1383,7 @@ export struct SettingsView {
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
+            this.stepper(this.t('Daily pool size', '每日学习池容量'), 'poolMultiplier')
             this.stepper(this.t('Words per round', '每轮词数'), 'words')
             this.stepper(this.t('Rounds per day', '每天轮数'), 'rounds')
             this.stepper(this.t('New words per day', '每天新词'), 'newWords')
@@ -1457,11 +1447,9 @@ export struct SettingsView {
           .width('100%')
           .visibility(this.shown('study'))
 
-          // 抽查比例：直接影响每天能抽查多少个已毕业词
+          // 抽查与补位：即将毕业阈值、池子补位偏好
           Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Spot-check ratio', '抽查比例') })
-            this.stepper(this.t('Share of cards to check', '抽查占比'), 'spotRatio')
-            this.stepper(this.t('Daily pool size', '每日学习池容量'), 'poolMultiplier')
+            SectionTitle({ title: this.t('Checks & refill', '抽查与补位') })
             this.stepper(this.t('Almost-graduated threshold', '即将毕业阈值'), 'nearingProgress')
             Row({ space: 12 }) {
               Column({ space: 3 }) {
@@ -1484,11 +1472,6 @@ export struct SettingsView {
             .padding(14)
             .backgroundColor(Palette.surface)
             .borderRadius(14)
-            Text(this.spotQuotaHint())
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .lineHeight(16)
-              .width('100%')
             Text(this.t('Applies to every learner.', '这个选择对所有学习者生效。'))
               .fontSize(11)
               .fontColor(Palette.sub)
@@ -1793,6 +1776,39 @@ export struct SettingsView {
             })
 
             Column({ space: 8 }) {
+              if (!this.resetTodayConfirm) {
+                Text(this.t("Reset today's plan", '重置当日学习计划'))
+                  .fontSize(13)
+                  .fontColor(Palette.primary)
+                  .width('100%')
+                  .onClick(() => {
+                    this.resetTodayConfirm = true;
+                    this.resetUserConfirm = false;
+                    this.resetAllConfirm = false;
+                  })
+              } else {
+                Row({ space: 8 }) {
+                  Text(this.t('Clear today\'s ungraduated progress and rebuild the pool?',
+                    '清零当天未毕业词的学习状态，还原当天轮次与记录，并重新拉取词组？'))
+                    .fontSize(11)
+                    .fontColor(Palette.primary)
+                    .layoutWeight(1)
+                  Text(this.t('Cancel', '取消'))
+                    .fontSize(12)
+                    .fontColor(Palette.sub)
+                    .onClick(() => {
+                      this.resetTodayConfirm = false;
+                    })
+                  Text(this.t('Reset', '重置'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .onClick(() => {
+                      this.gateReset('reset-today');
+                    })
+                }
+                .width('100%')
+              }
+
               if (!this.resetUserConfirm) {
                 Text(this.t("Reset this user's progress", '重置该用户的学习进度'))
                   .fontSize(13)
@@ -1800,6 +1816,7 @@ export struct SettingsView {
                   .width('100%')
                   .onClick(() => {
                     this.resetUserConfirm = true;
+                    this.resetTodayConfirm = false;
                     this.resetAllConfirm = false;
                   })
               } else {
@@ -1832,6 +1849,7 @@ export struct SettingsView {
                   .onClick(() => {
                     this.resetAllConfirm = true;
                     this.resetUserConfirm = false;
+                    this.resetTodayConfirm = false;
                   })
               } else {
                 Column({ space: 8 }) {

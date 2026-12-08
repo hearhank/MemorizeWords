@@ -34,13 +34,7 @@ import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
   PHONEME_SHADOW_TYPE, PHONEME_SOUND_TYPE, UNAVAILABLE_TYPE, WORD_QUIZ_TYPES, WORD_SHADOW_TYPE } from './Score';
 import {
-  SPOT_RATIO_DEFAULT,
-  SPOT_RATIO_MAX,
-  SPOT_RATIO_MIN,
-  checksToday,
-  dailySpotQuota,
   recheckTypeOf,
-  spotBacklog,
   spotCandidates
 } from './Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
@@ -388,7 +382,6 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     maxSessionsPerDay: base.maxSessionsPerDay,
     consolidationMode: base.consolidationMode,
     consolidationSize: base.consolidationSize,
-    spotRatio: base.spotRatio,
     uiLanguage: base.uiLanguage,
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,
@@ -1416,8 +1409,6 @@ export interface DailySettings {
   newWordsPerDay: number;
   phonemeEnabled: boolean;
   phonemesPerDay: number;
-  // 抽查比例（百分比），影响每日抽查额度
-  spotRatio: number;
   consolidationMode: string;
   consolidationSize: number;
 }
@@ -1472,15 +1463,12 @@ export function dailySettings(state: AppState, userId: string): DailySettings {
   const mode = state.settings.consolidationMode === CONSOLIDATION_SAMPLE
     ? CONSOLIDATION_SAMPLE : CONSOLIDATION_FULL;
   const size = clampSetting(state.settings.consolidationSize, CONSOLIDATION_SIZE_MIN, CONSOLIDATION_SIZE_MAX);
-  const spotRatioRaw = state.settings.spotRatio === undefined ? SPOT_RATIO_DEFAULT : state.settings.spotRatio;
-  const spotRatio = clampSetting(spotRatioRaw, SPOT_RATIO_MIN, SPOT_RATIO_MAX);
   return {
     wordsPerSession: words,
     maxSessionsPerDay: rounds,
     newWordsPerDay: newWords,
     phonemeEnabled: phonemeEnabled,
     phonemesPerDay: phonemes,
-    spotRatio: spotRatio,
     consolidationMode: mode,
     consolidationSize: size
   };
@@ -1647,17 +1635,9 @@ export function ungraduatedCount(state: AppState, userId: string): number {
   return count;
 }
 
-// 今日待抽查：毕业满 7 天且距上次抽查满 7 天
+// 今日待抽查：2 级及以上需毕业满 7 天（1 级词免限），距上次抽查均需满 7 天
 export function spotDueCount(state: AppState, userId: string, now: number): number {
   return spotCandidates(state, userId, now).length;
-}
-
-// 当日抽查额度还剩多少（待补考存量也占名额）
-export function spotQuotaLeft(state: AppState, userId: string, now: number): number {
-  const cfg = dailySettings(state, userId);
-  const quota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay, cfg.spotRatio);
-  return Math.max(0, quota - checksToday(state, userId, dayStartOf(now), dayEndOf(now)) -
-    spotBacklog(state, userId));
 }
 
 // 单元毕业推进与轮次计数（P4 接线用）

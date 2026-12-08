@@ -764,6 +764,11 @@ export class AppStore implements StoreHost, ReminderContext {
     this.refreshReminder();
   }
 
+  async resetTodayPlan(userId: string): Promise<void> {
+    await this.userStore.resetTodayPlan(userId);
+    this.refreshReminder();
+  }
+
   async resetAllData(): Promise<void> {
     await this.userStore.resetAllData();
     this.refreshReminder();

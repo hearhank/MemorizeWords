@@ -8,9 +8,8 @@ import {
   SPOT_CHECK_LIMIT,
   SPOT_INTERVAL_MS,
   checksToday,
-  dailySpotQuota,
+  needsGraduationInterval,
   sortSpotCandidates,
-  spotBacklog,
   spotCandidates
 } from './Graduation';
 
@@ -53,8 +52,6 @@ export interface RoundContext {
   phonemesPerDay: number;
   phonemeEnabled: boolean;
   disabledTypes: string[];
-  // 抽查比例（百分比）：决定每天抽查额度，单轮仍封顶 2 个
-  spotRatio: number;
   // 尚未学过的词，按课程顺序
   newCandidates: string[];
   // 当天选中的音标集合；空数组表示今天还没定下集合（不再临时从 48 池随机）
@@ -270,25 +267,11 @@ function phonemeRoundsToday(state: AppState, userId: string, symbol: string, day
   return current.dayRoundCount === undefined ? 0 : current.dayRoundCount;
 }
 
-// 当天是否停止引入新词与抽查词：
-// 头天没有任何词毕业，或（昨天有毕业，但）现存未毕业词已达到池子上限。
-// 此时池子只用现存的未毕业旧词，保证当日学习的词不超过池子上限 + 轮次数。
+// 当天是否已没有空位再引入新词/抽查词：只看现存未毕业词是否已达到池子上限。
+// 旧词先占容量（未毕业词就是「池子里已有的词」），旧词填满就没有空位，当天不再加新词与抽查词；
+// 还有空位就允许引入。不再用「头天没毕业」作为停止条件（第一天学习者同样可以引入新词）。
 export function holdNewAndSpot(state: AppState, userId: string, now: number): boolean {
-  const prevDay = dayKeyOf(dayStartOf(now) - 1);
-  let graduatedPrevDay = false;
-  for (const word of state.graduatedWords) {
-    if (word.userId === userId && word.graduated === 1 && word.graduatedAt > 0
-      && dayKeyOf(word.graduatedAt) === prevDay) {
-      graduatedPrevDay = true;
-      break;
-    }
-  }
-  if (!graduatedPrevDay) {
-    return true;
-  }
   const cfg = dailySettings(state, userId);
-  const phonemeRoom = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
-  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOf(state.settings)) - phonemeRoom);
   const frozen = frozenKeys(state);
   let unfinished = 0;
   for (const item of state.itemStates) {
@@ -296,13 +279,18 @@ export function holdNewAndSpot(state: AppState, userId: string, now: number): bo
       unfinished += 1;
     }
   }
+  const phonemeRoom = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
+  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOf(state.settings)) - phonemeRoom);
   return unfinished >= target;
 }
 
 // 当天固定学习池：进入当天时生成一次，之后不再变化。
 // 容量 = 每轮词数 × 10（默认 120），词与音标合起来算。
-// 顺序：今日新词名额 → 补考 → 今日到期抽查 → 未毕业旧词按难度补齐 → 仍不满就多引新词。
-// 池子只装「能被练到」的项：未到期、也不是补考的毕业词不当池子成员，只在卡位不足时补位。
+// 新池生成按「剩余空位」决定还能不能加：
+//   1) 未毕业旧词先占容量（它们就是池子里已有的词）；
+//   2) 还有空位才引入今日新词（≤每天新词，哪怕只剩 1 个也加）→ 补考 → 抽查（每轮 1 个，目标 = 轮数）；
+//   3) 余下空位按「新词 : 抽查」比例补位，一侧不足另一侧补，都不够就不排满。
+// 旧词已填满容量时不再加新词/抽查。
 export function ensureDailyPool(state: AppState, userId: string, day: string, now: number,
   disabledTypes: string[] = [], newCandidatesOverride?: string[]): DailyPool {
   const dayState = getDayState(state, userId, day);
@@ -318,56 +306,53 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
     : [];
   const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOf(state.settings)) - phonemes.length);
   const frozen = frozenKeys(state);
-  // 头天没有毕业、或现存未毕业词已到上限：当天只练现存词，不引入新词与抽查词
-  const holdBack = holdNewAndSpot(state, userId, now);
   const picked: string[] = [];
   const seen: Set<string> = new Set<string>();
-  const add = (key: string): void => {
+  const add = (key: string): boolean => {
     if (picked.length >= target || key.length === 0 || seen.has(key) || frozen.has(key)) {
-      return;
+      return false;
     }
     seen.add(key);
     picked.push(key);
+    return true;
   };
   const isFresh = (key: string): boolean =>
     itemStateOf(state, userId, key) === undefined && graduatedOf(state, userId, key) === undefined;
   // 新词候选与入口无关：复习轮进当天也要把今天的新词装进池子
   const newCandidates = newCandidatesOverride === undefined
     ? newWordCandidates(state, userId) : newCandidatesOverride;
+  const dueSpots = sortSpotCandidates(spotCandidates(state, userId, now));
 
-  // 1. 今日新词名额：保证第一轮有新词（停止引入时不加）
-  let quota = holdBack ? 0 : Math.max(0, Math.floor(cfg.newWordsPerDay));
-  for (const key of newCandidates) {
-    if (quota <= 0 || picked.length >= target) {
-      break;
-    }
-    if (!isFresh(key)) {
-      continue;
-    }
-    const before = picked.length;
-    add(key);
-    if (picked.length > before) {
-      quota -= 1;
-    }
-  }
-  // 2. 补考（抽查失败挂起的词）
-  if (!holdBack) {
-    for (const word of state.graduatedWords) {
-      if (word.userId === userId && word.graduated === 1 && word.pendingRecheck === 1) {
-        add(word.wordKey);
+  // 按预算加新词 / 加抽查词：都受剩余空位限制，哪怕只剩 1 个也加；返回实际加入数
+  const addNewWords = (budget: number): number => {
+    let used = 0;
+    for (const key of newCandidates) {
+      if (used >= budget || picked.length >= target) {
+        break;
+      }
+      if (!isFresh(key)) {
+        continue;
+      }
+      if (add(key)) {
+        used += 1;
       }
     }
-  }
-  // 3. 今日到期抽查（按当日额度）
-  const dueSpots = sortSpotCandidates(spotCandidates(state, userId, now));
-  if (!holdBack) {
-    const spotQuota = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay, cfg.spotRatio);
-    const spotRoom = Math.max(0, spotQuota - spotBacklog(state, userId));
-    for (const word of dueSpots.slice(0, spotRoom)) {
-      add(word.wordKey);
+    return used;
+  };
+  const addSpotWords = (budget: number): number => {
+    let used = 0;
+    for (const word of dueSpots) {
+      if (used >= budget || picked.length >= target) {
+        break;
+      }
+      if (add(word.wordKey)) {
+        used += 1;
+      }
     }
-  }
-  // 4. 未毕业旧词按难度补齐
+    return used;
+  };
+
+  // 1. 未毕业旧词先占容量：池子里「已有」的词就是这些未毕业词，先按难度装入
   const scoresByKey = new Map<string, TypeScore[]>();
   for (const score of state.typeScores) {
     if (score.userId !== userId) {
@@ -389,54 +374,40 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   for (const item of orderItems(unfinished, scoresByKey, disabledTypes)) {
     add(item.wordKey);
   }
-  // 5. 仍不满：固定新词之外余下的卡位按「新词 : 抽查」3:7 补，优先方占七成
-  // 为什么需要：毕业词多起来后，未毕业旧词不够填满池子，只补新词会把池子塞成新词专场
-  // 停止引入时不再补位：池子只保留现存未毕业词
-  const remaining = holdBack ? 0 : target - picked.length;
+
+  // 2. 还有空位才引入：新词（≤每天新词）→ 补考 → 抽查（每轮 1 个，目标 = 轮数）
+  if (picked.length < target) {
+    addNewWords(Math.max(0, Math.floor(cfg.newWordsPerDay)));
+  }
+  for (const word of state.graduatedWords) {
+    if (picked.length >= target) {
+      break;
+    }
+    if (word.userId === userId && word.graduated === 1 && word.pendingRecheck === 1) {
+      add(word.wordKey);
+    }
+  }
+  if (picked.length < target) {
+    addSpotWords(Math.max(0, Math.floor(cfg.maxSessionsPerDay)));
+  }
+  // 3. 剩余空位按「新词 : 抽查」比例补位（优先方占七成），一侧不足另一侧补，都不够就不排满
+  const remaining = target - picked.length;
   if (remaining > 0) {
     const preferNew = state.settings.refillPreference === 'new';
     const newShare = preferNew ? 0.7 : 0.3;
     const newSlot = Math.floor(remaining * newShare);
     const spotSlot = remaining - newSlot;
-    const addNewWords = (budget: number): void => {
-      let used = 0;
-      for (const key of newCandidates) {
-        if (used >= budget || picked.length >= target) {
-          break;
-        }
-        if (!isFresh(key)) {
-          continue;
-        }
-        const before = picked.length;
-        add(key);
-        if (picked.length > before) {
-          used += 1;
-        }
-      }
-    };
-    const addSpotWords = (budget: number): void => {
-      let used = 0;
-      for (const word of dueSpots) {
-        if (used >= budget || picked.length >= target) {
-          break;
-        }
-        const before = picked.length;
-        add(word.wordKey);
-        if (picked.length > before) {
-          used += 1;
-        }
-      }
-    };
     addNewWords(newSlot);
     addSpotWords(spotSlot);
     // 一侧候选不足时，先用优先方、再由另一侧把剩余卡位补满
     if (picked.length < target) {
+      const left = target - picked.length;
       if (preferNew) {
-        addNewWords(remaining);
-        addSpotWords(remaining);
+        addNewWords(left);
+        addSpotWords(left);
       } else {
-        addSpotWords(remaining);
-        addNewWords(remaining);
+        addSpotWords(left);
+        addNewWords(left);
       }
     }
   }
@@ -601,12 +572,16 @@ export function buildRound(ctx: RoundContext): RoundPlan {
 
   // 可固定追加的抽查词：从全部毕业词里取，池子受容量限制时也能补上。
   // 同一天同一个词只抽查一次，累计抽查满 3 次的词不再抽查。
+  // 2 级及以上词需毕业满 7 天；1 级词（降过级）没有毕业时间限制。
   const forcedSpots: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
     if (word.userId !== ctx.userId || word.graduated !== 1 || word.pendingRecheck === 1) {
       continue;
     }
-    if (word.checkCount >= SPOT_CHECK_LIMIT || ctx.now - word.graduatedAt < SPOT_INTERVAL_MS) {
+    if (word.checkCount >= SPOT_CHECK_LIMIT) {
+      continue;
+    }
+    if (needsGraduationInterval(word) && ctx.now - word.graduatedAt < SPOT_INTERVAL_MS) {
       continue;
     }
     if (word.lastCheckAt >= ctx.dayStart && word.lastCheckAt < ctx.dayEnd) {
@@ -684,6 +659,10 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const halfRounds = Math.max(1, ctx.maxSessionsPerDay / 2);
   const spotPerRound = Math.max(1, Math.ceil(daySpotWords / halfRounds));
   let spotQuota = randomIntInclusive(spotPerRound, ctx.random);
+  // 每轮至少 1 个抽查词：池内有可抽查词时，不再出现随机到 0 导致整轮没有抽查的情况
+  if (spots.length > 0 && spotQuota < 1) {
+    spotQuota = 1;
+  }
   for (const word of sortSpotCandidates(spots)) {
     if (words.length >= wordSlots || spotQuota <= 0 || bonusUsed >= bonusCap) {
       break;
@@ -891,8 +870,9 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   }
 
   // 9. 卡位之外的额外名额：补考词（≤2）与固定抽查词合计最多 3 个。
-  //    池子的抽查词少于设置轮数时，从全部毕业词里按固定顺序补上，保证每个轮次都能覆盖抽查；
-  //    同一天同一个词只抽查一次，累计抽查满 3 次的词不再补。
+  //    每轮至少 1 个抽查词：优先池内抽查，本轮仍没有时从全部毕业词里卡位外保底 1 个；
+  //    同一天同一个词只抽查一次，累计抽查满 3 次的词不再补，因此可抽查词用完的轮次才允许没有抽查。
+  //    固定抽查是卡位之外的复习，不占用学习池名额、也不增加当日学习负担，停止引入（holdBack）的当天同样保底。
   const ordered: string[] = [];
   for (const key of recheckKeys) {
     ordered.push(key);
@@ -901,13 +881,25 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     ordered.push(key);
   }
   const recheckExtras = recheckKeys.length;
-  if (!holdBack && forcedSpots.length > 0 && poolSpotCount < ctx.maxSessionsPerDay) {
+  // 本轮已经排入的抽查词数（池内抽查；补考词不算抽查）
+  let spotInRound = 0;
+  for (const key of ordered) {
+    if (forcedKeySet.has(key)) {
+      spotInRound += 1;
+    }
+  }
+  const needSpot = spotInRound === 0 && forcedSpots.length > 0;
+  if (forcedSpots.length > 0 && (poolSpotCount < ctx.maxSessionsPerDay || needSpot)) {
     const checked = checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd);
     const spotTarget = Math.min(ctx.maxSessionsPerDay, forcedSpots.length);
     const need = Math.max(0, spotTarget - checked);
     const roundsLeft = Math.max(1, ctx.maxSessionsPerDay - (ctx.roundIndex - 1));
     let extra = Math.min(FORCED_SPOT_PER_ROUND - recheckExtras,
       Math.max(0, Math.ceil(need / roundsLeft)));
+    // 保底：本轮还没有抽查词、且今天还有可抽查的词时，至少补 1 个（卡位外，不突破当日词数上限）
+    if (needSpot && recheckExtras < FORCED_SPOT_PER_ROUND) {
+      extra = Math.max(extra, 1);
+    }
     for (const word of sortSpotCandidates(forcedSpots)) {
       if (extra <= 0) {
         break;
@@ -958,7 +950,6 @@ export function buildRoundPlan(
     newIntroducedToday: newIntroducedToday,
     phonemesPerDay: cfg.phonemesPerDay,
     phonemeEnabled: cfg.phonemeEnabled,
-    spotRatio: cfg.spotRatio,
     disabledTypes: disabledTypes,
     newCandidates: newCandidates,
     dailyPhonemes: dailyPhonemes,

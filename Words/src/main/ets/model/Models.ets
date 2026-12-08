@@ -364,8 +364,6 @@ export interface Settings {
   consolidationMode: string;
   // 抽查数量，4–12；仅 sample 模式生效
   consolidationSize: number;
-  // 抽查比例（百分比）：每天抽查额度 = 每轮卡位 × 每天轮数 × 比例，再与单轮上限取小
-  spotRatio: number;
   uiLanguage: string;
   studyMode: string;
   ipaAccent: string;
@@ -599,7 +597,6 @@ export function defaultSettings(): Settings {
     maxSessionsPerDay: 10,
     consolidationMode: 'full',
     consolidationSize: 6,
-    spotRatio: 20,
     uiLanguage: 'en',
     studyMode: 'mixed',
     ipaAccent: 'us',
@@ -633,7 +630,6 @@ export function copySettings(source: Settings): Settings {
     maxSessionsPerDay: source.maxSessionsPerDay,
     consolidationMode: source.consolidationMode,
     consolidationSize: source.consolidationSize,
-    spotRatio: source.spotRatio,
     uiLanguage: source.uiLanguage,
     studyMode: source.studyMode,
     ipaAccent: source.ipaAccent,

@@ -10,7 +10,6 @@ import {
   applyRecheckResult,
   applySpotResult,
   checksToday,
-  dailySpotQuota,
   daysBetweenDays,
   degradeStaleWords,
   downgradeToNewWord,
@@ -525,6 +524,17 @@ export default function graduationTest() {
       expect(row.lastCheckAt).assertEqual(0);
     });
 
+    // 毕业 1 级词没有毕业时间限制：刚毕业作答也计次、答错挂补考
+    it('level_one_spot_counts_without_graduation_interval', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 10 * DAY_MS);
+      row.graduateCount = 1;
+      applySpotResult(state, USER, 'cat', 'spelling', false, 12 * DAY_MS);
+      expect(row.checkCount).assertEqual(1);
+      expect(row.pendingRecheck).assertEqual(1);
+      expect(row.lastCheckAt).assertEqual(12 * DAY_MS);
+    });
+
     // 同一天同一个词只算一次抽查：补位或重复出现再作答也不计次
     it('same_day_second_spot_does_not_count_again', 0, () => {
       const state = createEmptyState();
@@ -603,24 +613,6 @@ export default function graduationTest() {
       if (item) {
         expect(item.createdDay).assertEqual('');
       }
-    });
-
-    it('daily_spot_quota_uses_ratio_and_round_cap', 0, () => {
-      expect(dailySpotQuota(12, 3)).assertEqual(6);
-      expect(dailySpotQuota(10, 2)).assertEqual(4);
-    });
-
-    // 比例可调：提高比例只在没撞上「单轮 2 个」硬顶时才会真正扩容
-    it('daily_spot_quota_follows_the_configurable_ratio', 0, () => {
-      // 默认 20%：6 词 × 10 轮 → ceil(12) = 12，低于 2×10 的硬顶
-      expect(dailySpotQuota(6, 10)).assertEqual(12);
-      expect(dailySpotQuota(6, 10, 5)).assertEqual(3);
-      expect(dailySpotQuota(6, 10, 60)).assertEqual(20);
-      // 硬顶始终生效：2 × 轮数
-      expect(dailySpotQuota(30, 2, 60)).assertEqual(4);
-      // 越界百分比向内夹到 5–60
-      expect(dailySpotQuota(6, 10, 999)).assertEqual(20);
-      expect(dailySpotQuota(6, 10, 0)).assertEqual(3);
     });
   });
 }

@@ -21,7 +21,7 @@
 | 事实 | 位置 |
 |---|---|
 | 学习列表上限与下限 | `logic/RoundPlanner.ets` `learningPoolSize` / `poolMultiplierOf` |
-| 取词优先级与抽查额度 | `logic/RoundPlanner.ets` `buildRound`、`logic/Graduation.ets` `dailySpotQuota` |
+| 取词优先级与学习池 | `logic/RoundPlanner.ets` `buildRound`、`ensureDailyPool` |
 | 毕业条件、抽查间隔、补考与降级 | `logic/Graduation.ets` |
 | 题型与通过判定 | `logic/Score.ets` `WORD_QUIZ_TYPES` / `requiredTypes` |
 | 巩固时机与范围 | `logic/Consolidation.ets`（提示不过期，只保留跨日作废） |

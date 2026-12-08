@@ -34,7 +34,8 @@ import {
   typeDayTallies,
   typeScoreOf,
   countGraduatedPractice,
-  graduatedPracticeCountToday
+  graduatedPracticeCountToday,
+  studyWordKindOf
 } from '../main/ets/logic/Score';
 
 const USER = 'u1';
@@ -87,8 +88,66 @@ function passAllTypes(state: AppState, key: string, day: string, score: number =
   }
 }
 
+function addGraduated(state: AppState, key: string, pendingRecheck: number): GraduatedWord {
+  const word: GraduatedWord = {
+    userId: USER,
+    wordKey: key,
+    graduated: 1,
+    fiveTypesDoneAt: 1000,
+    graduatedAt: 2000,
+    checkCount: 0,
+    lastCheckAt: 0,
+    lastCheckType: '',
+    pendingRecheck: pendingRecheck,
+    failCount: 0,
+    errorCount: 0,
+    correctStreak: 0,
+    correctCount: 0,
+    wrongStreak: 0
+  };
+  state.graduatedWords.push(word);
+  return word;
+}
+
 export default function scoreTest() {
   describe('Score', () => {
+    it('word_kind_marks_spot_recheck_new_and_review', 0, () => {
+      const state = createEmptyState();
+      // 毕业词：待补考为补，其余为抽
+      addGraduated(state, 'spot', 0);
+      expect(studyWordKindOf(state, USER, 'spot', DAY)).assertEqual('spot');
+      addGraduated(state, 're', 1);
+      expect(studyWordKindOf(state, USER, 're', DAY)).assertEqual('recheck');
+      // 未毕业词：上一轮失败为补；今天引入为新；更早引入为复
+      const failed = addItem(state, 'failed');
+      failed.dayRoundDay = DAY;
+      failed.dayLastRoundFailed = 1;
+      expect(studyWordKindOf(state, USER, 'failed', DAY)).assertEqual('recheck');
+      const fresh = addItem(state, 'fresh');
+      expect(studyWordKindOf(state, USER, 'fresh', DAY)).assertEqual('new');
+      const old = addItem(state, 'old');
+      old.createdDay = '2025-12-31';
+      expect(studyWordKindOf(state, USER, 'old', DAY)).assertEqual('review');
+      // 还没建行：视为新词
+      expect(studyWordKindOf(state, USER, 'ghost', DAY)).assertEqual('new');
+    });
+
+    // 当天首次引入的卡：第一轮之前算新卡，当天完成过一轮后再次出现算复习
+    it('same_day_word_turns_review_after_first_round', 0, () => {
+      const state = createEmptyState();
+      const item = addItem(state, 'k');
+      item.dayRoundDay = DAY;
+      item.dayRoundCount = 0;
+      item.dayLastRoundFailed = 0;
+      expect(studyWordKindOf(state, USER, 'k', DAY)).assertEqual('new');
+      // 完成第一轮（未失败）后再次出现：复习
+      item.dayRoundCount = 1;
+      expect(studyWordKindOf(state, USER, 'k', DAY)).assertEqual('review');
+      // 第一轮答错再次出现：补考
+      item.dayLastRoundFailed = 1;
+      expect(studyWordKindOf(state, USER, 'k', DAY)).assertEqual('recheck');
+    });
+
     it('one_correct_settles_as_pass', 0, () => {
       const state = createEmptyState();
       addItem(state, 'cat');

@@ -19,6 +19,7 @@ import {
   ttsRateOf
 } from '../../model/Models';
 import { dropCountedRoundsOf, dailySettings, dayEndOf, dayStartOf, getDayState } from '../../logic/Scheduler';
+import { resetDailyPlan } from '../../logic/DailyReset';
 import { repickDailyPhonemes } from '../../logic/PhonemePlan';
 import { ALL_QUIZ_TYPES, clampQuizPoints } from '../../logic/Score';
 import { FIRST_PACK_ID } from '../../logic/LibraryPacks';
@@ -246,6 +247,28 @@ export class UserStore {
     if (this.host.quiz && this.host.quiz.userId === userId) {
       this.host.quiz = null;
     }
+    this.host.dropSnapshotsOf(userId);
+    await this.host.persist();
+  }
+
+  // 重置当日学习计划：未毕业词状态清 0 并按条件重新建池，当天轮次、学习记录与报告还原。
+  // 毕业词的毕业状态与抽查记录保留，仅清当日练次；历史日期的数据不受影响。
+  async resetTodayPlan(userId: string): Promise<void> {
+    resetDailyPlan(this.host.state, userId, todayKey());
+    this.host.markItemStatesDirty();
+    this.host.markTypeScoresDirty();
+    this.host.markGraduatedWordsDirty();
+    this.host.markPhonemeStatesDirty();
+    this.host.markDayScoresDirty();
+    this.host.markRoundsDirty();
+    if (this.host.session && this.host.session.userId === userId) {
+      this.host.session = null;
+    }
+    if (this.host.quiz && this.host.quiz.userId === userId) {
+      this.host.quiz = null;
+    }
+    this.host.lastStudyWords = [];
+    this.host.lastStudySounds = [];
     this.host.dropSnapshotsOf(userId);
     await this.host.persist();
   }
