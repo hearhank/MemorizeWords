@@ -38,6 +38,8 @@ import voiceOrderTest from './VoiceOrder.test';
 import dirtyMarkingTest from './DirtyMarking.test';
 import settingsCopyTest from './SettingsCopy.test';
 import cardLanguageTest from './CardLanguage.test';
+import backupBundleTest from './BackupBundle.test';
+import wordAudioNameTest from './WordAudioName.test';
 import phonemeSplitTest from './PhonemeSplit.test';
 import routesTest from './Routes.test';
 import pinGateTest from './PinGate.test';
@@ -95,6 +97,8 @@ export default function testsuite() {
   dirtyMarkingTest();
   settingsCopyTest();
   cardLanguageTest();
+  backupBundleTest();
+  wordAudioNameTest();
   phonemeSplitTest();
   routesTest();
   pinGateTest();

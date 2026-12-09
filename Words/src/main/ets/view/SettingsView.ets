@@ -2,6 +2,12 @@ import { AppStore } from '../data/AppStore';
 import { UserProfile, Library, Settings, ipaFor, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { displayIpa } from '../data/PhonemeData';
 import { AudioFacade } from '../service/AudioFacade';
+import { common } from '@kit.AbilityKit';
+import { BundleArchive } from '../service/BackupArchive';
+import { BackupPickResult } from '../pages/IndexActions';
+import {
+  DOMAIN_DICTIONARY, DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS
+} from '../logic/BackupBundle';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
@@ -17,6 +23,8 @@ import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { GateDialog } from './GateDialog';
+import { BackupDialog, BACKUP_MODE_EXPORT, BACKUP_MODE_IMPORT } from './BackupDialog';
+import { CleanupDialog } from './CleanupDialog';
 import { PasteImportDialog } from './PasteImportDialog';
 import { WordLookupDialog } from './WordLookupDialog';
 import { SettingsAboutSection } from './SettingsAboutSection';
@@ -36,15 +44,16 @@ export struct SettingsView {
   onToast: (message: string) => void = () => {};
   onImportWords: () => Promise<void> = async () => {};
   onPasteImportWords: (text: string) => Promise<void> = async () => {};
-  onImportBackup: () => Promise<void> = async () => {};
+  // 导入备份分两步：先选包勘察，再由弹窗决定覆盖哪些域
+  onInspectBackup: (context: common.UIAbilityContext) => Promise<BackupPickResult> =
+    async () => new BackupPickResult();
+  onApplyBackup: (context: common.UIAbilityContext, archive: BundleArchive, domains: string[],
+    mergeToSystem: boolean) => Promise<void> = async () => {};
   onManageLibrary: (libraryId: string) => void = () => {};
-  onExportBackup: () => void = () => {};
+  onExportBackup: (domains: string[]) => void = () => {};
   onOpenDictionary: () => void = () => {};
   onOpenDictionarySpec: () => void = () => {};
   onOpenCalibrate: () => void = () => {};
-  // 导出校准结果：与「数据与备份」里的 app 备份导出区分开，仅导出词典校准副本 + 音频清单
-  onExportCalibration: () => void = () => {};
-  onOpenReport: () => void = () => {};
   onOpenCardDemo: (demoId: string) => void = () => {};
 
   @State newUserName: string = '';
@@ -84,10 +93,6 @@ export struct SettingsView {
   @State autoSpeak: boolean = true;
   // 点「编辑此词条」直接开搜索弹窗；关着时只把词排进词条规范
   @State editEntrySearch: boolean = false;
-  @State resetUserConfirm: boolean = false;
-  @State resetTodayConfirm: boolean = false;
-  @State resetAllConfirm: boolean = false;
-  @State resetAllText: string = '';
   @State learnerList: UserProfile[] = [];
   @State libraryList: Library[] = [];
   // 词库内容原地变化时用 tick 让 ForEach 重建对应行，避免名称/数量不刷新
@@ -143,6 +148,10 @@ export struct SettingsView {
     alignment: DialogAlignment.Center,
     customStyle: true
   });
+
+  private exportDialog: CustomDialogController | null = null;
+  private importDialog: CustomDialogController | null = null;
+  private cleanupDialog: CustomDialogController | null = null;
 
   aboutToAppear(): void {
     this.section = this.initialSection;
@@ -506,30 +515,89 @@ export struct SettingsView {
       () => this.deleteLibrary(libraryId));
   }
 
-  private gateReset(kind: string): void {
-    const resetUser = kind === 'reset-user';
-    const resetToday = kind === 'reset-today';
-    const title = resetToday
-      ? this.t('Reset today\'s plan', '重置当日学习计划')
-      : resetUser ? this.t('Reset progress', '重置进度') : this.t('Reset everything', '重置全部数据');
-    const message = resetToday
-      ? this.t('This clears today\'s ungraduated word progress, rounds and records, then rebuilds today\'s pool. Graduated words are kept.',
-        '这会清零当天未毕业词的学习状态，还原当天轮次、学习记录与报告，并按条件重新拉取词组。毕业词不受影响。')
-      : resetUser
-        ? this.t('This clears the current learner\'s progress and keeps other accounts.',
-          '这会清空当前学习者的学习进度，其它账号不受影响。')
-        : this.t('This clears every account and all progress. It cannot be undone.',
-          '这会清空所有账号与全部进度，不可恢复。');
+  // 清理数据的统一入口：PIN 门禁只弹一次，通过后按勾选项依次执行
+  private runCleanup(today: boolean, userProgress: boolean, all: boolean): void {
+    const title = this.t('Clear data', '清理数据');
+    const message = all
+      ? this.t('This clears every account and all progress. It cannot be undone.',
+        '这会清空所有账号与全部进度，不可恢复。')
+      : today
+        ? this.t('This clears today\'s ungraduated word progress, rounds and records, then rebuilds today\'s pool.',
+          '这会清零当天未毕业词的学习状态，还原当天轮次与记录，并重新拉取词组。')
+        : this.t('This clears the current learner\'s progress and keeps other accounts.',
+          '这会清空当前学习者的学习进度，其它账号不受影响。');
     this.runGate(this.store.settings().pinReset, title, message,
-      () => {
-        if (resetToday) {
-          this.resetToday();
-        } else if (resetUser) {
-          this.resetCurrentProgress();
-        } else {
-          this.resetEverything();
+      () => this.executeCleanup(today, userProgress, all));
+  }
+
+  private async executeCleanup(today: boolean, userProgress: boolean, all: boolean): Promise<void> {
+    const user = this.store.activeUser();
+    if (all) {
+      await this.store.resetAllData();
+      this.refreshLists();
+      this.onToast(this.t('All data cleared', '已清空全部数据'));
+      this.onChange();
+      this.onBack();
+      return;
+    }
+    if (user === undefined) {
+      return;
+    }
+    if (today) {
+      await this.store.resetTodayPlan(user.id);
+    }
+    if (userProgress) {
+      await this.store.resetUserProgress(user.id);
+    }
+    this.refreshLists();
+    this.onToast(today && userProgress
+      ? this.t('Today\'s plan and progress reset', '已重置当日计划与该用户的学习进度')
+      : today
+        ? this.t('Today\'s plan reset', '已重置当日学习计划')
+        : this.t('Progress reset for this user', '已重置该用户的学习进度'));
+    this.onChange();
+  }
+
+  private openCleanupDialog(): void {
+    const user = this.store.activeUser();
+    const dialog = new CustomDialogController({
+      builder: CleanupDialog({
+        learnerName: user === undefined ? '' : user.name,
+        onConfirm: (today: boolean, userProgress: boolean, all: boolean) => {
+          this.cleanupDialog?.close();
+          this.runCleanup(today, userProgress, all);
+        },
+        onClosed: () => {
+          this.cleanupDialog?.close();
         }
-      });
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.cleanupDialog = dialog;
+    dialog.open();
+  }
+
+  private openExportDialog(): void {
+    const dialog = new CustomDialogController({
+      builder: BackupDialog({
+        mode: BACKUP_MODE_EXPORT,
+        domains: [DOMAIN_DICTIONARY, DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS],
+        onConfirm: (chosen: string[]) => {
+          this.exportDialog?.close();
+          this.onExportBackup(chosen);
+        },
+        onClosed: () => {
+          this.exportDialog?.close();
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.exportDialog = dialog;
+    dialog.open();
   }
 
   private stepText(kind: string): string {
@@ -849,47 +917,44 @@ export struct SettingsView {
     this.onChange();
   }
 
+  // 导入：先选包勘察，再按包里实际存在的域弹选择框
   private async importBackup(): Promise<void> {
-    await this.onImportBackup();
-    this.refreshLists();
-  }
-
-  private async resetToday(): Promise<void> {
-    const user = this.store.activeUser();
-    if (!user) {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const picked = await this.onInspectBackup(context);
+    if (picked.cancelled) {
       return;
     }
-    await this.store.resetTodayPlan(user.id);
-    this.resetTodayConfirm = false;
-    this.refreshLists();
-    this.onToast(this.t('Today\'s plan reset', '已重置当日学习计划'));
-    this.onChange();
-  }
-
-  private async resetCurrentProgress(): Promise<void> {
-    const user = this.store.activeUser();
-    if (!user) {
+    const archive = picked.archive;
+    if (archive === null) {
+      if (picked.message.length > 0) {
+        this.onToast(picked.message);
+      }
       return;
     }
-    await this.store.resetUserProgress(user.id);
-    this.resetUserConfirm = false;
-    this.refreshLists();
-    this.onToast(this.t('Progress reset for this user', '已重置该用户的学习进度'));
-    this.onChange();
-  }
-
-  private async resetEverything(): Promise<void> {
-    if (this.resetAllText.trim().toUpperCase() !== 'DELETE') {
-      this.onToast(this.t('Type DELETE to confirm', '请输入 DELETE 确认'));
-      return;
-    }
-    await this.store.resetAllData();
-    this.resetAllText = '';
-    this.resetAllConfirm = false;
-    this.refreshLists();
-    this.onToast(this.t('All data cleared', '已清空全部数据'));
-    this.onChange();
-    this.onBack();
+    const dialog = new CustomDialogController({
+      builder: BackupDialog({
+        mode: BACKUP_MODE_IMPORT,
+        domains: archive.domains,
+        dictionaryCount: archive.dictionaryCount,
+        userWordCount: archive.userWordCount,
+        userCount: archive.userCount,
+        audioCount: archive.audioCount,
+        onConfirm: (chosen: string[], mergeToSystem: boolean) => {
+          this.importDialog?.close();
+          this.onApplyBackup(context, archive, chosen, mergeToSystem).then(() => {
+            this.refreshLists();
+          });
+        },
+        onClosed: () => {
+          this.importDialog?.close();
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.importDialog = dialog;
+    dialog.open();
   }
 
   private otherLibraries(sourceId: string): Library[] {
@@ -1755,12 +1820,6 @@ export struct SettingsView {
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Data', '数据') })
             AppButton({
-              label: this.t('Progress report', '学习报告'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => this.onOpenReport()
-            })
-            AppButton({
               label: this.t('Import backup', '导入备份'),
               bg: Palette.primarySoft,
               fg: Palette.primary,
@@ -1772,127 +1831,14 @@ export struct SettingsView {
               label: this.t('Export backup', '导出备份'),
               bg: Palette.primarySoft,
               fg: Palette.primary,
-              onTap: () => this.onExportBackup()
+              onTap: () => this.openExportDialog()
             })
-
-            Column({ space: 8 }) {
-              if (!this.resetTodayConfirm) {
-                Text(this.t("Reset today's plan", '重置当日学习计划'))
-                  .fontSize(13)
-                  .fontColor(Palette.primary)
-                  .width('100%')
-                  .onClick(() => {
-                    this.resetTodayConfirm = true;
-                    this.resetUserConfirm = false;
-                    this.resetAllConfirm = false;
-                  })
-              } else {
-                Row({ space: 8 }) {
-                  Text(this.t('Clear today\'s ungraduated progress and rebuild the pool?',
-                    '清零当天未毕业词的学习状态，还原当天轮次与记录，并重新拉取词组？'))
-                    .fontSize(11)
-                    .fontColor(Palette.primary)
-                    .layoutWeight(1)
-                  Text(this.t('Cancel', '取消'))
-                    .fontSize(12)
-                    .fontColor(Palette.sub)
-                    .onClick(() => {
-                      this.resetTodayConfirm = false;
-                    })
-                  Text(this.t('Reset', '重置'))
-                    .fontSize(12)
-                    .fontColor(Palette.primary)
-                    .onClick(() => {
-                      this.gateReset('reset-today');
-                    })
-                }
-                .width('100%')
-              }
-
-              if (!this.resetUserConfirm) {
-                Text(this.t("Reset this user's progress", '重置该用户的学习进度'))
-                  .fontSize(13)
-                  .fontColor(Palette.danger)
-                  .width('100%')
-                  .onClick(() => {
-                    this.resetUserConfirm = true;
-                    this.resetTodayConfirm = false;
-                    this.resetAllConfirm = false;
-                  })
-              } else {
-                Row({ space: 8 }) {
-                  Text(this.t('Reset learning progress and history for this user?', '重置这个用户的学习记录与历史？'))
-                    .fontSize(11)
-                    .fontColor(Palette.danger)
-                    .layoutWeight(1)
-                  Text(this.t('Cancel', '取消'))
-                    .fontSize(12)
-                    .fontColor(Palette.sub)
-                    .onClick(() => {
-                      this.resetUserConfirm = false;
-                    })
-                  Text(this.t('Reset', '重置'))
-                    .fontSize(12)
-                    .fontColor(Palette.danger)
-                    .onClick(() => {
-                      this.gateReset('reset-user');
-                    })
-                }
-                .width('100%')
-              }
-
-              if (!this.resetAllConfirm) {
-                Text(this.t('Delete all data', '清空全部数据'))
-                  .fontSize(13)
-                  .fontColor(Palette.danger)
-                  .width('100%')
-                  .onClick(() => {
-                    this.resetAllConfirm = true;
-                    this.resetUserConfirm = false;
-                    this.resetTodayConfirm = false;
-                  })
-              } else {
-                Column({ space: 8 }) {
-                  Text(this.t('This deletes all users, libraries and progress. Type DELETE to confirm.',
-                    '这会删除所有用户、词库和学习进度。请输入 DELETE 确认。'))
-                    .fontSize(11)
-                    .fontColor(Palette.danger)
-                    .width('100%')
-                  TextInput({ placeholder: 'DELETE', text: this.resetAllText })
-                    .constraintSize({ minHeight: 40 })
-                    .borderRadius(10)
-                    .backgroundColor(Palette.bg)
-                    .onChange((value: string) => {
-                      this.resetAllText = value;
-                    })
-                  Row({ space: 10 }) {
-                    Text(this.t('Cancel', '取消'))
-                      .fontSize(12)
-                      .fontColor(Palette.sub)
-                      .onClick(() => {
-                        this.resetAllConfirm = false;
-                        this.resetAllText = '';
-                      })
-                    Blank()
-                    Text(this.t('Delete all', '全部删除'))
-                      .fontSize(12)
-                      .fontColor(Palette.danger)
-                      .onClick(() => {
-                        this.gateReset('reset-all');
-                      })
-                  }
-                  .width('100%')
-                }
-                .width('100%')
-                .padding(12)
-                .backgroundColor(Palette.surface)
-                .borderRadius(10)
-              }
-            }
-            .width('100%')
-            .padding(14)
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
+            AppButton({
+              label: this.t('Clear data', '清理数据'),
+              bg: Palette.dangerSoft,
+              fg: Palette.danger,
+              onTap: () => this.openCleanupDialog()
+            })
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -1981,7 +1927,6 @@ export struct SettingsView {
             this.actionRow(this.t('Calibrate', '校准'),
               this.t('Compare every entry with the online dictionary, level by level',
                 '按级别逐条与在线词典比对'), 'calibrate')
-            this.calibExportRow()
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -2269,46 +2214,6 @@ export struct SettingsView {
         return;
       }
       this.onOpenDictionarySpec();
-    })
-  }
-
-  // 校准导出行：与「数据与备份」里的 app 备份导出区分，仅导出词典校准副本 + 音频清单
-  @Builder
-  calibExportRow() {
-    Row() {
-      Column({ space: 3 }) {
-        Text(this.t('Export calibration', '导出校准结果'))
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.ink)
-        Text(this.t('Dictionary edits + audio manifest, not the app backup',
-          '仅导出词典校准副本与音频清单，非应用备份'))
-          .fontSize(11)
-          .fontColor(Palette.sub)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      if (this.calibratedCount > 0) {
-        Text(`${this.calibratedCount}`)
-          .fontSize(12)
-          .fontColor(Palette.onPrimary)
-          .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-          .backgroundColor(Palette.primary)
-          .borderRadius(10)
-          .margin({ right: 8 })
-      }
-      Text('›')
-        .fontSize(20)
-        .fontColor(Palette.sub)
-    }
-    .width('100%')
-    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
-    .backgroundColor(Palette.surface)
-    .borderRadius(12)
-    .onClick(() => {
-      this.onExportCalibration();
     })
   }
 

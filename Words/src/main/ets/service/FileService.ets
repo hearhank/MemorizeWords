@@ -28,9 +28,44 @@ export class FileService {
     return FileService.pickWithFilters(context, ['Text files|.txt'], MAX_TEXT_BYTES);
   }
 
-  // 备份不设大小上限：能导出就应该能还原
-  static async pickBackup(context: common.UIAbilityContext): Promise<PickedText | null> {
-    return FileService.pickWithFilters(context, ['Backup files|.json']);
+  // 分区备份是一个 zip，内部按域存 json 与音频
+  static async pickArchive(context: common.UIAbilityContext): Promise<string> {
+    try {
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options: picker.DocumentSelectOptions = {
+        maxSelectNumber: 1,
+        fileSuffixFilters: ['Backup files|.zip']
+      };
+      const uris = await documentPicker.select(options);
+      return uris.length === 0 ? '' : uris[0];
+    } catch (error) {
+      return '';
+    }
+  }
+
+  // 把沙箱里的文件（如打包好的 zip）写到用户选择的位置
+  static async saveBinary(context: common.UIAbilityContext, fileName: string,
+    srcPath: string): Promise<SaveResult> {
+    try {
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options: picker.DocumentSaveOptions = {
+        newFileNames: [fileName]
+      };
+      const uris = await documentPicker.save(options);
+      if (uris.length === 0) {
+        return SaveResult.CANCELLED;
+      }
+      const src = fs.openSync(srcPath, fs.OpenMode.READ_ONLY);
+      const dst = fs.openSync(uris[0], fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      fs.copyFileSync(src.fd, dst.fd);
+      fs.closeSync(src);
+      fs.closeSync(dst);
+      return SaveResult.SAVED;
+    } catch (error) {
+      const err = error as BusinessError;
+      hilog.error(DOMAIN, TAG, 'saveBinary failed: %{public}d %{public}s', err.code, err.message);
+      return SaveResult.FAILED;
+    }
   }
 
   static async pickCsv(context: common.UIAbilityContext): Promise<PickedText | null> {

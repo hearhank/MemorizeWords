@@ -21,6 +21,7 @@ import {
   todayKey
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
+import { migrateLegacyAudioNames } from '../service/WordAudioCache';
 import { pinId, pinTargets } from '../logic/Pins';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
 import {
@@ -51,7 +52,7 @@ import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
 import { MessageStore } from './store/MessageStore';
 import { PersistenceStore } from './store/PersistenceStore';
 import { StoreHost } from './store/StoreHost';
-import { BackupStore, BackupStorePreview } from './store/BackupStore';
+import { BackupStore, ImportedBundle } from './store/BackupStore';
 import {
   allUnitsGraduated,
   currentLibrary,
@@ -76,8 +77,6 @@ import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountTod
   effectiveDisabledTypes, PHONEME_SOUND_TYPE, quizPointsOf } from '../logic/Score';
 
 export type ImportReport = LibraryImportReport;
-
-export type BackupPreview = BackupStorePreview;
 
 // 音标例词索引：构建期生成的随包资产
 const PHONEME_INDEX_FILE: string = 'phoneme_index.json';
@@ -116,7 +115,7 @@ export class AppStore implements StoreHost, ReminderContext {
   private userStore: UserStore = new UserStore(this);
   private cardStore: CardStore = new CardStore(this);
   private messageStore: MessageStore = new MessageStore(this);
-  private backupStore: BackupStore = new BackupStore(this, this.dictionaryStore);
+  private backupStore: BackupStore = new BackupStore(this);
   private persistenceStore: PersistenceStore = new PersistenceStore(this, this.db);
 
   async init(context: common.Context): Promise<void> {
@@ -180,6 +179,8 @@ export class AppStore implements StoreHost, ReminderContext {
     if (!bundledMerged && this.state.dictionary.length === 0) {
       this.state.dictionary = seedDictionary();
     }
+    // 旧版录音用哈希命名，改回「单词.mp3」后才能与词条对应、才能导出
+    migrateLegacyAudioNames(context, this.state.dictionary.map((entry: DictEntry) => entry.word));
     // 构建期「机翻待润色」清单并入词条规范（只并一次）
     await this.dictionaryStore.seedMeaningReview(context);
     if (bundledMerged && this.db.ready()) {
@@ -1167,20 +1168,13 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.libraryStore.applyImport(report);
   }
 
-  previewBackup(json: string): BackupPreview | null {
-    return this.backupStore.previewBackup(json);
-  }
-
-  async applyBackup(json: string, replace: boolean): Promise<boolean> {
-    return this.backupStore.applyBackup(json, replace);
+  // 分区备份导入：按域覆盖本地数据，可选把用户词库并进系统词库
+  async applyBundle(bundle: ImportedBundle, domains: string[], mergeToSystem: boolean): Promise<boolean> {
+    return this.backupStore.applyBundle(bundle, domains, mergeToSystem);
   }
 
   // 整库重建：恢复备份或整体替换状态后，重置快照并一次写回
   async rebuildDatabase(): Promise<void> {
     return this.persistenceStore.rebuildDatabase();
-  }
-
-  exportJson(): string {
-    return this.backupStore.exportJson();
   }
 }

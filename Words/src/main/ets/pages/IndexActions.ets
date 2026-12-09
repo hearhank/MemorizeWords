@@ -1,8 +1,10 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore, ImportReport } from '../data/AppStore';
+import { ImportedBundle } from '../data/store/BackupStore';
 import { CardTarget, PlanResult, REASON_ALL_DONE, REASON_DAY_DONE, REASON_NO_CARDS, REASON_NO_LEARNED, REASON_NO_LIBRARY, REASON_NO_USER, REASON_ROUNDS_DONE } from '../model/Models';
 import { FileService, SaveResult } from '../service/FileService';
-import { serializeBackup } from '../logic/Scheduler';
+import { BackupArchive, BundleArchive } from '../service/BackupArchive';
+import { DOMAIN_USERWORDS } from '../logic/BackupBundle';
 import { pastedLibraryName } from '../logic/ImportName';
 import { sliceFrom } from '../logic/Records';
 import { ROUTE_MAIN, ROUTE_PRACTICE, ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_WEAK_STUDY, ROUTE_DICTIONARY, ROUTE_SETTINGS } from '../logic/Routes';
@@ -30,13 +32,11 @@ export class ActionOutcome {
   leaveOnFailure: boolean = false;
 }
 
-// 「导入备份」的三选一确认。文案由动作层按当前语言生成，视图只负责弹出来。
-export class BackupPrompt {
-  title: string = '';
+// 导入前选文件的结果：取消与读不懂要分开，后者需要一句提示
+export class BackupPickResult {
+  archive: BundleArchive | null = null;
   message: string = '';
-  cancel: string = '';
-  skip: string = '';
-  overwrite: string = '';
+  cancelled: boolean = false;
 }
 
 // Index 的媒体与业务动作，第一批：导入导出的文件编排。
@@ -128,12 +128,17 @@ export class IndexActions {
     return outcome;
   }
 
-  async exportBackup(context: common.UIAbilityContext): Promise<ActionOutcome> {
+  // 分区导出：只把用户勾选的域写进 zip
+  async exportBackup(context: common.UIAbilityContext, domains: string[]): Promise<ActionOutcome> {
     const outcome = new ActionOutcome();
+    if (domains.length === 0) {
+      outcome.message = this.t('Choose at least one item', '至少选择一项要导出的内容');
+      outcome.record = 'error';
+      return outcome;
+    }
     try {
-      // 备份文件里写入本次导出时间，但不提前改动运行中的提醒状态
-      const content = serializeBackup(this.store.state, Date.now());
-      const result = await FileService.saveText(context, 'memorize-backup.json', content);
+      const zipPath = await BackupArchive.build(context, this.store.state, domains, Date.now());
+      const result = await FileService.saveBinary(context, 'memorize-backup.zip', zipPath);
       if (result === SaveResult.SAVED) {
         await this.store.markBackupExported();
         outcome.message = this.t('Backup saved', '备份已保存');
@@ -143,7 +148,6 @@ export class IndexActions {
       }
       if (result === SaveResult.CANCELLED) {
         outcome.message = this.t('Export cancelled', '已取消导出');
-        outcome.record = 'result';
         return outcome;
       }
       outcome.message = this.t('Could not export the backup', '无法导出备份');
@@ -153,39 +157,51 @@ export class IndexActions {
       outcome.message = this.t('Could not export the backup', '无法导出备份');
       outcome.record = 'error';
       return outcome;
+    } finally {
+      BackupArchive.clearCache(context);
     }
   }
 
-  // 覆盖还是跳过已有：用回调把「问用户」交回视图，动作层不碰 UI
-  async importBackup(context: common.UIAbilityContext,
-    ask: (prompt: BackupPrompt) => Promise<number>): Promise<ActionOutcome> {
-    const outcome = new ActionOutcome();
+  // 导入第一步：选文件、解包、统计各域规模，具体覆盖哪些交给弹窗决定
+  async inspectBackup(context: common.UIAbilityContext): Promise<BackupPickResult> {
+    const result = new BackupPickResult();
     try {
-      const picked = await FileService.pickBackup(context);
-      if (picked === null) {
-        return outcome;
+      const uri = await FileService.pickArchive(context);
+      if (uri.length === 0) {
+        result.cancelled = true;
+        return result;
       }
-      const preview = this.store.previewBackup(picked.text);
-      if (preview === null) {
-        outcome.message = this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件');
-        outcome.record = 'error';
-        return outcome;
+      const archive = await BackupArchive.read(context, uri);
+      if (archive === null) {
+        result.message = this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件');
+        return result;
       }
-      const prompt = new BackupPrompt();
-      prompt.title = this.t('Import backup', '导入备份');
-      prompt.message = this.t(
-        `${preview.users} users, ${preview.libraries} libraries, ${preview.dictionary} words.\n\n` +
-        'Skip existing keeps local data and adds only new items. Overwrite replaces all local data.',
-        `${preview.users} 个用户、${preview.libraries} 个词库、${preview.dictionary} 个词条。\n\n` +
-        '跳过已有：保留本地数据，只补充新内容。覆盖：用备份替换全部本地数据。');
-      prompt.cancel = this.t('Cancel', '取消');
-      prompt.skip = this.t('Skip existing', '跳过已有');
-      prompt.overwrite = this.t('Overwrite', '覆盖');
-      const choice = await ask(prompt);
-      if (choice !== 1 && choice !== 2) {
-        return outcome;
+      result.archive = archive;
+      return result;
+    } catch (error) {
+      result.message = this.t('Could not read the backup', '读取备份失败');
+      return result;
+    }
+  }
+
+  // 导入第二步：按勾选的域覆盖本地，可选把用户词库并进系统词库
+  async applyBackup(context: common.UIAbilityContext, archive: BundleArchive,
+    domains: string[], mergeToSystem: boolean): Promise<ActionOutcome> {
+    const outcome = new ActionOutcome();
+    if (domains.length === 0) {
+      return outcome;
+    }
+    try {
+      const bundle: ImportedBundle = {
+        dictionaryText: archive.dictionaryText,
+        userWordsText: archive.userWordsText,
+        usersText: archive.usersText,
+        settingsText: archive.settingsText
+      };
+      const ok = await this.store.applyBundle(bundle, domains, mergeToSystem);
+      if (ok && domains.includes(DOMAIN_USERWORDS)) {
+        BackupArchive.importAudio(context, archive);
       }
-      const ok = await this.store.applyBackup(picked.text, choice === 2);
       outcome.message = ok
         ? this.t('Backup imported', '备份已导入')
         : this.t('Could not import this backup', '无法导入这个备份');
@@ -196,6 +212,8 @@ export class IndexActions {
       outcome.message = this.t('Could not import the backup', '导入备份失败');
       outcome.record = 'error';
       return outcome;
+    } finally {
+      BackupArchive.clearCache(context);
     }
   }
 

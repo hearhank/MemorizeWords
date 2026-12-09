@@ -5,8 +5,8 @@ import { CardTarget, UserProfile, ItemKind, normWord, ttsPersonOf, ttsRateOf } f
 import { PHONEMES } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
 import { FileService, SaveResult } from './../service/FileService';
-import { hasLocalAudio, localAudioPath } from './../service/WordAudioCache';
-import { buildCalibrationJson, buildAudioManifest, calibrationEdits, AudioManifestItem } from './../logic/CalibrationExport';
+import { BundleArchive } from './../service/BackupArchive';
+import { DOMAIN_DICTIONARY, DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS } from './../logic/BackupBundle';
 
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
@@ -36,7 +36,7 @@ import { ImportResultDialog } from './../view/ImportResultDialog';
 import { tr } from './../common/I18n';
 import { bumpStateRevision, ensureStateRevision } from './../common/StateRevision';
 import { BackCommand, BackKind, NavState, resolveBack, resolveMainBack } from './../logic/NavState';
-import { ActionOutcome, BackupPrompt, IndexActions } from './IndexActions';
+import { ActionOutcome, BackupPickResult, IndexActions } from './IndexActions';
 import {
   CARD_LINK_CHART, CARD_LINK_CONFIG, CARD_LINK_SETTINGS, CARD_LINK_STUDY, CARD_LINK_WORD,
   ROUTE_BOOT, ROUTE_CALIBRATE, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
@@ -73,6 +73,8 @@ import {
 
 // 主界面标签下标：0 音标、1 今天、2 记录
 const TODAY_TAB: number = 1;
+// 备份提醒等入口没有勾选界面，一律导出全部内容
+const BACKUP_ALL_DOMAINS: string[] = [DOMAIN_DICTIONARY, DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS];
 
 @Entry
 @Component
@@ -902,58 +904,20 @@ struct Index {
     }
   }
 
-  // 备份导入的三选一：返回 0=取消 1=跳过已有 2=覆盖
-  private async askBackupMode(prompt: BackupPrompt): Promise<number> {
-    const result = await this.getUIContext().getPromptAction().showDialog({
-      title: prompt.title,
-      message: prompt.message,
-      buttons: [
-        { text: prompt.cancel, color: Palette.sub },
-        { text: prompt.skip, color: Palette.primary },
-        { text: prompt.overwrite, color: Palette.danger }
-      ]
-    });
-    return result.index;
+  private async exportBackup(domains: string[]): Promise<void> {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.applyOutcome(await this.actions.exportBackup(context, domains));
   }
 
-  private async exportBackup(): Promise<void> {
+  // 导入分两步：先选包勘察，再由弹窗拿回要覆盖的域
+  private async inspectBackup(): Promise<BackupPickResult> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.applyOutcome(await this.actions.exportBackup(context));
+    return await this.actions.inspectBackup(context);
   }
 
-  private async importBackup(): Promise<void> {
+  private async applyBackup(archive: BundleArchive, domains: string[], mergeToSystem: boolean): Promise<void> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.applyOutcome(await this.actions.importBackup(context,
-      (prompt: BackupPrompt) => this.askBackupMode(prompt)));
-  }
-
-  // 校准结果导出：与 app 备份导出区分，只导出内置词的校准副本 + 已下载录音清单
-  private async exportCalibration(): Promise<void> {
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    const edits = calibrationEdits(this.store.state.dictionaryEdits);
-    if (edits.length === 0) {
-      this.toast(this.t('No calibrated entries yet. Calibrate some words first.',
-        '还没有校准过的词条，先去校准吧。'));
-      return;
-    }
-    const json = buildCalibrationJson(edits);
-    const result = await FileService.saveText(context, 'calibrated_dictionary.json', json);
-    if (result === SaveResult.SAVED) {
-      this.toast(this.t(`Exported ${edits.length} entries.`, `已导出 ${edits.length} 条校准结果。`));
-    } else if (result === SaveResult.FAILED) {
-      this.toast(this.t('Export failed.', '导出失败。'));
-    }
-    // 同时导出音频清单：列出所有已下载到本机的校准词条录音路径
-    const items: AudioManifestItem[] = [];
-    for (const e of edits) {
-      if (hasLocalAudio(context, e.word)) {
-        const item: AudioManifestItem = { word: e.word, path: localAudioPath(context, e.word) };
-        items.push(item);
-      }
-    }
-    if (items.length > 0) {
-      await FileService.saveText(context, 'audio_manifest.json', buildAudioManifest(items));
-    }
+    this.applyOutcome(await this.actions.applyBackup(context, archive, domains, mergeToSystem));
   }
 
   build() {
@@ -1215,15 +1179,17 @@ struct Index {
           onToast: (message: string) => this.toast(message),
           onImportWords: () => this.importWords(''),
           onPasteImportWords: (text: string) => this.importPastedWords(text, ''),
-          onImportBackup: () => this.importBackup(),
+          onInspectBackup: () => this.inspectBackup(),
+          onApplyBackup: (context: common.UIAbilityContext, archive: BundleArchive, domains: string[],
+            mergeToSystem: boolean) => this.applyBackup(archive, domains, mergeToSystem),
           onManageLibrary: (libraryId: string) => {
             this.routeLibraryId = libraryId;
             this.nav.enter(ROUTE_LIBRARY_MANAGE, ROUTE_SETTINGS);
             this.route = ROUTE_LIBRARY_MANAGE;
             this.bump();
           },
-          onExportBackup: () => {
-            this.exportBackup();
+          onExportBackup: (domains: string[]) => {
+            this.exportBackup(domains);
           },
           onOpenDictionary: () => {
             this.openDictionary(false, this.t('Browse entries', '浏览词条'), ROUTE_SETTINGS);
@@ -1236,14 +1202,6 @@ struct Index {
             this.route = ROUTE_CALIBRATE;
             this.bump();
           },
-          onExportCalibration: () => {
-            this.exportCalibration();
-          },
-          onOpenReport: () => {
-            this.nav.enter(ROUTE_REPORT, ROUTE_SETTINGS);
-            this.route = ROUTE_REPORT;
-            this.bump();
-          },
           onOpenCardDemo: (demoId: string) => this.startCardDemo(demoId)
         })
       } else if (this.route === ROUTE_MESSAGES) {
@@ -1251,7 +1209,7 @@ struct Index {
           onBack: () => this.back(),
           onReview: () => this.startReview(),
           onExportBackup: () => {
-            this.exportBackup();
+            this.exportBackup(BACKUP_ALL_DOMAINS);
           },
           onOpenReport: () => {
             this.nav.enter(ROUTE_REPORT, ROUTE_MAIN);
@@ -1449,7 +1407,7 @@ struct Index {
                 this.bump();
               },
               onExportBackup: () => {
-                this.exportBackup();
+                this.exportBackup(BACKUP_ALL_DOMAINS);
               },
               onReviewPinned: () => this.startPinnedReview(),
               onStartWeakStudy: () => this.startWeakFromHome(),
