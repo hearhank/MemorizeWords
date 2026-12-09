@@ -777,7 +777,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   //    只在抽查循环里的词（冷却中、等级未满退役）不在这里凑数：
   //    它们该由抽查段按额度抽，混进补位等于绕开 7 天闸门，
   //    这也是「二次毕业的词还会出现在轮次里」的原因。
-  //    内容真的不够时另有第 8.5 步兜底，不会让轮次空着。
+  //    内容真的不够时另有第 7.6 步兜底，不会让轮次空着。
   const fillWithGraduated = (): void => {
     // 停止引入的当天不拿池外的毕业词补位
     if (holdBack || words.length >= wordSlots) {
@@ -826,7 +826,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     phonemeQuota = phonemes.length;
   }
 
-  // 8.5 卡位还是填不满：把当天池里剩下的抽查词全放进来（放宽每轮抽查配额与半数上限）。
+  // 7.6 卡位还是填不满：把当天池里剩下的抽查词全放进来（放宽每轮抽查配额与半数上限）。
   //     候选只来自 spots（仍在抽查循环、不在冷却期、未退役），
   //     所以「二次毕业的词混进普通轮次」不会在这里复发。
   if (words.length < wordSlots && spots.length > 0) {
@@ -856,7 +856,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
         pool.push(item.wordKey);
       }
     }
-    // 只用已退役的毕业词；抽查循环中的词留给第 8.5 步兜底
+    // 只用已退役的毕业词；抽查循环中的词留给第 7.6 步兜底
     const pushRetiredToPool = (): void => {
       for (const word of shuffled(state.graduatedWords, ctx.random)) {
         if (holdBack) {

@@ -44,6 +44,8 @@
 - [x] 死代码只标记不删：`NEARING_SCORE` / `isTypeEnabled` / `ROUNDS_PER_WORD_PER_DAY` 加「pre-dead 无引用」注释；移除 `SettingsView` 里未使用的导入
 
 - [x] 修复整轮题型退化成单一题型：`startRound` 改为整轮一次性分配题型（`practiceTypes`：当日题型练次升序 + 平手随机），补考词再覆盖冻结题型；删掉逐词挑选的 `pickDailyType` / `pickRotatingType`（它们在平手时按固定题型顺序取第一个，只开两个题型时整轮全是一种）
+- [x] 修复「二次毕业的词还会出现在轮次里」：根因是第 7/8 段补位排的是「当前可抽查的词」而不是「退役词」，`graduateCount < 5` 且处于 7 天冷却期（`lastCheckAt` 在 7 天内）的词不在 `spotSet` 里，被当成普通陪练拉进轮次，等于绕过 7 天闸门。现在补位只用 `graduateCount ≥ SPOT_RETIRE_LEVEL`（5）的退役词；卡位仍不满时第 7.6 段把当天池里剩下的抽查词（未退役 + 非冷却 + 非当天毕业）全放进来（即 `thin_pool_raises_spot_limit` 的语义），再不够才同轮重复
+- [x] 轮次生成按当日练次优先并放宽上限：第 6 段仍按 `practiceCountToday` 升序；新增第 6.5 段——常规候选填不满卡位时，把当日已练满 `DAILY_PRACTICE_LIMIT`（3）的未毕业词按练次升序补进来，硬上限 `DAILY_PRACTICE_LIMIT_TAIL`（5），避免「补考/抽查额度卡死 + 词已练满」导致轮次空着
 - [x] 修复 `day_score` 的轮次丢失：新增 `round_index` 列并纳入主键，老表启动时重建（旧行归入第 0 轮），快照键与删除条件同步带上轮次；此前重启后同一词同题型的不同轮次会被合并，轮末成功/失败轮次统计失真
 
 - [x] 首页三档与记录页统一按「当天学习池」统计：池内未引入 = 待学习，已引入按分数分档，池内毕业词（补考/抽查）算待复习；记录页新增 `POOL_SOURCE_NEW`，未引入的池内词也列出来。池子未建时退回「已引入词」口径，避免首页显示全 0
