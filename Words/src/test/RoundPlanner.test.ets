@@ -184,6 +184,48 @@ export default function queueTest() {
       expect(plan.words.length).assertEqual(4);
     });
 
+    // 抽查循环中的词（二次毕业、刚抽完在 7 天冷却内）不能当普通毕业词凑卡位
+    it('cooling_spot_word_does_not_fill_slots', 0, () => {
+      const state = createEmptyState();
+      const word = addGraduated(state, 'g2', 1, NOW - 30 * DAY_MS, NOW - 1000);
+      word.graduateCount = 3;
+      const plan = buildRound(makeCtx(state, 2, ['g2']));
+      expect(plan.words.includes('g2')).assertFalse();
+    });
+
+    // 已退役（等级 5）的毕业词不再抽查，仍可以用来凑卡位
+    it('retired_word_can_fill_slots', 0, () => {
+      const state = createEmptyState();
+      const word = addGraduated(state, 'g5', 1, NOW - 30 * DAY_MS, NOW - 1000);
+      word.graduateCount = 5;
+      const plan = buildRound(makeCtx(state, 2, ['g5']));
+      expect(plan.words.includes('g5')).assertTrue();
+    });
+
+    // 卡位填不满时放宽当日练次上限：宁可让已练满的词多练一次，也不让卡位空着
+    it('short_round_relaxes_daily_practice_limit', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 8; i++) {
+        addItem(state, `free${i}`);
+      }
+      for (let i = 0; i < 12; i++) {
+        const capped = addItem(state, `cap${i}`);
+        countDailyPractice(capped, DAY, 1);
+        countDailyPractice(capped, DAY, 2);
+        countDailyPractice(capped, DAY, 3);
+      }
+      const plan = buildRound(makeCtx(state, 2));
+      // 8 个未满额 + 4 个放宽进来的：卡位不空着
+      expect(plan.words.length).assertEqual(12);
+      let relaxed = 0;
+      for (const key of plan.words) {
+        if (key.startsWith('cap')) {
+          relaxed += 1;
+        }
+      }
+      expect(relaxed > 0).assertTrue();
+    });
+
     // 卡位充足时，当天练满 3 次的词不再进新轮；跨天重新计数
     it('daily_practice_limit_skips_word_in_new_round', 0, () => {
       const state = createEmptyState();
