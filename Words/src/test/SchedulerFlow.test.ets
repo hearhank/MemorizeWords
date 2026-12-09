@@ -468,7 +468,8 @@ export default function schedulerFlowTest() {
         spotRow.graduationScore = SCORE_MAX;
         settleAndGraduate(state, USER, day, now + 1000, []);
         expect(spotRow.graduateCount).assertEqual(3);
-        expect(spotRow.graduationScore).assertEqual(0);
+        // 分数不清零：保留满格，等下次被抽进学习池再重置
+        expect(spotRow.graduationScore).assertEqual(SCORE_MAX);
       }
 
       // 5. 第 1 轮结束生成巩固链，两次完成进入 done

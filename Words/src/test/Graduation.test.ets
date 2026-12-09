@@ -12,6 +12,7 @@ import {
   daysBetweenDays,
   degradeStaleWords,
   downgradeToNewWord,
+  resetSpotCycleScores,
   settleAndGraduate,
   settleGraduatedWord,
   sortSpotCandidates,
@@ -528,11 +529,29 @@ export default function graduationTest() {
       expect(settleGraduatedWord(state, USER, 'cat', 5000)).assertEqual('regraduated');
       expect(row.graduateCount).assertEqual(3);
       expect(row.checkCount).assertEqual(1);
-      expect(row.graduationScore).assertEqual(0);
+      // 满 100 只升级，分数留给界面看；下次被抽进池时再清零
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
       expect(row.lastCheckAt).assertEqual(5000);
       // 冷却期内不再抽到，满 7 天后重新进入候选
       expect(spotCandidates(state, USER, 5000 + SPOT_INTERVAL_MS - 1).length).assertEqual(0);
       expect(spotCandidates(state, USER, 5000 + SPOT_INTERVAL_MS).length).assertEqual(1);
+    });
+
+    // 满 100 保留满格，等下次被抽进学习池才清零；冷却期内的词不清
+    it('resets_full_score_only_when_entering_pool', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduationScore = SCORE_MAX;
+      // 不在池子里：不动分数
+      expect(resetSpotCycleScores(state, USER, ['dog'], 5000)).assertFalse();
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
+      // 在冷却期内（lastCheckAt 刚写过）：即使进池也不清
+      row.lastCheckAt = 5000;
+      expect(resetSpotCycleScores(state, USER, ['cat'], 5000 + 1000)).assertFalse();
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
+      // 冷却结束、被抽进池：清零，开始新一轮
+      expect(resetSpotCycleScores(state, USER, ['cat'], 5000 + SPOT_INTERVAL_MS)).assertTrue();
+      expect(row.graduationScore).assertEqual(0);
     });
 
     // 结算扫描全部毕业词：分数满 100 不依赖当日 day_score
@@ -542,7 +561,7 @@ export default function graduationTest() {
       row.graduationScore = SCORE_MAX;
       const outcome = settleAndGraduate(state, USER, DAY, 6000, []);
       expect(row.graduateCount).assertEqual(3);
-      expect(row.graduationScore).assertEqual(0);
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
       expect(row.lastCheckAt).assertEqual(6000);
       // 重新毕业要能上报给上层发一条进度消息，否则记录页上「答对却 0 分」无从解释
       expect(outcome.regraduated.includes('cat')).assertTrue();

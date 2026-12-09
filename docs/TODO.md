@@ -45,6 +45,8 @@
 
 - [x] 修复整轮题型退化成单一题型：`startRound` 改为整轮一次性分配题型（`practiceTypes`：当日题型练次升序 + 平手随机），补考词再覆盖冻结题型；删掉逐词挑选的 `pickDailyType` / `pickRotatingType`（它们在平手时按固定题型顺序取第一个，只开两个题型时整轮全是一种）
 - [x] 修复「二次毕业的词还会出现在轮次里」：根因是第 7/8 段补位排的是「当前可抽查的词」而不是「退役词」，`graduateCount < 5` 且处于 7 天冷却期（`lastCheckAt` 在 7 天内）的词不在 `spotSet` 里，被当成普通陪练拉进轮次，等于绕过 7 天闸门。现在补位只用 `graduateCount ≥ SPOT_RETIRE_LEVEL`（5）的退役词；卡位仍不满时第 7.6 段把当天池里剩下的抽查词（未退役 + 非冷却 + 非当天毕业）全放进来（即 `thin_pool_raises_spot_limit` 的语义），再不够才同轮重复
+- [x] 抽查分数不再在结算时清零：满 100 只升级（等级 +1、写入 `lastCheckAt`、进入 7 天冷却），分数保留满格；新增 `Graduation.resetSpotCycleScores()`，在词被抽进当天学习池时才重置为 0。冷却期内不清，避免「刚答对就看到 0」；`settleGraduatedWord` 同时补上冷却期护栏，防止满格分数每结算一次就再升一级
+- [x] 尾局彻底放开练次：新增第 6.6 段，放宽到 `DAILY_PRACTICE_LIMIT_TAIL` 仍填不满卡位时，池内剩下的未毕业词忽略练次上限继续进轮次（实测可抽词耗尽时会出现只有 1 张卡的轮次）；同轮重复仍限 2 份
 - [x] 抽查到期规则改正：首次毕业（等级 2）**次日起**可抽（当天毕业当天不进轮次）；二次毕业起（等级 ≥ 3）必须距上次完成 0 → 100 循环满 7 天。新增 `Graduation.spotDue()` 统一口径，抽查段 / 卡位外固定追加 / 组池三处共用，顶替各自写死的 7 天判断
 - [x] 退役词（等级 5）不再计分：`applyAnswerScore` 遇到 `graduateCount ≥ SPOT_RETIRE_LEVEL` 直接返回，避免分数卡在 40/80 既不封顶也不归零
 - [x] 修复学习池被抽查词灌满：`ensureDailyPool` 的 `addNewWords` / `addSpotWords` 原先只受「剩余空位」限制，实测池子 117 个词里 116 个是抽查词，轮次自然全变抽查，且新词定额被绕过（一天引入 34 个新词）。现新词受 `newWordsPerDay`、抽查受 `dailySpotQuota(卡位, 轮数)` = `min(2 × 轮数, ceil(20% × 卡位 × 轮数))` 约束，额度用完就不再加，池子宁可不排满

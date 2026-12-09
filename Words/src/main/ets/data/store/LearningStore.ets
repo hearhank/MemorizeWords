@@ -81,7 +81,13 @@ import {
   withShadowDisabled
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
-import { FIRST_GRADUATE_LEVEL, SPOT_RETIRE_LEVEL, settleAndGraduate } from '../../logic/Graduation';
+import {
+  FIRST_GRADUATE_LEVEL,
+  SPOT_INTERVAL_MS,
+  SPOT_RETIRE_LEVEL,
+  resetSpotCycleScores,
+  settleAndGraduate
+} from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
   SECOND_PROMPT_DELAY_MS,
@@ -774,6 +780,9 @@ export class LearningStore {
     const candidates: string[] = includeNew ? newWordCandidates(state, userId) : [];
     const plan = buildRoundPlan(state, userId, now, roundIndex, candidates, this.disabledTypes(),
       dayState.phonemes, undefined, dayState.newIntroduced);
+    // 新一轮抽查周期：满 100 的词被抽进当天池子时才把分数归零。
+    // 满 100 本身已在结算时升级并进入冷却，这里再把分数清掉。
+    this.resetPoolSpotScores(userId, now);
     // 新词定额按已引入数推进：不累加的话下一轮会把同一批新词再引一次
     dayState.newIntroduced += plan.newWords.length;
     if (plan.words.length === 0 && plan.phonemes.length === 0) {
@@ -1083,6 +1092,17 @@ export class LearningStore {
   private nextPracticeSeq(): number {
     this.practiceSeq += 1;
     return this.practiceSeq % 1000;
+  }
+
+  // 抽查词满 100 就完成了一轮巩固，分数不在结算时清零（否则刚答对就看到 0），
+  // 而是在它下一次被抽进学习池时重置。冷却期内的词照旧保留满格，等 7 天后真正重新开始循环。
+  private resetPoolSpotScores(userId: string, now: number): void {
+    const state = this.host.state;
+    const dayState = getDayState(state, userId, todayKey());
+    const pool = dayState.poolWords === undefined ? [] : dayState.poolWords;
+    if (resetSpotCycleScores(state, userId, pool, now)) {
+      this.host.markGraduatedWordsDirty();
+    }
   }
 
   async answerChoice(index: number): Promise<void> {

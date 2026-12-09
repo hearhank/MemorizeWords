@@ -1091,8 +1091,9 @@ export default function queueTest() {
       });
     });
 
-    // 尾局上限也有底：练满 TAIL 次后当天收工，不再无限续
-    it('tail_limit_still_stops_the_day', 0, () => {
+    // 尾局硬上限取消：池内唯一的未毕业词练满 TAIL 次后仍要进轮次，
+    // 否则用户只能开「0 张卡」的空轮（同轮重复仍限 2 份）
+    it('tail_limit_no_longer_ends_the_day', 0, () => {
       const state = createEmptyState();
       const at = new Date(2026, 0, 1, 12, 0, 0).getTime();
       for (let i = 0; i < 114; i++) {
@@ -1106,7 +1107,8 @@ export default function queueTest() {
         countDailyPractice(will, DAY, i);
       }
       const plan = buildRound(makeCtx(state, 22, ['will']));
-      expect(plan.words.length).assertEqual(0);
+      expect(plan.words.includes('will')).assertTrue();
+      expect(plan.words.length).assertEqual(2);
     });
 
     // 尾局不再保护高分词：未毕业词一轮装得下时，80 分以上的词也能进补齐段

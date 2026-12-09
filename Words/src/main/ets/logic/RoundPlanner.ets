@@ -766,6 +766,20 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
+  // 6.6 放宽到 TAIL 仍填不满：池内未毕业词已经用尽，练次上限不该继续挡着，
+  //     否则用户会连着开「1 张卡」的轮次。同轮重复仍由第 8 步限制。
+  if (words.length < wordSlots && cappedItems.length > 0) {
+    for (const item of orderByPractice(ctx, cappedItems)) {
+      if (words.length >= wordSlots) {
+        break;
+      }
+      if (recheckSet.has(item.wordKey)) {
+        continue;
+      }
+      pushUnique(words, item.wordKey, wordSlots);
+    }
+  }
+
   // 当天毕业的词不再进后续轮次：刚做完一轮就毕业的项已经“交付”了，
   // 当天又拉回来只会把卡位挤满。历史毕业、进入抽查周期的词照旧参与。
   const graduatedToday = (word: GraduatedWord): boolean => {

@@ -163,6 +163,29 @@ export function sortSpotCandidates(words: GraduatedWord[]): GraduatedWord[] {
   return sorted;
 }
 
+// 抽查词被抽进当天学习池时把上一轮已满 100 的进度清掉，开始新一轮 0 → 100 循环。
+// 仍在 7 天冷却期内的词保留满格：它们本来也不会被抽到，清掉只会让用户看不到「已完成」。
+export function resetSpotCycleScores(state: AppState, userId: string, poolWords: string[],
+  now: number): boolean {
+  let changed = false;
+  for (const key of poolWords) {
+    const word = graduatedOf(state, userId, key);
+    if (word === undefined || word.graduated !== 1) {
+      continue;
+    }
+    const score = word.graduationScore === undefined ? 0 : word.graduationScore;
+    if (score < SCORE_MAX) {
+      continue;
+    }
+    if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+      continue;
+    }
+    word.graduationScore = 0;
+    changed = true;
+  }
+  return changed;
+}
+
 // 一次结算的结果：结算了多少行作答，哪些词因此新毕业
 export interface SettleOutcome {
   settled: number;
@@ -290,8 +313,10 @@ export function downgradeToNewWord(state: AppState, userId: string, wordKey: str
 }
 
 // 已毕业词的分数结算：
-//   满 100 → 重新毕业：等级 +1、分数归零、记录抽查时间（开始 7 天冷却）；
+//   满 100 → 重新毕业：等级 +1、分数**保留满格**、记录抽查时间（开始 7 天冷却）；
 //   跌到 -100 → 降一级：分数归零，等级减到 0 退回旧词。
+// 分数归零只在「被抽进当天学习池」时做（见 LearningStore.resetSpotCycleScores），
+// 否则用户刚答对就看到 0，会以为没加分。
 // 达标等级后不再参与结算，分数保持不变也不再抽查。
 export function settleGraduatedWord(state: AppState, userId: string, wordKey: string,
   now: number): SettleLevelResult {
@@ -303,14 +328,17 @@ export function settleGraduatedWord(state: AppState, userId: string, wordKey: st
   if (level >= SPOT_RETIRE_LEVEL) {
     return 'none';
   }
+  // 已升级但分数还满格、仍在冷却期：不要再判一次，否则每次结算都会再升一级
+  if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+    return 'none';
+  }
   const score = graduationScoreOf(word);
   if (score >= SCORE_MAX) {
     const next = level + 1;
     word.graduateCount = next;
-    word.graduationScore = 0;
     // 统计口径：抽查次数 = graduateCount - 2
     word.checkCount = Math.max(0, next - FIRST_GRADUATE_LEVEL);
-    // 完成一次 0 → 100 的抽查循环，从此刻开始冷却
+    // 完成一次 0 → 100 的抽查循环，从此刻开始冷却；分数留着，下次进池才清零
     word.lastCheckAt = now;
     return 'regraduated';
   }
