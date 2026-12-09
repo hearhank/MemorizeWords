@@ -387,6 +387,23 @@ export default function dirtyMarkingTest() {
       assertAllChangedAreMarked(probe, changed);
     });
 
+    it('out_of_round_quiz_leaves_scores_untouched', 0, async () => {
+      const state = makeLearningState();
+      const probe = new DomainProbe(state);
+      const store = new LearningStore(probe);
+      // 记录页/收藏这类轮次外练习：只看题，不改分数也不写日得分
+      const reason = store.startQuickReview(USER, ['w0', 'w1']);
+      expect(reason).assertEqual(REASON_NONE);
+      const before = state.itemStates.map((row) =>
+        row.graduationScore === undefined ? 0 : row.graduationScore).join(',');
+      const dayScoresBefore = state.dayScores.length;
+      await store.answerChoice(correctIndexOf(probe));
+      const after = state.itemStates.map((row) =>
+        row.graduationScore === undefined ? 0 : row.graduationScore).join(',');
+      expect(after).assertEqual(before);
+      expect(state.dayScores.length).assertEqual(dayScoresBefore);
+    });
+
     it('settle_today_marks_settlement_tables', 0, async () => {
       const state = makeLearningState();
       const probe = new DomainProbe(state);

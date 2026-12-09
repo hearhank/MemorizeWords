@@ -1242,10 +1242,15 @@ export class LearningStore {
       item.firstTry = correct ? 1 : 0;
     }
     if (!this.host.demo) {
-      this.applyAnswerScore(quiz.userId, item, correct);
-      this.applyStatCount(quiz.userId, item, correct, item.attempts === 1);
+      // 只有轮次内的练习能改动分数与记忆曲线；记录页/错词本/弱项/收藏的练习只看题不改分
+      const scored = !quiz.noRound && quiz.scored !== false;
+      if (scored) {
+        this.applyAnswerScore(quiz.userId, item, correct);
+        this.applyStatCount(quiz.userId, item, correct, item.attempts === 1);
+      }
+      // 练次额度照记：否则轮次外练习可以无限刷同一批词
       this.countPractice(quiz.userId, item);
-      if (!quiz.noRound && quiz.scored !== false) {
+      if (scored) {
         this.tallyDayScore(quiz.userId, item, correct, now);
       }
     }
@@ -1868,46 +1873,44 @@ export class LearningStore {
     item.resolved = true;
     quiz.answered = true;
     if (!this.host.demo) {
+      // 同理：轮次外的跟读也不推分数，只占练次额度
+      const scored = !quiz.noRound && quiz.scored !== false;
       const state = this.host.state;
       const key = item.question.key;
-      const delta = shadowDelta(quizPointsOf(state, item.question.type), grade);
-      if (item.question.kind === ItemKind.PHONEME) {
-        applyPhonemeDelta(state, quiz.userId, key, delta, correct, now);
-        const row = phonemeStateOf(state, quiz.userId, key);
-        if (row) {
-          applyToPhonemeState(row, correct);
-        }
-        this.host.markPhonemeStatesDirty();
-        this.countPractice(quiz.userId, item);
-        if (!quiz.noRound && quiz.scored !== false) {
-          const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
-          tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt), 'phoneme', key,
-            item.question.type, correct, roundIndex);
-          this.host.markDayScoresDirty();
-        }
-      } else {
-        const graduated = graduatedOf(state, quiz.userId, key);
-        if (graduated !== undefined && graduated.graduated === 1) {
-          graduated.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
-            (graduated.graduationScore === undefined ? 0 : graduated.graduationScore) + delta));
-          this.host.markGraduatedWordsDirty();
-        } else {
-          const row = itemStateOf(state, quiz.userId, key);
-          if (row !== undefined) {
-            row.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
-              (row.graduationScore === undefined ? 0 : row.graduationScore) + delta));
-            row.isNew = 0;
-            this.host.markItemStatesDirty();
+      if (scored) {
+        const delta = shadowDelta(quizPointsOf(state, item.question.type), grade);
+        if (item.question.kind === ItemKind.PHONEME) {
+          applyPhonemeDelta(state, quiz.userId, key, delta, correct, now);
+          const row = phonemeStateOf(state, quiz.userId, key);
+          if (row) {
+            applyToPhonemeState(row, correct);
           }
+          this.host.markPhonemeStatesDirty();
+        } else {
+          const graduated = graduatedOf(state, quiz.userId, key);
+          if (graduated !== undefined && graduated.graduated === 1) {
+            graduated.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
+              (graduated.graduationScore === undefined ? 0 : graduated.graduationScore) + delta));
+            this.host.markGraduatedWordsDirty();
+          } else {
+            const row = itemStateOf(state, quiz.userId, key);
+            if (row !== undefined) {
+              row.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
+                (row.graduationScore === undefined ? 0 : row.graduationScore) + delta));
+              row.isNew = 0;
+              this.host.markItemStatesDirty();
+            }
+          }
+          this.applyStatCount(quiz.userId, item, correct, true);
         }
-        this.applyStatCount(quiz.userId, item, correct, true);
-        this.countPractice(quiz.userId, item);
-        if (!quiz.noRound && quiz.scored !== false) {
-          const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
-          tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt), 'word', key,
-            item.question.type, correct, roundIndex);
-          this.host.markDayScoresDirty();
-        }
+      }
+      this.countPractice(quiz.userId, item);
+      if (scored) {
+        const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
+        tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt),
+          item.question.kind === ItemKind.PHONEME ? 'phoneme' : 'word', key,
+          item.question.type, correct, roundIndex);
+        this.host.markDayScoresDirty();
       }
     }
     this.saveQuizSnapshot();

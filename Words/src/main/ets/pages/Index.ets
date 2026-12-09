@@ -762,11 +762,6 @@ struct Index {
     this.applyOutcome(this.actions.mixedPractice(items, index));
   }
 
-  // 首页薄弱项的一键重练：临时队列，不消耗每日轮次
-  private startPinnedReview(): void {
-    this.applyOutcome(this.actions.quickReview());
-  }
-
   private startWeakFromHome(): void {
     this.applyOutcome(this.actions.weakStudy());
   }
@@ -1409,7 +1404,6 @@ struct Index {
               onExportBackup: () => {
                 this.exportBackup(BACKUP_ALL_DOMAINS);
               },
-              onReviewPinned: () => this.startPinnedReview(),
               onStartWeakStudy: () => this.startWeakFromHome(),
               onReviewDue: () => this.startReview(),
               onOpenMessages: () => {

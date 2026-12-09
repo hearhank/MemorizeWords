@@ -24,7 +24,6 @@ export struct TodayView {
   onOpenReport: () => void = () => {};
   onOpenChart: () => void = () => {};
   onExportBackup: () => void = () => {};
-  onReviewPinned: () => void = () => {};
   // 首页薄弱项入口：点开直接开一轮弱项学习
   onStartWeakStudy: () => void = () => {};
   onReviewDue: () => void = () => {};
@@ -33,8 +32,6 @@ export struct TodayView {
   onChange: () => void = () => {};
   @State tickerVisible: boolean = false;
   @State tickerIndex: number = 0;
-  // 收藏词本地镜像：其他页面 pin/取消后立即刷新错词本
-  @State pinnedList: string[] = [];
   // 状态栏待毕业进度分布与「将毕业」数：一次扫描算出，随 revision 刷新
   @State spread: ProgressSpread = emptyProgressSpread();
   // 真实进度：今天练过的词 / 今天排进轮次的词
@@ -53,7 +50,6 @@ export struct TodayView {
       this.store.beginDay(user.id);
     }
     this.store.syncNotices();
-    this.pinnedList = this.pinned();
     this.refreshSpread();
     this.lastMessageCount = this.feedItems(true).length;
     if (this.lastMessageCount > 0) {
@@ -84,7 +80,6 @@ export struct TodayView {
       this.startTicker();
     }
     this.lastMessageCount = count;
-    this.pinnedList = this.pinned();
     this.refreshSpread();
   }
 
@@ -329,11 +324,6 @@ export struct TodayView {
 
   private backupDue(): boolean {
     return this.store.needsBackupReminder(Date.now());
-  }
-
-  private pinned(): string[] {
-    const user = this.store.activeUser();
-    return user ? this.store.pinnedWords(user.id) : [];
   }
 
   private metricValue(kind: string): number {

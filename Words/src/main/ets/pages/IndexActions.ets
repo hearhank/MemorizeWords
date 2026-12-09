@@ -357,34 +357,6 @@ export class IndexActions {
     return outcome;
   }
 
-  // 首页错词本的一键重练：临时队列，不消耗每日轮次
-  quickReview(): ActionOutcome {
-    const user = this.store.activeUser();
-    if (!user) {
-      return this.noUserOutcome();
-    }
-    const keys = this.store.pinnedWords(user.id);
-    if (keys.length === 0) {
-      const outcome = new ActionOutcome();
-      outcome.message = this.t('No pinned words yet', '还没有固定的错词');
-      outcome.changed = true;
-      return outcome;
-    }
-    const reason = this.store.startQuickReview(user.id, keys);
-    if (reason.length > 0) {
-      const outcome = new ActionOutcome();
-      outcome.message = this.reasonText(reason);
-      outcome.changed = true;
-      return outcome;
-    }
-    const outcome = new ActionOutcome();
-    outcome.route = ROUTE_PRACTICE;
-    outcome.backTo = ROUTE_MAIN;
-    outcome.tab = 1;
-    outcome.changed = true;
-    return outcome;
-  }
-
   // 首页薄弱项入口：直接开一轮弱项学习
   weakStudy(): ActionOutcome {
     const user = this.store.activeUser();
