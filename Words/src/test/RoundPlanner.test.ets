@@ -193,6 +193,25 @@ export default function queueTest() {
       expect(plan.words.includes('g2')).assertFalse();
     });
 
+    // 池内可抽词用尽时，从全库到期抽查词里补满卡位，不再受每轮配额限制
+    it('fills_round_from_all_due_spots_when_pool_exhausted', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 20; i++) {
+        addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
+      }
+      // 池里只有一个到期词，其余全在池外
+      const plan = buildRound(makeCtx(state, 2, ['s0']));
+      expect(plan.words.length >= plan.wordSlots).assertTrue();
+      let spots = 0;
+      for (const key of plan.words) {
+        if (key.startsWith('s')) {
+          spots += 1;
+        }
+      }
+      // 整轮都是抽查词（卡位外还可能再追几个）
+      expect(spots).assertEqual(plan.words.length);
+    });
+
     // 已退役（等级 5）的毕业词也不再补位：轮次只从学习池取词，卡位不足就短轮
     it('retired_word_does_not_fill_slots', 0, () => {
       const state = createEmptyState();

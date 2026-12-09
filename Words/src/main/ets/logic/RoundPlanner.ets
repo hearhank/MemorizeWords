@@ -766,10 +766,11 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 6.6 放宽到 TAIL 仍填不满：池内未毕业词已经用尽，练次上限不该继续挡着，
-  //     否则用户会连着开「1 张卡」的轮次。同轮重复仍由第 8 步限制。
-  if (words.length < wordSlots && cappedItems.length > 0) {
-    for (const item of orderByPractice(ctx, cappedItems)) {
+  // 6.6 卡位填不满：池内未毕业词全部进来。不再受各类每轮配额（即将毕业 / 负分词）
+  //     与练次上限限制，否则用户会连着开「1 张卡」的轮次。同轮重复仍由第 8 步限制。
+  if (words.length < wordSlots && (items.length > 0 || cappedItems.length > 0)) {
+    const remaining = items.concat(cappedItems);
+    for (const item of orderByPractice(ctx, remaining)) {
       if (words.length >= wordSlots) {
         break;
       }
@@ -816,6 +817,31 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       }
       if (graduatedToday(word)) {
         continue;
+      }
+      pushUnique(words, word.wordKey, wordSlots);
+    }
+  }
+
+  // 6.7 池内可抽词也用尽（池子里的抽查词今天都已抽过、进冷却）：
+  //     从全库到期抽查词里补满卡位，不再受每轮抽查配额与当日额度限制。
+  //     仍然遵守 7 天冷却/退役规则，绝不把刚抽过的词拉回来。
+  if (words.length < wordSlots) {
+    const overdue: GraduatedWord[] = [];
+    for (const word of state.graduatedWords) {
+      if (word.userId !== ctx.userId) {
+        continue;
+      }
+      if (frozen.has(word.wordKey) || words.includes(word.wordKey) || graduatedToday(word)) {
+        continue;
+      }
+      if (!spotDue(word, ctx.now)) {
+        continue;
+      }
+      overdue.push(word);
+    }
+    for (const word of sortSpotCandidates(overdue)) {
+      if (words.length >= wordSlots) {
+        break;
       }
       pushUnique(words, word.wordKey, wordSlots);
     }
