@@ -127,9 +127,9 @@ export default function schedulerFlowTest() {
       const seed = ensureGraduated(state, USER, 'seed');
       seed.graduated = 1;
       seed.graduatedAt = dayStartOf(now) - 1;
-      // 第一轮（复习入口没有候选）也会建池，并装进今日新词
+      // 第一轮（复习入口没有候选）也会建池，新词只到当天定额（2 个）
       const review = buildRoundPlan(state, USER, now, 1, []);
-      expect(review.newWords.length).assertEqual(3);
+      expect(review.newWords.length).assertEqual(2);
       // 引入后池子不变，后续轮次不再引新词
       for (const key of review.newWords) {
         materializeWord(state, USER, key, day);
@@ -339,11 +339,13 @@ export default function schedulerFlowTest() {
       expect(candidates.includes('b')).assertFalse();
     });
 
-    // 当前单元 + 后继单元的有效词总数超过当日容量时，第一天必须把池子填满
+    // 一个单元装不下当天新词定额时，继续从后继单元取
     it('daily_pool_fills_across_units_of_different_sizes', 0, () => {
       const state = createEmptyState();
       const user = addUser(state);
       user.phonemeEnabled = false;
+      // 把当天新词定额抬到上限 30，才能跨单元取
+      user.newWordsPerDay = 30;
       const words = (prefix: string, count: number): string[] => {
         const out: string[] = [];
         for (let i = 0; i < count; i++) {
@@ -351,7 +353,7 @@ export default function schedulerFlowTest() {
         }
         return out;
       };
-      const u1 = words('a', 50);
+      const u1 = words('a', 20);
       const u2 = words('b', 40);
       const u3 = words('c', 50);
       state.libraries.push({
@@ -374,10 +376,17 @@ export default function schedulerFlowTest() {
       seed.graduated = 1;
       seed.graduatedAt = dayStartOf(now) - 1;
       const pool = ensureDailyPool(state, USER, dayKeyOf(now), now, []);
-      expect(pool.words.length).assertEqual(120);
-      // 本单元（50）不够就继续从后继单元取
-      expect(pool.words.includes('a49')).assertTrue();
+      // 新词定额 30：u1 的 20 个装完后继续从 u2 取 10 个
+      let news = 0;
+      for (const key of pool.words) {
+        if (key.startsWith('a') || key.startsWith('b')) {
+          news += 1;
+        }
+      }
+      expect(news).assertEqual(30);
+      expect(pool.words.includes('a19')).assertTrue();
       expect(pool.words.includes('b0')).assertTrue();
+      expect(pool.words.includes('b10')).assertFalse();
     });
 
     it('next_round_index_follows_study_rounds', 0, () => {

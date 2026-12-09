@@ -1234,6 +1234,19 @@ export class LearningStore {
         : 'This word starts over from the first type.');
   }
 
+  // 抽查分数满 100 就是完成一轮巩固：等级 +1、分数归零、7 天后才会再抽到。
+  // 不给这条消息的话，记录页上「刚答对却显示 0 分」看起来就像没加分。
+  private logRegraduate(userId: string, wordKey: string): void {
+    const zh = this.host.state.settings.uiLanguage === 'zh';
+    const word = graduatedOf(this.host.state, userId, wordKey);
+    const level = word === undefined || word.graduateCount === undefined ? 0 : word.graduateCount;
+    const times = Math.max(1, level - 1);
+    this.host.logMessage('progress',
+      zh ? `「${wordKey}」完成第 ${times} 次巩固` : `"${wordKey}" · check ${times} done`,
+      zh ? '抽查分数已从 0 重新累积，7 天后会再抽查。'
+        : 'Spot-check score restarts from 0; it comes back in 7 days.');
+  }
+
   // 只有首次作答计入记忆；答错后进入学习卡复习，错题随机插回剩余题目中
   private async recordQuizAttempt(quiz: QuizSession, item: QuizItem, correct: boolean): Promise<void> {
     const now = Date.now();
@@ -1550,6 +1563,9 @@ export class LearningStore {
     const outcome = settleAndGraduate(this.host.state, userId, day, now, this.disabledTypes());
     for (const key of outcome.downgraded) {
       this.logDowngrade(key);
+    }
+    for (const key of outcome.regraduated) {
+      this.logRegraduate(userId, key);
     }
     this.host.markDayScoresDirty();
     this.host.markTypeScoresDirty();

@@ -9,6 +9,7 @@ import {
   SPOT_INTERVAL_MS,
   SPOT_RETIRE_LEVEL,
   checksToday,
+  dailySpotQuota,
   sortSpotCandidates,
   spotCandidates
 } from './Graduation';
@@ -285,11 +286,11 @@ export function holdNewAndSpot(state: AppState, userId: string, now: number): bo
 }
 
 // 当天固定学习池：进入当天时生成一次，之后不再变化。
-// 容量 = 每轮词数 × 10（默认 120），词与音标合起来算。
+// 容量 = 每轮词数 × 10（默认 120），词与音标合起来算，是上限不是目标。
 // 新池生成按「剩余空位」决定还能不能加：
 //   1) 未毕业旧词先占容量（它们就是池子里已有的词）；
-//   2) 还有空位才引入今日新词（≤每天新词，哪怕只剩 1 个也加）→ 抽查（每轮 1 个，目标 = 轮数）；
-//   3) 余下空位按「新词 : 抽查」比例补位，一侧不足另一侧补，都不够就不排满。
+//   2) 还有空位才引入今日新词（≤每天新词）→ 抽查（≤当天抽查额度）；
+//   3) 余下空位按「新词 : 抽查」比例分配，但两类都受当日上限约束，用完就不再加，池子宁可不排满。
 // 旧词已填满容量时不再加新词/抽查。
 export function ensureDailyPool(state: AppState, userId: string, day: string, now: number,
   disabledTypes: string[] = [], newCandidatesOverride?: string[]): DailyPool {
@@ -323,11 +324,18 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
     ? newWordCandidates(state, userId) : newCandidatesOverride;
   const dueSpots = sortSpotCandidates(spotCandidates(state, userId, now));
 
-  // 按预算加新词 / 加抽查词：都受剩余空位限制，哪怕只剩 1 个也加；返回实际加入数
+  // 按预算加新词 / 加抽查词：都受剩余空位限制，哪怕只剩 1 个也加；返回实际加入数。
+  // 两类各有当日上限：新词按「每天新词定额」，抽查按「当天抽查额度」。
+  // 没有上限时，余下空位会被抽查词灌满（实测池子 117 个词里 116 个是抽查词），
+  // 轮次自然被抽查词占满，新词定额也被绕过。
+  const newLimit = Math.max(0, Math.floor(cfg.newWordsPerDay));
+  const spotLimit = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay);
+  let newPicked = 0;
+  let spotPicked = 0;
   const addNewWords = (budget: number): number => {
     let used = 0;
     for (const key of newCandidates) {
-      if (used >= budget || picked.length >= target) {
+      if (used >= budget || picked.length >= target || newPicked >= newLimit) {
         break;
       }
       if (!isFresh(key)) {
@@ -335,6 +343,7 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
       }
       if (add(key)) {
         used += 1;
+        newPicked += 1;
       }
     }
     return used;
@@ -342,11 +351,12 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   const addSpotWords = (budget: number): number => {
     let used = 0;
     for (const word of dueSpots) {
-      if (used >= budget || picked.length >= target) {
+      if (used >= budget || picked.length >= target || spotPicked >= spotLimit) {
         break;
       }
       if (add(word.wordKey)) {
         used += 1;
+        spotPicked += 1;
       }
     }
     return used;

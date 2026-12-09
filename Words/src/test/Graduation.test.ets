@@ -539,10 +539,13 @@ export default function graduationTest() {
       const state = createEmptyState();
       const row = addGraduated(state, 'cat', 1, 1000);
       row.graduationScore = SCORE_MAX;
-      settleAndGraduate(state, USER, DAY, 6000, []);
+      const outcome = settleAndGraduate(state, USER, DAY, 6000, []);
       expect(row.graduateCount).assertEqual(3);
       expect(row.graduationScore).assertEqual(0);
       expect(row.lastCheckAt).assertEqual(6000);
+      // 重新毕业要能上报给上层发一条进度消息，否则记录页上「答对却 0 分」无从解释
+      expect(outcome.regraduated.includes('cat')).assertTrue();
+      expect(outcome.downgraded.length).assertEqual(0);
     });
 
     // 第 4 级再满 100：升到 5 级退役，之后不再抽查

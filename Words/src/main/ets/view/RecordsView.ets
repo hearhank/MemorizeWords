@@ -56,6 +56,7 @@ export struct RecordsView {
   @State pinTick: number = 0;
   // 薄弱项 / 毕业 / 正常项的总数，只在 refresh() 里算一次
   @State otherTotal: number = 0;
+  @State otherSpotTotal: number = 0;
   @State weakTotal: number = 0;
   @State gradTotal: number = 0;
   // 列表在 refresh() 里现算并缓存，避免渲染期反复扫词库
@@ -142,6 +143,7 @@ export struct RecordsView {
       this.poolTargetList = [];
       this.practiceTargetList = [];
       this.otherTotal = 0;
+      this.otherSpotTotal = 0;
       this.weakTotal = 0;
       this.gradTotal = 0;
       return;
@@ -149,7 +151,15 @@ export struct RecordsView {
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd,
       effectiveDisabledTypes(this.store.state));
     // 角标用全量算，不能用 poolCache（它已经是当前过滤后的子集）
-    this.otherTotal = filterEntries(entries, MODE_OTHER).length;
+    const otherEntries = filterEntries(entries, MODE_OTHER);
+    this.otherTotal = otherEntries.length;
+    let spotInOther = 0;
+    for (const entry of otherEntries) {
+      if (entry.source === POOL_SOURCE_SPOT) {
+        spotInOther += 1;
+      }
+    }
+    this.otherSpotTotal = spotInOther;
     this.weakTotal = filterEntries(entries, MODE_ERROR).length;
     this.gradTotal = filterEntries(entries, MODE_GRAD).length;
     this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode, this.libraryOrder());
@@ -658,12 +668,24 @@ export struct RecordsView {
   // 三个过滤都是开关：一个也不选就是全部
   @Builder
   modeRow() {
-    Row({ space: 8 }) {
-      this.modeChip(MODE_OTHER, this.t('Normal', '正常项'))
-      this.modeChip(MODE_ERROR, this.t('Weak items', '薄弱项'))
-      this.modeChip(MODE_GRAD, this.t('Graduated', '毕业'))
+    Column({ space: 6 }) {
+      Row({ space: 8 }) {
+        this.modeChip(MODE_OTHER, this.t('Normal', '正常项'))
+        this.modeChip(MODE_ERROR, this.t('Weak items', '薄弱项'))
+        this.modeChip(MODE_GRAD, this.t('Graduated', '毕业'))
+      }
+      .width('100%')
+      // 抽查词也算在「正常项」里，不注一句就会被当成未毕业可学词
+      if (this.otherSpotTotal > 0) {
+        Text(this.t(`${this.otherSpotTotal} of them are spot checks`,
+          `其中 ${this.otherSpotTotal} 个是抽查词（已毕业，仍在抽查循环）`))
+          .fontSize(10)
+          .fontColor(Palette.sub)
+          .width('100%')
+      }
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .padding({ left: 20, right: 20, bottom: 10 })
   }
 

@@ -13,6 +13,15 @@ export const FIRST_GRADUATE_LEVEL: number = 2;
 // 达到该等级即退役：之后不再抽查，分数是多少都不再关心
 export const SPOT_RETIRE_LEVEL: number = 5;
 
+// 当天抽查词上限：min(2 × 每天轮数, ceil(20% × 每轮卡位 × 每天轮数))。
+// 组池与抽卡都受它约束，否则池子会被抽查词灌满，轮次全变成抽查。
+export function dailySpotQuota(wordsPerSession: number, maxSessionsPerDay: number): number {
+  const rounds = Math.max(1, Math.floor(maxSessionsPerDay));
+  const width = Math.max(0, Math.floor(wordsPerSession));
+  const share = Math.ceil(width * rounds / 5);
+  return Math.max(1, Math.min(2 * rounds, share));
+}
+
 export function ensureGraduated(state: AppState, userId: string, wordKey: string): GraduatedWord {
   const existing = graduatedOf(state, userId, wordKey);
   if (existing) {
@@ -141,6 +150,8 @@ export interface SettleOutcome {
   graduated: string[];
   // 本次结算降级为新词的词（天数归零后再断档，或归零当天答错）
   downgraded: string[];
+  // 本次结算完成一轮抽查循环（0 → 100）的词：等级 +1、分数归零、进入 7 天冷却
+  regraduated: string[];
 }
 
 // 昨天：直接从日期键推算。补结算历史日期时不能用「此刻」去算，否则锚点会错位。
@@ -327,6 +338,7 @@ export function settleAndGraduate(
     }
   }
   // 毕业词的分数在每次作答时累加，结算时统一判定重新毕业 / 降级
+  const regraduated: string[] = [];
   for (const word of state.graduatedWords) {
     if (word.userId !== userId || word.graduated !== 1) {
       continue;
@@ -335,11 +347,14 @@ export function settleAndGraduate(
     if (graduated.includes(word.wordKey)) {
       continue;
     }
-    if (settleGraduatedWord(state, userId, word.wordKey, now) === 'downgraded') {
+    const result = settleGraduatedWord(state, userId, word.wordKey, now);
+    if (result === 'downgraded') {
       downgraded.push(word.wordKey);
+    } else if (result === 'regraduated') {
+      regraduated.push(word.wordKey);
     }
   }
-  return { settled: settled.rows, graduated: graduated, downgraded: downgraded };
+  return { settled: settled.rows, graduated: graduated, downgraded: downgraded, regraduated: regraduated };
 }
 
 // 当天完成的抽查数：以重新毕业时写入的 last_check_at 是否落在当天为准

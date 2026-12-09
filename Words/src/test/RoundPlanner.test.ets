@@ -2,7 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import { DAILY_PRACTICE_LIMIT, DAILY_PRACTICE_LIMIT_TAIL, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeScore, itemStateOf, practiceCountToday, recordDayRound, typeScoresOf } from '../main/ets/logic/Score';
 import { phonemeStateOf } from '../main/ets/logic/PhonemePlan';
-import { spotCandidates } from '../main/ets/logic/Graduation';
+import { dailySpotQuota, spotCandidates } from '../main/ets/logic/Graduation';
 import {
   RoundContext,
   buildRound,
@@ -359,23 +359,30 @@ export default function queueTest() {
       expect(indexOf(plan.words, 'fresh') < indexOf(plan.words, 'seen')).assertTrue();
     });
 
-    // 池子：先装当日新词，不够容量就用更多新词补满
-    it('daily_pool_takes_new_words_then_fills_to_cap', 0, () => {
+    // 当日抽查额度：取「2 倍轮数」与「20% 卡位总量」的较小值
+    it('daily_spot_quota_caps_by_rounds_or_share', 0, () => {
+      expect(dailySpotQuota(12, 10)).assertEqual(20);
+      expect(dailySpotQuota(12, 3)).assertEqual(6);
+      expect(dailySpotQuota(6, 10)).assertEqual(12);
+      // 退化参数也不能返回 0：额度为 0 会让抽查永远进不了轮次
+      expect(dailySpotQuota(12, 0)).assertEqual(2);
+    });
+
+    // 池子：新词只引入当天定额，剩余空位不再用新词灌满（120 是上限不是目标）
+    it('daily_pool_respects_new_word_quota', 0, () => {
       const state = createEmptyState();
       const candidates: string[] = [];
       for (let i = 0; i < 200; i++) {
         candidates.push(`n${i}`);
       }
       const pool = ensureDailyPool(state, USER, DAY, NOW, [], candidates);
-      // 不学音标时容量 = 12 × 10 = 120
-      expect(pool.words.length).assertEqual(120);
+      expect(pool.words.length).assertEqual(6);
       expect(pool.words[0]).assertEqual('n0');
-      expect(pool.words.includes('n119')).assertTrue();
-      expect(pool.words.includes('n120')).assertFalse();
+      expect(pool.words.includes('n6')).assertFalse();
     });
 
-    // 池子装不满时，固定新词之外的剩余卡位按「新词 : 抽查」3:7 补，优先方占七成
-    it('pool_fills_new_and_spot_by_three_to_seven', 0, () => {
+    // 抽查词同样受当日额度约束：池子不再被抽查词灌满
+    it('daily_pool_respects_spot_quota', 0, () => {
       const spotKeys: string[] = [];
       const candidates: string[] = [];
       for (let i = 0; i < 100; i++) {
@@ -384,7 +391,6 @@ export default function queueTest() {
       }
       const spotFirstState = createEmptyState();
       spotFirstState.settings.refillPreference = 'graduated';
-      // 头天有词毕业，才允许今天继续引入新词与抽查词
       addGraduated(spotFirstState, 'seed', 1, NOW - DAY_MS);
       for (const key of spotKeys) {
         addGraduated(spotFirstState, key, 1, NOW - 8 * DAY_MS);
@@ -399,9 +405,9 @@ export default function queueTest() {
           spotFirstNews += 1;
         }
       }
-      // 固定新词 6 + 抽查 10（每轮 1 个）；余下 104 个按 新词:抽查 = 3:7
-      expect(spotFirstSpots).assertEqual(83);
-      expect(spotFirstNews).assertEqual(37);
+      // 默认每天新词 6；抽查额度 = min(2 × 10, ceil(12 × 10 ÷ 5)) = 20
+      expect(spotFirstNews).assertEqual(6);
+      expect(spotFirstSpots).assertEqual(20);
 
       const newFirstState = createEmptyState();
       newFirstState.settings.refillPreference = 'new';
@@ -419,9 +425,9 @@ export default function queueTest() {
           newFirstNews += 1;
         }
       }
-      // 新词优先：余下 104 个按 新词:抽查 = 7:3
-      expect(newFirstSpots).assertEqual(42);
-      expect(newFirstNews).assertEqual(78);
+      // 换补位偏好同样不突破上限
+      expect(newFirstNews).assertEqual(6);
+      expect(newFirstSpots).assertEqual(20);
     });
 
     // 池子当天只建一次：再调用不会变
