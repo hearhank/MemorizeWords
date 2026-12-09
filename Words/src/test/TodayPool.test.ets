@@ -703,21 +703,31 @@ export default function todayPoolTest() {
       expect(spread.buckets[3]).assertEqual(1);
     });
 
-    // 池里的已毕业词（抽查候选）不属于三档：待复习 = 池内未毕业 - 待学习 - 薄弱
-    it('status_counts_skip_graduated_pool_words', 0, () => {
+    // 池里的已毕业词：今天没抽到的算待学习，抽到的与负分的各归各档
+    it('status_counts_include_graduated_pool_words', 0, () => {
       const state = createEmptyState();
       const day = dayKeyOf(DAY_START);
       const dayState = getDayState(state, USER, day);
-      dayState.poolWords = ['a', 'done'];
+      dayState.poolWords = ['a', 'done', 'weak', 'checked'];
       dayState.poolReady = 1;
       const answered = item('a', DAY_START + 10, 0);
       countDailyPractice(answered, day, 1);
       state.itemStates.push(answered);
+      // 已毕业但今天还没抽到：算今天还没练
       state.graduatedWords.push(graduated('done', DAY_START, 0, 0, 0));
+      // 已毕业且分数为负：算薄弱
+      const weak = graduated('weak', DAY_START, 0, 0, 0);
+      weak.graduationScore = -40;
+      state.graduatedWords.push(weak);
+      // 已毕业且今天抽过：已掌握，不再进待复习
+      const checked = graduated('checked', DAY_START, 0, 0, 0);
+      checked.dayPracticeDay = day;
+      checked.dayPracticeCount = 1;
+      state.graduatedWords.push(checked);
       const counts = statusCountsOf(state, USER, day);
       expect(counts.review).assertEqual(1);
-      expect(counts.todo).assertEqual(0);
-      expect(counts.weak).assertEqual(0);
+      expect(counts.todo).assertEqual(1);
+      expect(counts.weak).assertEqual(1);
     });
   });
 }

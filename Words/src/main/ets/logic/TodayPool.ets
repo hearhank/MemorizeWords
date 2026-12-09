@@ -419,11 +419,22 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
     return counts;
   }
-  // 三档只统计「未毕业」的项：池内未引入 = 待学习，已引入 = 按分数分档。
-  // 池里的已毕业词（抽查候选）不计入任何一档，否则待复习会把它们也算进去。
+  // 三档是对「当日学习池」的过滤，池内每个词都要落到一档：
+  //   待学习 = 当日练次为 0（含已毕业的抽查词、池内未引入的新词）
+  //   待复习 = 当日练过但没掌握（未毕业词 / 未满分音标）
+  //   薄弱项 = 学习分数为负（词看毕业分、音标看掌握分），无论今天练没练过
   for (const key of pool) {
     const graduated = graduatedOf(state, userId, key);
     if (graduated !== undefined && graduated.graduated === 1) {
+      if (graduationScoreOf(graduated) < 0) {
+        counts.weak += 1;
+        continue;
+      }
+      // 已毕业词已经掌握：今天抽过的不再算待复习，没抽到的算今天还没练
+      if (graduatedPracticeCountToday(graduated, day) > 0) {
+        continue;
+      }
+      counts.todo += 1;
       continue;
     }
     const item = itemStateOf(state, userId, key);
