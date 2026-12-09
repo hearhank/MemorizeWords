@@ -478,8 +478,6 @@ function orderByPractice(ctx: RoundContext, list: ItemState[]): ItemState[] {
 // 卡位之外额外追加：上轮失败补考（≤2）+ 固定抽查（池内抽查不足轮数时），合计最多 3 个。
 export function buildRound(ctx: RoundContext): RoundPlan {
   const state = ctx.state;
-  // 停止引入新词/抽查词的当天：卡位之外也不追加固定抽查词
-  const holdBack = ctx.holdBack === true;
   const frozen = frozenKeys(state);
   // 音标：只从当天池里取，同一音标一天最多两轮
   const phonemeCandidates: string[] = [];
@@ -773,41 +771,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     return word.graduatedAt > 0 && dayKeyOf(word.graduatedAt) === ctx.day;
   };
 
-  // 7. 已退役的毕业词随机补位，保证每轮卡位数。
-  //    只在抽查循环里的词（冷却中、等级未满退役）不在这里凑数：
-  //    它们该由抽查段按额度抽，混进补位等于绕开 7 天闸门，
-  //    这也是「二次毕业的词还会出现在轮次里」的原因。
-  //    内容真的不够时另有第 7.6 步兜底，不会让轮次空着。
-  const fillWithGraduated = (): void => {
-    // 停止引入的当天不拿池外的毕业词补位
-    if (holdBack || words.length >= wordSlots) {
-      return;
-    }
-    const graduated: GraduatedWord[] = [];
-    for (const word of state.graduatedWords) {
-      if (word.userId !== ctx.userId || word.graduated !== 1) {
-        continue;
-      }
-      const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
-      if (level < SPOT_RETIRE_LEVEL) {
-        continue;
-      }
-      if (words.includes(word.wordKey) || frozen.has(word.wordKey) || graduatedToday(word)) {
-        continue;
-      }
-      graduated.push(word);
-    }
-    for (const word of shuffled(graduated, ctx.random)) {
-      if (words.length >= wordSlots) {
-        break;
-      }
-      pushUnique(words, word.wordKey, wordSlots);
-    }
-  };
-  const graduatedFirst = state.settings.refillPreference !== 'new';
-  if (graduatedFirst) {
-    fillWithGraduated();
-  }
+  // 7. 轮次只用学习池里的词。已退役的毕业词不再参与补位：卡位不足就短轮，
+  //    不再从池外拉词凑数；池内可抽查词的填充在第 7.6 步。
 
   // 7.5 单词填不满卡位时用音标补位：后面几轮只剩几个词时，音标明明还有当日额度
   // 却因为「每轮 0~1 个」进不来，整轮就只剩几个词反复出现
@@ -856,26 +821,6 @@ export function buildRound(ctx: RoundContext): RoundPlan {
         pool.push(item.wordKey);
       }
     }
-    // 只用已退役的毕业词；抽查循环中的词留给第 7.6 步兜底
-    const pushRetiredToPool = (): void => {
-      for (const word of shuffled(state.graduatedWords, ctx.random)) {
-        if (holdBack) {
-          break;
-        }
-        if (word.userId !== ctx.userId || word.graduated !== 1) {
-          continue;
-        }
-        const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
-        if (level < SPOT_RETIRE_LEVEL) {
-          continue;
-        }
-        if (words.includes(word.wordKey) || frozen.has(word.wordKey) || graduatedToday(word)) {
-          continue;
-        }
-        pool.push(word.wordKey);
-      }
-    };
-    pushRetiredToPool();
     if (pool.length === 0) {
       for (const key of words) {
         pool.push(key);
@@ -905,15 +850,10 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       }
     }
   }
-  // 优先补新词时，已毕业词放到最后才用来补位
-  if (!graduatedFirst) {
-    fillWithGraduated();
-  }
-
   // 9. 卡位之外的额外名额：补考词（≤2）与固定抽查词合计最多 3 个。
   //    每轮至少 1 个抽查词：优先池内抽查，本轮仍没有时从全部毕业词里卡位外保底 1 个；
   //    抽查词达到退役等级或处于重新毕业后的冷却期时才会没有可补的词。
-  //    固定抽查是卡位之外的复习，不占用学习池名额、也不增加当日学习负担，停止引入（holdBack）的当天同样保底。
+  //    固定抽查是卡位之外的复习，不占用学习池名额、也不增加当日学习负担，停止引入的当天同样保底。
   const ordered: string[] = [];
   for (const key of recheckKeys) {
     ordered.push(key);

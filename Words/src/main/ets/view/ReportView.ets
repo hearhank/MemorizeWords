@@ -4,6 +4,7 @@ import { UserProfile, Library } from '../model/Models';
 import { userLibraries, masteredCount } from '../logic/Scheduler';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { WORD_QUIZ_TYPES, effectiveDisabledTypes, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
+import { FIRST_GRADUATE_LEVEL } from '../logic/Graduation';
 import { Palette, SectionTitle } from '../common/Ui';
 import { isChinese, tr } from '../common/I18n';
 
@@ -83,8 +84,10 @@ export struct ReportView {
     return count;
   }
 
-  // 抽查次数分布：0 次 / 1 次 / 2 次 / 3 次及以上
-  private spotBuckets(): number[] {    const user = this.user();
+  // 毕业次数分布：1 次（首次毕业）/ 2 次 / 3 次 / 4 次及以上
+  // graduateCount 首次毕业置 2、每重新毕业 +1，所以毕业次数 = graduateCount - 1
+  private graduationBuckets(): number[] {
+    const user = this.user();
     const result: number[] = [0, 0, 0, 0];
     if (!user) {
       return result;
@@ -93,8 +96,9 @@ export struct ReportView {
       if (word.userId !== user.id || word.graduated !== 1) {
         continue;
       }
-      const at = Math.min(3, word.checkCount);
-      result[at] += 1;
+      const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
+      const times = Math.max(1, level - 1);
+      result[Math.min(3, times - 1)] += 1;
     }
     return result;
   }
@@ -349,10 +353,10 @@ export struct ReportView {
           .borderRadius(16)
 
           Column({ space: 8 }) {
-            SectionTitle({ title: this.t('Spot checks', '抽查次数分布') })
-            ForEach(this.spotBuckets(), (count: number, index: number) => {
+            SectionTitle({ title: this.t('Graduations', '毕业次数分布') })
+            ForEach(this.graduationBuckets(), (count: number, index: number) => {
               Row({ space: 10 }) {
-                Text(index >= 3 ? this.t('3+ times', '3 次及以上') : this.t(`${index} time(s)`, `${index} 次`))
+                Text(index >= 3 ? this.t('4+ times', '4 次及以上') : this.t(`${index + 1} time(s)`, `${index + 1} 次`))
                   .fontSize(12)
                   .fontColor(Palette.sub)
                   .width(92)
@@ -374,7 +378,7 @@ export struct ReportView {
                   .textAlign(TextAlign.End)
               }
               .width('100%')
-            }, (count: number, index: number) => `spot_${index}_${count}`)
+            }, (count: number, index: number) => `grad_${index}_${count}`)
           }
           .width('100%')
           .padding(16)

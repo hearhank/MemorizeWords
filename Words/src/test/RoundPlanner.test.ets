@@ -193,13 +193,13 @@ export default function queueTest() {
       expect(plan.words.includes('g2')).assertFalse();
     });
 
-    // 已退役（等级 5）的毕业词不再抽查，仍可以用来凑卡位
-    it('retired_word_can_fill_slots', 0, () => {
+    // 已退役（等级 5）的毕业词也不再补位：轮次只从学习池取词，卡位不足就短轮
+    it('retired_word_does_not_fill_slots', 0, () => {
       const state = createEmptyState();
       const word = addGraduated(state, 'g5', 1, NOW - 30 * DAY_MS, NOW - 1000);
       word.graduateCount = 5;
       const plan = buildRound(makeCtx(state, 2, ['g5']));
-      expect(plan.words.includes('g5')).assertTrue();
+      expect(plan.words.includes('g5')).assertFalse();
     });
 
     // 卡位填不满时放宽当日练次上限：宁可让已练满的词多练一次，也不让卡位空着
