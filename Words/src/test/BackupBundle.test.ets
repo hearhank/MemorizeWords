@@ -59,7 +59,7 @@ export default function backupBundleTest() {
       const bundle: UserWordsBundle = {
         version: 1, exportedAt: 0, entries: [entry('whale', false)],
         edits: [entry('cat', false)], cleanupDone: ['cat'], ipaReviewed: [], calibrateSkipped: [],
-        frozenWords: [], specQueue: [], specSeed: 's2', audio: []
+        mergedWords: ['dog'], frozenWords: [], specQueue: [], specSeed: 's2', audio: []
       };
       applyUserWords(state, bundle);
       const words: string[] = state.dictionary.map((e: DictEntry) => e.word);
@@ -69,6 +69,8 @@ export default function backupBundleTest() {
       expect(words.includes('zebra')).assertFalse();
       expect(state.dictionaryEdits.length).assertEqual(1);
       expect(state.specSeed).assertEqual('s2');
+      expect(state.mergedWords.length).assertEqual(1);
+      expect(state.mergedWords.includes('dog')).assertTrue();
     });
 
     it('merge_folds_edits_into_system_entries', 0, () => {
@@ -84,6 +86,9 @@ export default function backupBundleTest() {
       expect(cat?.meaningCn).assertEqual('猫科');
       expect(cat?.builtin).assertTrue();
       expect(state.dictionaryEdits.length).assertEqual(0);
+      // 合并过的词打上标记：校准页不再要求比对
+      expect(state.mergedWords.includes('cat')).assertTrue();
+      expect(state.mergedWords.length).assertEqual(1);
       // 用户新增的词保留，且仍是用户词
       const zebra = state.dictionary.find((e: DictEntry) => e.word === 'zebra');
       expect(zebra?.builtin).assertFalse();

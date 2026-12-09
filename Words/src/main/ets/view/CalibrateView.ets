@@ -21,6 +21,8 @@ const LEVEL_ALL: string = 'all';
 const FILTER_PENDING: string = 'pending';
 const FILTER_REVIEWED: string = 'reviewed';
 const FILTER_SKIPPED: string = 'skipped';
+// 从备份合并进系统词库的词：内容已由用户确认，不必再逐条比对
+const FILTER_MERGED: string = 'merged';
 const LIST_PAGE_SIZE: number = 20;
 
 interface CalibRow {
@@ -71,6 +73,8 @@ export struct CalibrateView {
   private reviewedSet: Set<string> = new Set<string>();
   // 已跳过词条的 normWord 集合（= calibrateSkipped）
   private skippedSet: Set<string> = new Set<string>();
+  // 合并进系统词库的词：不进待校准池，单独一栏可查看
+  private mergedSet: Set<string> = new Set<string>();
 
   // 当前词条的本地值：来自 store.state.dictionary（内置 + 已有副本合并视图）
   @State local: CalibRow = CalibrateView.blankRow();
@@ -199,6 +203,11 @@ export struct CalibrateView {
       skippedSet.add(normWord(w));
     }
     this.skippedSet = skippedSet;
+    const mergedSet: Set<string> = new Set<string>();
+    for (const w of this.store.state.mergedWords) {
+      mergedSet.add(normWord(w));
+    }
+    this.mergedSet = mergedSet;
     const packKeys = new Set<string>(this.loadPackWords(this.level));
     const list: DictEntry[] = [];
     let reviewedCount = 0;
@@ -229,8 +238,20 @@ export struct CalibrateView {
         }
       }
       skippedCount = list.length;
+    } else if (this.filter === FILTER_MERGED) {
+      // 不必校准：按合并顺序倒序，只取当前词库内的词
+      const arr = this.store.state.mergedWords;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const k = normWord(arr[i]);
+        if (packKeys.has(k)) {
+          const entry = byWord.get(k);
+          if (entry !== undefined) {
+            list.push(entry);
+          }
+        }
+      }
     } else {
-      // 待校准：词库顺序，排除已校准+已跳过
+      // 待校准：词库顺序，排除已校准、已跳过与已合并
       for (const k of packKeys) {
         const entry = byWord.get(k);
         if (entry === undefined) {
@@ -239,12 +260,13 @@ export struct CalibrateView {
         const nk = normWord(entry.word);
         const isReviewed = reviewedSet.has(nk);
         const isSkipped = skippedSet.has(nk);
+        const isMerged = mergedSet.has(nk);
         if (isReviewed) {
           reviewedCount += 1;
         } else if (isSkipped) {
           skippedCount += 1;
         }
-        if (!isReviewed && !isSkipped) {
+        if (!isReviewed && !isSkipped && !isMerged) {
           list.push(entry);
         }
       }
@@ -409,6 +431,8 @@ export struct CalibrateView {
   private async recalibrate(word: string): Promise<void> {
     if (this.filter === FILTER_REVIEWED) {
       await this.store.unmarkIpaReviewed(word);
+    } else if (this.filter === FILTER_MERGED) {
+      await this.store.unmarkMergedWord(word);
     } else {
       await this.store.unmarkCalibrateSkipped(word);
     }
@@ -433,6 +457,20 @@ export struct CalibrateView {
     }
     return this.pool.filter((e: DictEntry) =>
       normWord(e.word).indexOf(q) >= 0 || e.meaningCn.toLowerCase().indexOf(q) >= 0);
+  }
+
+  // 列表空态：区分「还没导入过」和「搜索没命中」
+  private emptyListHint(): string {
+    if (this.filter === FILTER_MERGED) {
+      return this.t('Words merged into the system dictionary appear here. Import a backup with merging on to fill this list.',
+        '从备份合并进系统词库的词会出现在这里。导入时勾选「合并到系统词库」即可产生。');
+    }
+    if (this.searchText.trim().length > 0) {
+      return this.t('No word matches this search.', '没有匹配的单词。');
+    }
+    return this.filter === FILTER_REVIEWED
+      ? this.t('Nothing calibrated yet.', '还没有校准过的词条。')
+      : this.t('Nothing skipped yet.', '还没有跳过任何词条。');
   }
 
   private listPageTotal(): number {
@@ -737,7 +775,7 @@ export struct CalibrateView {
       .width('100%')
       .padding({ left: 20, right: 20 })
 
-      // 状态过滤：待校准（默认，不含已校准+已跳过+词条规范处理过的）/ 已校准 / 已跳过
+      // 状态过滤：待校准（默认，不含已校准 / 已跳过 / 已合并）/ 不必校准 / 已校准 / 已跳过
       Row({ space: 6 }) {
         Chip({
           label: this.t('Pending', '待校准'),
@@ -745,6 +783,15 @@ export struct CalibrateView {
           onTap: () => {
             if (!this.uiLocked) {
               this.setFilter(FILTER_PENDING);
+            }
+          }
+        })
+        Chip({
+          label: this.t('Not needed', '不必校准'),
+          active: this.filter === FILTER_MERGED,
+          onTap: () => {
+            if (!this.uiLocked) {
+              this.setFilter(FILTER_MERGED);
             }
           }
         })
@@ -940,7 +987,7 @@ export struct CalibrateView {
     .backgroundColor(Palette.bg)
   }
 
-  // 已校准/已跳过列表视图：搜索框 + 每页 20 条，左滑显示「重新校准」
+  // 已校准 / 已跳过 / 不必校准 列表视图：搜索框 + 每页 20 条，左滑显示「重新校准」
   @Builder
   listView() {
     Column() {
@@ -954,6 +1001,15 @@ export struct CalibrateView {
           this.searchText = v;
           this.listPage = 0;
         })
+
+      if (this.pagedList().length === 0) {
+        Text(this.emptyListHint())
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .width('100%')
+          .textAlign(TextAlign.Center)
+          .padding({ top: 40 })
+      }
 
       List() {
         ForEach(this.pagedList(), (entry: DictEntry) => {

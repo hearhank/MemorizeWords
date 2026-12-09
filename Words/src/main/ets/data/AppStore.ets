@@ -1143,6 +1143,11 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.dictionaryStore.unmarkCalibrateSkipped(word);
   }
 
+  // 「不必校准」列表点重新校准：去掉合并标记，词会重新回到待校准池
+  async unmarkMergedWord(word: string): Promise<void> {
+    return this.dictionaryStore.unmarkMergedWord(word);
+  }
+
   // 点「编辑此词条」的排队模式：返回 false 表示该词已在队列里
   async queueSpecEntry(word: string): Promise<boolean> {
     return this.dictionaryStore.queueSpecEntry(word);

@@ -392,6 +392,16 @@ export class DictionaryStore {
     await this.host.persist();
   }
 
+  // 「不必校准」列表点「重新校准」：去掉合并标记，让词重新回到待校准池
+  async unmarkMergedWord(word: string): Promise<void> {
+    const key = normWord(word);
+    if (key.length === 0) {
+      return;
+    }
+    this.host.state.mergedWords = this.host.state.mergedWords.filter((w: string) => normWord(w) !== key);
+    await this.host.persist();
+  }
+
   // 构建期清单并入「词条规范」：只并入一次，用户润色完不会被重新塞回来
   async seedMeaningReview(context: common.Context): Promise<void> {
     if (this.host.state.specSeed === MEANING_SEED_VERSION) {

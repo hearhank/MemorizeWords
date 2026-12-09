@@ -33,6 +33,9 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.calibrateSkipped) {
     state.calibrateSkipped = [];
   }
+  if (!state.mergedWords) {
+    state.mergedWords = [];
+  }
   if (!state.frozenWords) {
     state.frozenWords = [];
   }

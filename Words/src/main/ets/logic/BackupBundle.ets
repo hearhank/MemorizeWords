@@ -46,6 +46,8 @@ export interface UserWordsBundle {
   cleanupDone: string[];
   ipaReviewed: string[];
   calibrateSkipped: string[];
+  // 合并进系统词库的词：导入后这些词不必再校准
+  mergedWords: string[];
   frozenWords: string[];
   specQueue: SpecQueueItem[];
   specSeed: string;
@@ -153,6 +155,7 @@ export function sliceUserWords(state: AppState, now: number, audio: string[]): U
     cleanupDone: state.cleanupDone.slice(),
     ipaReviewed: state.ipaReviewed.slice(),
     calibrateSkipped: state.calibrateSkipped.slice(),
+    mergedWords: state.mergedWords.slice(),
     frozenWords: state.frozenWords.slice(),
     specQueue: state.specQueue.slice(),
     specSeed: state.specSeed,
@@ -206,6 +209,7 @@ export function applyUserWords(state: AppState, bundle: UserWordsBundle): void {
   state.cleanupDone = bundle.cleanupDone.slice();
   state.ipaReviewed = bundle.ipaReviewed.slice();
   state.calibrateSkipped = bundle.calibrateSkipped.slice();
+  state.mergedWords = bundle.mergedWords === undefined ? [] : bundle.mergedWords.slice();
   state.frozenWords = bundle.frozenWords.slice();
   state.specQueue = bundle.specQueue.slice();
   state.specSeed = bundle.specSeed;
@@ -234,10 +238,14 @@ export function applySettings(state: AppState, bundle: SettingsBundle): void {
 }
 
 // 把编辑副本并回系统词条本身，并清空覆盖层：导入后只剩一份自洽词典。
+// 合并过的词写进 mergedWords：内容已是用户确认的，校准页不再要求逐条比对。
 // 用户新增的词留在词典里，仍标记为非内置，避免以后随包词库更新时被当成系统词覆盖。
 export function mergeUserWordsIntoSystem(state: AppState): void {
   if (state.dictionaryEdits.length === 0) {
     return;
+  }
+  if (state.mergedWords === undefined) {
+    state.mergedWords = [];
   }
   const byOrigin = new Map<string, DictEntry>();
   for (const edit of state.dictionaryEdits) {
@@ -247,8 +255,10 @@ export function mergeUserWordsIntoSystem(state: AppState): void {
     }
   }
   const merged: DictEntry[] = [];
+  const touched: string[] = [];
   for (const entry of state.dictionary) {
-    const override = entry.builtin ? byOrigin.get(normWord(entry.word)) : undefined;
+    const key = normWord(entry.word);
+    const override = entry.builtin ? byOrigin.get(key) : undefined;
     if (override === undefined) {
       merged.push(entry);
       continue;
@@ -264,8 +274,14 @@ export function mergeUserWordsIntoSystem(state: AppState): void {
       builtin: true,
       level: entry.level
     });
-    byOrigin.delete(normWord(entry.word));
+    touched.push(key);
+    byOrigin.delete(key);
   }
   state.dictionary = merged;
   state.dictionaryEdits = [];
+  for (const key of touched) {
+    if (key.length > 0 && !state.mergedWords.some((w: string) => normWord(w) === key)) {
+      state.mergedWords.push(key);
+    }
+  }
 }
