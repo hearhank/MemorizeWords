@@ -193,23 +193,17 @@ export default function queueTest() {
       expect(plan.words.includes('g2')).assertFalse();
     });
 
-    // 池内可抽词用尽时，从全库到期抽查词里补满卡位，不再受每轮配额限制
-    it('fills_round_from_all_due_spots_when_pool_exhausted', 0, () => {
+    // 池内可抽词用尽时不再从池外补：本轮只能排出池内那一个词
+    it('pool_exhausted_does_not_pull_outside_spots', 0, () => {
       const state = createEmptyState();
       for (let i = 0; i < 20; i++) {
         addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
       }
-      // 池里只有一个到期词，其余全在池外
       const plan = buildRound(makeCtx(state, 2, ['s0']));
-      expect(plan.words.length >= plan.wordSlots).assertTrue();
-      let spots = 0;
-      for (const key of plan.words) {
-        if (key.startsWith('s')) {
-          spots += 1;
-        }
+      expect(plan.words.includes('s0')).assertTrue();
+      for (let i = 1; i < 20; i++) {
+        expect(plan.words.includes(`s${i}`)).assertFalse();
       }
-      // 整轮都是抽查词（卡位外还可能再追几个）
-      expect(spots).assertEqual(plan.words.length);
     });
 
     // 已退役（等级 5）的毕业词也不再补位：轮次只从学习池取词，卡位不足就短轮
@@ -498,21 +492,23 @@ export default function queueTest() {
       expect(pool.words.includes('old')).assertFalse();
     });
 
-    // 停止引入的当天：卡位之外仍至少补 1 个固定抽查词（复习不占学习池名额）
-    it('hold_back_still_adds_one_fixed_spot_extra', 0, () => {
+    // 停止引入的当天：卡位之外不再从池外追加抽查词
+    it('hold_back_adds_no_extra_spot_from_outside_pool', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'g0', 1, NOW - 8 * DAY_MS);
       addGraduated(state, 'g1', 1, NOW - 8 * DAY_MS);
+      const pool: string[] = [];
       for (let i = 0; i < 12; i++) {
         addItem(state, `o${i}`, '2025-12-01');
+        pool.push(`o${i}`);
       }
-      const ctx = makeCtx(state, 1);
+      const ctx = makeCtx(state, 1, pool);
       ctx.random = () => 0.5;
       ctx.holdBack = true;
       const plan = buildRound(ctx);
-      // 池内已有 1 个抽查词占卡位，卡位之外再补 1 个，本轮比设置多 1 个
-      expect(plan.words.length).assertEqual(plan.wordSlots + 1);
-      expect(plan.words.includes('g0') || plan.words.includes('g1')).assertTrue();
+      // 池外有到期抽查词也不拉进来：轮次严格等于卡位
+      expect(plan.words.length).assertEqual(plan.wordSlots);
+      expect(plan.words.includes('g0') || plan.words.includes('g1')).assertFalse();
     });
 
     // 池内有可抽查词时，即使随机下限给了 0，本轮也至少有 1 个抽查词
@@ -528,20 +524,18 @@ export default function queueTest() {
       expect(plan.words.includes('g')).assertTrue();
     });
 
-    // 池内没有毕业词时，从全部毕业词里卡位外保底 1 个抽查词
-    it('round_without_pool_spot_gets_one_forced_spot', 0, () => {
+    // 池内没有毕业词时也不从池外补：轮次只由池内未毕业词构成
+    it('no_pool_spot_means_no_extra_word', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'g', 1, NOW - 8 * DAY_MS);
+      const pool: string[] = [];
       for (let i = 0; i < 12; i++) {
         addItem(state, `o${i}`, '2025-12-01');
+        pool.push(`o${i}`);
       }
-      // 池子用 12 个未毕业词填满：池内没有毕业词，也不需要毕业词补位
-      const ctx = makeCtx(state, 1,
-        ['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8', 'o9', 'o10', 'o11']);
-      const plan = buildRound(ctx);
-      // g 只能经卡位外固定追加进入：本轮比设置多 1 个
-      expect(plan.words.includes('g')).assertTrue();
-      expect(plan.words.length).assertEqual(plan.wordSlots + 1);
+      const plan = buildRound(makeCtx(state, 1, pool));
+      expect(plan.words.includes('g')).assertFalse();
+      expect(plan.words.length).assertEqual(plan.wordSlots);
     });
 
     // 唯一可抽查的词今天已经抽查过：本轮没有可选的抽查词，允许不抽
@@ -716,7 +710,7 @@ export default function queueTest() {
       expect(secondSpot).assertEqual(2);
     });
 
-    it('few_graduated_words_add_fixed_spot_beyond_slots', 0, () => {
+    it('few_graduated_words_stay_within_slots', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'g0', 1, NOW - 8 * DAY_MS);
       addGraduated(state, 'g1', 1, NOW - 8 * DAY_MS);
@@ -726,10 +720,9 @@ export default function queueTest() {
       const ctx = makeCtx(state, 1);
       ctx.random = () => 0.5;
       const plan = buildRound(ctx);
-      // 可抽查毕业词少于轮数：卡位之外固定追加，本轮会比设置多 1 个
-      expect(plan.words.length > plan.wordSlots).assertTrue();
-      expect(plan.words.includes('g0')).assertTrue();
-      expect(plan.words.includes('g1')).assertTrue();
+      // 池内抽查词占卡位，总额不超设置
+      expect(plan.words.length).assertEqual(plan.wordSlots);
+      expect(plan.words.includes('g0') || plan.words.includes('g1')).assertTrue();
     });
 
     it('graduated_word_retires_at_level_five', 0, () => {

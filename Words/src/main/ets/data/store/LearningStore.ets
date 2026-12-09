@@ -789,9 +789,8 @@ export class LearningStore {
       if (allUnitsGraduated(state, userId)) {
         return { cards: [], reason: REASON_ALL_DONE };
       }
-      // 还有未毕业词却排不出卡：今天这些词都已经净胜，收工
-      const pending = state.itemStates.some((row: ItemState) => row.userId === userId);
-      return { cards: [], reason: pending ? REASON_DAY_DONE : REASON_NO_CARDS };
+      // 池内再排不出任何卡：就是今天的词练完了。轮次额度还有也不再开空轮。
+      return { cards: [], reason: REASON_DAY_DONE };
     }
     // 整轮一次性分配题型：按当日题型练次升序、平手随机，保证一轮内题型分散。
     // 旧实现逐词独立挑，平手时按固定题型顺序取第一个，于是整轮退化成单一题型。

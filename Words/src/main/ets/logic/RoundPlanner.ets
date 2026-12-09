@@ -8,8 +8,7 @@ import {
   checksToday,
   dailySpotQuota,
   sortSpotCandidates,
-  spotCandidates,
-  spotDue
+  spotCandidates
 } from './Graduation';
 
 // 抽卡（轮次组卡）的唯一实现。入口是 buildRoundPlan，内部按固定顺序组卡。
@@ -427,8 +426,6 @@ const WEAK_PER_ROUND: number = 2;
 const NEARING_PER_ROUND: number = 2;
 // 补考（上一轮失败）每轮最多几个
 const RECHECK_PER_ROUND: number = 2;
-// 毕业词少时每轮固定追加的抽查词上限
-const FORCED_SPOT_PER_ROUND: number = 3;
 // 「抽查 + 即将毕业 + 薄弱项」合计最多占卡位的多少（避免进阶词挤掉常规复习）
 const BONUS_SHARE: number = 0.5;
 // 同一轮里同一个词最多出现几次：宁肯本轮短一点，也不要一个词铺满整轮
@@ -563,30 +560,6 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     items.push(item);
     if (graduationScoreOf(item) < 0) {
       weakItems.push(item);
-    }
-  }
-
-  // 可固定追加的抽查词：从全部毕业词里取，池子受容量限制时也能补上。
-  // 到期规则与抽查段一致（首次毕业次日起、二次毕业起间隔 7 天、退役不抽）。
-  const forcedSpots: GraduatedWord[] = [];
-  for (const word of state.graduatedWords) {
-    if (word.userId !== ctx.userId || !spotDue(word, ctx.now)) {
-      continue;
-    }
-    if (frozen.has(word.wordKey)) {
-      continue;
-    }
-    forcedSpots.push(word);
-  }
-  const forcedKeySet: Set<string> = new Set<string>();
-  for (const word of forcedSpots) {
-    forcedKeySet.add(word.wordKey);
-  }
-  // 池子里当前可抽查的词数：少于设置轮数时，每轮在卡位之外固定补抽查词
-  let poolSpotCount = 0;
-  for (const key of ctx.poolWords) {
-    if (forcedKeySet.has(key)) {
-      poolSpotCount += 1;
     }
   }
 
@@ -822,30 +795,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 6.7 池内可抽词也用尽（池子里的抽查词今天都已抽过、进冷却）：
-  //     从全库到期抽查词里补满卡位，不再受每轮抽查配额与当日额度限制。
-  //     仍然遵守 7 天冷却/退役规则，绝不把刚抽过的词拉回来。
-  if (words.length < wordSlots) {
-    const overdue: GraduatedWord[] = [];
-    for (const word of state.graduatedWords) {
-      if (word.userId !== ctx.userId) {
-        continue;
-      }
-      if (frozen.has(word.wordKey) || words.includes(word.wordKey) || graduatedToday(word)) {
-        continue;
-      }
-      if (!spotDue(word, ctx.now)) {
-        continue;
-      }
-      overdue.push(word);
-    }
-    for (const word of sortSpotCandidates(overdue)) {
-      if (words.length >= wordSlots) {
-        break;
-      }
-      pushUnique(words, word.wordKey, wordSlots);
-    }
-  }
+  // 6.7 池内可抽词用尽就到此为止：不再从池外拉毕业词凑卡位，
+  //     宁可本轮短一点、或直接提示「今天练完了」。
 
   // 8. 仍然不足（词库总量少于卡位）时允许同轮重复，但每个词最多两份：
   // 宁可本轮短一点，也不要同一个词铺满整轮（尾局 3 个词铺 12 格就是这么来的）
@@ -891,47 +842,14 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       }
     }
   }
-  // 9. 卡位之外的额外名额：补考词（≤2）与固定抽查词合计最多 3 个。
-  //    每轮至少 1 个抽查词：优先池内抽查，本轮仍没有时从全部毕业词里卡位外保底 1 个；
-  //    抽查词达到退役等级或处于重新毕业后的冷却期时才会没有可补的词。
-  //    固定抽查是卡位之外的复习，不占用学习池名额、也不增加当日学习负担，停止引入的当天同样保底。
+  // 卡位之外只剩补考词：不再从池外追加固定抽查，轮次内容一律来自学习池。
+  // 池内没词就是真的没词了，直接让上层提示「今天练完了」。
   const ordered: string[] = [];
   for (const key of recheckKeys) {
     ordered.push(key);
   }
   for (const key of words) {
     ordered.push(key);
-  }
-  const recheckExtras = recheckKeys.length;
-  // 本轮已经排入的抽查词数（池内抽查；补考词不算抽查）
-  let spotInRound = 0;
-  for (const key of ordered) {
-    if (forcedKeySet.has(key)) {
-      spotInRound += 1;
-    }
-  }
-  const needSpot = spotInRound === 0 && forcedSpots.length > 0;
-  if (forcedSpots.length > 0 && (poolSpotCount < ctx.maxSessionsPerDay || needSpot)) {
-    const checked = checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd);
-    const spotTarget = Math.min(ctx.maxSessionsPerDay, forcedSpots.length);
-    const need = Math.max(0, spotTarget - checked);
-    const roundsLeft = Math.max(1, ctx.maxSessionsPerDay - (ctx.roundIndex - 1));
-    let extra = Math.min(FORCED_SPOT_PER_ROUND - recheckExtras,
-      Math.max(0, Math.ceil(need / roundsLeft)));
-    // 保底：本轮还没有抽查词、且今天还有可抽查的词时，至少补 1 个（卡位外，不突破当日词数上限）
-    if (needSpot && recheckExtras < FORCED_SPOT_PER_ROUND) {
-      extra = Math.max(extra, 1);
-    }
-    for (const word of sortSpotCandidates(forcedSpots)) {
-      if (extra <= 0) {
-        break;
-      }
-      if (ordered.indexOf(word.wordKey) >= 0) {
-        continue;
-      }
-      ordered.push(word.wordKey);
-      extra -= 1;
-    }
   }
   return {
     words: ordered,
