@@ -383,7 +383,6 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     studyMode: base.studyMode,
     ipaAccent: base.ipaAccent,
     showMeaningCn: base.showMeaningCn,
-    realProgress: base.realProgress === true,
     autoSpeakOnCard: base.autoSpeakOnCard !== false,
     reminderEnabled: base.reminderEnabled,
     reminderHour: base.reminderHour,

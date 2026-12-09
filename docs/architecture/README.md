@@ -27,7 +27,7 @@
 | 巩固时机与范围 | `logic/Consolidation.ets`（提示不过期，只保留跨日作废） |
 | 配置项字段与范围 | `model/Models.ets` `Settings` / `UserProfile`，`logic/Scheduler.ets` `dailySettings` |
 | 进度条、四档分布与「将毕业」 | `logic/TodayPool.ets` `wordProgress` / `progressBucketIndex` / `pendingProgressSpread` |
-| 首页真实进度圆环与中心百分比 | `logic/TodayPool.ets` `realProgressOf`（三圈累计 + 120%/60%/40% 加权、封顶 200%） |
+| 首页真实进度圆环与中心百分比 | `logic/TodayPool.ets` `realProgressOf`（三圈累计 + 120%/60%/40% 加权、封顶 200%）；**2026-12-10 起是唯一条径，开关已删** |
 | 音标口音与多读音 | `model/Models.ets` `ipaAccentOf` / `ipaFor` / `ipaReadings`，`view/IpaLine.ets` |
 | 薄弱项判定 | `logic/TodayPool.ets` `isWeak` |
 | 路由与返回键策略 | `logic/NavState.ets` `resolveBack` / `resolveMainBack` |

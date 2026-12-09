@@ -273,6 +273,26 @@ export class UserStore {
     await this.host.persist();
   }
 
+  // 重新生成当天学习池：丢壉当天池里的新词与抽查词，按当前设置重新组池。
+  // 已作答的成绩、未毕业词进度、毕业状态全部保留；下次开轮时自动重建。
+  async rebuildTodayPool(userId: string): Promise<void> {
+    const dayState = getDayState(this.host.state, userId, todayKey());
+    dayState.poolWords = [];
+    dayState.poolPhonemes = [];
+    dayState.poolReady = 0;
+    // 当天新词名额一并回退：否则重建后新词定额已用完，池里不会再有新词
+    dayState.newIntroduced = 0;
+    this.host.markRoundsDirty();
+    if (this.host.session && this.host.session.userId === userId) {
+      this.host.session = null;
+    }
+    if (this.host.quiz && this.host.quiz.userId === userId) {
+      this.host.quiz = null;
+    }
+    this.host.dropSnapshotsOf(userId);
+    await this.host.persist();
+  }
+
   async resetAllData(): Promise<void> {
     this.host.state.users = [];
     this.host.state.libraries = [];

@@ -774,6 +774,12 @@ export class AppStore implements StoreHost, ReminderContext {
     this.refreshReminder();
   }
 
+  // 重新生成当天学习池：丢弃池里的新词与抽查词，保留已作答成绩
+  async rebuildTodayPool(userId: string): Promise<void> {
+    await this.userStore.rebuildTodayPool(userId);
+    this.refreshReminder();
+  }
+
   async resetAllData(): Promise<void> {
     await this.userStore.resetAllData();
     // 导入过的系统词库也一并清掉，回到随包版本

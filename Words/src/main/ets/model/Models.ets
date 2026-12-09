@@ -373,8 +373,6 @@ export interface Settings {
   showMeaningCn: boolean;
   // 卡片上的标签、按钮与提示是否跟随界面语言；关闭时固定英文，不影响释义语言
   cardFollowUiLanguage?: boolean;
-  // 首页状态框用圆环显示「今天的真实进度」：今天练过的词 / 今天排进轮次的词
-  realProgress?: boolean;
   // 学习卡打开时音标与单词（含短语）默认拆成色块；关闭时点击才打散
   studyIpaExpanded?: boolean;
   // 学习池容量 = 每轮词数 × 倍率（3–12）
@@ -608,7 +606,6 @@ export function defaultSettings(): Settings {
     ipaAccent: 'us',
     showMeaningCn: false,
     cardFollowUiLanguage: true,
-    realProgress: false,
     studyIpaExpanded: false,
     poolMultiplier: 10,
     nearingProgress: 80,
@@ -641,7 +638,6 @@ export function copySettings(source: Settings): Settings {
     ipaAccent: source.ipaAccent,
     showMeaningCn: source.showMeaningCn,
     cardFollowUiLanguage: source.cardFollowUiLanguage !== false,
-    realProgress: source.realProgress === true,
     studyIpaExpanded: source.studyIpaExpanded === true,
     poolMultiplier: source.poolMultiplier,
     refillPreference: source.refillPreference,

@@ -266,14 +266,6 @@ export struct TodayView {
     this.realProgress = user ? this.store.realProgress(user.id) : emptyRealProgress();
   }
 
-  private realProgressEnabled(): boolean {
-    const user = this.store.activeUser();
-    if (!user) {
-      return false;
-    }
-    return this.store.settingsFor(user.id).realProgress === true;
-  }
-
   private realProgressPercent(): number {
     return this.realProgress.percent;
   }
@@ -554,7 +546,7 @@ export struct TodayView {
           // 今日状态：带边框，轮次显示在右下角
           Column() {
             Column() {
-              if (this.realProgressEnabled() && this.realProgress.total > 0) {
+              if (this.realProgress.total > 0) {
                 Stack({ alignContent: Alignment.Center }) {
                   // Ring 不支持起始角度：整组旋转 180° 让进度从 6 点方向开始，
                   // 中间百分比放在旋转层外面，否则数字会倒过来

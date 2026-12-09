@@ -117,9 +117,6 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.cardFollowUiLanguage === undefined) {
       state.settings.cardFollowUiLanguage = true;
     }
-    if (state.settings.realProgress === undefined) {
-      state.settings.realProgress = false;
-    }
     if (state.settings.poolMultiplier === undefined) {
       state.settings.poolMultiplier = 10;
     }

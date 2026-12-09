@@ -91,7 +91,6 @@ export struct SettingsView {
   @State cardFollowUiLanguage: boolean = true;
   // 用户基本词库（导入的系统词库）词条数，0 表示用随包词库
   @State installedDictionaryCount: number = 0;
-  @State realProgress: boolean = false;
   @State studyIpaExpanded: boolean = false;
   @State autoSpeak: boolean = true;
   // 点「编辑此词条」直接开搜索弹窗；关着时只把词排进词条规范
@@ -198,7 +197,6 @@ export struct SettingsView {
     this.showMeaningCn = this.store.settings().showMeaningCn;
     this.cardFollowUiLanguage = this.store.settings().cardFollowUiLanguage !== false;
     this.installedDictionaryCount = this.store.installedDictionaryCount();
-    this.realProgress = this.store.settings().realProgress === true;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.editEntrySearch = this.store.settings().editEntrySearch === true;
     this.syncRoundSettings();
@@ -295,13 +293,6 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  // 首页状态框改用圆环显示今天练过的词占比
-  private setRealProgress(enabled: boolean): void {
-    this.realProgress = enabled;
-    const next = this.store.settings();
-    next.realProgress = enabled;
-    this.saveSettings(next);
-  }
 
   // 学习卡打开时音标是否默认拆成独立色块
   private setStudyIpaExpanded(enabled: boolean): void {
@@ -510,6 +501,26 @@ export struct SettingsView {
     });
     this.gateDialog = dialog;
     dialog.open();
+  }
+
+  // 重新生成今天的学习池：丢弃池里的新词与抽查词，已作答的成绩保留
+  private gateRebuildPool(): void {
+    this.runGate(this.store.settings().pinReset,
+      this.t('Rebuild today\'s pool', '重新生成今天的学习池'),
+      this.t('This drops today\'s new words and spot words from the pool and rebuilds it. Your answers are kept.',
+        '这会丢弃今天池里的新词与抽查词并重新组池，已作答的成绩保留。'),
+      () => this.rebuildPool());
+  }
+
+  private async rebuildPool(): Promise<void> {
+    const user = this.store.activeUser();
+    if (user === undefined) {
+      return;
+    }
+    await this.store.rebuildTodayPool(user.id);
+    this.refreshLists();
+    this.onToast(this.t('Today\'s pool rebuilt', '已重新生成今天的学习池'));
+    this.onChange();
   }
 
   private gateDeleteLibrary(libraryId: string): void {
@@ -1104,32 +1115,6 @@ export struct SettingsView {
               Toggle({ type: ToggleType.Switch, isOn: this.cardFollowUiLanguage })
                 .onChange((isOn: boolean) => {
                   this.setCardFollowUiLanguage(isOn);
-                })
-            }
-            .width('100%')
-            .padding(14)
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
-          }
-          .width('100%')
-          .visibility(this.shown('general'))
-
-          Column({ space: 10 }) {
-            Row({ space: 12 }) {
-              Column({ space: 3 }) {
-                Text(this.t('Real progress', '真实进度'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('Replaces the home status text with a ring: items practised today ÷ items to learn today (unfinished words, due checks, new words and phonemes).',
-                  '首页状态框改用圆环显示：今天练过的项目 ÷ 今天要学的项目（未毕业词、待抽查、新词与音标）。'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.realProgress })
-                .onChange((isOn: boolean) => {
-                  this.setRealProgress(isOn);
                 })
             }
             .width('100%')
@@ -1848,6 +1833,12 @@ export struct SettingsView {
               bg: Palette.dangerSoft,
               fg: Palette.danger,
               onTap: () => this.openCleanupDialog()
+            })
+            AppButton({
+              label: this.t('Rebuild today\'s pool', '重新生成今天的学习池'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              onTap: () => this.gateRebuildPool()
             })
           }
           .width('100%')
