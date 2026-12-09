@@ -130,8 +130,12 @@ wordSlots    = wordsPerSession - phonemeQuota
 
 ### 2.4 抽查段
 
-- 候选：`graduated = 1`、`graduateCount < SPOT_RETIRE_LEVEL`（5）、首次毕业立即入选；之后需 `lastCheckAt` 距现在 ≥ `SPOT_INTERVAL_MS`（7 天），无待补考
-- **退役**：`graduateCount` 达到 5 后不再抽查，也不再算「抽查循环中的词」，只作为普通退役词参与补位
+- 候选：`graduated = 1`、`graduateCount < SPOT_RETIRE_LEVEL`（5）；无待补考
+  - 首次毕业（等级 2、`lastCheckAt = 0`）→ **次日**起可抽，当天毕业当天不抽
+  - 二次毕业起（等级 ≥ 3）→ 距上次完成 0 → 100 循环满 `SPOT_INTERVAL_MS`（7 天）
+  - 判定统一走 `spotDue(word, now)`：抽查段、卡位外固定追加、组池三处共用同一口径
+- **退役**：`graduateCount` 达到 5 后不再抽查、不再计分（分数与状态一起冻结），也不再算「抽查循环中的词」
+- 分数口径：抽查词的 `0/100` 是**本轮循环**的进度，满 100 即完成一次重新毕业（等级 +1、进入 7 天冷却），所以记录页上的 0 分往往表示「上一轮刚完成」
 - **作答侧二次校验**：`applySpotResult` 会重算冷却闸门，不满足直接返回。
   补位卡只是占卡位，答错不该挂补考，更不该触发降级清零。
 - 额度：`ceil(当日抽查词数 ÷ 半个轮数)`，至少 1；与「即将毕业」「负分词」合计不超过 `BONUS_SHARE`（卡位一半）

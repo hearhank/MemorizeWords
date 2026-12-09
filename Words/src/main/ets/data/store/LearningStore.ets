@@ -81,7 +81,7 @@ import {
   withShadowDisabled
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
-import { settleAndGraduate } from '../../logic/Graduation';
+import { FIRST_GRADUATE_LEVEL, SPOT_RETIRE_LEVEL, settleAndGraduate } from '../../logic/Graduation';
 import {
   FIRST_PROMPT_DELAY_MS,
   SECOND_PROMPT_DELAY_MS,
@@ -1116,6 +1116,11 @@ export class LearningStore {
     const points = quizPointsOf(state, item.question.type);
     const graduated = graduatedOf(state, userId, key);
     if (graduated !== undefined && graduated.graduated === 1) {
+      // 退役词不再计分：否则分数会卡在某个值，既不会满 100 也不会归零
+      const level = graduated.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : graduated.graduateCount;
+      if (level >= SPOT_RETIRE_LEVEL) {
+        return;
+      }
       graduated.graduationScore =
         nextGraduationScore(graduated.graduationScore, item.question.type, correct, points);
       this.host.markGraduatedWordsDirty();

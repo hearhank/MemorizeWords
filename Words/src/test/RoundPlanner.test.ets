@@ -721,10 +721,10 @@ export default function queueTest() {
       expect(spotCandidates(state, USER, NOW).length).assertEqual(0);
     });
 
-    // 毕业 1 级（降过级）的词也在抽查循环里，首次毕业立即可抽
+    // 毕业 1 级（降过级）的词也在抽查循环里，首次毕业次日起可抽
     it('level_one_word_is_spot_candidate', 0, () => {
       const state = createEmptyState();
-      const word = addGraduated(state, 'g', 1, NOW - 1000);
+      const word = addGraduated(state, 'g', 1, NOW - DAY_MS - 1000);
       word.graduateCount = 1;
       expect(spotCandidates(state, USER, NOW).length).assertEqual(1);
       // 卡位之外也能固定追加：刚毕业就进本轮
@@ -735,12 +735,15 @@ export default function queueTest() {
       expect(plan.words.includes('g')).assertTrue();
     });
 
-    // 新模型不再看毕业时间：各等级都立即可抽，只有重新毕业后的冷却期会拦住
-    it('all_levels_spot_without_graduation_interval', 0, () => {
+    // 首次毕业看「次日起」，二次毕业起看上次完成循环后 7 天
+    it('spot_due_rules_by_level', 0, () => {
       const state = createEmptyState();
-      const word = addGraduated(state, 'g', 1, NOW - 1000);
+      const word = addGraduated(state, 'g', 1, NOW - DAY_MS - 1000);
       word.graduateCount = 4;
       expect(spotCandidates(state, USER, NOW).length).assertEqual(1);
+      // 当天毕业（无论等级）不进抽查
+      word.graduatedAt = NOW - 1000;
+      expect(spotCandidates(state, USER, NOW).length).assertEqual(0);
       // 重新毕业后的冷却期内不抽
       word.lastCheckAt = NOW - 1000;
       expect(spotCandidates(state, USER, NOW).length).assertEqual(0);

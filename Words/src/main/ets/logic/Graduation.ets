@@ -100,23 +100,42 @@ export function syncGraduation(
   return true;
 }
 
-// 抽查候选：未退役（graduateCount < 5），且不在重新毕业后的 7 天冷却期内。
-// 首次毕业（lastCheckAt = 0）立即可抽；之后每完成一次 0 → 100 的循环才重新计时。
+// 毫秒时间戳的本地日期键。与 Scheduler.dayKeyOf 同格式；这里不能 import Scheduler，会成循环依赖
+export function localDayKeyOf(ms: number): string {
+  const d = new Date(ms);
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  return `${d.getFullYear()}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`;
+}
+
+// 抽查到期：
+//   首次毕业（等级 2，还没完成过抽查循环）→ **次日**起可抽，当天毕业当天不抽；
+//   二次毕业起（等级 ≥ 3）→ 距上次完成 0 → 100 循环满 7 天；
+//   等级达到退役线 → 永不抽查。
+export function spotDue(word: GraduatedWord, now: number): boolean {
+  if (word.graduated !== 1) {
+    return false;
+  }
+  const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
+  if (level >= SPOT_RETIRE_LEVEL) {
+    return false;
+  }
+  if (word.lastCheckAt > 0) {
+    return now - word.lastCheckAt >= SPOT_INTERVAL_MS;
+  }
+  return localDayKeyOf(word.graduatedAt) < localDayKeyOf(now);
+}
+
+// 抽查候选：按 spotDue 的到期规则筛出未退役的毕业词
 export function spotCandidates(state: AppState, userId: string, now: number): GraduatedWord[] {
   const result: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
-    if (word.userId !== userId || word.graduated !== 1) {
+    if (word.userId !== userId) {
       continue;
     }
-    // 达到退役等级后不再抽查，分数与状态都不再关心
-    const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
-    if (level >= SPOT_RETIRE_LEVEL) {
-      continue;
+    if (spotDue(word, now)) {
+      result.push(word);
     }
-    if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
-      continue;
-    }
-    result.push(word);
   }
   return result;
 }

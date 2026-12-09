@@ -490,12 +490,13 @@ export default function graduationTest() {
       expect(spotCandidates(state, USER, now).length).assertEqual(0);
     });
 
-    // 首次毕业（lastCheckAt = 0）立即可抽，不受毕业时间限制
-    it('fresh_graduate_is_spot_candidate', 0, () => {
+    // 首次毕业（lastCheckAt = 0）次日起才可抽：当天毕业当天不抽
+    it('fresh_graduate_is_due_next_day', 0, () => {
       const state = createEmptyState();
       const now = 30 * DAY_MS;
       addGraduated(state, 'cat', 1, now);
-      expect(spotCandidates(state, USER, now).length).assertEqual(1);
+      expect(spotCandidates(state, USER, now).length).assertEqual(0);
+      expect(spotCandidates(state, USER, now + DAY_MS).length).assertEqual(1);
     });
 
     it('spot_needs_seven_days_since_last_check', 0, () => {

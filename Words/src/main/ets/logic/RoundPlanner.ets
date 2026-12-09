@@ -5,13 +5,11 @@ import { DAILY_PRACTICE_LIMIT, DAILY_PRACTICE_LIMIT_TAIL, dayRoundsOf, graduatio
 import { phonemeStateOf, ensurePhonemeState } from './PhonemePlan';
 import { frozenKeys } from './SpecMark';
 import {
-  FIRST_GRADUATE_LEVEL,
-  SPOT_INTERVAL_MS,
-  SPOT_RETIRE_LEVEL,
   checksToday,
   dailySpotQuota,
   sortSpotCandidates,
-  spotCandidates
+  spotCandidates,
+  spotDue
 } from './Graduation';
 
 // 抽卡（轮次组卡）的唯一实现。入口是 buildRoundPlan，内部按固定顺序组卡。
@@ -569,17 +567,10 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   }
 
   // 可固定追加的抽查词：从全部毕业词里取，池子受容量限制时也能补上。
-  // 未退役且不在重新毕业后的冷却期内即可抽查。
+  // 到期规则与抽查段一致（首次毕业次日起、二次毕业起间隔 7 天、退役不抽）。
   const forcedSpots: GraduatedWord[] = [];
   for (const word of state.graduatedWords) {
-    if (word.userId !== ctx.userId || word.graduated !== 1) {
-      continue;
-    }
-    const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
-    if (level >= SPOT_RETIRE_LEVEL) {
-      continue;
-    }
-    if (word.lastCheckAt > 0 && ctx.now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+    if (word.userId !== ctx.userId || !spotDue(word, ctx.now)) {
       continue;
     }
     if (frozen.has(word.wordKey)) {
