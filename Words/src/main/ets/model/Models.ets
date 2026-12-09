@@ -548,6 +548,8 @@ export interface QuizSession {
   roundDone: boolean;
   // 快捷复习：临时队列，不计入每日轮次
   noRound: boolean;
+  // 是否计入当日得分；弱项练习这类「轮次外的练习」不计分，但仍保留轮次类界面文案
+  scored?: boolean;
   startedAt: number;
   // 主练习才写内容快照；弱项/快捷复习每次重新出题
   resumable?: boolean;

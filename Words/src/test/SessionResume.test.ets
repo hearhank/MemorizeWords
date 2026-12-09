@@ -138,6 +138,25 @@ export default function sessionResumeTest() {
       expect(parseQuizSnapshot(badChain) === null).assertTrue();
     });
 
+    it('quiz_snapshot_keeps_scored_flag', 0, () => {
+      // 弱项练习这类轮次外练习：恢复后仍必须保持不计分
+      const content: QuizContent = {
+        userId: 'c1',
+        noRound: false,
+        items: [{ kind: ItemKind.WORD, key: 'cat' }],
+        roundIndex: 4,
+        scored: false
+      };
+      const parsed = parseQuizSnapshot(quizSnapshotText(content, 100));
+      expect(parsed === null).assertFalse();
+      if (parsed) {
+        expect(parsed.content.scored).assertFalse();
+      }
+      const bad = '{"savedAt":1,"content":{"userId":"c1","noRound":false,"scored":"yes",' +
+        '"items":[{"kind":"word","key":"cat"}]}}';
+      expect(parseQuizSnapshot(bad) === null).assertTrue();
+    });
+
     it('restored_session_starts_from_zero', 0, () => {
       const session = sessionFromContent(studyContent(), 1234);
       expect(session.userId).assertEqual('c1');

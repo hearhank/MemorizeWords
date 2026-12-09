@@ -258,6 +258,15 @@ export struct StudyView {
   }
 
   // 单词卡读单词；音标卡播音标录音。force 用于用户主动点喇叭
+  // 当前卡片会放音频文件还是交给 TTS：与 speakCard 的分流一致
+  private cardFromFile(): boolean {
+    if (this.isWordCard) {
+      const context = this.getUIContext().getHostContext() as common.Context;
+      return AudioFacade.wordPlaysFromFile(context, this.cardWord, this.store.settings().ipaAccent);
+    }
+    return AudioFacade.phonemePlaysFromFile(this.cardKey);
+  }
+
   private speakCard(force: boolean = false): void {
     if (this.empty || this.finished) {
       return;
@@ -547,6 +556,7 @@ export struct StudyView {
                 Blank()
                 SpeakerButton({
                   canPlay: this.canListen(),
+                  fromFile: this.cardFromFile(),
                   onTap: () => this.speakCard(true)
                 })
               }

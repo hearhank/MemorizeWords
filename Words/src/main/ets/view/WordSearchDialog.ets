@@ -72,6 +72,12 @@ export struct WordSearchDialog {
     return tr(this.store, en, zh);
   }
 
+  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
+  private wordFromFile(word: string): boolean {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+  }
+
   private reset(): void {
     this.cancelTimer();
     this.token += 1;
@@ -439,6 +445,7 @@ export struct WordSearchDialog {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
+        fromFile: this.wordFromFile(hit.word),
         onTap: () => this.speak(hit.word)
       })
       // 只有已在词库里的词才能编辑；在线未入库的结果走右侧的「+」

@@ -5,6 +5,7 @@ import { VoicePlayer } from './VoicePlayer';
 import { WordAudioPlayer } from './WordAudioPlayer';
 import { downloadLocalAudio, hasLocalAudio, localAudioPath, removeLocalAudio, youdaoAudioUrl } from './WordAudioCache';
 import { wordAudioFile } from '../data/WordAudioFiles';
+import { phonemeAudioFile } from '../data/PhonemeData';
 import { TtsVoice } from '../logic/VoiceOrder';
 
 // 视图层唯一的发声入口：视图不再直接 import TtsService / PhonemeAudio。
@@ -102,6 +103,24 @@ export class AudioFacade {
 
   static playPhoneme(context: common.Context, symbol: string): void {
     PhonemeAudio.get().play(context, symbol);
+  }
+
+  // 这次发声是不是放音频文件（本机录音或随包录音）；false 表示会交给 TTS。
+  // 与 playWord 的优先级保持同一口径，否则按钮描边会和实际音源对不上。
+  static wordPlaysFromFile(context: common.Context, word: string, accent: string): boolean {
+    const trimmed = word.trim();
+    if (trimmed.length === 0) {
+      return false;
+    }
+    if (hasLocalAudio(context, trimmed)) {
+      return true;
+    }
+    return wordAudioFile(context, trimmed, accent).length > 0;
+  }
+
+  // 音标录音是随包 aac，没有文件时由调用方退回 TTS
+  static phonemePlaysFromFile(symbol: string): boolean {
+    return phonemeAudioFile(symbol).length > 0;
   }
 
   // 随包词音（rawfile 路径由 data/WordAudioFiles 给）：与音标录音共用一套播放时序

@@ -522,6 +522,7 @@ export struct SoundPracticeView {
           Column() {
             SpeakerButton({
               canPlay: this.canListenExample(),
+              fromFile: AudioFacade.phonemePlaysFromFile(this.currentSymbol()),
               onTap: () => this.speakExample()
             })
           }
@@ -565,6 +566,7 @@ export struct SoundPracticeView {
             }
             SpeakerButton({
               canPlay: this.canListen(),
+              fromFile: AudioFacade.phonemePlaysFromFile(this.currentSymbol()),
               onTap: () => this.speakQuestion()
             })
           }

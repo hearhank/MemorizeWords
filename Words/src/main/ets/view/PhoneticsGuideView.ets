@@ -26,6 +26,12 @@ export struct PhoneticsGuideView {
     return tr(this.store, en, zh);
   }
 
+  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
+  private wordFromFile(word: string): boolean {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+  }
+
   private lang(en: string, zh: string): string {
     return isChinese(this.store) ? zh : en;
   }
@@ -124,6 +130,7 @@ export struct PhoneticsGuideView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 30,
+        fromFile: this.wordFromFile(word),
         onTap: () => this.speakWord(word)
       })
     }

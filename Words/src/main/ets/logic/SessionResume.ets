@@ -38,6 +38,8 @@ export interface QuizContent {
   roundKind?: string;
   // 所属巩固链的日期，跨零点恢复后仍能回到同一条链
   chainDay?: string;
+  // 是否计入当日得分；缺省视为计分，仅轮次外练习（弱项）显式置 false
+  scored?: boolean;
 }
 
 export interface QuizSnapshot {
@@ -205,6 +207,9 @@ export function parseQuizSnapshot(text: string): QuizSnapshot | null {
     }
     if (raw.content.chainDay !== undefined &&
       (typeof raw.content.chainDay !== 'string' || raw.content.chainDay.length === 0)) {
+      return null;
+    }
+    if (raw.content.scored !== undefined && typeof raw.content.scored !== 'boolean') {
       return null;
     }
     for (const item of raw.content.items) {

@@ -636,6 +636,26 @@ export struct PracticeView {
   }
 
   // 单词题读单词；音标题播音标录音
+  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
+  private wordFromFile(word: string): boolean {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+  }
+
+  // 题干音源与 speakPrompt 的分流保持一致，否则描边会和实际音源对不上
+  private promptFromFile(): boolean {
+    if (this.qKind === 'phoneme') {
+      return AudioFacade.phonemePlaysFromFile(this.qKey);
+    }
+    if (this.qType === 'sound') {
+      return AudioFacade.phonemePlaysFromFile(this.qPhoneme);
+    }
+    if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
+      return this.wordFromFile(this.qPrompt);
+    }
+    return false;
+  }
+
   private speakPrompt(): void {
     if (this.qDone || this.reviewing) {
       return;
@@ -1098,6 +1118,7 @@ export struct PracticeView {
                 .borderRadius(16)
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qKey) && !this.audioBusy,
+                  fromFile: AudioFacade.phonemePlaysFromFile(this.qKey),
                   onTap: () => this.speakPrompt()
                 })
               }
@@ -1156,6 +1177,7 @@ export struct PracticeView {
                   .onClick(() => this.tapSpeak())
                   SpeakerButton({
                     canPlay: !this.audioBusy,
+                    fromFile: this.promptFromFile(),
                     onTap: () => this.tapSpeak()
                   })
                 }
@@ -1195,6 +1217,7 @@ export struct PracticeView {
                   })
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qPhoneme) && !this.audioBusy,
+                  fromFile: AudioFacade.phonemePlaysFromFile(this.qPhoneme),
                   onTap: () => this.playPromptPhoneme()
                 })
               }
@@ -1636,6 +1659,9 @@ export struct PracticeView {
               Blank()
               SpeakerButton({
                 canPlay: this.canListenReview(),
+                fromFile: this.reviewIsSound
+                  ? AudioFacade.phonemePlaysFromFile(this.reviewKey)
+                  : this.wordFromFile(this.reviewWord),
                 onTap: () => this.speakReview()
               })
             }

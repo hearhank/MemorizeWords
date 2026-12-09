@@ -25,6 +25,12 @@ export struct UnitDetailView {
     return tr(this.store, en, zh);
   }
 
+  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
+  private wordFromFile(word: string): boolean {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+  }
+
   private user(): UserProfile | undefined {
     return this.store.activeUser();
   }
@@ -162,6 +168,7 @@ export struct UnitDetailView {
                   SpeakerButton({
                     canPlay: !this.audioBusy,
                     diameter: 28,
+                    fromFile: this.wordFromFile(spelling),
                     onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
                       spelling, this.store.settings().ipaAccent)
                   })

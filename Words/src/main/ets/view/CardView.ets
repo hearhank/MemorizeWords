@@ -157,6 +157,12 @@ export struct CardView {
     return cardTr(this.store, en, zh);
   }
 
+  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
+  private wordFromFile(word: string): boolean {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+  }
+
   // 发音技巧：口腔舌位 + 易错，与练习浮层同一份数据
   private tipText(): string {
     return phonemeTip(this.cardKey, isChinese(this.store));
@@ -670,6 +676,7 @@ export struct CardView {
         Blank()
         SpeakerButton({
           canPlay: !this.audioBusy,
+          fromFile: this.wordFromFile(this.wordTitle()),
           onTap: () => this.listenWord()
         })
       }
@@ -960,6 +967,7 @@ export struct CardView {
         Column({ space: 8 }) {
           SpeakerButton({
             canPlay: this.soundPlayable() && !this.audioBusy,
+            fromFile: AudioFacade.phonemePlaysFromFile(this.cardKey),
             onTap: () => this.listenSound()
           })
           Row() {
@@ -1110,6 +1118,7 @@ export struct CardView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
+        fromFile: this.wordFromFile(example.word),
         onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
           example.word, this.store.settings().ipaAccent, true)
       })

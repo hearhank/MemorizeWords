@@ -387,6 +387,15 @@ export struct RecordsView {
       this.store.settings().ipaAccent);
   }
 
+  // 这行会放音频文件还是交给 TTS：与 speak 的分流一致，用于给播放按钮描边
+  private fromFile(item: CardTarget): boolean {
+    if (item.kind === ItemKind.PHONEME) {
+      return AudioFacade.phonemePlaysFromFile(item.key);
+    }
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordPlaysFromFile(context, item.key, this.store.settings().ipaAccent);
+  }
+
   private clockText(ms: number): string {
     if (ms <= 0) {
       return '';
@@ -871,6 +880,7 @@ export struct RecordsView {
       SpeakerButton({
         canPlay: this.canSpeak({ kind: entry.kind, key: entry.key }),
         diameter: 30,
+        fromFile: this.fromFile({ kind: entry.kind, key: entry.key }),
         onTap: () => this.speak({ kind: entry.kind, key: entry.key })
       })
     }
@@ -969,6 +979,7 @@ export struct RecordsView {
       SpeakerButton({
         canPlay: this.canSpeak(item),
         diameter: 30,
+        fromFile: this.fromFile(item),
         onTap: () => this.speak(item)
       })
     }

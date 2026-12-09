@@ -417,6 +417,7 @@ export class LearningStore {
     const content: QuizContent = {
       userId: quiz.userId,
       noRound: quiz.noRound,
+      scored: quiz.scored !== false,
       items: items,
       roundIndex: quiz.roundIndex,
       roundKind: quiz.roundKind
@@ -557,7 +558,7 @@ export class LearningStore {
       ? content.roundKind
       : 'normal';
     this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(questions), content.noRound, index, kind,
-      content.chainDay === undefined ? '' : content.chainDay);
+      content.chainDay === undefined ? '' : content.chainDay, content.scored !== false);
     this.host.quiz.resumable = true;
     // 恢复题目时同样要保行：同一天从快照接着练是常态，缺行就是整轮「Today ×0」
     const words: string[] = [];
@@ -1019,7 +1020,9 @@ export class LearningStore {
       return built.reason;
     }
     // 弱项练习每次重新出题，不写内容快照；顺序本身无意义，同样把相邻跟读拆开
-    this.host.quiz = this.newQuizSession(userId, spaceShadowQuestions(built.questions));
+    // 弱项练习属于轮次外的练习：不计入当日得分
+    this.host.quiz = this.newQuizSession(userId, spaceShadowQuestions(built.questions), false, 1, 'normal',
+      '', false);
     return REASON_NONE;
   }
 
@@ -1049,7 +1052,8 @@ export class LearningStore {
   }
 
   private newQuizSession(userId: string, questions: QuizQuestion[], noRound: boolean = false,
-    roundIndex: number = 1, roundKind: string = 'normal', chainDay: string = ''): QuizSession {
+    roundIndex: number = 1, roundKind: string = 'normal', chainDay: string = '',
+    scored: boolean = true): QuizSession {
     const items: QuizItem[] = [];
     for (const question of questions) {
       items.push({ question: question, attempts: 0, firstTry: -1, resolved: false });
@@ -1064,6 +1068,7 @@ export class LearningStore {
       reviewing: null,
       roundDone: false,
       noRound: noRound,
+      scored: scored,
       startedAt: Date.now(),
       roundIndex: roundIndex,
       roundKind: roundKind,
@@ -1240,7 +1245,7 @@ export class LearningStore {
       this.applyAnswerScore(quiz.userId, item, correct);
       this.applyStatCount(quiz.userId, item, correct, item.attempts === 1);
       this.countPractice(quiz.userId, item);
-      if (!quiz.noRound) {
+      if (!quiz.noRound && quiz.scored !== false) {
         this.tallyDayScore(quiz.userId, item, correct, now);
       }
     }
@@ -1874,7 +1879,7 @@ export class LearningStore {
         }
         this.host.markPhonemeStatesDirty();
         this.countPractice(quiz.userId, item);
-        if (!quiz.noRound) {
+        if (!quiz.noRound && quiz.scored !== false) {
           const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
           tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt), 'phoneme', key,
             item.question.type, correct, roundIndex);
@@ -1897,7 +1902,7 @@ export class LearningStore {
         }
         this.applyStatCount(quiz.userId, item, correct, true);
         this.countPractice(quiz.userId, item);
-        if (!quiz.noRound) {
+        if (!quiz.noRound && quiz.scored !== false) {
           const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
           tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt), 'word', key,
             item.question.type, correct, roundIndex);

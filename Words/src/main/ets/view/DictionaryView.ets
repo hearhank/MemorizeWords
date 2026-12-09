@@ -58,6 +58,12 @@ export struct DictionaryView {
     return tr(this.store, en, zh);
   }
 
+  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
+  private wordFromFile(word: string): boolean {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+  }
+
   // 查询词与筛选跨页面存活：点进单词信息会重建本视图，用 AppStorage 保住搜索上下文
   @StorageLink('dictQuery') query: string = '';
   @State mode: string = 'list';
@@ -1175,6 +1181,7 @@ export struct DictionaryView {
                 SpeakerButton({
                   canPlay: !this.audioBusy,
                   diameter: 28,
+                  fromFile: this.wordFromFile(entry.word),
                   onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
                     entry.word, this.store.settings().ipaAccent)
                 })

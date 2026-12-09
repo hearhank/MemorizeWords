@@ -25,6 +25,8 @@ export class Palette {  static bg: string = '#F6F7FB';
   // 深浅色共用这一套，applyTheme 里不再重复赋值。
   static spreadTrack: string[] = ['#A21A7A', '#8A1A9A', '#6A2AC2', '#1A4AC2'];
   static spreadFill: string = '#00E676';
+  // 录音播放按钮的描边：靗绿，与主色蓝、警告橙都能拉开距离
+  static recording: string = '#00A870';
   static onPrimary: string = '#FFFFFF';
   static dark: boolean = false;
 }
@@ -51,6 +53,7 @@ export function applyTheme(dark: boolean): void {
     Palette.chartTrack = '#38455F';
     Palette.chartBar = '#5B7DD0';
     Palette.spreadFill = '#00E676';
+    Palette.recording = '#2FD39A';
     Palette.onPrimary = '#0F1420';
   } else {
     Palette.bg = '#F6F7FB';
@@ -71,6 +74,7 @@ export function applyTheme(dark: boolean): void {
     Palette.chartTrack = '#DCE3F1';
     Palette.chartBar = '#9DB8FF';
     Palette.spreadFill = '#00E676';
+    Palette.recording = '#00A870';
     Palette.onPrimary = '#FFFFFF';
   }
 }
@@ -106,6 +110,8 @@ export struct AppButton {
 export struct SpeakerButton {
   @Prop canPlay: boolean = true;
   @Prop diameter: number = 46;
+  // 这次发声来自音频文件（真人录音 / 随包录音）而不是 TTS：描一圈边让用户能分辨
+  @Prop fromFile: boolean = false;
   onTap: () => void = () => {};
 
   build() {
@@ -120,6 +126,10 @@ export struct SpeakerButton {
     .justifyContent(FlexAlign.Center)
     .backgroundColor(this.canPlay ? Palette.primarySoft : Palette.chipBg)
     .borderRadius(this.diameter / 2)
+    .border({
+      width: this.fromFile ? 2 : 0,
+      color: Palette.recording
+    })
     .opacity(this.canPlay ? 1 : 0.6)
     .onClick(() => {
       if (this.canPlay) {
