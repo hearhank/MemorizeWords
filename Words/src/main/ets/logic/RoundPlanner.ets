@@ -321,18 +321,17 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
     ? newWordCandidates(state, userId) : newCandidatesOverride;
   const dueSpots = sortSpotCandidates(spotCandidates(state, userId, now));
 
-  // 按预算加新词 / 加抽查词：都受剩余空位限制，哪怕只剩 1 个也加；返回实际加入数。
-  // 两类各有当日上限：新词按「每天新词定额」，抽查按「当天抽查额度」。
-  // 没有上限时，余下空位会被抽查词灌满（实测池子 117 个词里 116 个是抽查词），
-  // 轮次自然被抽查词占满，新词定额也被绕过。
-  const newLimit = Math.max(0, Math.floor(cfg.newWordsPerDay));
-  const spotLimit = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay);
+  // 按预算加新词 / 加抽查词；两类各有保底与总量上限，候选不足就留空，不互相挪用。
+  // 新词保底 = 每天新词数，抽查保底 = 当天抽查额度；
+  // 剩余空位按「新词 : 抽查」比例分配（优先方七成），但新词总量不超过剩余空位的 50%。
+  const newFloor = Math.max(0, Math.floor(cfg.newWordsPerDay));
+  const spotFloor = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay);
   let newPicked = 0;
   let spotPicked = 0;
-  const addNewWords = (budget: number): number => {
+  const addNewWords = (budget: number, totalCap: number): number => {
     let used = 0;
     for (const key of newCandidates) {
-      if (used >= budget || picked.length >= target || newPicked >= newLimit) {
+      if (used >= budget || picked.length >= target || newPicked >= totalCap) {
         break;
       }
       if (!isFresh(key)) {
@@ -345,10 +344,10 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
     }
     return used;
   };
-  const addSpotWords = (budget: number): number => {
+  const addSpotWords = (budget: number, totalCap: number): number => {
     let used = 0;
     for (const word of dueSpots) {
-      if (used >= budget || picked.length >= target || spotPicked >= spotLimit) {
+      if (used >= budget || picked.length >= target || spotPicked >= totalCap) {
         break;
       }
       if (add(word.wordKey)) {
@@ -382,33 +381,24 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
     add(item.wordKey);
   }
 
-  // 2. 还有空位才引入：新词（≤每天新词）→ 抽查（每轮 1 个，目标 = 轮数）
+  // 2. 保底：先补当天新词，再补当天抽查词；未毕业词已经占满容量时两者都不加
   if (picked.length < target) {
-    addNewWords(Math.max(0, Math.floor(cfg.newWordsPerDay)));
+    addNewWords(newFloor, newFloor);
   }
   if (picked.length < target) {
-    addSpotWords(Math.max(0, Math.floor(cfg.maxSessionsPerDay)));
+    addSpotWords(spotFloor, spotFloor);
   }
-  // 3. 剩余空位按「新词 : 抽查」比例补位（优先方占七成），一侧不足另一侧补，都不够就不排满
+  // 3. 剩余空位按「新词 : 抽查」比例分配（优先方七成），
+  //    但新词总量不超剩余空位的 50%，避免「新词优先」时一天灌进几十个新词。
+  //    某一侧候选不足就留空，不再用另一侧填补。
   const remaining = target - picked.length;
   if (remaining > 0) {
     const preferNew = state.settings.refillPreference === 'new';
     const newShare = preferNew ? 0.7 : 0.3;
-    const newSlot = Math.floor(remaining * newShare);
-    const spotSlot = remaining - newSlot;
-    addNewWords(newSlot);
-    addSpotWords(spotSlot);
-    // 一侧候选不足时，先用优先方、再由另一侧把剩余卡位补满
-    if (picked.length < target) {
-      const left = target - picked.length;
-      if (preferNew) {
-        addNewWords(left);
-        addSpotWords(left);
-      } else {
-        addSpotWords(left);
-        addNewWords(left);
-      }
-    }
+    const newBudget = Math.min(Math.floor(remaining * newShare), Math.floor(remaining * 0.5));
+    const spotBudget = remaining - newBudget;
+    addNewWords(newBudget, newFloor + newBudget);
+    addSpotWords(spotBudget, spotFloor + spotBudget);
   }
 
   // 池子严格不超过设置容量：抽查词不够覆盖轮数时，由每轮卡位外固定追加，

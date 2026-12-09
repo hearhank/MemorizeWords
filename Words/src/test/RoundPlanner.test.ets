@@ -381,21 +381,23 @@ export default function queueTest() {
       expect(dailySpotQuota(12, 0)).assertEqual(2);
     });
 
-    // 池子：新词只引入当天定额，剩余空位不再用新词灌满（120 是上限不是目标）
-    it('daily_pool_respects_new_word_quota', 0, () => {
+    // 池子按容量填满：新词保底 6，剩余空位按 3:7 分给新词，新词拿 30%
+    it('daily_pool_fills_to_capacity_by_ratio', 0, () => {
       const state = createEmptyState();
       const candidates: string[] = [];
       for (let i = 0; i < 200; i++) {
         candidates.push(`n${i}`);
       }
       const pool = ensureDailyPool(state, USER, DAY, NOW, [], candidates);
-      expect(pool.words.length).assertEqual(6);
+      // 容量 120：6 保底 + ceil(114 × 0.3) = 34 → 40
+      expect(pool.words.length).assertEqual(40);
       expect(pool.words[0]).assertEqual('n0');
-      expect(pool.words.includes('n6')).assertFalse();
+      expect(pool.words.includes('n39')).assertTrue();
+      expect(pool.words.includes('n40')).assertFalse();
     });
 
-    // 抽查词同样受当日额度约束：池子不再被抽查词灌满
-    it('daily_pool_respects_spot_quota', 0, () => {
+    // 抽查同样有保底，剩余空位按比例分：抽查优先时新词仍不超剩余空位的 50%
+    it('daily_pool_splits_remaining_by_preference', 0, () => {
       const spotKeys: string[] = [];
       const candidates: string[] = [];
       for (let i = 0; i < 100; i++) {
@@ -418,9 +420,9 @@ export default function queueTest() {
           spotFirstNews += 1;
         }
       }
-      // 默认每天新词 6；抽查额度 = min(2 × 10, ceil(12 × 10 ÷ 5)) = 20
-      expect(spotFirstNews).assertEqual(6);
-      expect(spotFirstSpots).assertEqual(20);
+      // 新词 6 + 28 = 34；抽查 20 + 66 = 86；合计 120
+      expect(spotFirstNews).assertEqual(34);
+      expect(spotFirstSpots).assertEqual(86);
 
       const newFirstState = createEmptyState();
       newFirstState.settings.refillPreference = 'new';
@@ -438,9 +440,9 @@ export default function queueTest() {
           newFirstNews += 1;
         }
       }
-      // 换补位偏好同样不突破上限
-      expect(newFirstNews).assertEqual(6);
-      expect(newFirstSpots).assertEqual(20);
+      // 新词优先时仍不超剩余空位的 50%：新词 6 + 47 = 53，抽查 20 + 47 = 67
+      expect(newFirstNews).assertEqual(53);
+      expect(newFirstSpots).assertEqual(67);
     });
 
     // 池子当天只建一次：再调用不会变

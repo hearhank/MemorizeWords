@@ -127,9 +127,9 @@ export default function schedulerFlowTest() {
       const seed = ensureGraduated(state, USER, 'seed');
       seed.graduated = 1;
       seed.graduatedAt = dayStartOf(now) - 1;
-      // 第一轮（复习入口没有候选）也会建池，新词只到当天定额（2 个）
+      // 第一轮（复习入口没有候选）也会建池：新词保底 2，剩余空位还能把第 3 个词带进来
       const review = buildRoundPlan(state, USER, now, 1, []);
-      expect(review.newWords.length).assertEqual(2);
+      expect(review.newWords.length).assertEqual(3);
       // 引入后池子不变，后续轮次不再引新词
       for (const key of review.newWords) {
         materializeWord(state, USER, key, day);
@@ -376,17 +376,18 @@ export default function schedulerFlowTest() {
       seed.graduated = 1;
       seed.graduatedAt = dayStartOf(now) - 1;
       const pool = ensureDailyPool(state, USER, dayKeyOf(now), now, []);
-      // 新词定额 30：u1 的 20 个装完后继续从 u2 取 10 个
+      // 新词保底 30，剩余空位再按比例取 26 → 共 56，跨到 u2/u3
       let news = 0;
       for (const key of pool.words) {
-        if (key.startsWith('a') || key.startsWith('b')) {
+        if (key.startsWith('a') || key.startsWith('b') || key.startsWith('c')) {
           news += 1;
         }
       }
-      expect(news).assertEqual(30);
+      expect(news).assertEqual(56);
       expect(pool.words.includes('a19')).assertTrue();
       expect(pool.words.includes('b0')).assertTrue();
-      expect(pool.words.includes('b10')).assertFalse();
+      expect(pool.words.includes('b35')).assertTrue();
+      expect(pool.words.includes('b36')).assertFalse();
     });
 
     it('next_round_index_follows_study_rounds', 0, () => {

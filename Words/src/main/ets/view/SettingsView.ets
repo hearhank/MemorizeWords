@@ -1456,8 +1456,13 @@ export struct SettingsView {
             this.stepper(this.t('Daily pool size', '每日学习池容量'), 'poolMultiplier')
             this.stepper(this.t('Words per round', '每轮词数'), 'words')
             this.stepper(this.t('Rounds per day', '每天轮数'), 'rounds')
-            this.stepper(this.t('New words per day', '每天新词'), 'newWords')
+            this.stepper(this.t('New words per day (minimum)', '每天新词（保底）'), 'newWords')
             this.stepper(this.t('Phonemes per day', '每天音标'), 'phonemes')
+            Text(this.t('New words are a floor: once the other pools are settled, free slots are split with spot checks by the refill preference above, so a day can bring in more.',
+              '「每天新词」是保底数：池子剩余空位会按下面的补位偏好分给新词与抽查词，所以当天实际引入可能更多。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
             Text(this.t('Changing \u201cphonemes per day\u201d re-picks today\u2019s sounds right away; sounds you already studied stay.',
               '调整「每天音标」后，今天要学的音标会立即重新选择，已经学过的保留。'))
               .fontSize(11)
