@@ -23,6 +23,7 @@ import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { GateDialog } from './GateDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { BackupDialog, BACKUP_MODE_EXPORT, BACKUP_MODE_IMPORT } from './BackupDialog';
 import { CleanupDialog } from './CleanupDialog';
 import { PasteImportDialog } from './PasteImportDialog';
@@ -88,6 +89,8 @@ export struct SettingsView {
   @State ttsPersonValue: number = 0;
   @State showMeaningCn: boolean = false;
   @State cardFollowUiLanguage: boolean = true;
+  // 用户基本词库（导入的系统词库）词条数，0 表示用随包词库
+  @State installedDictionaryCount: number = 0;
   @State realProgress: boolean = false;
   @State studyIpaExpanded: boolean = false;
   @State autoSpeak: boolean = true;
@@ -152,6 +155,7 @@ export struct SettingsView {
   private exportDialog: CustomDialogController | null = null;
   private importDialog: CustomDialogController | null = null;
   private cleanupDialog: CustomDialogController | null = null;
+  private installedDialog: CustomDialogController | null = null;
 
   aboutToAppear(): void {
     this.section = this.initialSection;
@@ -193,6 +197,7 @@ export struct SettingsView {
     this.studyMode = this.store.settings().studyMode;
     this.showMeaningCn = this.store.settings().showMeaningCn;
     this.cardFollowUiLanguage = this.store.settings().cardFollowUiLanguage !== false;
+    this.installedDictionaryCount = this.store.installedDictionaryCount();
     this.realProgress = this.store.settings().realProgress === true;
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.editEntrySearch = this.store.settings().editEntrySearch === true;
@@ -1927,6 +1932,7 @@ export struct SettingsView {
             this.actionRow(this.t('Calibrate', '校准'),
               this.t('Compare every entry with the online dictionary, level by level',
                 '按级别逐条与在线词典比对'), 'calibrate')
+            this.installedDictionaryRow()
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -2215,6 +2221,72 @@ export struct SettingsView {
       }
       this.onOpenDictionarySpec();
     })
+  }
+
+  // 用户基本词库：导入的系统词库存在时覆盖随包词库，可以在这里查看条数与删除
+  @Builder
+  installedDictionaryRow() {
+    Row({ space: 10 }) {
+      Column({ space: 3 }) {
+        Text(this.t('Imported dictionary', '用户基本词库'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+        Text(this.installedDictionaryCount > 0
+          ? this.t(`${this.installedDictionaryCount} entries · overrides the bundled dictionary`,
+            `${this.installedDictionaryCount} 条 · 覆盖随包词库`)
+          : this.t('Not imported. The bundled dictionary is in use.', '未导入，正在使用随包词库'))
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(2)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      if (this.installedDictionaryCount > 0) {
+        Text(this.t('Remove', '删除'))
+          .fontSize(13)
+          .fontColor(Palette.danger)
+          .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+          .backgroundColor(Palette.dangerSoft)
+          .borderRadius(8)
+          .onClick(() => this.confirmRemoveInstalledDictionary())
+      }
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+  }
+
+  private confirmRemoveInstalledDictionary(): void {
+    const dialog = new CustomDialogController({
+      builder: ConfirmDialog({
+        title: this.t('Remove imported dictionary', '删除用户基本词库'),
+        body: this.t('After removing, the bundled dictionary is used again. Words you edited stay as editable copies.',
+          '删除后回到随包词库。你编辑过的词条仍以编辑副本保留，不会丢。'),
+        confirmLabel: this.t('Remove', '删除'),
+        cancelLabel: this.t('Cancel', '取消'),
+        onConfirm: () => {
+          this.installedDialog?.close();
+          this.removeInstalledDictionary();
+        },
+        onClosed: (): void => {
+          this.installedDialog?.close();
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.installedDialog = dialog;
+    dialog.open();
+  }
+
+  private async removeInstalledDictionary(): Promise<void> {
+    await this.store.removeInstalledDictionary();
+    this.installedDictionaryCount = this.store.installedDictionaryCount();
+    this.onToast(this.t('Imported dictionary removed', '已删除用户基本词库'));
+    this.onChange();
   }
 
   @Builder

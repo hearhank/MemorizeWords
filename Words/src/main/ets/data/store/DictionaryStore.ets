@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
+import { fileIo as fs } from '@kit.CoreFileKit';
 import { DictEntry, ItemKind, normWord } from '../../model/Models';
 import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../../logic/DictionaryCsv';
 import { editOriginOf, mergeDictionaryEntries } from '../../logic/DictionaryMerge';
@@ -10,6 +11,8 @@ import { reportError } from '../../common/ErrorReporter';
 import { StoreHost } from './StoreHost';
 
 const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
+// 导入过的系统词库：存在时优先于随包文件，让用户能通过导出/导入改进系统词库
+const INSTALLED_DICTIONARY_FILE = 'system-dictionary.json';
 // 构建期「机翻待润色」清单：由 scripts/build-graded-dictionary.mjs 生成
 const MEANING_REVIEW_FILE = 'meaning_review.json';
 // 清单版本：重生成清单后改这里，App 才会重新并入
@@ -20,11 +23,38 @@ interface MeaningReviewRow {
   reason: string;
 }
 
+// 系统词库条目统一成只含词典字段、builtin 为真，丢弃副本标记与脏字段
+function normalizeBundled(parsed: DictEntry[]): DictEntry[] {
+  const entries: DictEntry[] = [];
+  if (parsed === null || parsed === undefined) {
+    return entries;
+  }
+  for (const item of parsed) {
+    if (item === null || item === undefined || !item.word || item.word.length === 0) {
+      continue;
+    }
+    entries.push({
+      word: item.word,
+      ipa: item.ipa ? item.ipa : '',
+      ipaUs: item.ipaUs ? item.ipaUs : '',
+      pos: item.pos ? item.pos : '',
+      meaning: item.meaning ? item.meaning : '',
+      meaningCn: item.meaningCn ? item.meaningCn : '',
+      example: item.example ? item.example : '',
+      builtin: true,
+      level: item.level ? item.level : ''
+    });
+  }
+  return entries;
+}
+
 // 词典域：随包词典合并、词条增删改、CSV 导入导出
 export class DictionaryStore {
   private host: StoreHost;
   private bundledDictionary: DictEntry[] = [];
   private bundledLoaded: boolean = false;
+  // 当前生效的「用户基本词库」词条数：0 表示用的是随包词库
+  private installedCount: number = 0;
 
   constructor(host: StoreHost) {
     this.host = host;
@@ -49,35 +79,88 @@ export class DictionaryStore {
     this.bundledLoaded = false;
   }
 
-  // 系统词库随包内置，启动时与用户自建词条合并；内置词条以随包数据为准
+  // 系统词库：优先用导入过的那份，没有就用随包 JSON；随内含用户自建词条，启动时与内置合并
   private readBundled(context: common.Context): DictEntry[] {
+    const installed = this.readInstalled(context);
+    if (installed.length > 0) {
+      this.installedCount = installed.length;
+      return installed;
+    }
+    this.installedCount = 0;
     try {
       const bytes = context.resourceManager.getRawFileContentSync(BUNDLED_DICTIONARY_FILE);
       const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
-      const parsed = JSON.parse(text) as DictEntry[];
-      const entries: DictEntry[] = [];
-      for (const item of parsed) {
-        if (!item.word || item.word.length === 0) {
-          continue;
-        }
-        entries.push({
-          word: item.word,
-          ipa: item.ipa ? item.ipa : '',
-          ipaUs: item.ipaUs ? item.ipaUs : '',
-          pos: item.pos ? item.pos : '',
-          meaning: item.meaning ? item.meaning : '',
-          meaningCn: item.meaningCn ? item.meaningCn : '',
-          example: item.example ? item.example : '',
-          builtin: true,
-          level: item.level ? item.level : ''
-        });
-      }
-      return entries;
+      return normalizeBundled(JSON.parse(text) as DictEntry[]);
     } catch (error) {
       // 读不到内置词典时只能退回库里已有词条，但必须留下可诊断的痕迹
       reportError('dict', 'bundled', `${error}`);
       return [];
     }
+  }
+
+  private installedPath(context: common.Context): string {
+    return `${context.filesDir}/${INSTALLED_DICTIONARY_FILE}`;
+  }
+
+  private readInstalled(context: common.Context): DictEntry[] {
+    const path = this.installedPath(context);
+    try {
+      if (!fs.accessSync(path)) {
+        return [];
+      }
+      const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+      const stat = fs.statSync(file.fd);
+      const buffer = new ArrayBuffer(stat.size);
+      fs.readSync(file.fd, buffer);
+      fs.closeSync(file);
+      const text = util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(new Uint8Array(buffer));
+      return normalizeBundled(JSON.parse(text) as DictEntry[]);
+    } catch (error) {
+      reportError('dict', 'installed', `${error}`);
+      return [];
+    }
+  }
+
+  // 导入备份里的系统词库：落成文件，下次启动也用这份，直到用户明确清掉
+  async installSystemDictionary(context: common.Context, entries: DictEntry[]): Promise<boolean> {
+    const rows = normalizeBundled(entries);
+    if (rows.length === 0) {
+      return false;
+    }
+    try {
+      const file = fs.openSync(this.installedPath(context),
+        fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      fs.writeSync(file.fd, JSON.stringify(rows));
+      fs.closeSync(file);
+    } catch (error) {
+      reportError('dict', 'install', `${error}`);
+      return false;
+    }
+    this.releaseBundled();
+    this.mergeBundledDictionary();
+    this.host.markDictionaryDirty();
+    return true;
+  }
+
+  // 当前生效的用户基本词库词条数；0 表示没有导入过
+  installedWordCount(): number {
+    return this.installedCount;
+  }
+
+  // 清空全部数据 / 用户手动删除时一并删掉，回到随包词库
+  clearInstalledDictionary(context: common.Context): void {
+    try {
+      const path = this.installedPath(context);
+      if (fs.accessSync(path)) {
+        fs.unlinkSync(path);
+      }
+    } catch (error) {
+      reportError('dict', 'clear-installed', `${error}`);
+    }
+    this.installedCount = 0;
+    this.releaseBundled();
+    this.mergeBundledDictionary();
+    this.host.markDictionaryDirty();
   }
 
   // 按需加载随包词典：启动合并后即释放，只有编辑内置词条时才需要原件

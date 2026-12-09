@@ -115,7 +115,7 @@ export class AppStore implements StoreHost, ReminderContext {
   private userStore: UserStore = new UserStore(this);
   private cardStore: CardStore = new CardStore(this);
   private messageStore: MessageStore = new MessageStore(this);
-  private backupStore: BackupStore = new BackupStore(this);
+  private backupStore: BackupStore = new BackupStore(this, this.dictionaryStore);
   private persistenceStore: PersistenceStore = new PersistenceStore(this, this.db);
 
   async init(context: common.Context): Promise<void> {
@@ -776,7 +776,27 @@ export class AppStore implements StoreHost, ReminderContext {
 
   async resetAllData(): Promise<void> {
     await this.userStore.resetAllData();
+    // 导入过的系统词库也一并清掉，回到随包版本
+    if (this.context !== null) {
+      this.dictionaryStore.clearInstalledDictionary(this.context);
+    }
+    this.state.mergedWords = [];
     this.refreshReminder();
+  }
+
+  // 当前生效的用户基本词库词条数；0 表示用的是随包词库
+  installedDictionaryCount(): number {
+    return this.dictionaryStore.installedWordCount();
+  }
+
+  // 用户手动删除导入的系统词库：回到随包词库，合并标记一起清掉
+  async removeInstalledDictionary(): Promise<void> {
+    if (this.context === null) {
+      return;
+    }
+    this.dictionaryStore.clearInstalledDictionary(this.context);
+    this.state.mergedWords = [];
+    await this.persist();
   }
 
   verifyPin(pin: string): boolean {

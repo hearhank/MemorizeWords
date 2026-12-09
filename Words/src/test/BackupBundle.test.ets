@@ -85,11 +85,14 @@ export default function backupBundleTest() {
       expect(cat === undefined).assertFalse();
       expect(cat?.meaningCn).assertEqual('猫科');
       expect(cat?.builtin).assertTrue();
-      expect(state.dictionaryEdits.length).assertEqual(0);
+      // 副本留在覆盖层：内置词条不入库，清掉就会在下次启动时被随包数据覆盖回去
+      expect(state.dictionaryEdits.length).assertEqual(1);
       // 合并过的词打上标记：校准页不再要求比对
       expect(state.mergedWords.includes('cat')).assertTrue();
-      expect(state.mergedWords.length).assertEqual(1);
-      // 用户新增的词保留，且仍是用户词
+      // 用户自建词条也算用户词库，一并标记
+      expect(state.mergedWords.includes('zebra')).assertTrue();
+      expect(state.mergedWords.length).assertEqual(2);
+      // 用户自建词的 builtin 不变，下次启动靠它自己入库保留
       const zebra = state.dictionary.find((e: DictEntry) => e.word === 'zebra');
       expect(zebra?.builtin).assertFalse();
     });

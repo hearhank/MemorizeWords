@@ -237,13 +237,11 @@ export function applySettings(state: AppState, bundle: SettingsBundle): void {
   state.milestones = bundle.milestones.slice();
 }
 
-// 把编辑副本并回系统词条本身，并清空覆盖层：导入后只剩一份自洽词典。
-// 合并过的词写进 mergedWords：内容已是用户确认的，校准页不再要求逐条比对。
-// 用户新增的词留在词典里，仍标记为非内置，避免以后随包词库更新时被当成系统词覆盖。
+// 合并：把用户词库的编辑固化到系统词条上，并记进 mergedWords（内容已确认，校准页不必再比对）。
+// 修改副本必须留在 dictionaryEdits 里：内置词条以随包 JSON 为准且不入库，
+// 副本是它唯一的持久化载体，清掉的话下次启动就被随包数据覆盖回去了。
+// 用户自建词条本来就入库，合并时只需要打标记。
 export function mergeUserWordsIntoSystem(state: AppState): void {
-  if (state.dictionaryEdits.length === 0) {
-    return;
-  }
   if (state.mergedWords === undefined) {
     state.mergedWords = [];
   }
@@ -254,16 +252,19 @@ export function mergeUserWordsIntoSystem(state: AppState): void {
       byOrigin.set(key, edit);
     }
   }
-  const merged: DictEntry[] = [];
-  const touched: string[] = [];
+  const next: DictEntry[] = [];
   for (const entry of state.dictionary) {
     const key = normWord(entry.word);
     const override = entry.builtin ? byOrigin.get(key) : undefined;
     if (override === undefined) {
-      merged.push(entry);
+      next.push(entry);
+      // 用户自建词条也属于用户词库：合并后同样不必校准
+      if (!entry.builtin) {
+        markMerged(state, key);
+      }
       continue;
     }
-    merged.push({
+    next.push({
       word: entry.word,
       ipa: override.ipa,
       ipaUs: override.ipaUs,
@@ -274,14 +275,17 @@ export function mergeUserWordsIntoSystem(state: AppState): void {
       builtin: true,
       level: entry.level
     });
-    touched.push(key);
+    markMerged(state, key);
     byOrigin.delete(key);
   }
-  state.dictionary = merged;
-  state.dictionaryEdits = [];
-  for (const key of touched) {
-    if (key.length > 0 && !state.mergedWords.some((w: string) => normWord(w) === key)) {
-      state.mergedWords.push(key);
-    }
+  state.dictionary = next;
+}
+
+function markMerged(state: AppState, key: string): void {
+  if (key.length === 0) {
+    return;
+  }
+  if (!state.mergedWords.some((w: string) => normWord(w) === key)) {
+    state.mergedWords.push(key);
   }
 }

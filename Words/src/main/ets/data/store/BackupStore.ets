@@ -6,6 +6,7 @@ import {
   applyDictionary, applySettings, applyUserWords, applyUsers, mergeUserWordsIntoSystem
 } from '../../logic/BackupBundle';
 import { StoreHost } from './StoreHost';
+import { DictionaryStore } from './DictionaryStore';
 
 // 分区导入的原始文本：按域各存一份，空串表示备份里没有这一域
 export interface ImportedBundle {
@@ -18,16 +19,25 @@ export interface ImportedBundle {
 // 分区备份的应用层：按域覆盖本地数据，可选把用户词库并进系统词库
 export class BackupStore {
   private host: StoreHost;
+  private dictionary: DictionaryStore;
 
-  constructor(host: StoreHost) {
+  constructor(host: StoreHost, dictionary: DictionaryStore) {
     this.host = host;
+    this.dictionary = dictionary;
   }
 
   async applyBundle(bundle: ImportedBundle, domains: string[], mergeToSystem: boolean): Promise<boolean> {
     const state = this.host.state;
     try {
       if (domains.includes(DOMAIN_DICTIONARY) && bundle.dictionaryText.length > 0) {
-        applyDictionary(state, JSON.parse(bundle.dictionaryText) as DictionaryBundle);
+        const parsed = JSON.parse(bundle.dictionaryText) as DictionaryBundle;
+        // 导入的系统词库落成文件：下次启动仍用它，不会被随包 JSON 冲回去
+        const context = this.host.context;
+        if (context !== null) {
+          await this.dictionary.installSystemDictionary(context, parsed.entries);
+        } else {
+          applyDictionary(state, parsed);
+        }
       }
       if (domains.includes(DOMAIN_USERWORDS) && bundle.userWordsText.length > 0) {
         applyUserWords(state, JSON.parse(bundle.userWordsText) as UserWordsBundle);
