@@ -5,6 +5,7 @@ import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
 import { canPin } from '../logic/Pins';
 import { effectiveDisabledTypes } from '../logic/Score';
+import { SPOT_INTERVAL_MS } from '../logic/Graduation';
 import {
   POOL_ALL,
   POOL_ERROR,
@@ -37,6 +38,7 @@ const MODE_GRAD = POOL_GRADUATED;
 const MODE_OTHER = POOL_OTHER;
 // 两个 tab 共用一套分页
 const PAGE_SIZE: number = 20;
+const DAY_MS: number = 24 * 60 * 60 * 1000;
 
 @Component
 export struct RecordsView {
@@ -796,10 +798,19 @@ export struct RecordsView {
     return `${Math.round(value * 100)}%`;
   }
 
-  // 单词行的进度脚注：直接显示毕业分数
+  // 单词行的进度脚注：直接显示毕业分数。
+  // 抽查行满 100 表示这一轮循环已经完成（等级已 +1、进入冷却），
+  // 再显示 100/100 会让人以为「卡在满分不给毕业」，所以改成复查倒数。
   private progressText(entry: PoolEntry): string {
     if (entry.kind !== ItemKind.WORD) {
       return '';
+    }
+    if (entry.source === POOL_SOURCE_SPOT && entry.score >= 100) {
+      const left = entry.lastAt + SPOT_INTERVAL_MS - Date.now();
+      const days = left > 0 ? Math.ceil(left / DAY_MS) : 0;
+      return days > 0
+        ? this.t(`Done · recheck in ${days}d`, `已完成 · ${days} 天后复查`)
+        : this.t('Done', '已完成');
     }
     return `${entry.score}/100`;
   }
