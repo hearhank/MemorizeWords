@@ -572,9 +572,12 @@ export function dayTypeCounts(state: AppState, userId: string, day: string, kind
   return out;
 }
 
-// 一轮的题型分配：练得少的优先，次数相同随机；选中后本地 +1，
-// 保证同一轮里题型也能分散，而不是 12 道题全压在最少的那个上
-// （计数要等作答后才写盘，生成阶段只能靠本地递增模拟）
+// 一轮的题型分配：
+//   ① 先排本轮还没出现过的题型（同一档里按当日练次升序，平手随机）；
+//   ② 全都出现过后，按当日练次升序（平手随机）；
+//   ③ 候选里除非只剩一个，否则避开上一题的题型。
+// ① 保证交叉，② 保证均衡，③ 避免相邻两道同题型。
+// 当日计数要等作答后才落盘，生成阶段只能靠本地递增模拟。
 export function balancedTypes(allowed: string[], counts: Map<string, number>, count: number,
   random: () => number = Math.random): string[] {
   const result: string[] = [];
@@ -585,23 +588,49 @@ export function balancedTypes(allowed: string[], counts: Map<string, number>, co
   for (const type of allowed) {
     local.set(type, counts.get(type) || 0);
   }
-  for (let i = 0; i < count; i++) {
+  const appeared: Set<string> = new Set<string>();
+  const leastOf = (list: string[]): string[] => {
     let least = Number.MAX_SAFE_INTEGER;
-    for (const type of allowed) {
+    for (const type of list) {
       const value = local.get(type) || 0;
       if (value < least) {
         least = value;
       }
     }
     const tied: string[] = [];
-    for (const type of allowed) {
+    for (const type of list) {
       if ((local.get(type) || 0) === least) {
         tied.push(type);
       }
     }
-    const index = Math.min(tied.length - 1, Math.max(0, Math.floor(random() * tied.length)));
-    const picked = tied[index];
+    return tied;
+  };
+  for (let i = 0; i < count; i++) {
+    const fresh: string[] = [];
+    for (const type of allowed) {
+      if (!appeared.has(type)) {
+        fresh.push(type);
+      }
+    }
+    let candidates = leastOf(fresh.length > 0 ? fresh : allowed);
+    // 尽量交叉：候选不止一个时避开上一题的题型
+    if (candidates.length > 1 && result.length > 0) {
+      const prev = result[result.length - 1];
+      const others: string[] = [];
+      for (const type of candidates) {
+        if (type !== prev) {
+          others.push(type);
+        }
+      }
+      if (others.length > 0) {
+        candidates = others;
+      }
+    }
+    const index = Math.min(candidates.length - 1,
+      Math.max(0, Math.floor(random() * candidates.length)));
+    const picked = candidates[index];
     result.push(picked);
+    appeared.add(picked);
     local.set(picked, (local.get(picked) || 0) + 1);
   }
   return result;

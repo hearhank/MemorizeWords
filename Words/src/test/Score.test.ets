@@ -468,6 +468,26 @@ export default function scoreTest() {
       expect(balancedTypes(['audio'], new Map<string, number>(), 0).length).assertEqual(0);
     });
 
+    // 本轮先让每种题型各出现一次，再按做题次数；次数差得再大也不会整轮压在同一种上
+    it('balanced_types_covers_every_type_before_repeating', 0, () => {
+      const counts = new Map<string, number>();
+      counts.set('audio', 10);
+      counts.set('meaning', 0);
+      const picked = balancedTypes(['audio', 'meaning'], counts, 4, () => 0);
+      // 次数为 0 的先出，然后补另一种，两步内覆盖两种题型
+      expect(picked[0]).assertEqual('meaning');
+      expect(picked[1]).assertEqual('audio');
+      expect(picked.length).assertEqual(4);
+    });
+
+    // 尽量交叉：相邻两道不排同一种题型
+    it('balanced_types_avoids_back_to_back_types', 0, () => {
+      const picked = balancedTypes(['audio', 'meaning'], new Map<string, number>(), 10, () => 0.99);
+      for (let i = 1; i < picked.length; i++) {
+        expect(picked[i] !== picked[i - 1]).assertTrue();
+      }
+    });
+
     // 只开两个题型时一轮必须各占一半；旧实现逐词挑会在平手时全选同一种
     it('balanced_types_splits_two_enabled_types_evenly', 0, () => {
       const picked = balancedTypes(['listen-spell', 'listen-word'], new Map<string, number>(), 12, () => 0);

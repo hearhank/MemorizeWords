@@ -71,7 +71,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 学习池 | 容量 `wordsPerSession × poolMultiplier`（默认 12×10=120），词与音标共用，只是上限；池 = 当天允许进入轮次的词的全集，当天不变 | `RoundPlanner.ets` `learningPoolSize` / `ensureDailyPool` |
 | 池填充顺序 | ① 未毕业词先占容量（按难度），**装满就挤掉新词与抽查**；② 新词保底 `newWordsPerDay`；③ 抽查保底 `dailySpotQuota = min(2×轮数, ceil(20%×卡位×轮数))`；④ 剩余空位按「新词:抽查」分配，优先方七成（`refillPreference`），新词总量 ≤ 剩余空位 50%；⑤ 一侧候选不足就留空，不挪用；⑥ 当天毕业词与缺词不进池 | `RoundPlanner.ets` `ensureDailyPool` |
 | 抽卡 | 补考（上一轮失败未毕业词，≤2，不占卡位）→ 第一轮新词 → 抽查（上限 `ceil(当日抽查词数 ÷ 半轮数)`，至少 1）→ 即将毕业 ≤2 → 负分词 ≤2 → 按当日练次升序 → 6.5 放宽练次到 5 → 6.6 池内未毕业词全进（不受配额与练次限制）→ 7.5 音标补位 → 7.6 池内抽查词填满 → 同轮重复（每词 ≤2 份）。**不再从池外取词**；池内排不出卡时返回 `REASON_DAY_DONE` | `RoundPlanner.ets` `buildRound` |
-| 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；出题在「已启用题型」内按 `typeIndex` 轮转，所以答对题型随设置变化；设置页强制至少保留一个词题型与一个音标题型；音标题型开关对所有用户生效；素材不足只在已启用题型内降级，全都不可用给 `unavailable` 说明卡 | `Scheduler.ets:1029-1063`、`Score.ets:9-13, 246-265`、`SettingsView.ets:701-723` |
+| 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；整轮一次性分配（`Score.balancedTypes`）：先排本轮未出现过的题型 → 全部出现后按当日练次升序 → 平手随机 → 候选不止一个时避开上一题题型。素材不足只在已启用题型内降级，全都不可用给 `unavailable` 说明卡 | `Score.ets` `balancedTypes`、`LearningStore.practiceTypes` |
 | 抽查 | 到期口径唯一：`spotDue`——首次毕业（等级 2）**次日起**可抽，当天毕业当天不抽；二次毕业起（等级 ≥ 3）距上次完成 0→100 循环满 7 天；等级 5 退役。满 100 → 等级 +1、**分数保留满格**、写入 `lastCheckAt` 并进入 7 天冷却；下次被抽进池时（`resetSpotCycleScores`）才清零。排序：等级 → 抽查次数 → 毕业时间 → 上次抽查时间 | `Graduation.ets` `spotDue` / `spotCandidates` / `settleGraduatedWord` / `resetSpotCycleScores` |
 | 补考 | 只针对未毕业词：取上一轮失败（`dayLastRoundFailed`）的词，每轮最多 2 个，第一轮没有补考，不占卡位。毕业词不再补考，答错只扣分 | `RoundPlanner.ets` `buildRound` |
 | 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
