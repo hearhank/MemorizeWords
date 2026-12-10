@@ -15,7 +15,7 @@ import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MI
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
 import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
-import { WORD_QUIZ_TYPES, PHONEME_QUIZ_TYPES, PHONEME_SOUND_TYPE, isShadowType,
+import { ALL_QUIZ_TYPES, WORD_QUIZ_TYPES, PHONEME_QUIZ_TYPES, PHONEME_SOUND_TYPE, isShadowType,
   clampNearingProgress, nearingProgressOf, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS, DEMO_QUIZ_SHADOW, DEMO_QUIZ_SOUND_SHADOW, DEMO_SOUND_CARD } from '../logic/CardDemo';
 import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
@@ -80,6 +80,8 @@ export struct SettingsView {
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
+  // 题型分值快照：直接读 store 不是状态依赖，数字不会随写入重绘，必须落到 @State
+  @State quizPointMap: Map<string, number> = new Map<string, number>();
   // 跟读总开关：关闭后所有跟读入口与题型都不生效
   @State shadowEnabled: boolean = true;
   @State studyMode: string = 'mixed';
@@ -344,7 +346,21 @@ export struct SettingsView {
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
+    this.quizPointMap = this.quizPointsSnapshot();
     this.shadowEnabled = this.store.settings().shadowEnabled !== false;
+  }
+
+  private quizPointsSnapshot(): Map<string, number> {
+    const next = new Map<string, number>();
+    for (const type of ALL_QUIZ_TYPES) {
+      next.set(type, this.store.quizPointsFor(type));
+    }
+    return next;
+  }
+
+  private quizPointOf(type: string): number {
+    const value = this.quizPointMap.get(type);
+    return value === undefined ? this.store.quizPointsFor(type) : value;
   }
 
   private activeLearnerName(): string {
@@ -2064,7 +2080,7 @@ export struct SettingsView {
             }
             this.stepQuizPoints(type, -5);
           })
-        Text(`${this.store.quizPointsFor(type)}`)
+        Text(`${this.quizPointOf(type)}`)
           .fontSize(13)
           .fontColor(Palette.ink)
           .textAlign(TextAlign.Center)
@@ -2105,6 +2121,8 @@ export struct SettingsView {
   private stepQuizPoints(type: string, delta: number): void {
     const next = this.store.quizPointsFor(type) + delta;
     this.store.updateQuizPoints(type, next);
+    // 立即回写快照：等 stateRev 的宏任务会有一帧延迟，连点会看到跳数
+    this.quizPointMap = this.quizPointsSnapshot();
     this.onChange();
   }
 

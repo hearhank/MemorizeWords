@@ -179,7 +179,7 @@ export class UserStore {
       return;
     }
     this.host.state.quizPoints[type] = clampQuizPoints(value);
-    // 标脏会推进 stateRev：不推的话设置页的数字停在旧值，看起来像「改不了」
+    // markCardDirty 只影响卡片推送，不推 stateRev；界面重算靠调用方的 onChange → bump()
     this.host.markCardDirty();
     this.host.save();
   }
