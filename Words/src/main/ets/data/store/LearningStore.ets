@@ -768,10 +768,9 @@ export class LearningStore {
     const dayState = getDayState(state, userId, day);
     const cfg = dailySettings(state, userId);
     // 建池前先清掉源词库里已经不存在的词留下的进度行：
-    // 它们出不了学习卡，却会被当成未毕业词反复排进轮次（实测一次带出了 11 个幽灵词）
-    if (dayState.poolReady !== 1) {
-      this.purgeMissingWords(userId);
-    }
+    // 它们出不了学习卡，却会被当成未毕业词反复排进轮次（实测一次带出了 11 个幽灵词）。
+    // 幂等且只扫该用户的 item_state，不带「当天首次建池」的前置条件，否则今天已建池就再也不清。
+    this.purgeMissingWords(userId);
     if (settlePhonemeDays(state, userId, day) > 0) {
       this.host.markPhonemeStatesDirty();
     }
