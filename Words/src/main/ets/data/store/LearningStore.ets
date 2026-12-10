@@ -534,6 +534,13 @@ export class LearningStore {
     if (content.userId !== userId) {
       return false;
     }
+    // 轮次必须对得上：否则上一轮没清干净的题目会被当成「刚学完这一轮的练习」端上来
+    // （实测：第 2 轮学习后点练习，恢复的是第 1 轮的 11 道具题）
+    if (content.roundIndex !== undefined && content.roundIndex > 0 &&
+      this.roundIndex > 0 && content.roundIndex !== this.roundIndex) {
+      this.host.state.quizSnapshot = '';
+      return false;
+    }
     const questions: QuizQuestion[] = [];
     for (const seed of content.items) {
       if (seed.kind === ItemKind.PHONEME) {
