@@ -2047,33 +2047,42 @@ export struct SettingsView {
         }
         this.onOpenCardDemo(this.demoIdOf(type));
       })
-      // 分值调节：步进 5，越界由 store 夹到 1–99
-      Row({ space: 1 }) {
+      // 分值调节：步进 5，越界由 store 夹到 1–99。
+      // 点击区给到 32×32：之前 22×22 配 Row 间距 1，实际很难点中，看起来就像「改不了」。
+      Row({ space: 4 }) {
         Text('\u2212')
-          .fontSize(15)
-          .fontColor(Palette.primary)
+          .fontSize(17)
+          .fontColor(isShadowType(type) && !this.shadowEnabled ? Palette.sub : Palette.primary)
           .textAlign(TextAlign.Center)
-          .width(22)
-          .height(22)
+          .width(32)
+          .height(32)
           .backgroundColor(Palette.primarySoft)
-          .borderRadius(6)
-          .enabled(!isShadowType(type) || this.shadowEnabled)
-          .onClick(() => this.stepQuizPoints(type, -5))
+          .borderRadius(10)
+          .onClick(() => {
+            if (isShadowType(type) && !this.shadowEnabled) {
+              return;
+            }
+            this.stepQuizPoints(type, -5);
+          })
         Text(`${this.store.quizPointsFor(type)}`)
           .fontSize(13)
           .fontColor(Palette.ink)
           .textAlign(TextAlign.Center)
-          .width(26)
+          .width(30)
         Text('+')
-          .fontSize(15)
-          .fontColor(Palette.primary)
+          .fontSize(17)
+          .fontColor(isShadowType(type) && !this.shadowEnabled ? Palette.sub : Palette.primary)
           .textAlign(TextAlign.Center)
-          .width(22)
-          .height(22)
+          .width(32)
+          .height(32)
           .backgroundColor(Palette.primarySoft)
-          .borderRadius(6)
-          .enabled(!isShadowType(type) || this.shadowEnabled)
-          .onClick(() => this.stepQuizPoints(type, 5))
+          .borderRadius(10)
+          .onClick(() => {
+            if (isShadowType(type) && !this.shadowEnabled) {
+              return;
+            }
+            this.stepQuizPoints(type, 5);
+          })
       }
       .alignItems(VerticalAlign.Center)
       Toggle({ type: ToggleType.Switch, isOn: this.typeOn(type) })

@@ -179,6 +179,8 @@ export class UserStore {
       return;
     }
     this.host.state.quizPoints[type] = clampQuizPoints(value);
+    // 标脏会推进 stateRev：不推的话设置页的数字停在旧值，看起来像「改不了」
+    this.host.markCardDirty();
     this.host.save();
   }
 
