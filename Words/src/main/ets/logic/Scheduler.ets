@@ -22,6 +22,7 @@ import {
   cardShowsChinese,
   ipaFor,
   meaningFor,
+  meaningMissing,
   normWord
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, exampleMatchesUk, exampleMatchesUs, ipaPhonemes } from '../data/PhonemeData';
@@ -809,32 +810,42 @@ function sampleWordDistractors(dictionary: DictEntry[], correctKey: string, coun
   return picked;
 }
 
-// 英文释义干扰项同样随机抽样，并用 Set 去重，避免 O(n²) 比较
-function sampleMeaningDistractors(dictionary: DictEntry[], correctText: string, count: number): string[] {
+// 释义干扰项随机抽样：与正确项同一语言（跟随「卡片释义显示中文」开关），用 Set 去重
+function sampleMeaningDistractors(dictionary: DictEntry[], correctText: string, count: number,
+  showCn: boolean): string[] {
   const picked: string[] = [];
   if (dictionary.length === 0 || correctText.length === 0) {
     return picked;
   }
   const seen = new Set<string>();
   seen.add(correctText);
+  const usable = (item: DictEntry): string => {
+    const text = meaningFor(item, showCn);
+    if (meaningMissing(text)) {
+      return '';
+    }
+    return text;
+  };
   for (let tries = 0; tries < QUIZ_SAMPLE_TRIES && picked.length < count; tries++) {
     const item = dictionary[Math.floor(Math.random() * dictionary.length)];
-    if (item.meaning.length === 0 || seen.has(item.meaning)) {
+    const text = usable(item);
+    if (text.length === 0 || seen.has(text)) {
       continue;
     }
-    seen.add(item.meaning);
-    picked.push(item.meaning);
+    seen.add(text);
+    picked.push(text);
   }
   if (picked.length < count) {
     for (const item of dictionary) {
       if (picked.length >= count) {
         break;
       }
-      if (item.meaning.length === 0 || seen.has(item.meaning)) {
+      const text = usable(item);
+      if (text.length === 0 || seen.has(text)) {
         continue;
       }
-      seen.add(item.meaning);
-      picked.push(item.meaning);
+      seen.add(text);
+      picked.push(text);
     }
   }
   return picked;
@@ -867,10 +878,11 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     };
   }
   if (type === 'audio') {
-    // 选项只用英文释义，避免出现中文；英文释义不足时改用选单词题型
-    const correctText = entry.meaning;
-    if (correctText.length > 0) {
-      const extras = sampleMeaningDistractors(state.dictionary, correctText, 3);
+    // 选项用释义：跟随「卡片释义显示中文」开关，中文缺失时自动退回英文
+    const showCn = cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage);
+    const correctText = meaningFor(entry, showCn);
+    if (!meaningMissing(correctText)) {
+      const extras = sampleMeaningDistractors(state.dictionary, correctText, 3, showCn);
       if (extras.length >= 1) {
         const texts: string[] = [correctText];
         for (const text of extras) {
@@ -897,10 +909,11 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
     return null;
   }
   if (type === 'form') {
-    // 看形选义：直接给出单词拼写与音标，选项只用英文释义
-    const correctText = entry.meaning;
-    if (correctText.length > 0) {
-      const extras = sampleMeaningDistractors(state.dictionary, correctText, 3);
+    // 看形选义：直接给出单词拼写与音标，选项跟随开关显示中文释义
+    const showCn = cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage);
+    const correctText = meaningFor(entry, showCn);
+    if (!meaningMissing(correctText)) {
+      const extras = sampleMeaningDistractors(state.dictionary, correctText, 3, showCn);
       if (extras.length >= 1) {
         const texts: string[] = [correctText];
         for (const text of extras) {

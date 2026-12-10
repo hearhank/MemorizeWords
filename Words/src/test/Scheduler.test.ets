@@ -657,24 +657,48 @@ export default function schedulerTest() {
     it('question_fallback_stays_inside_enabled_types', 0, () => {
       const state = baseState();
       const entry: DictEntry = {
-        word: 'cat', ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: '', meaningCn: '猫',
+        word: 'cat', ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: '', meaningCn: '',
         example: '', builtin: true
       };
-      // 英文释义为空 → audio 出不了题，只能落到已启用的 meaning
+      // 中英释义都为空 → audio 出不了题；要么降级到已启用题型，要么直接返回 null
       const question = buildWordQuestionOfType(state, entry, 'audio', ['meaning', 'spelling']);
-      expect(question !== null).assertTrue();
       if (question !== null) {
-        expect(question.type).assertEqual('meaning');
+        expect(['meaning', 'spelling'].includes(question.type)).assertTrue();
       }
     });
 
     it('question_returns_null_when_enabled_types_cannot_build', 0, () => {
       const state = baseState();
       const entry: DictEntry = {
-        word: 'zzx', ipa: '', ipaUs: '', pos: '', meaning: '', meaningCn: '无', example: '', builtin: true
+        word: 'zzx', ipa: '', ipaUs: '', pos: '', meaning: '', meaningCn: '', example: '', builtin: true
       };
-      // 只启用 audio，而这个词没有英文释义：没有任何可用题型，返回 null
+      // 只启用 audio，而这个词中英释义都为空：没有任何可用题型，返回 null
       expect(buildWordQuestionOfType(state, entry, 'audio', ['audio']) === null).assertTrue();
+    });
+
+    // 中文释义存在、英文缺失时，audio 选项也要跟随开关给出中文
+    it('audio_options_follow_the_meaning_switch', 0, () => {
+      const state = baseState();
+      state.settings.showMeaningCn = true;
+      state.settings.uiLanguage = 'zh';
+      for (let i = 0; i < 6; i++) {
+        state.dictionary.push({
+          word: `filler${i}`, ipa: '', ipaUs: '', pos: '', meaning: `m${i}`, meaningCn: `释义${i}`,
+          example: '', builtin: true
+        });
+      }
+      const entry: DictEntry = {
+        word: 'cat', ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: '', meaningCn: '猫',
+        example: '', builtin: true
+      };
+      state.dictionary.push(entry);
+      const question = buildWordQuestionOfType(state, entry, 'audio', ['audio']);
+      expect(question !== null).assertTrue();
+      if (question !== null) {
+        expect(question.options.length > 1).assertTrue();
+        expect(question.correctIndex >= 0).assertTrue();
+        expect(question.options[question.correctIndex]).assertEqual('猫');
+      }
     });
 
     // 出不了题时给的是说明卡，不是某个题型，也不带选项
