@@ -4,7 +4,7 @@ import { AudioFacade } from '../service/AudioFacade';
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
   phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { ItemKind, ipaAccentOf, ipaFor, ipaReadings, normWord, todayKey } from '../model/Models';
+import { ItemKind, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, graduationScoreOf, itemStateOf, studyWordKindOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
@@ -1265,13 +1265,25 @@ export struct PracticeView {
               .width('100%')
             } else {
               // 通过词义选单词/拼写：默认只显示第一条释义，其余走 more 弹窗
-              Text(this.firstMeaningOf(this.qPrompt))
-                .fontSize(24)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(Palette.ink)
-                .textAlign(TextAlign.Center)
-                .lineHeight(32)
-                .width('100%')
+              if (meaningMissing(this.firstMeaningOf(this.qPrompt))) {
+                // 词义全缺：这道题无从作答，给个入口去补词条
+                Text(this.t('N/A · tap to open the word', 'N/A · 点击打开词卡'))
+                  .fontSize(22)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.primary)
+                  .decoration({ type: TextDecorationType.Underline })
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .onClick(() => this.onOpenWord(this.qKey))
+              } else {
+                Text(this.firstMeaningOf(this.qPrompt))
+                  .fontSize(24)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.ink)
+                  .textAlign(TextAlign.Center)
+                  .lineHeight(32)
+                  .width('100%')
+              }
               if (this.hasMoreMeaning(this.qPrompt)) {
                 Text(this.t('more...', '更多...'))
                   .fontSize(12)
@@ -1729,10 +1741,19 @@ export struct PracticeView {
                   .fontSize(11)
                   .fontColor(Palette.sub)
                   .width('100%')
-                Text(this.firstMeaningOf(this.reviewMeaning))
-                  .fontSize(20)
-                  .fontColor(Palette.ink)
-                  .width('100%')
+                if (meaningMissing(this.firstMeaningOf(this.reviewMeaning))) {
+                  Text(this.t('N/A · tap to open the word', 'N/A · 点击打开词卡'))
+                    .fontSize(20)
+                    .fontColor(Palette.primary)
+                    .decoration({ type: TextDecorationType.Underline })
+                    .width('100%')
+                    .onClick(() => this.onOpenWord(this.reviewKey))
+                } else {
+                  Text(this.firstMeaningOf(this.reviewMeaning))
+                    .fontSize(20)
+                    .fontColor(Palette.ink)
+                    .width('100%')
+                }
                 if (this.hasMoreMeaning(this.reviewMeaning)) {
                   Text(this.t('more...', '更多...'))
                     .fontSize(12)

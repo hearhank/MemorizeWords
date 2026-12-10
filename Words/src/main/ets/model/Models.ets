@@ -133,6 +133,14 @@ export function meaningText(entry: DictEntry): string {
   return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
 }
 
+// 释义三项都缺时的占位文本。界面上要把它渲染成可点击入口，
+// 否则用户只能看到一张没有释义的卡，无法去补词条。
+export const MEANING_MISSING: string = 'N/A';
+
+export function meaningMissing(text: string): boolean {
+  return text.length === 0 || text === MEANING_MISSING;
+}
+
 // 卡片释义：开启中文时优先用中文释义；未开启时一律英文。
 // 英文释义缺失时退回中文（短语普遍只有中文释义，直接给 N/A 等于卡片空白）
 export function meaningFor(entry: DictEntry, showCn: boolean): string {
@@ -142,7 +150,7 @@ export function meaningFor(entry: DictEntry, showCn: boolean): string {
   if (entry.meaning.length > 0) {
     return entry.meaning;
   }
-  return entry.meaningCn.length > 0 ? entry.meaningCn : 'N/A';
+  return entry.meaningCn.length > 0 ? entry.meaningCn : MEANING_MISSING;
 }
 
 // 卡片释义是否显示中文：需同时满足“释义显示中文”已开启且界面语言为中文

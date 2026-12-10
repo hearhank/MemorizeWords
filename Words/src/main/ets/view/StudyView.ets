@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, ipaAccentOf, ipaReadings, normWord, recallSecondsOf, todayKey } from '../model/Models';
+import { ItemKind, ipaAccentOf, ipaReadings, meaningMissing, normWord, recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme, phonemeHasUsNote, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { studyWordKindOf } from '../logic/Score';
@@ -295,6 +295,11 @@ export struct StudyView {
   // 释义条目：按分号拆分后的多条释义
   private meaningItems(): string[] {
     return splitMeanings(this.cardMeaning);
+  }
+
+  // 释义全部缺失：卡片要给出「点击打开词卡」的入口，而不是一片空白
+  private cardMeaningMissing(): boolean {
+    return meaningMissing(firstMeaning(this.cardMeaning));
   }
 
   // 多条释义或单条被截断时显示 more，点开弹窗按列表展示全部释义
@@ -676,11 +681,21 @@ export struct StudyView {
                     .width('100%')
                   // 释义始终可点词跳转；默认只显示第一条，最多三行
                   Column() {
-                    TappableText({
-                      text: firstMeaning(this.cardMeaning),
-                      fontSize: 20,
-                      onWord: (word: string) => this.onOpenWord(word)
-                    })
+                    if (this.cardMeaningMissing()) {
+                      // 三个释义字段都空：给一个入口直接去补词条
+                      Text(this.t('N/A · tap to open the word', 'N/A · 点击打开词卡'))
+                        .fontSize(20)
+                        .fontColor(Palette.primary)
+                        .decoration({ type: TextDecorationType.Underline })
+                        .width('100%')
+                        .onClick(() => this.onOpenWord(this.cardKey))
+                    } else {
+                      TappableText({
+                        text: firstMeaning(this.cardMeaning),
+                        fontSize: 20,
+                        onWord: (word: string) => this.onOpenWord(word)
+                      })
+                    }
                   }
                   .width('100%')
                   .constraintSize({ maxHeight: 90 })
