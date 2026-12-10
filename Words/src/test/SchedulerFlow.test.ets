@@ -375,6 +375,8 @@ export default function schedulerFlowTest() {
       const seed = ensureGraduated(state, USER, 'seed');
       seed.graduated = 1;
       seed.graduatedAt = dayStartOf(now) - 1;
+      // 缺词的词条不会进池：给 seed 建一条词条，才能验证抽查占位
+      addEntry(state, 'seed');
       const pool = ensureDailyPool(state, USER, dayKeyOf(now), now, []);
       // 新词保底 30，剩余空位再按比例取 26 → 共 56，跨到 u2/u3
       let news = 0;

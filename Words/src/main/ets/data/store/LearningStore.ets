@@ -18,6 +18,7 @@ import {
   RoundLog,
   Session,
   SessionCard,
+  TypeScore,
   cardShowsChinese,
   ipaFor,
   meaningFor,
@@ -595,6 +596,20 @@ export class LearningStore {
     return canResumeSnapshot(savedAt, now);
   }
 
+  // 练习只允许出现本轮学过的词：学习卡没出过的词不能溜进练习
+  private questionsWithinStudy(questions: QuizQuestion[]): boolean {
+    const study = new Set<string>(this.host.lastStudyWords);
+    for (const question of questions) {
+      if (question.kind !== ItemKind.WORD) {
+        continue;
+      }
+      if (!study.has(question.key)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // 学完那一轮后当天内再练习：沿用同一批单词与音标，不额外混入弱项词
   private validPracticeSeed(userId: string): PracticeSeed | null {
     const snapshot = parsePracticeSnapshot(this.host.state.practiceSnapshot);
@@ -648,7 +663,8 @@ export class LearningStore {
       questions.push(question);
     }
     this.dedupeShadowQuestions(userId, questions);
-    if (questions.length === 0) {
+    // 练习只允许出现本轮学过的词：出题路径一旦绕开 lastStudyWords，这里直接拦住
+    if (questions.length === 0 || !this.questionsWithinStudy(questions)) {
       return REASON_NO_LEARNED;
     }
     // 从种子开练也是恢复类路径：先把行补齐，否则练次与题型进度无处可记
@@ -751,6 +767,11 @@ export class LearningStore {
     const day = todayKey();
     const dayState = getDayState(state, userId, day);
     const cfg = dailySettings(state, userId);
+    // 建池前先清掉源词库里已经不存在的词留下的进度行：
+    // 它们出不了学习卡，却会被当成未毕业词反复排进轮次（实测一次带出了 11 个幽灵词）
+    if (dayState.poolReady !== 1) {
+      this.purgeMissingWords(userId);
+    }
     if (settlePhonemeDays(state, userId, day) > 0) {
       this.host.markPhonemeStatesDirty();
     }
@@ -759,6 +780,34 @@ export class LearningStore {
     // 当天固定学习池：进当天就定下来，之后每轮只从池里取
     ensureDailyPool(state, userId, day, now, this.disabledTypes());
     this.host.save();
+  }
+
+  // 清掉「源词库里找不到词条」的进度行：学习词库引用了缺词时，
+  // 这些行出不了学习卡，但会被当成未毕业词排进轮次，造成「练习里出现没学过的词」。
+  purgeMissingWords(userId: string): number {
+    if (this.host.demo) {
+      return 0;
+    }
+    const state = this.host.state;
+    const missing: Set<string> = new Set<string>();
+    for (const item of state.itemStates) {
+      if (item.userId !== userId) {
+        continue;
+      }
+      if (findEntry(state, item.wordKey) === undefined) {
+        missing.add(item.wordKey);
+      }
+    }
+    if (missing.size === 0) {
+      return 0;
+    }
+    state.itemStates = state.itemStates.filter((item: ItemState) =>
+      !(item.userId === userId && missing.has(item.wordKey)));
+    state.typeScores = state.typeScores.filter((row: TypeScore) =>
+      !(row.userId === userId && missing.has(row.wordKey)));
+    this.host.markItemStatesDirty();
+    this.host.markTypeScoresDirty();
+    return missing.size;
   }
 
   // 一轮学习：按当前轮次生成内容并冻结题型，同时完成 show_count 与音标计数
@@ -783,8 +832,8 @@ export class LearningStore {
     // 新一轮抽查周期：满 100 的词被抽进当天池子时才把分数归零。
     // 满 100 本身已在结算时升级并进入冷却，这里再把分数清掉。
     this.resetPoolSpotScores(userId, now);
-    // 新词定额按已引入数推进：不累加的话下一轮会把同一批新词再引一次
-    dayState.newIntroduced += plan.newWords.length;
+    // 新词定额按已引入数推进：不累加的话下一轮会把同一批新词再引一次。
+    // 先不累加：下面按「真正能出卡的词」重算，出不了卡的缺词不该占新词名额。
     if (plan.words.length === 0 && plan.phonemes.length === 0) {
       if (allUnitsGraduated(state, userId)) {
         return { cards: [], reason: REASON_ALL_DONE };
@@ -793,51 +842,56 @@ export class LearningStore {
       return { cards: [], reason: REASON_DAY_DONE };
     }
     // 整轮一次性分配题型：按当日题型练次升序、平手随机，保证一轮内题型分散。
-    // 旧实现逐词独立挑，平手时按固定题型顺序取第一个，于是整轮退化成单一题型。
     const allowed = enabledTypes(this.disabledTypes());
     const types: string[] = this.practiceTypes(userId, plan.words.length, allowed);
-    for (let i = 0; i < plan.words.length; i++) {
-      const key = plan.words[i];
-      for (const type of WORD_QUIZ_TYPES) {
-        if (typeScoreOf(state, userId, key, type) === undefined) {
-          ensureTypeScore(state, userId, key, type);
-          this.host.markTypeScoresDirty();
-        }
-      }
-      if (allowed.length === 0) {
-        types[i] = 'audio';
-      }
-    }
-    // 出题计数只做一次：放弃后重开同一轮不会重复加 show_count；建行不受此限制
-    const countedRound = claimRoundCount(state, userId, day, roundIndex, 'normal', 'plan');
-    markRoundWords(state, userId, plan.words, plan.newWords, day, now, countedRound);
-    if (countedRound) {
-      markPhonemeShown(state, userId, plan.phonemes, now);
-      markPhonemeShownInDay(dayState, plan.phonemes);
-      this.host.markPhonemeStatesDirty();
-    }
-    // markRoundWords 与 markPhonemeShown 都会建行或写 show_count/last_at
-    this.host.markItemStatesDirty();
+    // 先算出真正能出卡的词与音标，再拿去记账：出不了卡的词不能建 item_state，
+    // 否则它会变成「有进度却没学过」的幽灵词，被后续轮次当成未毕业词反复排进来。
     const cards: SessionCard[] = [];
     const shownWords: string[] = [];
     const shownTypes: string[] = [];
     for (let i = 0; i < plan.words.length; i++) {
       const key = plan.words[i];
       const card = this.cardFor(ItemKind.WORD, key);
-      if (card) {
-        cards.push(card);
-        shownWords.push(key);
-        shownTypes.push(i < types.length ? types[i] : '');
+      if (!card) {
+        continue;
       }
+      cards.push(card);
+      shownWords.push(key);
+      shownTypes.push(i < types.length ? types[i] : (allowed.length === 0 ? 'audio' : ''));
     }
     const shownSounds: string[] = [];
     for (const symbol of plan.phonemes) {
       const card = this.cardFor(ItemKind.PHONEME, symbol);
-      if (card) {
-        cards.push(card);
-        shownSounds.push(symbol);
+      if (!card) {
+        continue;
+      }
+      cards.push(card);
+      shownSounds.push(symbol);
+    }
+    if (cards.length === 0) {
+      // 计划里有词但一个都出不了卡：当成今天没内容，不建行也不占轮次
+      return { cards: [], reason: REASON_NO_LEARNED };
+    }
+    for (const key of shownWords) {
+      for (const type of WORD_QUIZ_TYPES) {
+        if (typeScoreOf(state, userId, key, type) === undefined) {
+          ensureTypeScore(state, userId, key, type);
+          this.host.markTypeScoresDirty();
+        }
       }
     }
+    const playableNew = plan.newWords.filter((key: string) => shownWords.includes(key));
+    dayState.newIntroduced += playableNew.length;
+    // 出题计数只做一次：放弃后重开同一轮不会重复加 show_count；建行不受此限制
+    const countedRound = claimRoundCount(state, userId, day, roundIndex, 'normal', 'plan');
+    markRoundWords(state, userId, shownWords, playableNew, day, now, countedRound);
+    if (countedRound) {
+      markPhonemeShown(state, userId, shownSounds, now);
+      markPhonemeShownInDay(dayState, shownSounds);
+      this.host.markPhonemeStatesDirty();
+    }
+    // markRoundWords 与 markPhonemeShown 都会建行或写 show_count/last_at
+    this.host.markItemStatesDirty();
     this.host.session = {
       userId: userId,
       mode: mode,
@@ -970,7 +1024,7 @@ export class LearningStore {
       questions.push(question);
     }
     this.dedupeShadowQuestions(userId, questions);
-    if (questions.length === 0) {
+    if (questions.length === 0 || !this.questionsWithinStudy(questions)) {
       return REASON_NO_LEARNED;
     }
     this.host.quiz = this.newQuizSession(userId, shuffleAndSpace(questions), false,
@@ -1007,7 +1061,7 @@ export class LearningStore {
       }
     }
     this.dedupeShadowQuestions(userId, questions);
-    if (questions.length === 0) {
+    if (questions.length === 0 || !this.questionsWithinStudy(questions)) {
       return REASON_NO_LEARNED;
     }
     this.roundIndex = quizRound;

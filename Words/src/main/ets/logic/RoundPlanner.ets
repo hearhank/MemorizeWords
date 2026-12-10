@@ -306,8 +306,13 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   const frozen = frozenKeys(state);
   const picked: string[] = [];
   const seen: Set<string> = new Set<string>();
+  // 池子只收「源词库里有效」的词：学习词库引用了一个源词库没有的词条时，
+  // 它出不了学习卡，也不该占容量、更不该建 item_state（否则会被当未毕业词反复排进轮次）。
   const add = (key: string): boolean => {
     if (picked.length >= target || key.length === 0 || seen.has(key) || frozen.has(key)) {
+      return false;
+    }
+    if (findEntry(state, key) === undefined) {
       return false;
     }
     seen.add(key);

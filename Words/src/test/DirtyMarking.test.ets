@@ -371,6 +371,32 @@ export default function dirtyMarkingTest() {
       assertAllChangedAreMarked(probe, changed);
     });
 
+    it('purge_missing_words_drops_rows_without_dictionary_entry', 0, () => {
+      const state = makeLearningState();
+      // 源词库里已经没有这个词：它出不了学习卡，不该继续占着未毕业词的位置
+      state.itemStates.push({
+        userId: USER,
+        wordKey: 'ghost',
+        passDays: 0,
+        lastPassDay: '',
+        showCount: 1,
+        lastAt: 0,
+        createdDay: '2026-01-02',
+        errorCount: 0,
+        correctStreak: 0,
+        correctCount: 0,
+        wrongStreak: 0
+      });
+      const probe = new DomainProbe(state);
+      const store = new LearningStore(probe);
+      const removed = store.purgeMissingWords(USER);
+      expect(removed).assertEqual(1);
+      expect(state.itemStates.some((row: ItemState) => row.wordKey === 'ghost')).assertFalse();
+      expect(probe.marked.includes('itemStates')).assertTrue();
+      // 词条正常的行不受影响
+      expect(state.itemStates.some((row: ItemState) => row.wordKey === 'w0')).assertTrue();
+    });
+
     it('answer_marks_score_and_progress_tables', 0, async () => {
       const state = makeLearningState();
       const probe = new DomainProbe(state);

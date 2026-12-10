@@ -387,6 +387,10 @@ export default function queueTest() {
       const candidates: string[] = [];
       for (let i = 0; i < 200; i++) {
         candidates.push(`n${i}`);
+        // 缺词的候选会被池子直接过滤掉，这里给前 60 个建词条
+        if (i < 60) {
+          addEntry(state, `n${i}`);
+        }
       }
       const pool = ensureDailyPool(state, USER, DAY, NOW, [], candidates);
       // 容量 120：6 保底 + ceil(114 × 0.3) = 34 → 40
@@ -408,7 +412,11 @@ export default function queueTest() {
       spotFirstState.settings.refillPreference = 'graduated';
       addGraduated(spotFirstState, 'seed', 1, NOW - DAY_MS);
       for (const key of spotKeys) {
+        addEntry(spotFirstState, key);
         addGraduated(spotFirstState, key, 1, NOW - 8 * DAY_MS);
+      }
+      for (const key of candidates) {
+        addEntry(spotFirstState, key);
       }
       const spotFirstPool = ensureDailyPool(spotFirstState, USER, DAY, NOW, [], candidates).words;
       let spotFirstSpots = 0;
@@ -428,7 +436,11 @@ export default function queueTest() {
       newFirstState.settings.refillPreference = 'new';
       addGraduated(newFirstState, 'seed', 1, NOW - DAY_MS);
       for (const key of spotKeys) {
+        addEntry(newFirstState, key);
         addGraduated(newFirstState, key, 1, NOW - 8 * DAY_MS);
+      }
+      for (const key of candidates) {
+        addEntry(newFirstState, key);
       }
       const newFirstPool = ensureDailyPool(newFirstState, USER, DAY, NOW, [], candidates).words;
       let newFirstSpots = 0;
@@ -461,8 +473,12 @@ export default function queueTest() {
       const state = createEmptyState();
       for (let i = 0; i < 10; i++) {
         addItem(state, `w${i}`, '2025-12-01');
+        addEntry(state, `w${i}`);
       }
       addGraduated(state, 'g', 1, NOW - 30 * DAY_MS);
+      addEntry(state, 'g');
+      addEntry(state, 'n0');
+      addEntry(state, 'n1');
       const pool = ensureDailyPool(state, USER, DAY, NOW, [], ['n0', 'n1']);
       // 10 个旧词 + 2 个新词 + 1 个到期抽查词
       expect(pool.words.length).assertEqual(13);
@@ -474,6 +490,9 @@ export default function queueTest() {
     it('first_day_still_introduces_new_words', 0, () => {
       const state = createEmptyState();
       // 全新用户：没有 item_state、也没有毕业词
+      addEntry(state, 'n0');
+      addEntry(state, 'n1');
+      addEntry(state, 'n2');
       const pool = ensureDailyPool(state, USER, DAY, NOW, [], ['n0', 'n1', 'n2']);
       expect(pool.words.includes('n0')).assertTrue();
       // 停止引入判断也要返回 false，否则组卡同样取不到新词
@@ -487,7 +506,9 @@ export default function queueTest() {
       addGraduated(state, 'old', 1, NOW - 30 * DAY_MS);
       for (let i = 0; i < 120; i++) {
         addItem(state, `w${i}`, '2025-12-01');
+        addEntry(state, `w${i}`);
       }
+      addEntry(state, 'n0');
       const pool = ensureDailyPool(state, USER, DAY, NOW, [], ['n0']);
       expect(pool.words.length).assertEqual(120);
       expect(pool.words.includes('n0')).assertFalse();
