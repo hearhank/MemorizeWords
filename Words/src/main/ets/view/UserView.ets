@@ -228,6 +228,39 @@ export struct UserView {
           }
           .width('100%')
 
+          Column({ space: 10 }) {
+            Row() {
+              Text(this.t('Reading speed', '朗读速度'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+              Blank()
+              Text(`${this.ttsRateValue.toFixed(1)}×`)
+                .fontSize(11)
+                .fontColor(Palette.sub)
+            }
+            .width('100%')
+
+            Slider({
+              value: this.ttsRateValue,
+              min: MIN_TTS_RATE,
+              max: MAX_TTS_RATE,
+              step: 0.1,
+              style: SliderStyle.OutSet
+            })
+              .width('100%')
+              .onChange((value: number, mode: SliderChangeMode) => {
+                this.onSpeedChange(value, mode);
+              })
+
+            Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
+              '作用于单词和例句朗读，音标录音保持原始速度。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
+              .width('100%')
+          }
+          .width('100%')
+
           // 学习池构成：新词 / 旧词 / 抽查词
           Column({ space: 8 }) {
             Text(this.t('Today\'s pool', '学习池构成'))
@@ -412,39 +445,6 @@ export struct UserView {
               }, (seconds: number) => `recall_${this.recallSeconds()}_${seconds}`)
             }
             .width('100%')
-          }
-          .width('100%')
-
-          Column({ space: 10 }) {
-            Row() {
-              Text(this.t('Reading speed', '朗读速度'))
-                .fontSize(13)
-                .fontColor(Palette.sub)
-              Blank()
-              Text(`${this.ttsRateValue.toFixed(1)}×`)
-                .fontSize(11)
-                .fontColor(Palette.sub)
-            }
-            .width('100%')
-
-            Slider({
-              value: this.ttsRateValue,
-              min: MIN_TTS_RATE,
-              max: MAX_TTS_RATE,
-              step: 0.1,
-              style: SliderStyle.OutSet
-            })
-              .width('100%')
-              .onChange((value: number, mode: SliderChangeMode) => {
-                this.onSpeedChange(value, mode);
-              })
-
-            Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
-              '作用于单词和例句朗读，音标录音保持原始速度。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .lineHeight(16)
-              .width('100%')
           }
           .width('100%')
         }
