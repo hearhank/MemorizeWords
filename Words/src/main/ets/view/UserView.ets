@@ -28,8 +28,6 @@ export struct UserView {
   @State ttsRateValue: number = 1;
   @State ttsPersonValue: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
-  // 切换用户后强制重建本页内容（收藏夹、词库、设置值都依赖当前用户）
-  @State userTick: number = 0;
 
   aboutToAppear(): void {
     this.recallValue = recallSecondsOf(this.user());
@@ -56,7 +54,6 @@ export struct UserView {
   private onRevisionChanged(): void {
     this.recallValue = recallSecondsOf(this.user());
     this.syncVoiceValues();
-    this.userTick = this.userTick + 1;
   }
 
   private syncVoiceValues(): void {

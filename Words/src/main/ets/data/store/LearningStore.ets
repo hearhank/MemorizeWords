@@ -1331,6 +1331,33 @@ export class LearningStore {
         : 'Spot-check score restarts from 0; it comes back in 7 days.');
   }
 
+  // 每次作答都刷新「最近作答时间」：记录页按这个时间倒序排列。
+  // 只靠开卡时间会让同一轮的卡片共享同一个时间戳，练习顺序在记录里体现不出来。
+  private touchAnswerTime(userId: string, item: QuizItem, now: number): void {
+    const state = this.host.state;
+    const key = item.question.key;
+    if (item.question.kind === ItemKind.PHONEME) {
+      const row = phonemeStateOf(state, userId, key);
+      if (row !== undefined) {
+        row.lastAt = now;
+        this.host.markPhonemeStatesDirty();
+      }
+      return;
+    }
+    const graduated = graduatedOf(state, userId, key);
+    if (graduated !== undefined && graduated.graduated === 1) {
+      // 毕业词有自己的 lastAt：不能动 lastCheckAt，那是抽查冷却的起算点
+      graduated.lastAt = now;
+      this.host.markGraduatedWordsDirty();
+      return;
+    }
+    const row = itemStateOf(state, userId, key);
+    if (row !== undefined) {
+      row.lastAt = now;
+      this.host.markItemStatesDirty();
+    }
+  }
+
   // 只有首次作答计入记忆；答错后进入学习卡复习，错题随机插回剩余题目中
   private async recordQuizAttempt(quiz: QuizSession, item: QuizItem, correct: boolean): Promise<void> {
     const now = Date.now();
@@ -1347,6 +1374,7 @@ export class LearningStore {
       }
       // 练次额度照记：否则轮次外练习可以无限刷同一批词
       this.countPractice(quiz.userId, item);
+      this.touchAnswerTime(quiz.userId, item, now);
       if (scored) {
         this.tallyDayScore(quiz.userId, item, correct, now);
       }
@@ -2005,6 +2033,7 @@ export class LearningStore {
         }
       }
       this.countPractice(quiz.userId, item);
+      this.touchAnswerTime(quiz.userId, item, now);
       if (scored) {
         const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
         tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt),

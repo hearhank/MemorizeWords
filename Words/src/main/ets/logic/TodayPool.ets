@@ -1,8 +1,8 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
 import { allRequiredPassed, graduationScoreOf, graduatedOf, graduatedPracticeCountToday, itemStateOf,
-  practiceCountToday, requiredTypes, roundScoreOf, scoreProgressOf, wordStatusOf, WORD_STATUS_REVIEW,
-  WORD_STATUS_WEAK } from './Score';
+  practiceCountToday, requiredTypes, roundScoreOf, SCORE_MAX, scoreProgressOf, wordStatusOf,
+  WORD_STATUS_REVIEW, WORD_STATUS_WEAK } from './Score';
 import { PHONEME_MAX_SCORE, phonemePracticeCountToday, phonemeStateOf } from './PhonemePlan';
 import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
 
@@ -124,7 +124,10 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
       continue;
     }
     const score = graduationScoreOf(word);
-    const lastAt = word.lastCheckAt > 0 ? word.lastCheckAt : word.graduatedAt;
+    // 最近作答时间优先（练习每答一题都会刷新）；没作答记录时退回抽查/毕业时间
+    const answeredAt = word.lastAt === undefined ? 0 : word.lastAt;
+    const lastAt = answeredAt > 0 ? answeredAt
+      : (word.lastCheckAt > 0 ? word.lastCheckAt : word.graduatedAt);
     if (word.graduatedAt >= dayStart && word.graduatedAt < dayEnd) {
       push({
         kind: ItemKind.WORD, key: word.wordKey, source: POOL_SOURCE_GRAD_TODAY,
@@ -521,10 +524,6 @@ function weakItemOf(item: ItemState): boolean {
   return graduationScoreOf(item) < 0;
 }
 
-export function isWeak(entry: PoolEntry): boolean {
-  return entry.weak;
-}
-
 // 薄弱项计数：与记录页筛选同一口径（分数为负）
 export function weakCount(state: AppState, userId: string, disabled: string[], day: string = ''): number {
   let count = 0;
@@ -573,63 +572,38 @@ export function weakWordKeys(state: AppState, userId: string, disabled: string[]
   return keys;
 }
 
-// 三个子集互斥且完备：毕业 ∪ 薄弱 ∪ 其它 = 全集
-// 薄弱与其它必须共用 isWeak，否则条目会从两个过滤里同时消失
+// 三个子集互斥且完备：已毕业 ∪ 薄弱 ∪ 未毕业 = 全集
+// 单词只看分数：薄弱 < 0 ≤ 未毕业 ≤ 99 < 100 ≤ 已毕业。
+// 音标不毕业：负分为薄弱，其余（含满分掌握）一律算未毕业。
+// 今日毕业的分数在毕业时就被清零（Graduation.syncGraduation），纯按分数会落到未毕业，所以单独收进来。
 export function filterEntries(list: PoolEntry[], mode: string): PoolEntry[] {
   if (mode === POOL_GRADUATED) {
-    return list.filter((entry: PoolEntry) => entry.source === POOL_SOURCE_GRAD_TODAY);
+    return list.filter((entry: PoolEntry) => entry.kind !== ItemKind.PHONEME &&
+      (entry.source === POOL_SOURCE_GRAD_TODAY || entry.score >= SCORE_MAX));
   }
   if (mode === POOL_ERROR) {
-    return list.filter((entry: PoolEntry) => isWeak(entry));
+    return list.filter((entry: PoolEntry) =>
+      entry.source !== POOL_SOURCE_GRAD_TODAY && entry.score < 0);
   }
   if (mode === POOL_OTHER) {
-    // 写成互补条件：即使计数被写成负数或 NaN，条目也不会从三个过滤里同时消失
-    return list.filter((entry: PoolEntry) =>
-      entry.source !== POOL_SOURCE_GRAD_TODAY && !isWeak(entry));
+    return list.filter((entry: PoolEntry) => entry.source !== POOL_SOURCE_GRAD_TODAY &&
+      entry.score >= 0 && (entry.kind === ItemKind.PHONEME || entry.score < SCORE_MAX));
   }
   return list.slice();
 }
 
-// 出错按计数倒序；毕业按毕业时间倒序；其余按学练时间倒序，未学过的排尾并按库内顺序
-// 全部模式下当天毕业的行整体沉底，组内仍按毕业时间倒序
+// 练习时间倒序（记录页默认排序）：练过的在前、按 lastAt 降序，未学过的排尾，再按库内顺序。
+// 全部模式下当天毕业的行整体沉底。
 export function sortEntries(list: PoolEntry[], mode: string, libraryOrder: string[]): PoolEntry[] {
   const sorted = list.slice();
-  const rank: Map<string, number> = new Map<string, number>();
-  for (let i = 0; i < libraryOrder.length; i++) {
-    if (!rank.has(libraryOrder[i])) {
-      rank.set(libraryOrder[i], i);
-    }
-  }
-  const isError = mode === POOL_ERROR;
-  const isOther = mode === POOL_OTHER;
-  const isGraduated = mode === POOL_GRADUATED;
+  const rank: Map<string, number> = rankMap(libraryOrder);
+  const isAll = mode === POOL_ALL;
   sorted.sort((a: PoolEntry, b: PoolEntry) => {
-    if (isGraduated) {
-      if (a.graduatedAt !== b.graduatedAt) {
-        return b.graduatedAt - a.graduatedAt;
-      }
-      return a.key.localeCompare(b.key);
-    }
-    if (isError) {
-      if (a.errorCount !== b.errorCount) {
-        return b.errorCount - a.errorCount;
-      }
-      if (a.lastAt !== b.lastAt) {
-        return b.lastAt - a.lastAt;
-      }
-      return a.key.localeCompare(b.key);
-    }
-    if (!isOther) {
+    if (isAll) {
       const aGraduated = a.source === POOL_SOURCE_GRAD_TODAY;
       const bGraduated = b.source === POOL_SOURCE_GRAD_TODAY;
       if (aGraduated !== bGraduated) {
         return aGraduated ? 1 : -1;
-      }
-      if (aGraduated) {
-        if (a.graduatedAt !== b.graduatedAt) {
-          return b.graduatedAt - a.graduatedAt;
-        }
-        return a.key.localeCompare(b.key);
       }
     }
     const aFresh = a.lastAt === 0;
@@ -640,16 +614,47 @@ export function sortEntries(list: PoolEntry[], mode: string, libraryOrder: strin
     if (!aFresh && a.lastAt !== b.lastAt) {
       return b.lastAt - a.lastAt;
     }
-    const rankA = rank.get(a.key);
-    const rankB = rank.get(b.key);
-    const ra = rankA === undefined ? RANK_MISSING : rankA;
-    const rb = rankB === undefined ? RANK_MISSING : rankB;
-    if (ra !== rb) {
-      return ra - rb;
-    }
-    return a.key.localeCompare(b.key);
+    return tieBreak(a, b, rank);
   });
   return sorted;
+}
+
+// 分数倒序（记录页排序开关选中时）：分数高的在前，同分按最近练习时间，再按库内顺序
+export function sortByScoreDesc(list: PoolEntry[], libraryOrder: string[]): PoolEntry[] {
+  const sorted = list.slice();
+  const rank: Map<string, number> = rankMap(libraryOrder);
+  sorted.sort((a: PoolEntry, b: PoolEntry) => {
+    if (a.score !== b.score) {
+      return b.score - a.score;
+    }
+    if (a.lastAt !== b.lastAt) {
+      return b.lastAt - a.lastAt;
+    }
+    return tieBreak(a, b, rank);
+  });
+  return sorted;
+}
+
+// 库内顺序：词库按单元摊开后的位置，不在库里（如纯音标）排尾
+function rankMap(libraryOrder: string[]): Map<string, number> {
+  const rank: Map<string, number> = new Map<string, number>();
+  for (let i = 0; i < libraryOrder.length; i++) {
+    if (!rank.has(libraryOrder[i])) {
+      rank.set(libraryOrder[i], i);
+    }
+  }
+  return rank;
+}
+
+function tieBreak(a: PoolEntry, b: PoolEntry, rank: Map<string, number>): number {
+  const rankA = rank.get(a.key);
+  const rankB = rank.get(b.key);
+  const ra = rankA === undefined ? RANK_MISSING : rankA;
+  const rb = rankB === undefined ? RANK_MISSING : rankB;
+  if (ra !== rb) {
+    return ra - rb;
+  }
+  return a.key.localeCompare(b.key);
 }
 
 // 库内顺序：当前用户的词库按单元摊开，去重后保留首次出现的位置

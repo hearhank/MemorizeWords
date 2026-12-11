@@ -1244,7 +1244,8 @@ export struct DictionaryView {
             },
             edgeEffect: SwipeEdgeEffect.None
           })
-        }, (entry: DictEntry) => entry.word)
+        // key 带上冻结态：冻结只改 store、不推表，key 不变的话同一行会复用旧节点，文案与配色不会重跑
+        }, (entry: DictEntry) => `${entry.word}|${this.isFrozenEntry(entry) ? 'f' : 'n'}`)
       }
       .padding({ left: 20, right: 20, bottom: 24 })
       .layoutWeight(1)

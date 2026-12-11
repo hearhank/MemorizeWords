@@ -87,7 +87,8 @@ const GRADUATED_WORD_EXTRA_COLUMNS: string[] = [
   'day_practice_count INTEGER NOT NULL DEFAULT 0',
   'day_practice_mark INTEGER NOT NULL DEFAULT -1',
   'graduate_count INTEGER NOT NULL DEFAULT 0',
-  'graduation_score INTEGER NOT NULL DEFAULT 100'
+  'graduation_score INTEGER NOT NULL DEFAULT 100',
+  'last_at INTEGER NOT NULL DEFAULT 0'
 ];
 
 const DAY_EXTRA_COLUMNS: string[] = [
@@ -1815,6 +1816,7 @@ export class AppDatabase {
       const iDayPracticeMark = rs.getColumnIndex('day_practice_mark');
       const iGraduateCount = rs.getColumnIndex('graduate_count');
       const iGradScore = rs.getColumnIndex('graduation_score');
+      const iLastAt = rs.getColumnIndex('last_at');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1835,7 +1837,8 @@ export class AppDatabase {
           dayPracticeCount: iDayPracticeCount >= 0 ? rs.getLong(iDayPracticeCount) : 0,
           dayPracticeMark: iDayPracticeMark >= 0 ? rs.getLong(iDayPracticeMark) : -1,
           graduateCount: iGraduateCount >= 0 ? rs.getLong(iGraduateCount) : 0,
-          graduationScore: iGradScore >= 0 ? rs.getLong(iGradScore) : 0
+          graduationScore: iGradScore >= 0 ? rs.getLong(iGradScore) : 0,
+          lastAt: iLastAt >= 0 ? rs.getLong(iLastAt) : 0
         });
       }
     } finally {

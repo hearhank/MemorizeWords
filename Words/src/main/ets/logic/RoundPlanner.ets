@@ -421,8 +421,9 @@ const WEAK_PER_ROUND: number = 2;
 const NEARING_PER_ROUND: number = 2;
 // 补考（上一轮失败）每轮最多几个
 const RECHECK_PER_ROUND: number = 2;
-// 「抽查 + 即将毕业 + 薄弱项」合计最多占卡位的多少（避免进阶词挤掉常规复习）
-const BONUS_SHARE: number = 0.5;
+// 每轮卡位里「低练次词」的保底占比：至少 60% 的卡位留给当天练次最少的词，
+// 抽查 / 即将毕业 / 负分词合计不超过 40%，避免少数词被反复练、别的词一次都排不上
+const LOW_PRACTICE_SHARE: number = 0.6;
 // 同一轮里同一个词最多出现几次：宁肯本轮短一点，也不要一个词铺满整轮
 const MAX_DUPLICATE_PER_WORD: number = 2;
 
@@ -432,6 +433,10 @@ interface RoundCandidate {
   count: number;
   lastAt: number;
   fresh: boolean;
+  // 今天新建的词：同练次时优先复现，保证当天新词不会第二天才见到第二面
+  createdToday: boolean;
+  // 累计出场次数：今天都没练过时，先补历史上练得最少的词
+  showCount: number;
 }
 
 // 即将毕业：分数达到阈值（含阈值）的未毕业词，分数降序；同分久未出场的先
@@ -474,8 +479,8 @@ function orderByPractice(ctx: RoundContext, list: ItemState[]): ItemState[] {
 }
 
 // 一轮构成（按新规则）：
-// 第一轮新加的词优先；其余轮次 = 抽查 0~2 + 负分 0~2 + 其余按当天练习次数升序。
-// 卡位之外额外追加：上轮失败补考（≤2）+ 固定抽查（池内抽查不足轮数时），合计最多 3 个。
+// 卡位的 60% 保底给当天练次最少的词（同练次随机），其余 40% 给抽查 / 即将毕业 / 负分词。
+// 第一轮额外优先今天的新词。卡位之外追加：上轮失败补考（≤2 个），所以一轮实际可多练 1–2 个。
 export function buildRound(ctx: RoundContext): RoundPlan {
   const state = ctx.state;
   const frozen = frozenKeys(state);
@@ -605,10 +610,45 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 3. 抽查：每轮上限 = 当天抽查词数 ÷ 一半轮数（至少 1 个），等级低、抽查少的先
-  // 「抽查 + 即将毕业 + 薄弱项」三档合计不超过卡位的一半，避免进阶词挤掉常规复习
-  const bonusCap = Math.floor(wordSlots * BONUS_SHARE);
+  // 3. 即将毕业 0~2 个：第一轮以外，分数达到阈值（可在设置里调到 50–99）的词优先回收，分数高的先。
+  // 即将毕业 / 负分词 / 抽查三档合计不超过卡位的 40%，
+  // 剩下的 60% 卡位必须留给练次最少的词（避免少数词反复练、别的词排不上）
+  const lowReserve = Math.ceil(wordSlots * LOW_PRACTICE_SHARE);
+  const bonusCap = Math.max(0, wordSlots - lowReserve);
   let bonusUsed = 0;
+  const nearingProgress = nearingProgressOf(state.settings);
+  if (ctx.roundIndex > 1) {
+    let nearingQuota = NEARING_PER_ROUND;
+    for (const item of orderByNearGraduation(items, nearingProgress)) {
+      if (words.length >= wordSlots || nearingQuota <= 0 || bonusUsed >= bonusCap) {
+        break;
+      }
+      if (recheckSet.has(item.wordKey)) {
+        continue;
+      }
+      if (pushUnique(words, item.wordKey, wordSlots)) {
+        nearingQuota -= 1;
+        bonusUsed += 1;
+      }
+    }
+  }
+
+  // 4. 负分词 0~2 个：分数为负的先回炉，练得少的先
+  let weakQuota = randomIntInclusive(WEAK_PER_ROUND, ctx.random);
+  for (const item of orderByPractice(ctx, weakItems)) {
+    if (words.length >= wordSlots || weakQuota <= 0 || bonusUsed >= bonusCap) {
+      break;
+    }
+    if (recheckSet.has(item.wordKey)) {
+      continue;
+    }
+    if (pushUnique(words, item.wordKey, wordSlots)) {
+      weakQuota -= 1;
+      bonusUsed += 1;
+    }
+  }
+
+  // 5. 抽查：每轮上限 = 当天抽查词数 ÷ 一半轮数（至少 1 个），等级低、抽查少的先
   const daySpotWords = spots.length + checksToday(state, ctx.userId, ctx.dayStart, ctx.dayEnd);
   const halfRounds = Math.max(1, ctx.maxSessionsPerDay / 2);
   const spotPerRound = Math.max(1, Math.ceil(daySpotWords / halfRounds));
@@ -627,40 +667,8 @@ export function buildRound(ctx: RoundContext): RoundPlan {
     }
   }
 
-  // 4. 即将毕业 0~2 个：第一轮以外，分数达到阈值（可在设置里调到 50–99）的词优先回收，分数高的先
-  const nearingProgress = nearingProgressOf(state.settings);
-  if (ctx.roundIndex > 1) {
-    let nearingQuota = NEARING_PER_ROUND;
-    for (const item of orderByNearGraduation(items, nearingProgress)) {
-      if (words.length >= wordSlots || nearingQuota <= 0 || bonusUsed >= bonusCap) {
-        break;
-      }
-      if (recheckSet.has(item.wordKey)) {
-        continue;
-      }
-      if (pushUnique(words, item.wordKey, wordSlots)) {
-        nearingQuota -= 1;
-        bonusUsed += 1;
-      }
-    }
-  }
-
-  // 5. 负分词 0~2 个：分数为负的先回炉，练得少的先
-  let weakQuota = randomIntInclusive(WEAK_PER_ROUND, ctx.random);
-  for (const item of orderByPractice(ctx, weakItems)) {
-    if (words.length >= wordSlots || weakQuota <= 0 || bonusUsed >= bonusCap) {
-      break;
-    }
-    if (recheckSet.has(item.wordKey)) {
-      continue;
-    }
-    if (pushUnique(words, item.wordKey, wordSlots)) {
-      weakQuota -= 1;
-      bonusUsed += 1;
-    }
-  }
-
-  // 6. 其余按当天练习次数升序补满；没引入过的新词次数视为 0，自然排在最前
+  // 6. 剩下至少 60% 的卡位按当天练习次数升序补满，今天都没练过时先补历史出场最少的词；
+  // 同练次的词随机轮换。没引入过的新词次数视为 0，自然排在最前
   // 第一轮以外，高分词只能走「即将毕业」那一档，否则会绕过每轮 2 个的配额，
   // 让一轮里堆满差一点的词。库里全是这种词（或只剩新词）时不保护，否则没题可出。
   // 尾局（未毕业词一轮就能装下）同样不保护：此时没有常规复习可被挤掉。
@@ -678,7 +686,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   }
   const candidates: RoundCandidate[] = [];
   for (const key of freshKeys) {
-    candidates.push({ key: key, count: 0, lastAt: 0, fresh: true });
+    candidates.push({ key: key, count: 0, lastAt: 0, fresh: true, createdToday: true, showCount: 0 });
   }
   for (const item of items) {
     if (recheckSet.has(item.wordKey)) {
@@ -691,19 +699,30 @@ export function buildRound(ctx: RoundContext): RoundPlan {
       key: item.wordKey,
       count: practiceCountToday(item, ctx.day),
       lastAt: item.lastAt,
-      fresh: false
+      fresh: false,
+      createdToday: item.createdDay === ctx.day,
+      showCount: item.showCount
     });
   }
-  candidates.sort((a: RoundCandidate, b: RoundCandidate) => {
+  // 先洗牌再做稳定排序：练次与最近出场时间都相同的词（尤其是从没排上过的词）
+  // 每轮随机轮换，而不是永远按字母序取同一批
+  const rolled = shuffled(candidates, ctx.random);
+  rolled.sort((a: RoundCandidate, b: RoundCandidate) => {
     if (a.count !== b.count) {
       return a.count - b.count;
+    }
+    if (a.createdToday !== b.createdToday) {
+      return a.createdToday ? -1 : 1;
+    }
+    if (a.showCount !== b.showCount) {
+      return a.showCount - b.showCount;
     }
     if (a.lastAt !== b.lastAt) {
       return a.lastAt - b.lastAt;
     }
-    return a.key.localeCompare(b.key);
+    return 0;
   });
-  for (const candidate of candidates) {
+  for (const candidate of rolled) {
     if (words.length >= wordSlots) {
       break;
     }

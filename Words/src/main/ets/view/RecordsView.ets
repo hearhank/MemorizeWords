@@ -21,6 +21,7 @@ import {
   filterTargetsByQuery,
   libraryOrderOf,
   poolEntries,
+  sortByScoreDesc,
   sortEntries
 } from '../logic/TodayPool';
 import { Palette, SpeakerButton } from '../common/Ui';
@@ -56,9 +57,10 @@ export struct RecordsView {
   @State page: number = 0;
   // 收藏开关后的重绘计数器：拼进行 key，避免整页刷新把页码打回第一页
   @State pinTick: number = 0;
-  // 薄弱项 / 毕业 / 正常项的总数，只在 refresh() 里算一次
+  // 排序开关：关＝练习时间倒序，开＝分数倒序
+  @State scoreFirst: boolean = false;
+  // 未毕业 / 已毕业 / 薄弱项的总数，只在 refresh() 里算一次
   @State otherTotal: number = 0;
-  @State otherSpotTotal: number = 0;
   @State weakTotal: number = 0;
   @State gradTotal: number = 0;
   // 列表在 refresh() 里现算并缓存，避免渲染期反复扫词库
@@ -145,7 +147,6 @@ export struct RecordsView {
       this.poolTargetList = [];
       this.practiceTargetList = [];
       this.otherTotal = 0;
-      this.otherSpotTotal = 0;
       this.weakTotal = 0;
       this.gradTotal = 0;
       return;
@@ -153,15 +154,7 @@ export struct RecordsView {
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd,
       effectiveDisabledTypes(this.store.state));
     // 角标用全量算，不能用 poolCache（它已经是当前过滤后的子集）
-    const otherEntries = filterEntries(entries, MODE_OTHER);
-    this.otherTotal = otherEntries.length;
-    let spotInOther = 0;
-    for (const entry of otherEntries) {
-      if (entry.source === POOL_SOURCE_SPOT) {
-        spotInOther += 1;
-      }
-    }
-    this.otherSpotTotal = spotInOther;
+    this.otherTotal = filterEntries(entries, MODE_OTHER).length;
     this.weakTotal = filterEntries(entries, MODE_ERROR).length;
     this.gradTotal = filterEntries(entries, MODE_GRAD).length;
     this.poolCache = sortEntries(filterEntries(entries, this.mode), this.mode, this.libraryOrder());
@@ -186,7 +179,8 @@ export struct RecordsView {
   // 只对已排好序的缓存做一遍查询过滤。点卡片与练习用的目标数组必须与可见列表同源，
   // 否则过滤后下标会错位到别的词上
   private refilter(): void {
-    this.visiblePool = filterByQuery(this.poolCache, this.query);
+    const filtered = filterByQuery(this.poolCache, this.query);
+    this.visiblePool = this.scoreFirst ? sortByScoreDesc(filtered, this.libraryOrder()) : filtered;
     const targets: CardTarget[] = [];
     const practice: CardTarget[] = [];
     for (const entry of this.visiblePool) {
@@ -636,6 +630,11 @@ export struct RecordsView {
     Row({ space: 8 }) {
       this.tabChip(TAB_POOL, this.t('Study list', '学习列表'))
       this.tabChip(TAB_FAVORITE, this.t('Favorites', '收藏'))
+      Blank()
+      // 分数倒序只对学习列表有意义：收藏没有分数，已毕业列表按毕业时间排
+      if (this.tab === TAB_POOL && this.mode !== MODE_GRAD) {
+        this.sortChip()
+      }
     }
     .width('100%')
     .padding({ left: 20, right: 20, bottom: 8 })
@@ -670,25 +669,32 @@ export struct RecordsView {
   // 三个过滤都是开关：一个也不选就是全部
   @Builder
   modeRow() {
-    Column({ space: 6 }) {
-      Row({ space: 8 }) {
-        this.modeChip(MODE_OTHER, this.t('Normal', '正常项'))
-        this.modeChip(MODE_ERROR, this.t('Weak items', '薄弱项'))
-        this.modeChip(MODE_GRAD, this.t('Graduated', '毕业'))
-      }
-      .width('100%')
-      // 抽查词也算在「正常项」里，不注一句就会被当成未毕业可学词
-      if (this.otherSpotTotal > 0) {
-        Text(this.t(`${this.otherSpotTotal} of them are spot checks`,
-          `其中 ${this.otherSpotTotal} 个是抽查词（已毕业，仍在抽查循环）`))
-          .fontSize(10)
-          .fontColor(Palette.sub)
-          .width('100%')
-      }
+    Row({ space: 8 }) {
+      this.modeChip(MODE_OTHER, this.t('Not graduated', '未毕业'))
+      this.modeChip(MODE_ERROR, this.t('Weak items', '薄弱项'))
+      this.modeChip(MODE_GRAD, this.t('Graduated', '已毕业'))
     }
     .width('100%')
-    .alignItems(HorizontalAlign.Start)
+    .alignItems(VerticalAlign.Center)
     .padding({ left: 20, right: 20, bottom: 10 })
+  }
+
+  @Builder
+  sortChip() {
+    Row({ space: 4 }) {
+      Text(this.t('Score ↓', '分数倒序'))
+        .fontSize(12)
+        .fontColor(this.scoreFirst ? Palette.primary : Palette.sub)
+    }
+    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+    .backgroundColor(this.scoreFirst ? Palette.primarySoft : Palette.surface)
+    .borderRadius(8)
+    .onClick(() => {
+      this.scoreFirst = !this.scoreFirst;
+      this.page = 0;
+      this.resetRows();
+      this.refilter();
+    })
   }
 
   private modeCount(kind: string): number {
@@ -725,6 +731,10 @@ export struct RecordsView {
     .onClick(() => {
       // 再点一次当前过滤就取消它，回到全部
       this.mode = this.mode === key ? MODE_ALL : key;
+      // 已毕业列表不显示分数开关，顺手复位，避免排序状态在暗处生效
+      if (this.mode === MODE_GRAD) {
+        this.scoreFirst = false;
+      }
       this.page = 0;
       this.resetRows();
       this.refresh();

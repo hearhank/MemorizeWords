@@ -29,8 +29,9 @@ export struct LibraryManageView {
   @State renameUnitText: string = '';
   @State deletingUnitId: string = '';
   @State addWordsText: string = '';
-  // 单元内容（词表）是原地修改的，ForEach 键值不变会复用旧节点，用 tick 强制重建
-  private unitsTick: number = 0;
+  // 单元内容是原地修改的：`refresh()` 里的 slice 仍是同一批 Unit 对象，key 不变就会复用旧节点，
+  // 所以 tick 必须可观测（@State）才能把 key 推着走。
+  @State unitsTick: number = 0;
   private pasteDialog: CustomDialogController = new CustomDialogController({
     builder: PasteImportDialog({
       onImport: (text: string) => {

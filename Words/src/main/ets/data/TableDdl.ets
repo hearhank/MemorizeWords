@@ -64,6 +64,7 @@ export const GRADUATED_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS graduated_
   day_practice_mark INTEGER NOT NULL DEFAULT -1,
   graduate_count INTEGER NOT NULL DEFAULT 0,
   graduation_score INTEGER NOT NULL DEFAULT 100,
+  last_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, word_key))`;
 
 export const PHONEME_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS phoneme_state (

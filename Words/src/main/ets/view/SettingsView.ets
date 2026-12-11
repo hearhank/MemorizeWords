@@ -1279,7 +1279,7 @@ export struct SettingsView {
               .lineHeight(18)
               .width('100%')
 
-            if (this.libraries().length === 0) {
+            if (this.libraryList.length === 0) {
               Text(this.t('No library yet. Add a starter library or import a text file.',
                 '还没有词库。可以添加系统词库，或从文本文件导入。'))
                 .fontSize(12)
@@ -1417,6 +1417,7 @@ export struct SettingsView {
               Column({ space: 8 }) {
                 this.packRow('starter', this.t('Starter Library', '系统词库'),
                   this.t('11 units · 123 words', '11 个单元 · 123 词'))
+                // 包元数据来自随包清单，不随用户操作变化；重算由 pickPickerOpen 开关整段重建
                 ForEach(this.store.builtinPacks(), (pack: LibraryPackMeta) => {
                   this.packRow(pack.id, this.zh() ? pack.nameZh : pack.nameEn,
                     `${pack.units} units · ${pack.words} words`)

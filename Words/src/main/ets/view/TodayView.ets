@@ -36,6 +36,9 @@ export struct TodayView {
   @State spread: ProgressSpread = emptyProgressSpread();
   // 真实进度：今天练过的词 / 今天排进轮次的词
   @State realProgress: RealProgress = emptyRealProgress();
+  // 消息入口与红点：store 直读不是状态依赖，落 @State 才能在轮询写库后自己刷新
+  @State hasMessages: boolean = false;
+  @State hasUnread: boolean = false;
   private noticeTimer: number = -1;
   private tickerTimer: number = -1;
   private tickerStartedAt: number = 0;
@@ -51,6 +54,7 @@ export struct TodayView {
     }
     this.store.syncNotices();
     this.refreshSpread();
+    this.syncMessageFlags();
     this.lastMessageCount = this.feedItems(true).length;
     if (this.lastMessageCount > 0) {
       this.startTicker();
@@ -81,6 +85,13 @@ export struct TodayView {
     }
     this.lastMessageCount = count;
     this.refreshSpread();
+    this.syncMessageFlags();
+  }
+
+  // 消息入口与红点：noticeTimer 每 30 秒 syncNotices() 自己写库，靠这个副本才会刷新
+  private syncMessageFlags(): void {
+    this.hasMessages = this.store.todayMessages().length > 0;
+    this.hasUnread = this.store.unreadMessageCount() > 0;
   }
 
   // 还没完成的短时巩固提醒：不受「未读 1 分钟」限制，也不因已读而消失
@@ -465,13 +476,13 @@ export struct TodayView {
             .fontColor(Palette.ink)
             .layoutWeight(1)
           // 有消息时才显示气泡入口
-          if (this.store.todayMessages().length > 0) {
+          if (this.hasMessages) {
             Stack({ alignContent: Alignment.TopEnd }) {
               Image($r('app.media.ic_message'))
                 .width(20)
                 .height(20)
                 .fillColor(Palette.primary)
-              if (this.store.unreadMessageCount() > 0) {
+              if (this.hasUnread) {
                 Row()
                   .width(7)
                   .height(7)

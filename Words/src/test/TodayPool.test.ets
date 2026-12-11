@@ -21,6 +21,7 @@ import {
   poolEntries,
   progressBucketIndex,
   realProgressOf,
+  sortByScoreDesc,
   sortEntries,
   statusCountsOf,
   wordCoveredToday
@@ -367,15 +368,86 @@ export default function todayPoolTest() {
       expect(sorted[0].key).assertEqual('apple');
     });
 
-    it('sorts_errors_by_count_desc', 0, () => {
+    // 记录页统一按练习时间倒序：练过的在前，没练过的排尾（不再按错误次数排）
+    it('sorts_errors_by_practice_time_desc', 0, () => {
       const state = baseState();
       const errors = sortEntries(
         filterEntries(poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END), POOL_ERROR),
         POOL_ERROR, []);
       expect(errors.length).assertEqual(2);
-      expect(errors[0].key).assertEqual('zebra');
-      expect(errors[0].roundFail).assertEqual(2);
-      expect(errors[1].key).assertEqual('apple');
+      expect(errors[0].key).assertEqual('apple');
+      expect(errors[1].key).assertEqual('zebra');
+      expect(errors[1].roundFail).assertEqual(2);
+    });
+
+    // 三档只看分数：薄弱 < 0 ≤ 未毕业 < 100 ≤ 已毕业
+    it('score_bands_split_by_score', 0, () => {
+      const state = createEmptyState();
+      state.itemStates.push(item('weak', DAY_START, 0, 0, -40));
+      state.itemStates.push(item('half', DAY_START, 0, 0, 60));
+      const spotFull = graduated('spotfull', DAY_START - 1000, DAY_START + 200, 0, 0);
+      spotFull.graduationScore = 100;
+      const spotHalf = graduated('spothalf', DAY_START - 1000, DAY_START + 300, 0, 0);
+      spotHalf.graduationScore = 60;
+      const spotNeg = graduated('spotneg', DAY_START - 1000, DAY_START + 400, 0, 0);
+      spotNeg.graduationScore = -40;
+      state.graduatedWords.push(spotFull);
+      state.graduatedWords.push(spotHalf);
+      state.graduatedWords.push(spotNeg);
+      const all = poolEntries(state, USER, [], DAY_START, DAY_END);
+      expect(keys(filterEntries(all, POOL_GRADUATED)).sort().join(',')).assertEqual('spotfull');
+      expect(keys(filterEntries(all, POOL_OTHER)).sort().join(',')).assertEqual('half,spothalf');
+      expect(keys(filterEntries(all, POOL_ERROR)).sort().join(',')).assertEqual('spotneg,weak');
+    });
+
+    // 音标不毕业：满分掌握也留在未毕业，负分才进薄弱项
+    it('phonemes_never_graduate', 0, () => {
+      const state = createEmptyState();
+      state.phonemeStates.push(phonemeState('aɪ', 100));
+      state.phonemeStates.push(phonemeState('ɔɪ', -20));
+      const all = poolEntries(state, USER, ['aɪ', 'ɔɪ'], DAY_START, DAY_END);
+      expect(keys(filterEntries(all, POOL_GRADUATED)).includes('aɪ')).assertFalse();
+      expect(keys(filterEntries(all, POOL_OTHER)).includes('aɪ')).assertTrue();
+      expect(keys(filterEntries(all, POOL_ERROR)).includes('ɔɪ')).assertTrue();
+      expect(keys(filterEntries(all, POOL_OTHER)).includes('ɔɪ')).assertFalse();
+    });
+
+    // 今日毕业的分数在毕业时被清零，按分数会落到未毕业，必须单独归已毕业
+    it('today_graduate_is_graduated_even_with_zero_score', 0, () => {
+      const state = createEmptyState();
+      state.graduatedWords.push(graduated('bird', DAY_START + 50, 0, 0, 0));
+      const all = poolEntries(state, USER, [], DAY_START, DAY_END);
+      expect(keys(filterEntries(all, POOL_GRADUATED)).includes('bird')).assertTrue();
+      expect(keys(filterEntries(all, POOL_OTHER)).includes('bird')).assertFalse();
+      expect(keys(filterEntries(all, POOL_ERROR)).includes('bird')).assertFalse();
+    });
+
+    // 抽查词按最近作答时间排序：作答时间优先于抽查/毕业时间
+    it('spot_rows_use_answer_time', 0, () => {
+      const state = createEmptyState();
+      const spot = graduated('spot', DAY_START - 9000, DAY_START - 5000, 0, 0);
+      spot.lastAt = DAY_START + 700;
+      state.graduatedWords.push(spot);
+      const day = getDayState(state, USER, dayKeyOf(DAY_START));
+      day.poolReady = 1;
+      day.poolWords = ['spot'];
+      const entry = poolEntries(state, USER, [], DAY_START, DAY_END)
+        .find((row: PoolEntry) => row.key === 'spot');
+      expect(entry === undefined).assertFalse();
+      if (entry) {
+        expect(entry.lastAt).assertEqual(DAY_START + 700);
+      }
+    });
+
+    it('sort_by_score_desc_then_last_at', 0, () => {
+      const state = createEmptyState();
+      state.itemStates.push(item('low', DAY_START, 0, 0, 20));
+      state.itemStates.push(item('high', DAY_START, 0, 0, 80));
+      state.itemStates.push(item('zero', DAY_START, 0, 0, 0));
+      const sorted = sortByScoreDesc(poolEntries(state, USER, [], DAY_START, DAY_END), []);
+      expect(sorted[0].key).assertEqual('high');
+      expect(sorted[1].key).assertEqual('low');
+      expect(sorted[2].key).assertEqual('zero');
     });
 
     it('other_filter_excludes_errors', 0, () => {

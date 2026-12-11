@@ -289,6 +289,8 @@ export interface GraduatedWord {
   dayPracticeMark?: number;
   // 抽查循环分数：毕业与重新毕业时归 0，答对加、答错减，满 100 重新毕业，跌到 -100 降级
   graduationScore?: number;
+  // 最近一次作答时间：记录页按它倒序排列，与抽查冷却用的 lastCheckAt 互不影响
+  lastAt?: number;
 }
 
 export interface PhonemeState {

@@ -575,6 +575,35 @@ export default function queueTest() {
       expect(plan.words.includes('g')).assertFalse();
     });
 
+    // 每轮至少 60% 的卡位留给当天练次最少的词：
+    // 抽查 / 即将毕业 / 负分词合计不超过卡位的 40%
+    it('low_practice_words_keep_sixty_percent_of_slots', 0, () => {
+      const state = createEmptyState();
+      for (let i = 0; i < 20; i++) {
+        addItem(state, `low${i}`, '2025-12-01');
+      }
+      for (let i = 0; i < 5; i++) {
+        addGraduated(state, `s${i}`, 1, NOW - 8 * DAY_MS);
+      }
+      for (let i = 0; i < 5; i++) {
+        const nearing = addItem(state, `near${i}`, '2025-12-01');
+        nearing.graduationScore = 95;
+        countDailyPractice(nearing, DAY, 1);
+      }
+      const ctx = makeCtx(state, 2);
+      ctx.random = () => 0.99;
+      const plan = buildRound(ctx);
+      expect(plan.words.length).assertEqual(12);
+      let untouched = 0;
+      for (const key of plan.words) {
+        if (key.startsWith('low')) {
+          untouched += 1;
+        }
+      }
+      // 12 × 60% = 7.2 → 保底 8 个练次最低的词
+      expect(untouched >= 8).assertTrue();
+    });
+
     it('pool_returns_to_capacity_ten_times_per_round', 0, () => {
       // 容量 = 每轮词数 × 10；不需要学音标时全给单词
       expect(learningPoolSize(12)).assertEqual(120);
