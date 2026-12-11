@@ -3,9 +3,10 @@ import { AppMessage } from '../model/Models';
 import { CONSOLIDATION_KIND, parseConsolidationKind } from '../logic/Consolidation';
 import { ERROR_NOTIFY_KIND } from '../data/store/MessageStore';
 import { EmptyState, Palette } from '../common/Ui';
+import { ConsolidationSummaryCard } from './ConsolidationSummaryCard';
 import { tr } from '../common/I18n';
 
-// 消息中心：到期复习、备份、学习进度和操作结果，不再按时间清除
+// 消息中心：到期复习、备份和短时巩固提醒，不再按时间清除
 @Component
 export struct MessagesView {
   store: AppStore = AppStore.get();
@@ -13,7 +14,6 @@ export struct MessagesView {
   onBack: () => void = () => {};
   onReview: () => void = () => {};
   onExportBackup: () => void = () => {};
-  onOpenReport: () => void = () => {};
   // 到点的短时巩固提醒：点开直接开始那个日期 + 轮次还没完成的那一次，会计入轮次
   onStartConsolidation: (day: string, round: number) => void = () => {};
   // 错误消息可点：跳到系统设置（权限/通知）
@@ -46,9 +46,6 @@ export struct MessagesView {
     if (kind === 'backup') {
       return this.t('Backup', '备份');
     }
-    if (kind === 'progress') {
-      return this.t('Progress', '进度');
-    }
     if (kind === CONSOLIDATION_KIND || kind === 'consolidation-done') {
       return this.t('Consolidation', '巩固');
     }
@@ -66,9 +63,6 @@ export struct MessagesView {
     if (kind === 'backup') {
       return Palette.warning;
     }
-    if (kind === 'progress') {
-      return Palette.success;
-    }
     if (kind.indexOf('error') === 0) {
       return Palette.danger;
     }
@@ -78,9 +72,6 @@ export struct MessagesView {
   private kindBg(kind: string): string {
     if (kind === 'backup') {
       return Palette.warningSoft;
-    }
-    if (kind === 'progress') {
-      return Palette.successSoft;
     }
     if (kind.indexOf('error') === 0) {
       return Palette.dangerSoft;
@@ -100,7 +91,7 @@ export struct MessagesView {
     if (kind === CONSOLIDATION_KIND) {
       return this.store.canResumeConsolidation();
     }
-    return kind === 'review' || kind === 'backup' || kind === 'progress' || kind === ERROR_NOTIFY_KIND;
+    return kind === 'review' || kind === 'backup' || kind === ERROR_NOTIFY_KIND;
   }
 
   private openMessage(kind: string): void {
@@ -110,10 +101,6 @@ export struct MessagesView {
     }
     if (kind === 'backup') {
       this.onExportBackup();
-      return;
-    }
-    if (kind === 'progress') {
-      this.onOpenReport();
       return;
     }
     const ref = parseConsolidationKind(kind);
@@ -164,11 +151,15 @@ export struct MessagesView {
           .alignItems(HorizontalAlign.Start)
           .width('100%')
 
+          ConsolidationSummaryCard({
+            onStart: (day: string, round: number) => this.onStartConsolidation(day, round)
+          })
+
           if (this.messages().length === 0) {
             EmptyState({
               title: this.t('No messages', '暂无消息'),
-              body: this.t('Review reminders, backups and progress show up here.',
-                '复习提醒、备份提醒和学习进度会显示在这里。')
+              body: this.t('Review reminders and backups show up here.',
+                '复习提醒和备份提醒会显示在这里。')
             })
           } else {
             Column({ space: 8 }) {

@@ -34,8 +34,10 @@ import {
   typeDayTallies,
   typeScoreOf,
   countGraduatedPractice,
+  crossedScoreMax,
   graduatedPracticeCountToday,
-  studyWordKindOf
+  studyWordKindOf,
+  studyWordKindsOf
 } from '../main/ets/logic/Score';
 
 const USER = 'u1';
@@ -130,6 +132,20 @@ export default function scoreTest() {
       expect(studyWordKindOf(state, USER, 'old', DAY)).assertEqual('review');
       // 还没建行：视为新词
       expect(studyWordKindOf(state, USER, 'ghost', DAY)).assertEqual('new');
+    });
+
+    // 抽查词当天练过不止一次（如短时巩固里再练到同一批词）：加一个「复」标签，抽+复同时显示
+    it('spot_word_adds_review_tag_after_first_practice', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'spot', 0);
+      expect(studyWordKindsOf(state, USER, 'spot', DAY, 0)).assertDeepEquals(['spot']);
+      expect(studyWordKindsOf(state, USER, 'spot', DAY, 1)).assertDeepEquals(['spot']);
+      expect(studyWordKindsOf(state, USER, 'spot', DAY, 2)).assertDeepEquals(['spot', 'review']);
+      // 其他类型只有一个标签，不因练次变化
+      const old = addItem(state, 'old');
+      old.createdDay = '2025-12-31';
+      expect(studyWordKindsOf(state, USER, 'old', DAY, 3)).assertDeepEquals(['review']);
+      expect(studyWordKindsOf(state, USER, 'ghost', DAY, 0)).assertDeepEquals(['new']);
     });
 
     // 当天首次引入的卡：第一轮之前算新卡，当天完成过一轮后再次出现算复习
@@ -541,6 +557,17 @@ export default function scoreTest() {
       expect(nextGraduationScore(60, 'meaning', false, 30)).assertEqual(30);
       expect(nextGraduationScore(90, 'meaning', true, 30)).assertEqual(100);
       expect(nextGraduationScore(-90, 'meaning', false, 30)).assertEqual(-100);
+    });
+
+    // 毕业达标提示只在「从 <100 跨到 >=100」时触发一次：已是满分的抽查词不能每答对一次弹一次
+    it('crossed_score_max_fires_once', 0, () => {
+      expect(crossedScoreMax(60, 100)).assertTrue();
+      expect(crossedScoreMax(0, 100)).assertTrue();
+      expect(crossedScoreMax(undefined, 100)).assertTrue();
+      expect(crossedScoreMax(100, 100)).assertFalse();
+      expect(crossedScoreMax(100, undefined)).assertFalse();
+      expect(crossedScoreMax(60, 90)).assertFalse();
+      expect(crossedScoreMax(100, 60)).assertFalse();
     });
 
     // 「即将毕业」阈值可调，范围 50–99；缺省与越界都回退默认 80

@@ -29,7 +29,7 @@ import {
   installPhonemeIndex,
   parsePhonemeIndexAsset
 } from '../logic/PhonemeIndex';
-import { consolidationDoneCount } from '../logic/Consolidation';
+import { ConsolidationRef, consolidationDoneCount } from '../logic/Consolidation';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
 import { notificationManager } from '@kit.NotificationKit';
@@ -47,7 +47,7 @@ import {
 import { CardStore } from './store/CardStore';
 import { UserStore } from './store/UserStore';
 import { DictionaryStore } from './store/DictionaryStore';
-import { LearningStore } from './store/LearningStore';
+import { GraduationHit, LearningStore } from './store/LearningStore';
 import { LibraryImportReport, LibraryStore } from './store/LibraryStore';
 import { MessageStore } from './store/MessageStore';
 import { PersistenceStore } from './store/PersistenceStore';
@@ -819,6 +819,11 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.messageStore.pendingConsolidationTexts();
   }
 
+  // 消息页顶部统计：到点还没完成的短时巩固（最近轮次在前）
+  pendingConsolidationRefs(): ConsolidationRef[] {
+    return this.messageStore.pendingConsolidationRefs();
+  }
+
   todayMessages(): AppMessage[] {
     return this.messageStore.todayMessages();
   }
@@ -1100,6 +1105,11 @@ export class AppStore implements StoreHost, ReminderContext {
   // 复习卡内容：单词取释义，音标取说明
   cardFor(kind: ItemKind, key: string): SessionCard | undefined {
     return this.learningStore.cardFor(kind, key);
+  }
+
+  // 取走「刚达到毕业分」的提示事件：练习页答完一题后调用
+  takeGraduationHits(): GraduationHit[] {
+    return this.learningStore.takeGraduationHits();
   }
 
   clearQuiz(): void {

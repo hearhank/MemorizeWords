@@ -9,8 +9,9 @@ import {
 } from '../MessageCenter';
 import { ungraduatedCount, needsBackupReminder, dayKeyOf } from '../../logic/Scheduler';
 import { statusCountsOf } from '../../logic/TodayPool';
-import { CONSOLIDATION_KIND, chainRoundOf, chainsOf, consolidationBody, consolidationKindOf,
-  parseConsolidationKind, promptTitleOf } from '../../logic/Consolidation';
+import { CONSOLIDATION_KIND, ConsolidationRef, PROMPT_NONE, chainRoundOf, chainsOf,
+  consolidationBody, consolidationKindOf, parseConsolidationKind, promptStateOf,
+  promptTitleOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
 
 // 今天还没碰过的未毕业词：提醒文案用，与首页「待学习」同一口径
@@ -22,6 +23,8 @@ function todoTotalOf(state: AppState, userId: string, now: number): number {
 // 数据库/音频/未知错误是纯告知，不能把人往通知设置里送。
 export const ERROR_KIND: string = 'error';
 export const ERROR_NOTIFY_KIND: string = 'error-notify';
+// 学习进度消息（「完成第 N 轮」）：消息页已移除，只留下清理入口
+const PROGRESS_KIND: string = 'progress';
 
 // 应用内消息与持续提醒；统一异常上报也落在这里
 export class MessageStore {
@@ -85,22 +88,41 @@ export class MessageStore {
     return upsertNoticeEntry(this.host.state, spec, Date.now());
   }
 
+  // 已到点、还没完成的巩固链，按最近轮次在前（chainsOf 已排好序）：
+  // 首页消息框、消息页顶部统计都按这一个口径判断「还有几次没做」
+  private dueChains(): ConsolidationChain[] {
+    const user = this.activeUser();
+    const list: ConsolidationChain[] = [];
+    if (!user) {
+      return list;
+    }
+    const now = Date.now();
+    for (const chain of chainsOf(this.host.state, user.id)) {
+      if (promptStateOf(chain, now) === PROMPT_NONE) {
+        continue;
+      }
+      list.push(chain);
+    }
+    return list;
+  }
+
   // 还没完成、且已经到点的短时巩固提醒文案。首页消息框靠它决定「要不要一直滚」：
   // 与是否已读无关，只看到期与完成
   pendingConsolidationTexts(): string[] {
     const now = Date.now();
     const zh = this.host.state.settings.uiLanguage === 'zh';
-    const user = this.activeUser();
     const list: string[] = [];
-    if (!user) {
-      return list;
+    for (const chain of this.dueChains()) {
+      list.push(`${promptTitleOf(chain, now, zh)} · ${consolidationBody(zh)}`);
     }
-    for (const chain of chainsOf(this.host.state, user.id)) {
-      const title = promptTitleOf(chain, now, zh);
-      if (title.length === 0) {
-        continue;
-      }
-      list.push(`${title} · ${consolidationBody(zh)}`);
+    return list;
+  }
+
+  // 消息页顶部统计与「进入最近一次」按钮用：最近轮次在前，第一条即最近
+  pendingConsolidationRefs(): ConsolidationRef[] {
+    const list: ConsolidationRef[] = [];
+    for (const chain of this.dueChains()) {
+      list.push({ day: chain.day, round: chainRoundOf(chain) });
     }
     return list;
   }
@@ -120,6 +142,11 @@ export class MessageStore {
     }
     const words = ungraduatedCount(this.host.state, user.id);
     const pending = todoTotalOf(this.host.state, user.id, now);
+    // 「完成第 N 轮」这类进度消息已从消息中心下线：清掉历史行，
+    // 否则红点会为一条看不见的消息常亮
+    if (dropNotice(this.host.state, PROGRESS_KIND, user.id)) {
+      changed = true;
+    }
     if (this.upsertNotice({
       kind: 'review',
       userId: user.id,

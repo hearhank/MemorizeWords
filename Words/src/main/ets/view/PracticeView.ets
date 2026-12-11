@@ -6,7 +6,7 @@ import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, ph
 import { PhonemeNote } from './PhonemeNote';
 import { ItemKind, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { graduatedOf, graduationScoreOf, itemStateOf, studyWordKindOf, UNAVAILABLE_TYPE } from '../logic/Score';
+import { graduatedOf, graduationScoreOf, itemStateOf, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
@@ -100,6 +100,11 @@ export struct PracticeView {
   private meaningDialog: CustomDialogController | null = null;
   // 左滑露出 more 的选项下标；-1 表示全部收起
   @State openOption: number = -1;
+  // 毕业达标动画：答完这题分数刚好满 100 时弹一次，约 1.6 秒自动收起，不阻塞答题
+  @State gradShown: boolean = false;
+  @State gradWord: string = '';
+  @State gradConsolidated: boolean = false;
+  private gradTimer: number = -1;
 
   private t(en: string, zh: string): string {
     return cardTr(this.store, en, zh);
@@ -201,16 +206,17 @@ export struct PracticeView {
     return '';
   }
 
-  // 练习卡的词类型（新/复/抽/补）；音标题或没有词时不显示
-  private wordKind(): string {
+  // 练习卡的词类型标签（新/复/抽/补）；音标题或没有词时不显示。
+  // 抽查词当天练过不止一次时返回「抽 + 复」两个：短时巩固里再练到已毕业的词也能看出是复习
+  private wordKinds(): string[] {
     if (this.qKind !== 'word' || this.qKey.length === 0) {
-      return '';
+      return [];
     }
     const user = this.store.activeUser();
     if (!user) {
-      return '';
+      return [];
     }
-    return studyWordKindOf(this.store.state, user.id, this.qKey, todayKey());
+    return studyWordKindsOf(this.store.state, user.id, this.qKey, todayKey(), this.todayCount);
   }
 
   // 音标还差多少掌握：score 0–5，差 20% × (5 − score)
@@ -241,6 +247,33 @@ export struct PracticeView {
       return this.t(`${value}-day streak! Keep it going.`, `连续 ${value} 天！继续保持。`);
     }
     return this.t(`${value} words graduated!`, `已毕业 ${value} 个单词！`);
+  }
+
+  // 答完一题后把「分数刚满 100」的提示弹出来：学习轮与短时巩固共用同一条计分路径
+  private announceGraduations(): void {
+    const hits = this.store.takeGraduationHits();
+    if (hits.length === 0) {
+      return;
+    }
+    // 一次作答只改一个词的分数；万一积压多条，展示最后一条即可
+    const hit = hits[hits.length - 1];
+    this.gradWord = hit.word;
+    this.gradConsolidated = hit.consolidated;
+    this.gradShown = true;
+    if (this.gradTimer >= 0) {
+      clearTimeout(this.gradTimer);
+    }
+    this.gradTimer = setTimeout(() => {
+      this.gradShown = false;
+      this.gradTimer = -1;
+    }, 1600);
+  }
+
+  aboutToDisappear(): void {
+    if (this.gradTimer >= 0) {
+      clearTimeout(this.gradTimer);
+      this.gradTimer = -1;
+    }
   }
 
   aboutToAppear(): void {
@@ -553,6 +586,7 @@ export struct PracticeView {
     this.sync();
     this.onChange();
     this.showAnswerLayer();
+    this.announceGraduations();
   }
 
   private shadowScore(): number {
@@ -579,6 +613,7 @@ export struct PracticeView {
     this.store.answerShadow(grade).then(() => {
       this.sync();
       this.onChange();
+      this.announceGraduations();
     });
   }
 
@@ -591,6 +626,7 @@ export struct PracticeView {
     this.store.answerShadow(grade).then(() => {
       this.sync();
       this.onChange();
+      this.announceGraduations();
       this.next(true);
     });
   }
@@ -811,6 +847,7 @@ export struct PracticeView {
     this.sync();
     this.onChange();
     this.showAnswerLayer();
+    this.announceGraduations();
   }
 
   // 答题后只在原位给出反馈，并自动读一遍正确单词
@@ -850,6 +887,7 @@ export struct PracticeView {
     this.sync();
     this.onChange();
     this.showAnswerLayer();
+    this.announceGraduations();
   }
 
   private next(speak: boolean = true): void {
@@ -942,6 +980,9 @@ export struct PracticeView {
 
       if (this.showResult) {
         this.resultOverlay()
+      }
+      if (this.gradShown) {
+        this.graduationHint()
       }
     }
     .width('100%')
@@ -1077,8 +1118,8 @@ export struct PracticeView {
                 .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                 .backgroundColor(Palette.primarySoft)
                 .borderRadius(6)
-              if (this.wordKind().length > 0) {
-                WordKindTag({ kind: this.wordKind(), zh: this.store.settings().uiLanguage === 'zh' })
+              if (this.wordKinds().length > 0) {
+                WordKindTag({ kinds: this.wordKinds(), zh: this.store.settings().uiLanguage === 'zh' })
               }
             }
             .width('100%')
@@ -1904,6 +1945,52 @@ export struct PracticeView {
     .justifyContent(FlexAlign.Center)
     .backgroundColor('#66000000')
     .onClick(() => {})
+  }
+
+  // 毕业达标提示：遮罩 + 缩放弹入的星星卡片，自动收起。
+  // 不接管点击（HitTestMode.None），动画期间照样能答题、点下一个
+  @Builder
+  graduationHint() {
+    Column() {
+      Column({ space: 6 }) {
+        Image($r('app.media.ic_star'))
+          .width(44)
+          .height(44)
+          .fillColor(Palette.star)
+        Text(this.gradWord)
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.ink)
+          .textAlign(TextAlign.Center)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.gradConsolidated
+          ? this.t('Check done', '巩固完成')
+          : this.t('Graduated', '已毕业'))
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.success)
+        Text(this.gradConsolidated
+          ? this.t('Score reached 100 · next check in 7 days', '分数已满 100 · 7 天后再次抽查')
+          : this.t('Score reached 100 · moves to spot checks', '分数已满 100 · 进入抽查阶段'))
+          .fontSize(12)
+          .fontColor(Palette.sub)
+          .textAlign(TextAlign.Center)
+      }
+      .padding({ left: 26, right: 26, top: 24, bottom: 24 })
+      .constraintSize({ maxWidth: '78%' })
+      .backgroundColor(Palette.surface)
+      .borderRadius(22)
+      .shadow({ radius: 24, color: '#33000000', offsetY: 8 })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor('#26000000')
+    .hitTestBehavior(HitTestMode.None)
+    .transition(TransitionEffect.OPACITY
+      .combine(TransitionEffect.scale({ x: 0.7, y: 0.7 }))
+      .animation({ duration: 220, curve: Curve.EaseOut }))
   }
 
   @Builder

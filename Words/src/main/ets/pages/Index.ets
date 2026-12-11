@@ -1206,11 +1206,6 @@ struct Index {
           onExportBackup: () => {
             this.exportBackup(BACKUP_ALL_DOMAINS);
           },
-          onOpenReport: () => {
-            this.nav.enter(ROUTE_REPORT, ROUTE_MAIN);
-            this.route = ROUTE_REPORT;
-            this.bump();
-          },
           onStartConsolidation: (day: string, round: number) => this.startConsolidation(day, round),
           onOpenSystemSettings: () => this.openSystemSettings()
         })

@@ -1,14 +1,14 @@
 import { Palette } from '../common/Ui';
 
 // 学习/练习卡上的词类型小标签：新 / 复 / 抽 / 补（New / Review / Spot / Recheck）。
-// kind 取 studyWordKindOf 的返回值；空串或音标卡不显示。
+// kinds 取 studyWordKindsOf 的返回值；一般只有一个，抽查词当天练过不止一次时为「抽 + 复」两个。
 @Component
 export struct WordKindTag {
-  @Prop kind: string = '';
+  @Prop kinds: string[] = [];
   @Prop zh: boolean = false;
 
-  private label(): string {
-    switch (this.kind) {
+  private label(kind: string): string {
+    switch (kind) {
       case 'new':
         return this.zh ? '新' : 'New';
       case 'review':
@@ -22,8 +22,8 @@ export struct WordKindTag {
     }
   }
 
-  private fullLabel(): string {
-    switch (this.kind) {
+  private fullLabel(kind: string): string {
+    switch (kind) {
       case 'new':
         return this.zh ? '新词' : 'New word';
       case 'review':
@@ -37,8 +37,8 @@ export struct WordKindTag {
     }
   }
 
-  private color(): string {
-    switch (this.kind) {
+  private color(kind: string): string {
+    switch (kind) {
       case 'new':
         return Palette.success;
       case 'review':
@@ -52,8 +52,8 @@ export struct WordKindTag {
     }
   }
 
-  private bg(): string {
-    switch (this.kind) {
+  private bg(kind: string): string {
+    switch (kind) {
       case 'new':
         return Palette.successSoft;
       case 'review':
@@ -67,16 +67,23 @@ export struct WordKindTag {
     }
   }
 
+  @Builder
+  chip(kind: string) {
+    Text(this.label(kind))
+      .fontSize(11)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(this.color(kind))
+      .backgroundColor(this.bg(kind))
+      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+      .borderRadius(6)
+      .accessibilityText(this.fullLabel(kind))
+  }
+
   build() {
-    if (this.kind.length > 0) {
-      Text(this.label())
-        .fontSize(11)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.color())
-        .backgroundColor(this.bg())
-        .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-        .borderRadius(6)
-        .accessibilityText(this.fullLabel())
+    Row({ space: 4 }) {
+      ForEach(this.kinds, (kind: string) => {
+        this.chip(kind)
+      }, (kind: string) => kind)
     }
   }
 }

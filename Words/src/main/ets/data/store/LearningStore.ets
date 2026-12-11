@@ -68,6 +68,7 @@ import {
   isShadowType,
   itemStateOf,
   materializeWord,
+  crossedScoreMax,
   nextGraduationScore,
   recordRoundOutcome,
   recordFallback,
@@ -161,6 +162,14 @@ function shuffleAndSpace(items: QuizQuestion[]): QuizQuestion[] {
 const EXAMPLE_SCAN_LIMIT: number = 60;
 
 // 学习与练习域：会话/题目状态机、快照恢复、结算
+// 作答瞬间「刚达到毕业分」的一次事件，交给练习页弹动画。
+// 只是界面提示，不参与落库；每次练习会话开始/结束都会清空。
+export interface GraduationHit {
+  word: string;
+  // true = 已毕业词的抽查循环满 100（巩固完成）；false = 未毕业词首次到达毕业分
+  consolidated: boolean;
+}
+
 export class LearningStore {
   private host: StoreHost;
   // 当前轮次信息随学习/练习快照一起冻结，恢复时不再重新随机题型
@@ -169,6 +178,7 @@ export class LearningStore {
   private wordTypes: string[] = [];
   // 会话序号：给每次练习一个不重复的标记，防止同一毫秒开的两个会话撞成一次
   private practiceSeq: number = 0;
+  private graduationHits: GraduationHit[] = [];
 
   constructor(host: StoreHost) {
     this.host = host;
@@ -1122,6 +1132,8 @@ export class LearningStore {
   private newQuizSession(userId: string, questions: QuizQuestion[], noRound: boolean = false,
     roundIndex: number = 1, roundKind: string = 'normal', chainDay: string = '',
     scored: boolean = true): QuizSession {
+    // 新会话开始：上一轮没来得及展示的达标提示不能串到这一轮
+    this.graduationHits = [];
     const items: QuizItem[] = [];
     for (const question of questions) {
       items.push({ question: question, attempts: 0, firstTry: -1, resolved: false });
@@ -1200,8 +1212,10 @@ export class LearningStore {
       if (level >= SPOT_RETIRE_LEVEL) {
         return;
       }
+      const before = graduated.graduationScore;
       graduated.graduationScore =
         nextGraduationScore(graduated.graduationScore, item.question.type, correct, points);
+      this.noteGraduationHit(key, before, graduated.graduationScore, true);
       this.host.markGraduatedWordsDirty();
       return;
     }
@@ -1209,10 +1223,29 @@ export class LearningStore {
     if (row === undefined) {
       return;
     }
+    const before = row.graduationScore;
     row.graduationScore = nextGraduationScore(row.graduationScore, item.question.type, correct, points);
+    this.noteGraduationHit(key, before, row.graduationScore, false);
     // 作答过就不再是新词
     row.isNew = 0;
     this.host.markItemStatesDirty();
+  }
+
+  // 分数刚满 100：记一条提示事件，练习页答完这道题后立刻弹动画。
+  // 已在满分的词不会重复触发（见 crossedScoreMax）
+  private noteGraduationHit(word: string, prev: number | undefined, next: number | undefined,
+    consolidated: boolean): void {
+    if (!crossedScoreMax(prev, next)) {
+      return;
+    }
+    this.graduationHits.push({ word: word, consolidated: consolidated });
+  }
+
+  // 取走待展示的达标提示：练习页每答完一题调用一次
+  takeGraduationHits(): GraduationHit[] {
+    const hits = this.graduationHits;
+    this.graduationHits = [];
+    return hits;
   }
 
   // 逐次作答记入 day_score；音标同时更新掌握分，毕业词分数由 applyAnswerScore 更新
@@ -1608,8 +1641,6 @@ export class LearningStore {
       if (chain !== null) {
         this.scheduleChainReminder(chain, 1, chain.roundEndAt + FIRST_PROMPT_DELAY_MS);
       }
-      // 只有普通轮写「完成第 N 轮」；巩固轮有自己的消息
-      this.logProgress(quiz.userId);
     }
     quiz.roundDone = true;
     this.recordRound(quiz);
@@ -1869,20 +1900,6 @@ export class LearningStore {
     return REASON_NONE;
   }
 
-  // 完成一轮练习后记录学习进度。轮次用 study_rounds：与首页「第 N/M 轮」同口径，
-  // 不把巩固轮算进来，否则会出现“消息说第 6 轮、首页显示第 5 轮”。
-  private logProgress(userId: string): void {
-    const day = getDayState(this.host.state, userId, todayKey());
-    const zh = this.host.state.settings.uiLanguage === 'zh';
-    const target = dailySettings(this.host.state, userId).maxSessionsPerDay;
-    const done = day.studyRounds;
-    this.host.logMessage('progress',
-      zh ? `完成第 ${done} 轮` : `Round ${done} complete`,
-      done >= target
-        ? (zh ? '今天的学习目标已完成，继续保持。' : 'Today\'s goal is done. Keep it up.')
-        : (zh ? `今天已完成 ${done} / ${target} 轮。` : `${done} / ${target} rounds done today.`));
-  }
-
   // 练习已经走到小结（所有题都处理完）时，确保本轮计入今日轮次；重复调用不会多记
   async ensureRoundCompleted(): Promise<void> {
     const quiz = this.host.quiz;
@@ -1963,6 +1980,7 @@ export class LearningStore {
       return;
     }
     this.host.quiz = null;
+    this.graduationHits = [];
   }
 
   // 音标答完即时计分，不进入日终结算；type 决定使用哪个题型的分值
@@ -2017,14 +2035,18 @@ export class LearningStore {
         } else {
           const graduated = graduatedOf(state, quiz.userId, key);
           if (graduated !== undefined && graduated.graduated === 1) {
+            const before = graduated.graduationScore;
             graduated.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
               (graduated.graduationScore === undefined ? 0 : graduated.graduationScore) + delta));
+            this.noteGraduationHit(key, before, graduated.graduationScore, true);
             this.host.markGraduatedWordsDirty();
           } else {
             const row = itemStateOf(state, quiz.userId, key);
             if (row !== undefined) {
+              const before = row.graduationScore;
               row.graduationScore = Math.min(SCORE_MAX, Math.max(SCORE_MIN,
                 (row.graduationScore === undefined ? 0 : row.graduationScore) + delta));
+              this.noteGraduationHit(key, before, row.graduationScore, false);
               row.isNew = 0;
               this.host.markItemStatesDirty();
             }

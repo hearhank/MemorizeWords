@@ -594,7 +594,7 @@ export struct StudyView {
                 // 词类型标签：新 / 复 / 抽 / 补（仅单词卡）
                 if (this.wordKind().length > 0) {
                   Row() {
-                    WordKindTag({ kind: this.wordKind(), zh: this.store.settings().uiLanguage === 'zh' })
+                    WordKindTag({ kinds: [this.wordKind()], zh: this.store.settings().uiLanguage === 'zh' })
                   }
                   .width('100%')
                   .justifyContent(FlexAlign.Center)

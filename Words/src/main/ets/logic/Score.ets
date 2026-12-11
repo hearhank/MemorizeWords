@@ -81,6 +81,14 @@ export function nextGraduationScore(cur: number | undefined, type: string, corre
   return next;
 }
 
+// 逐次作答后分数是否刚跨过毕业线：只有「从 <100 变成 >=100」才算。
+// 已经在满分的词再答一次不会重复触发（否则抽查词每答对一题都会弹一次）。
+export function crossedScoreMax(prev: number | undefined, next: number | undefined): boolean {
+  const before = prev === undefined ? 0 : prev;
+  const after = next === undefined ? 0 : next;
+  return before < SCORE_MAX && after >= SCORE_MAX;
+}
+
 export function graduationScoreOf(row: ItemState | GraduatedWord | undefined): number {
   if (row === undefined || row.graduationScore === undefined) {
     return 0;
@@ -686,6 +694,21 @@ export function studyWordKindOf(state: AppState, userId: string, wordKey: string
     return 'recheck';
   }
   return item.createdDay === day && rounds.count === 0 ? 'new' : 'review';
+}
+
+// 练习卡要显示的标签集合。默认一个词只有一个类型；
+// 抽查词当天已经练过不止一次时，它既是抽查也是复习，两个标签同时显示，
+// 这样短时巩固里再练到已毕业的词，能看出「今天已经练过」。
+export function studyWordKindsOf(state: AppState, userId: string, wordKey: string, day: string,
+  practiceCount: number): string[] {
+  const kind = studyWordKindOf(state, userId, wordKey, day);
+  if (kind.length === 0) {
+    return [];
+  }
+  if (kind === 'spot' && practiceCount > 1) {
+    return ['spot', 'review'];
+  }
+  return [kind];
 }
 
 // 记一轮考查结果；轮末调用，同一自然日累加

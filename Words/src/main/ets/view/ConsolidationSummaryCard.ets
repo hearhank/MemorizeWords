@@ -1,0 +1,95 @@
+import { AppStore } from '../data/AppStore';
+import { ConsolidationRef } from '../logic/Consolidation';
+import { Palette } from '../common/Ui';
+import { tr } from '../common/I18n';
+
+// 消息页顶部的短时巩固统计：到点还没完成的提醒条数。
+// 只有一条时下方提醒行本身就能点，快捷按钮不抢焦；一条都没有时按钮置灰。
+@Component
+export struct ConsolidationSummaryCard {
+  store: AppStore = AppStore.get();
+  @StorageProp('stateRev') revision: number = 0;
+  onStart: (day: string, round: number) => void = () => {};
+
+  private refs(): ConsolidationRef[] {
+    return this.store.pendingConsolidationRefs();
+  }
+
+  private pendingCount(): number {
+    return this.refs().length;
+  }
+
+  // 多于一条才值得给快捷入口：唯一的一条在下面的列表里
+  private canJump(): boolean {
+    return this.pendingCount() > 0;
+  }
+
+  private hint(): string {
+    const count = this.pendingCount();
+    if (count === 0) {
+      return this.t('Nothing to review right now.', '当前没有待完成的短时巩固。');
+    }
+    if (count === 1) {
+      return this.t('Tap the reminder below to start.', '点下方提醒即可开始。');
+    }
+    return this.t('Jump to the most recent one.', '从这里进入最近的一次。');
+  }
+
+  private t(en: string, zh: string): string {
+    return tr(this.store, en, zh);
+  }
+
+  private startLatest(): void {
+    const list = this.refs();
+    if (list.length === 0) {
+      return;
+    }
+    this.onStart(list[0].day, list[0].round);
+  }
+
+  build() {
+    Column({ space: 8 }) {
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text(this.t('Quick review reminders', '短时巩固提醒'))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+          Row({ space: 6 }) {
+            Text(`${this.pendingCount()}`)
+              .fontSize(26)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.pendingCount() > 0 ? Palette.primary : Palette.sub)
+            Text(this.t('pending', '条待完成'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+          }
+          .alignItems(VerticalAlign.Bottom)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+
+        Button(this.t('Go to latest', '进入最近一次'))
+          .width(112)
+          .height(32)
+          .fontSize(12)
+          .fontColor(this.canJump() ? Palette.onPrimary : Palette.sub)
+          .backgroundColor(this.canJump() ? Palette.primary : Palette.chipBg)
+          .borderRadius(10)
+          .enabled(this.canJump())
+          .onClick(() => this.startLatest())
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Text(this.hint())
+        .fontSize(11)
+        .fontColor(Palette.sub)
+        .width('100%')
+    }
+    .alignItems(HorizontalAlign.Start)
+    .width('100%')
+    .padding(14)
+    .backgroundColor(Palette.surface)
+    .borderRadius(14)
+  }
+}
