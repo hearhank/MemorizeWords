@@ -118,9 +118,13 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.poolMultiplier === undefined) {
       state.settings.poolMultiplier = 10;
     }
-    if (state.settings.refillPreference === undefined) {
-      state.settings.refillPreference = 'graduated';
+    if (state.settings.refillSpotPercent === undefined) {
+      // 旧开关年代：开=抽查优先（70%），关=新词优先（抽查 30%）
+      state.settings.refillSpotPercent = state.settings.refillPreference === 'new' ? 30 : 70;
     }
+    // 滑块只有 10–90 九档，越界或非整数一律吸附到最近的整数档
+    state.settings.refillSpotPercent = Math.min(90, Math.max(10,
+      Math.round(state.settings.refillSpotPercent / 10) * 10));
     if (state.settings.autoSpeakOnCard === undefined) {
       state.settings.autoSpeakOnCard = true;
     }

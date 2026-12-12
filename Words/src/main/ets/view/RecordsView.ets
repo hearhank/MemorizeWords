@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { CardTarget, DayState, DictEntry, ItemKind, accentTagOf, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
+import { CardTarget, DayState, DictEntry, ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
 import { displayIpa, displayPhoneme, canPlayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
@@ -401,13 +401,20 @@ export struct RecordsView {
       this.store.settings().ipaAccent);
   }
 
-  // 这行会放音频文件还是交给 TTS：与 speak 的分流一致，用于给播放按钮描边
-  private fromFile(item: CardTarget): boolean {
+  // 这行会用哪种音源：local 本机录音 / raw 随包录音 / tts，与 speak 的分流一致
+  private sourceOf(item: CardTarget): string {
     if (item.kind === ItemKind.PHONEME) {
-      return AudioFacade.phonemePlaysFromFile(item.key);
+      return AudioFacade.phonemePlaysFromFile(item.key) ? 'raw' : 'tts';
     }
     const context = this.getUIContext().getHostContext() as common.Context;
-    return AudioFacade.wordPlaysFromFile(context, item.key, this.store.settings().ipaAccent);
+    return AudioFacade.wordAudioSource(context, item.key, this.store.settings().ipaAccent);
+  }
+
+  // 播放计数键：与 speak 用同一个对象，按钮才能反映「这一行播过没有」
+  private playKeyOf(item: CardTarget): string {
+    return item.kind === ItemKind.PHONEME
+      ? AudioFacade.playKeyPhoneme(item.key)
+      : AudioFacade.playKeyWord(item.key, this.store.settings().ipaAccent);
   }
 
   private clockText(ms: number): string {
@@ -931,7 +938,9 @@ export struct RecordsView {
       SpeakerButton({
         canPlay: this.canSpeak({ kind: entry.kind, key: entry.key }),
         diameter: 30,
-        fromFile: this.fromFile({ kind: entry.kind, key: entry.key }),
+        source: this.sourceOf({ kind: entry.kind, key: entry.key }),
+        accent: entry.kind === ItemKind.PHONEME ? '' : accentOf(this.store.settings().ipaAccent),
+        playKey: this.playKeyOf({ kind: entry.kind, key: entry.key }),
         onTap: () => this.speak({ kind: entry.kind, key: entry.key })
       })
     }
@@ -1030,7 +1039,9 @@ export struct RecordsView {
       SpeakerButton({
         canPlay: this.canSpeak(item),
         diameter: 30,
-        fromFile: this.fromFile(item),
+        source: this.sourceOf(item),
+        accent: item.kind === ItemKind.PHONEME ? '' : accentOf(this.store.settings().ipaAccent),
+        playKey: this.playKeyOf(item),
         onTap: () => this.speak(item)
       })
     }

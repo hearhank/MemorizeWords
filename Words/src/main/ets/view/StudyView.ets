@@ -275,13 +275,13 @@ export struct StudyView {
     this.stopTimer();
   }
 
-  // 当前卡片会放音频文件还是交给 TTS：与 speakAccent 的分流一致
-  private accentFromFile(accent: string): boolean {
+  // 当前卡片会用哪种音源：local 本机录音 / raw 随包录音 / tts
+  private accentSource(accent: string): string {
     if (this.isWordCard) {
       const context = this.getUIContext().getHostContext() as common.Context;
-      return AudioFacade.wordPlaysFromFile(context, this.cardWord, accent);
+      return AudioFacade.wordAudioSource(context, this.cardWord, accent);
     }
-    return AudioFacade.phonemePlaysFromFile(this.cardKey);
+    return AudioFacade.phonemePlaysFromFile(this.cardKey) ? 'raw' : 'tts';
   }
 
   // 打开卡片时的自动朗读：只读设置项选中的口音
@@ -335,7 +335,9 @@ export struct StudyView {
       SpeakerButton({
         diameter: 32,
         canPlay: !this.audioBusy,
-        fromFile: this.accentFromFile(accent),
+        source: this.accentSource(accent),
+        accent: accent,
+        playKey: AudioFacade.playKeyWord(this.cardWord, accent),
         onTap: () => this.speakAccent(accent, true)
       })
     }
@@ -640,7 +642,8 @@ export struct StudyView {
                 if (!this.isWordCard) {
                   SpeakerButton({
                     canPlay: this.canListen(),
-                    fromFile: AudioFacade.phonemePlaysFromFile(this.cardKey),
+                    source: AudioFacade.phonemePlaysFromFile(this.cardKey) ? 'raw' : 'tts',
+                    playKey: AudioFacade.playKeyPhoneme(this.cardKey),
                     onTap: () => this.speakCard(true)
                   })
                 }

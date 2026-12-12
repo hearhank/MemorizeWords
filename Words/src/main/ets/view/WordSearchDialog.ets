@@ -14,7 +14,7 @@ import {
   localSearch,
   needsLookup
 } from '../logic/WordSearch';
-import { accentTagOf } from '../model/Models';
+import { accentOf, accentTagOf } from '../model/Models';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -74,9 +74,9 @@ export struct WordSearchDialog {
   }
 
   // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
-  private wordFromFile(word: string): boolean {
+  private wordSource(word: string): string {
     const context = this.getUIContext().getHostContext() as common.Context;
-    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+    return AudioFacade.wordAudioSource(context, word, this.store.settings().ipaAccent);
   }
 
   private reset(): void {
@@ -452,7 +452,9 @@ export struct WordSearchDialog {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
-        fromFile: this.wordFromFile(hit.word),
+        source: this.wordSource(hit.word),
+        accent: accentOf(this.store.settings().ipaAccent),
+        playKey: AudioFacade.playKeyWord(hit.word, this.store.settings().ipaAccent),
         onTap: () => this.speak(hit.word)
       })
       // 只有已在词库里的词才能编辑；在线未入库的结果走右侧的「+」

@@ -20,6 +20,8 @@ interface PlaySession {
   resMgr: resourceManager.ResourceManager;
   file: string;
   released: boolean;
+  // 播放倍速：音标录音固定原速，随包词音跟随设置里的朗读速度
+  speed: media.PlaybackSpeed;
 }
 
 // 只播放 rawfile 里的音标录音；没有录音的音标保持不可播放
@@ -46,8 +48,10 @@ export class PhonemeAudio {
     this.playPath(context, file);
   }
 
-  // 播放 rawfile 下的任意音频文件：音标录音与随包词音共用同一套播放时序
-  playPath(context: common.Context, file: string): void {
+  // 播放 rawfile 下的任意音频文件：音标录音与随包词音共用同一套播放时序。
+  // 不传倍速时按原速播（音标录音保持原始速度）
+  playPath(context: common.Context, file: string,
+    speed: media.PlaybackSpeed = media.PlaybackSpeed.SPEED_FORWARD_1_00_X): void {
     if (file.length === 0) {
       return;
     }
@@ -55,7 +59,7 @@ export class PhonemeAudio {
     const seq = this.seq;
     markAudioBusy(AUDIO_OWNER_PHONEME, true);
     this.armGuard(seq, CREATE_TIMEOUT_MS);
-    this.playFile(context.resourceManager, file, seq).catch((error: BusinessError) => {
+    this.playFile(context.resourceManager, file, speed, seq).catch((error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'raw audio failed %{public}s', `${error.code}`);
       this.abort(seq);
     });
@@ -78,7 +82,8 @@ export class PhonemeAudio {
     await this.releaseSession(session);
   }
 
-  private async playFile(resMgr: resourceManager.ResourceManager, file: string, seq: number): Promise<void> {
+  private async playFile(resMgr: resourceManager.ResourceManager, file: string,
+    speed: media.PlaybackSpeed, seq: number): Promise<void> {
     let player: media.AVPlayer | null = null;
     let raw: resourceManager.RawFileDescriptor | null = null;
     let session: PlaySession | null = null;
@@ -99,7 +104,8 @@ export class PhonemeAudio {
         player: player,
         resMgr: resMgr,
         file: file,
-        released: false
+        released: false,
+        speed: speed
       };
       this.session = session;
       this.bind(session);
@@ -128,6 +134,12 @@ export class PhonemeAudio {
           this.finish(session);
         });
       } else if (state === 'prepared') {
+        // 倍速只能在 prepared 之后设置；不支持变速的文件按原速继续播，不打断
+        try {
+          player.setSpeed(session.speed);
+        } catch (error) {
+          hilog.warn(DOMAIN, TAG, 'setSpeed failed');
+        }
         player.play().then(() => {
           // 真正出声后换成播放上限，覆盖“开始播了但一直不结束”的场景
           // 被抢占的旧会话不能覆盖新请求的计时

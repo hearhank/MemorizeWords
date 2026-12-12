@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
+import { AppState, DayState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
 import {
   RoundAttempts,
   WORD_QUIZ_TYPES,
@@ -14,10 +14,8 @@ import {
   withShadowDisabled,
   allRequiredPassed,
   allTypesNA,
-  balancedTypes,
   clampNearingProgress,
   clampQuizPoints,
-  dayTypeCounts,
   ensureTypeScore,
   isNA,
   itemStateOf,
@@ -33,6 +31,12 @@ import {
   tallyAttempt,
   typeDayTallies,
   typeScoreOf,
+  typeScoresOf,
+  pickRoundType,
+  bumpTypeVolume,
+  parseTypeVolumes,
+  dayTypeVolumes,
+  dayPhonemePracticeCount,
   countGraduatedPractice,
   crossedScoreMax,
   graduatedPracticeCountToday,
@@ -43,6 +47,27 @@ import {
 const USER = 'u1';
 const DAY = '2026-01-01';
 const DAY2 = '2026-01-02';
+
+// 当日行：结算页的今日完成量存在这里，不走 day_score
+function addDay(state: AppState, day: string): DayState {
+  const row: DayState = {
+    key: `${USER}|${day}`,
+    userId: USER,
+    date: day,
+    sessions: 0,
+    rounds: 0,
+    studyRounds: 0,
+    newIntroduced: 0,
+    phonemes: [],
+    phonemesShown: [],
+    phonemesSettled: 0,
+    poolWords: [],
+    poolPhonemes: [],
+    poolReady: 0
+  };
+  state.days.push(row);
+  return row;
+}
 
 function addItem(state: AppState, key: string, passDays: number = 0): ItemState {
   const item: ItemState = {
@@ -416,34 +441,98 @@ export default function scoreTest() {
       expect(graduatedPracticeCountToday(word, DAY2)).assertEqual(0);
     });
 
-    it('day_type_counts_aggregates_practiced_types', 0, () => {
+    // 本轮题型分配：先取本词 passCount 最少的题型
+    it('round_type_prefers_the_least_practiced_type', 0, () => {
       const state = createEmptyState();
-      state.dayScores.push({ userId: USER, day: DAY, kind: 'word', itemKey: 'cat', type: 'audio',
-        correct: 2, wrong: 1, settled: 0 });
-      state.dayScores.push({ userId: USER, day: DAY, kind: 'word', itemKey: 'dog', type: 'audio',
-        correct: 1, wrong: 0, settled: 0 });
-      state.dayScores.push({ userId: USER, day: DAY, kind: 'word', itemKey: 'cat', type: 'spelling',
-        correct: 0, wrong: 2, settled: 0 });
-      state.dayScores.push({ userId: USER, day: DAY2, kind: 'word', itemKey: 'cat', type: 'meaning',
-        correct: 3, wrong: 0, settled: 0 });
-      const counts = dayTypeCounts(state, USER, DAY, 'word');
-      expect(counts.get('audio')).assertEqual(4);
-      expect(counts.get('spelling')).assertEqual(2);
-      expect(counts.get('meaning') === undefined).assertTrue();
+      ensureTypeScore(state, USER, 'cat', 'audio').passCount = 3;
+      ensureTypeScore(state, USER, 'cat', 'meaning').passCount = 1;
+      ensureTypeScore(state, USER, 'cat', 'spelling').passCount = 2;
+      const picked = pickRoundType(typeScoresOf(state, USER, 'cat'), [], new Map<string, number>());
+      expect(picked).assertEqual('meaning');
     });
 
-    it('balanced_types_prefers_the_least_practiced_type', 0, () => {
-      const counts = new Map<string, number>();
-      counts.set('audio', 9);
-      counts.set('meaning', 1);
-      counts.set('spelling', 5);
-      counts.set('listen-spell', 7);
-      counts.set('listen-word', 3);
-      counts.set('form', 6);
-      counts.set('shadow', 4);
-      const picked = balancedTypes(WORD_QUIZ_TYPES, counts, 1, () => 0);
-      expect(picked.length).assertEqual(1);
-      expect(picked[0]).assertEqual('meaning');
+    // 最少的题型有多个时，排除本轮已抽得最多的那一种再随机
+    it('round_type_skips_the_most_used_type_of_the_round', 0, () => {
+      const state = createEmptyState();
+      ensureTypeScore(state, USER, 'cat', 'audio');
+      ensureTypeScore(state, USER, 'cat', 'meaning');
+      const used = new Map<string, number>();
+      used.set('audio', 3);
+      used.set('meaning', 1);
+      const picked = pickRoundType(typeScoresOf(state, USER, 'cat'), [], used, () => 0);
+      expect(picked).assertEqual('meaning');
+    });
+
+    // 只剩一种最少次数的题型时不排除
+    it('round_type_keeps_the_only_least_type', 0, () => {
+      const state = createEmptyState();
+      ensureTypeScore(state, USER, 'cat', 'audio').passCount = 1;
+      ensureTypeScore(state, USER, 'cat', 'meaning').passCount = 5;
+      const used = new Map<string, number>();
+      used.set('audio', 4);
+      const picked = pickRoundType(typeScoresOf(state, USER, 'cat'), [], used, () => 0);
+      expect(picked).assertEqual('audio');
+    });
+
+    // 没有可抽取题型时返回空串，交给调用方回退
+    it('round_type_returns_empty_without_usable_types', 0, () => {
+      expect(pickRoundType([], [], new Map<string, number>())).assertEqual('');
+    });
+
+    // 结算页的今日题型完成量：只统计当天，多的在前，零量不出现
+    it('day_type_volumes_counts_every_attempt_of_today', 0, () => {
+      const state = createEmptyState();
+      addDay(state, DAY).typeVolumes = 'audio:5;spelling:1;meaning:0';
+      addDay(state, DAY2).typeVolumes = 'meaning:9';
+      const volumes = dayTypeVolumes(state, USER, DAY);
+      expect(volumes.length).assertEqual(2);
+      expect(volumes[0].type).assertEqual('audio');
+      expect(volumes[0].count).assertEqual(5);
+      expect(volumes[1].type).assertEqual('spelling');
+      expect(volumes[1].count).assertEqual(1);
+    });
+
+    // 每次作答累加一次：同题型累加，新题型追加
+    it('day_type_volume_bumps_on_every_attempt', 0, () => {
+      let text = bumpTypeVolume('', 'audio');
+      text = bumpTypeVolume(text, 'audio');
+      text = bumpTypeVolume(text, 'spelling');
+      const volumes = parseTypeVolumes(text);
+      expect(volumes.length).assertEqual(2);
+      expect(volumes[0].type).assertEqual('audio');
+      expect(volumes[0].count).assertEqual(2);
+      expect(volumes[1].type).assertEqual('spelling');
+      expect(volumes[1].count).assertEqual(1);
+    });
+
+    // 轮末结算会清零 day_score 的 correct/wrong，今日完成量必须不受影响
+    it('day_type_volumes_survive_day_settlement', 0, () => {
+      const state = createEmptyState();
+      const dayRow = addDay(state, DAY);
+      dayRow.typeVolumes = bumpTypeVolume(dayRow.typeVolumes, 'audio');
+      state.dayScores.push({ userId: USER, day: DAY, kind: 'word', itemKey: 'cat', type: 'audio',
+        correct: 1, wrong: 0, settled: 0 });
+      settleDay(state, USER, DAY);
+      expect(state.dayScores[0].correct).assertEqual(0);
+      const volumes = dayTypeVolumes(state, USER, DAY);
+      expect(volumes.length).assertEqual(1);
+      expect(volumes[0].type).assertEqual('audio');
+      expect(volumes[0].count).assertEqual(1);
+    });
+
+    // 音标今日练次：按音标累加，昨天记的不会并进今天
+    it('day_phoneme_practice_counts_only_today', 0, () => {
+      const state = createEmptyState();
+      state.phonemeStates.push({ userId: USER, symbol: 'i:', score: 0, showCount: 1, lastAt: 0,
+        lastResult: 1, errorCount: 0, correctStreak: 0, correctCount: 1, wrongStreak: 0, studyDays: 0,
+        dayPracticeDay: DAY, dayPracticeCount: 3 });
+      state.phonemeStates.push({ userId: USER, symbol: 'u:', score: 0, showCount: 1, lastAt: 0,
+        lastResult: 1, errorCount: 0, correctStreak: 0, correctCount: 1, wrongStreak: 0, studyDays: 0,
+        dayPracticeDay: DAY, dayPracticeCount: 2 });
+      state.phonemeStates.push({ userId: USER, symbol: 'a:', score: 0, showCount: 1, lastAt: 0,
+        lastResult: 1, errorCount: 0, correctStreak: 0, correctCount: 1, wrongStreak: 0, studyDays: 0,
+        dayPracticeDay: DAY2, dayPracticeCount: 9 });
+      expect(dayPhonemePracticeCount(state, USER, DAY)).assertEqual(5);
     });
 
     it('shadow_delta_uses_the_grade_ratio', 0, () => {
@@ -461,64 +550,6 @@ export default function scoreTest() {
       expect(off.includes(PHONEME_SHADOW_TYPE)).assertTrue();
       const on = withShadowDisabled([], true);
       expect(on.length).assertEqual(0);
-    });
-
-    it('balanced_types_spreads_types_across_one_round', 0, () => {
-      const picked = balancedTypes(WORD_QUIZ_TYPES, new Map<string, number>(), WORD_QUIZ_TYPES.length,
-        () => 0);
-      expect(picked.length).assertEqual(WORD_QUIZ_TYPES.length);
-      for (const type of WORD_QUIZ_TYPES) {
-        expect(picked.includes(type)).assertTrue();
-      }
-    });
-
-    it('balanced_types_breaks_ties_randomly', 0, () => {
-      const first = balancedTypes(['audio', 'meaning'], new Map<string, number>(), 1, () => 0);
-      const second = balancedTypes(['audio', 'meaning'], new Map<string, number>(), 1, () => 0.99);
-      expect(first[0]).assertEqual('audio');
-      expect(second[0]).assertEqual('meaning');
-    });
-
-    it('balanced_types_returns_nothing_without_enabled_types', 0, () => {
-      expect(balancedTypes([], new Map<string, number>(), 3).length).assertEqual(0);
-      expect(balancedTypes(['audio'], new Map<string, number>(), 0).length).assertEqual(0);
-    });
-
-    // 本轮先让每种题型各出现一次，再按做题次数；次数差得再大也不会整轮压在同一种上
-    it('balanced_types_covers_every_type_before_repeating', 0, () => {
-      const counts = new Map<string, number>();
-      counts.set('audio', 10);
-      counts.set('meaning', 0);
-      const picked = balancedTypes(['audio', 'meaning'], counts, 4, () => 0);
-      // 次数为 0 的先出，然后补另一种，两步内覆盖两种题型
-      expect(picked[0]).assertEqual('meaning');
-      expect(picked[1]).assertEqual('audio');
-      expect(picked.length).assertEqual(4);
-    });
-
-    // 尽量交叉：相邻两道不排同一种题型
-    it('balanced_types_avoids_back_to_back_types', 0, () => {
-      const picked = balancedTypes(['audio', 'meaning'], new Map<string, number>(), 10, () => 0.99);
-      for (let i = 1; i < picked.length; i++) {
-        expect(picked[i] !== picked[i - 1]).assertTrue();
-      }
-    });
-
-    // 只开两个题型时一轮必须各占一半；旧实现逐词挑会在平手时全选同一种
-    it('balanced_types_splits_two_enabled_types_evenly', 0, () => {
-      const picked = balancedTypes(['listen-spell', 'listen-word'], new Map<string, number>(), 12, () => 0);
-      let spell = 0;
-      let word = 0;
-      for (const type of picked) {
-        if (type === 'listen-spell') {
-          spell += 1;
-        }
-        if (type === 'listen-word') {
-          word += 1;
-        }
-      }
-      expect(spell).assertEqual(6);
-      expect(word).assertEqual(6);
     });
 
     // 题型分值：默认选择 40 / 拼写 60，可由用户改到 1–99

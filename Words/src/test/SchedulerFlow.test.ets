@@ -378,18 +378,18 @@ export default function schedulerFlowTest() {
       // 缺词的词条不会进池：给 seed 建一条词条，才能验证抽查占位
       addEntry(state, 'seed');
       const pool = ensureDailyPool(state, USER, dayKeyOf(now), now, []);
-      // 新词保底 30，剩余空位再按比例取 26 → 共 56，跨到 u2/u3
+      // 新词保底 30，剩余空位再按抽查 70% / 新词 30% 取 27 → 共 57，跨到 u2
       let news = 0;
       for (const key of pool.words) {
         if (key.startsWith('a') || key.startsWith('b') || key.startsWith('c')) {
           news += 1;
         }
       }
-      expect(news).assertEqual(56);
+      expect(news).assertEqual(57);
       expect(pool.words.includes('a19')).assertTrue();
       expect(pool.words.includes('b0')).assertTrue();
-      expect(pool.words.includes('b35')).assertTrue();
-      expect(pool.words.includes('b36')).assertFalse();
+      expect(pool.words.includes('b36')).assertTrue();
+      expect(pool.words.includes('b37')).assertFalse();
     });
 
     it('next_round_index_follows_study_rounds', 0, () => {

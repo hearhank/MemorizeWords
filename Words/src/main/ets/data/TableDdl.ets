@@ -25,7 +25,7 @@ export const DAY_DDL: string = `CREATE TABLE IF NOT EXISTS day (
   new_introduced INTEGER, phonemes TEXT NOT NULL DEFAULT '', phonemes_shown TEXT NOT NULL DEFAULT '',
   phonemes_settled INTEGER NOT NULL DEFAULT 0,
   pool_words TEXT NOT NULL DEFAULT '[]', pool_phonemes TEXT NOT NULL DEFAULT '[]',
-  pool_ready INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, date))`;
+  pool_ready INTEGER NOT NULL DEFAULT 0, type_volumes TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id, date))`;
 
 export const ITEM_STATE_DDL: string = `CREATE TABLE IF NOT EXISTS item_state (
   user_id TEXT NOT NULL, word_key TEXT NOT NULL, pass_days INTEGER NOT NULL DEFAULT 0,

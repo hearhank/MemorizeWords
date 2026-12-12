@@ -400,8 +400,8 @@ export default function queueTest() {
       expect(pool.words.includes('n40')).assertFalse();
     });
 
-    // 抽查同样有保底，剩余空位按比例分：抽查优先时新词仍不超剩余空位的 50%
-    it('daily_pool_splits_remaining_by_preference', 0, () => {
+    // 抽查同样有保底，剩余空位按滑块占比分：抽查 / 新词 = pct : (100 − pct)
+    it('daily_pool_splits_remaining_by_spot_percent', 0, () => {
       const spotKeys: string[] = [];
       const candidates: string[] = [];
       for (let i = 0; i < 100; i++) {
@@ -409,7 +409,7 @@ export default function queueTest() {
         candidates.push(`n${i}`);
       }
       const spotFirstState = createEmptyState();
-      spotFirstState.settings.refillPreference = 'graduated';
+      spotFirstState.settings.refillSpotPercent = 70;
       addGraduated(spotFirstState, 'seed', 1, NOW - DAY_MS);
       for (const key of spotKeys) {
         addEntry(spotFirstState, key);
@@ -433,7 +433,7 @@ export default function queueTest() {
       expect(spotFirstSpots).assertEqual(86);
 
       const newFirstState = createEmptyState();
-      newFirstState.settings.refillPreference = 'new';
+      newFirstState.settings.refillSpotPercent = 30;
       addGraduated(newFirstState, 'seed', 1, NOW - DAY_MS);
       for (const key of spotKeys) {
         addEntry(newFirstState, key);
@@ -452,9 +452,9 @@ export default function queueTest() {
           newFirstNews += 1;
         }
       }
-      // 新词优先时仍不超剩余空位的 50%：新词 6 + 47 = 53，抽查 20 + 47 = 67
-      expect(newFirstNews).assertEqual(53);
-      expect(newFirstSpots).assertEqual(67);
+      // 抽查 30%：抽查 20 + 28 = 48，新词 6 + 66 = 72
+      expect(newFirstNews).assertEqual(72);
+      expect(newFirstSpots).assertEqual(48);
     });
 
     // 池子当天只建一次：再调用不会变

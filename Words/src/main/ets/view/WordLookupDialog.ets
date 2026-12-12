@@ -5,7 +5,7 @@ import { AudioFacade } from '../service/AudioFacade';
 import { IpaEditorDialog } from './IpaEditorDialog';
 import { findEntry } from '../logic/Scheduler';
 import { DictEntry } from '../model/Models';
-import { AppButton, Palette } from '../common/Ui';
+import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { common } from '@kit.AbilityKit';
 
@@ -131,12 +131,6 @@ export struct WordLookupDialog {
   private context(): common.Context {
     return this.getUIContext().getHostContext() as common.Context;
   }
-
-  private accent(): string {
-    return this.store.settings().ipaAccent;
-  }
-
-  // 试听已由下方「本地 TTS / 在线发音」承担，这里不再单独提供
 
   private refreshAudioSaved(): void {
     const word = this.targetWord();
@@ -361,15 +355,6 @@ export struct WordLookupDialog {
     AudioFacade.speak(word);
   }
 
-  // 试听在线：走有道音频 url，与预览/保存录制的是同一个源
-  private previewRemoteAudio(): void {
-    const word = this.remoteWord.trim().length > 0 ? this.remoteWord.trim() : this.localWord.trim();
-    if (word.length === 0 || this.audioBusy) {
-      return;
-    }
-    AudioFacade.previewWord(word, this.accent());
-  }
-
   // 确认对比结果：把每个字段按用户选择合成最终 formXxx，再走原 confirm 的保存路径
   // word 字段不在对比列表里：保持原词（编辑不允许改名），后端 updateWord 也会强制忽略它
   private async confirmCompare(): Promise<void> {
@@ -461,16 +446,28 @@ export struct WordLookupDialog {
     this.onSaved();
   }
 
-  // 一个口音一条发音操作：试听在线发音、保存到本机、播放或删除已存录音
+  // 一个口音一行：在线试听喇叭（UK 金环 / US 橙环）、本地 TTS 喇叭，再跟保存/播放/删除
   @Builder
   audioRow(accent: string) {
     Row({ space: 8 }) {
       Text(accent === 'uk' ? this.t('UK audio', '英式发音') : this.t('US audio', '美式发音'))
         .fontSize(11)
         .fontColor(Palette.sub)
+        .maxLines(1)
       Blank()
-      this.audioAction(this.t('Preview', '试听'), this.audioBusy ? Palette.sub : Palette.primary,
-        Palette.surface, () => this.previewFor(accent))
+      SpeakerButton({
+        canPlay: !this.audioBusy,
+        source: '',
+        accent: accent,
+        diameter: 32,
+        onTap: () => this.previewFor(accent)
+      })
+      SpeakerButton({
+        canPlay: !this.audioBusy,
+        source: 'tts',
+        diameter: 32,
+        onTap: () => this.previewLocalTts()
+      })
       if (this.savedFor(accent)) {
         this.audioAction(this.t('Play', '播放'), Palette.primary, Palette.surface,
           () => this.playSavedFor(accent))
@@ -579,7 +576,7 @@ export struct WordLookupDialog {
         .width('100%')
       }
 
-      // 编辑模式：查到在线结果后进入双栏对比，逐字段选择 + 双发音试听
+      // 编辑模式：查到在线结果后进入双栏对比，逐字段选择
       if (this.compareMode) {
         Scroll() {
           Column({ space: 10 }) {
@@ -589,33 +586,7 @@ export struct WordLookupDialog {
               .fontColor(Palette.sub)
               .width('100%')
 
-            // 两个试听按钮平分一行：AppButton 自带 width 100%，必须外套 layoutWeight 才会等分
-            Row({ space: 8 }) {
-              Column() {
-                AppButton({
-                  label: this.t('Local TTS', '本地 TTS'),
-                  bg: Palette.primarySoft,
-                  fg: Palette.primary,
-                  isEnabled: !this.audioBusy,
-                  buttonHeight: 40,
-                  onTap: () => this.previewLocalTts()
-                })
-              }
-              .layoutWeight(1)
-              Column() {
-                AppButton({
-                  label: this.t('Online audio', '在线发音'),
-                  bg: Palette.primarySoft,
-                  fg: Palette.primary,
-                  isEnabled: !this.audioBusy,
-                  buttonHeight: 40,
-                  onTap: () => this.previewRemoteAudio()
-                })
-              }
-              .layoutWeight(1)
-            }
-            .width('100%')
-
+            // 两个试听入口已上移到每个口音行的喇叭按钮，这里只保留字段对比
             Row() {
               Text(this.t('Local', '本地'))
                 .fontSize(13)

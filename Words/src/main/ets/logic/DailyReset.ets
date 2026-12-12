@@ -118,4 +118,5 @@ export function resetDailyPlan(state: AppState, userId: string, day: string): vo
   dayState.poolReady = 0;
   dayState.phonemesShown = [];
   dayState.phonemesSettled = 0;
+  dayState.typeVolumes = '';
 }

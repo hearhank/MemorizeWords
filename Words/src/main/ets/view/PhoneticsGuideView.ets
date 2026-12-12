@@ -3,7 +3,7 @@ import { GuideFaq, MINIMAL_PAIRS, MinimalPair, PAIR_WORD_IPA, PairIpa, PairWord,
 import {
   displayIpa, displayPhoneme, displayUsIpa, phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor
 } from '../data/PhonemeData';
-import { accentTagOf, normWord } from '../model/Models';
+import { accentOf, accentTagOf, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
 import { wordAudioFile } from '../data/WordAudioFiles';
@@ -27,9 +27,9 @@ export struct PhoneticsGuideView {
   }
 
   // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
-  private wordFromFile(word: string): boolean {
+  private wordSource(word: string): string {
     const context = this.getUIContext().getHostContext() as common.Context;
-    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+    return AudioFacade.wordAudioSource(context, word, this.store.settings().ipaAccent);
   }
 
   private lang(en: string, zh: string): string {
@@ -138,7 +138,9 @@ export struct PhoneticsGuideView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 30,
-        fromFile: this.wordFromFile(word),
+        source: this.wordSource(word),
+        accent: accentOf(this.store.settings().ipaAccent),
+        playKey: AudioFacade.playKeyWord(word, this.store.settings().ipaAccent),
         onTap: () => this.speakWord(word)
       })
     }

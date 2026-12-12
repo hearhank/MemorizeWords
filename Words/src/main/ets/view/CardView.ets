@@ -3,7 +3,7 @@ import { letterEntry } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeHasUsNote,
   phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, accentTagOf,
+import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, accentOf, accentTagOf,
   cardShowsChinese, ipaReadings, ipaAccentOf, meaningFor, normWord } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { phonemesForWord } from '../logic/PhonemeSplit';
@@ -157,10 +157,10 @@ export struct CardView {
     return cardTr(this.store, en, zh);
   }
 
-  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
-  private wordFromFile(word: string): boolean {
+  // 这个单词会用哪种音源（local / raw / tts）：用于播放按钮上的音源标签
+  private wordSource(word: string): string {
     const context = this.getUIContext().getHostContext() as common.Context;
-    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+    return AudioFacade.wordAudioSource(context, word, this.store.settings().ipaAccent);
   }
 
   // 发音技巧：口腔舌位 + 易错，与练习浮层同一份数据
@@ -676,7 +676,9 @@ export struct CardView {
         Blank()
         SpeakerButton({
           canPlay: !this.audioBusy,
-          fromFile: this.wordFromFile(this.wordTitle()),
+          source: this.wordSource(this.wordTitle()),
+          accent: accentOf(this.store.settings().ipaAccent),
+          playKey: AudioFacade.playKeyWord(this.wordTitle(), this.store.settings().ipaAccent),
           onTap: () => this.listenWord()
         })
       }
@@ -967,7 +969,8 @@ export struct CardView {
         Column({ space: 8 }) {
           SpeakerButton({
             canPlay: this.soundPlayable() && !this.audioBusy,
-            fromFile: AudioFacade.phonemePlaysFromFile(this.cardKey),
+            source: AudioFacade.phonemePlaysFromFile(this.cardKey) ? 'raw' : 'tts',
+            playKey: AudioFacade.playKeyPhoneme(this.cardKey),
             onTap: () => this.listenSound()
           })
           Row() {
@@ -1118,7 +1121,9 @@ export struct CardView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
-        fromFile: this.wordFromFile(example.word),
+        source: this.wordSource(example.word),
+        accent: accentOf(this.store.settings().ipaAccent),
+        playKey: AudioFacade.playKeyWord(example.word, this.store.settings().ipaAccent),
         onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
           example.word, this.store.settings().ipaAccent, true)
       })

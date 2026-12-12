@@ -7,18 +7,83 @@ import { downloadLocalAudio, existingAudioPath, hasLocalAudio, removeLocalAudio,
 import { wordAudioFile } from '../data/WordAudioFiles';
 import { phonemeAudioFile } from '../data/PhonemeData';
 import { TtsVoice } from '../logic/VoiceOrder';
+import { clampTtsRate } from '../model/Models';
+import { media } from '@kit.MediaKit';
 
 // 视图层唯一的发声入口：视图不再直接 import TtsService / PhonemeAudio。
 // 这里只做转发与空串守卫，不改变播放时序——音频锁与 watchdog 的时序在
 // TtsService / PhonemeAudio 内部，挪到这里只会制造第二套时序。
 // 是否可播（canPlayPhoneme、audioBusy）仍由调用方判断：那是 UI 状态，不是音频服务状态。
+// 本次运行里每个对象（词 / 音标 + 口音）播了几次：
+// 播放按钮据此区分「没听过」与「听过」，卡片进入时的自动播放也算，所以必须在发声入口记账。
+const playCounts: Map<string, number> = new Map<string, number>();
+// 播放计数变化通知：SpeakerButton 监听它重绘图标（普通 Map 改了不会触发刷新）
+export const AUDIO_PLAY_REV: string = 'audioPlayRev';
+
+function wordPlayKey(word: string, accent: string): string {
+  return `w|${word.trim().toLowerCase()}|${accent}`;
+}
+
+function phonemePlayKey(symbol: string): string {
+  return `p|${symbol}`;
+}
+
+function markPlayed(key: string): void {
+  if (key.length === 0) {
+    return;
+  }
+  playCounts.set(key, (playCounts.get(key) || 0) + 1);
+  AppStorage.setOrCreate<number>(AUDIO_PLAY_REV, (AppStorage.get<number>(AUDIO_PLAY_REV) || 0) + 1);
+}
+
 export class AudioFacade {
+  // 当前朗读倍速：configure 时缓存下来，供真人录音（AVPlayer）复用同一个设置
+  private static rate: number = 1;
+
+  static playKeyWord(word: string, accent: string): string {
+    return wordPlayKey(word, accent);
+  }
+
+  static playKeyPhoneme(symbol: string): string {
+    return phonemePlayKey(symbol);
+  }
+
+  static playCountOf(key: string): number {
+    return key.length === 0 ? 0 : (playCounts.get(key) || 0);
+  }
+
   static ensure(): void {
     TtsService.get().ensure();
   }
 
   static configure(rate: number, person: number, language: string): void {
+    AudioFacade.rate = clampTtsRate(rate);
     TtsService.get().configure(rate, person, language);
+  }
+
+  // 词音播放倍速：AVPlayer 只认固定档位，把 0.5–2.0 的滑块值吸附到最近一档。
+  // 音标录音不受影响，始终原速。
+  static wordSpeed(): media.PlaybackSpeed {
+    const rate = clampTtsRate(AudioFacade.rate);
+    if (rate < 0.625) {
+      return media.PlaybackSpeed.SPEED_FORWARD_0_50_X;
+    }
+    if (rate < 0.875) {
+      return media.PlaybackSpeed.SPEED_FORWARD_0_75_X;
+    }
+    if (rate < 1.125) {
+      return media.PlaybackSpeed.SPEED_FORWARD_1_00_X;
+    }
+    if (rate < 1.375) {
+      return media.PlaybackSpeed.SPEED_FORWARD_1_25_X;
+    }
+    if (rate < 1.625) {
+      return media.PlaybackSpeed.SPEED_FORWARD_1_50_X;
+    }
+    if (rate < 1.875) {
+      return media.PlaybackSpeed.SPEED_FORWARD_1_75_X;
+    }
+    return media.PlaybackSpeed.SPEED_FORWARD_2_00_X;
   }
 
   // 空白文本不发声：拼写题的题干在少数题型里可能是空串
@@ -39,14 +104,15 @@ export class AudioFacade {
     if (trimmed.length === 0) {
       return 'none';
     }
+    markPlayed(wordPlayKey(trimmed, accent));
     const local = existingAudioPath(context, trimmed, accent);
     if (local.length > 0) {
-      WordAudioPlayer.get().playFile(local);
+      WordAudioPlayer.get().playFile(local, AudioFacade.wordSpeed());
       return 'local';
     }
     const raw = wordAudioFile(context, trimmed, accent);
     if (raw.length > 0) {
-      AudioFacade.playRawFile(context, raw);
+      AudioFacade.playRawFile(context, raw, AudioFacade.wordSpeed());
       return 'raw';
     }
     if (force) {
@@ -59,7 +125,7 @@ export class AudioFacade {
 
   // 在线查词里的「试听」：直接流式播有道发音，不落盘
   static previewWord(word: string, accent: string): void {
-    WordAudioPlayer.get().playUrl(youdaoAudioUrl(word, accent));
+    WordAudioPlayer.get().playUrl(youdaoAudioUrl(word, accent), AudioFacade.wordSpeed());
   }
 
   // 下载真人发音到本机，之后这个单词优先用它
@@ -81,7 +147,7 @@ export class AudioFacade {
     if (path.length === 0) {
       return;
     }
-    WordAudioPlayer.get().playFile(path);
+    WordAudioPlayer.get().playFile(path, AudioFacade.wordSpeed());
   }
 
   // 删除已保存的真人发音：给了 accent 只删该口音，不给则两个口音一起删
@@ -108,20 +174,21 @@ export class AudioFacade {
   }
 
   static playPhoneme(context: common.Context, symbol: string): void {
+    markPlayed(phonemePlayKey(symbol));
     PhonemeAudio.get().play(context, symbol);
   }
 
-  // 这次发声是不是放音频文件（本机录音或随包录音）；false 表示会交给 TTS。
-  // 与 playWord 的优先级保持同一口径，否则按钮描边会和实际音源对不上。
-  static wordPlaysFromFile(context: common.Context, word: string, accent: string): boolean {
+  // 这次发声用哪种音源：local 本机下载的录音 / raw 随包录音 / tts 系统朗读。
+  // 与 playWord 的优先级保持同一口径，否则按钮上的音源标签会和实际发声对不上。
+  static wordAudioSource(context: common.Context, word: string, accent: string): string {
     const trimmed = word.trim();
     if (trimmed.length === 0) {
-      return false;
+      return '';
     }
     if (hasLocalAudio(context, trimmed, accent)) {
-      return true;
+      return 'local';
     }
-    return wordAudioFile(context, trimmed, accent).length > 0;
+    return wordAudioFile(context, trimmed, accent).length > 0 ? 'raw' : 'tts';
   }
 
   // 音标录音是随包 aac，没有文件时由调用方退回 TTS
@@ -130,8 +197,10 @@ export class AudioFacade {
   }
 
   // 随包词音（rawfile 路径由 data/WordAudioFiles 给）：与音标录音共用一套播放时序
-  static playRawFile(context: common.Context, file: string): void {
-    PhonemeAudio.get().playPath(context, file);
+  // 随包录音：词音传 wordSpeed() 跟随朗读速度；音标页面不传，保持原速
+  static playRawFile(context: common.Context, file: string,
+    speed: media.PlaybackSpeed = media.PlaybackSpeed.SPEED_FORWARD_1_00_X): void {
+    PhonemeAudio.get().playPath(context, file, speed);
   }
 
   // 录音前统一静音：TTS、音标/词音、录音回放三者都停

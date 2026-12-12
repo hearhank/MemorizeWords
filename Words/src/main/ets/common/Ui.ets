@@ -1,5 +1,7 @@
 import { setPhonemeTheme } from '../data/PhonemeData';
 
+import { AudioFacade } from '../service/AudioFacade';
+
 // 全局静态配色：由 applyTheme() 原地改写，页面通过 Index 的 themeKey 重建读取新值。
 // 约束：Dialog/Toast 由系统侧渲染，创建后不参与 themeKey 重建，切换主题时不会重新取色。
 export class Palette {  static bg: string = '#F6F7FB';
@@ -27,6 +29,9 @@ export class Palette {  static bg: string = '#F6F7FB';
   static spreadFill: string = '#00E676';
   // 录音播放按钮的描边：靗绿，与主色蓝、警告橙都能拉开距离
   static recording: string = '#00A870';
+  // 播放按钮的口音配色：UK 金、US 橙
+  static ukAccent: string = '#C9A227';
+  static usAccent: string = '#F26B1D';
   static onPrimary: string = '#FFFFFF';
   static dark: boolean = false;
 }
@@ -110,26 +115,66 @@ export struct AppButton {
 export struct SpeakerButton {
   @Prop canPlay: boolean = true;
   @Prop diameter: number = 46;
-  // 这次发声来自音频文件（真人录音 / 随包录音）而不是 TTS：描一圈边让用户能分辨
-  @Prop fromFile: boolean = false;
+  // 音源：local / raw 都算「本地音频」（实线环），tts 为虚线环；空串表示不标注
+  @Prop source: string = '';
+  // 口音：uk 用金色环、us 用橙色环，空串表示不分口音
+  @Prop accent: string = '';
+  // 播放计数键（AudioFacade.playKeyWord / playKeyPhoneme）：用来判断这张卡播过没有
+  @Prop playKey: string = '';
+  // 播放计数变化后重绘：计数存在普通 Map 里，没有这个 rev 图标颜色不会跟手
+  @StorageProp('audioPlayRev') playRev: number = 0;
   onTap: () => void = () => {};
 
-  build() {
-    Row() {
-      Image($r('app.media.ic_speaker'))
-        .width(this.diameter * 0.48)
-        .height(this.diameter * 0.48)
-        .fillColor(this.canPlay ? Palette.primary : Palette.sub)
+  private playsAudio(): boolean {
+    return this.source === 'local' || this.source === 'raw';
+  }
+
+  private badgeText(): string {
+    return this.accent === 'uk' ? 'UK' : (this.accent === 'us' ? 'US' : '');
+  }
+
+  // 环与图标同色：金色 UK / 橙色 US；不分口音的按钮沿用主色
+  private ringColor(): string {
+    if (this.accent === 'uk') {
+      return Palette.ukAccent;
     }
-    .width(this.diameter)
-    .height(this.diameter)
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor(this.canPlay ? Palette.primarySoft : Palette.chipBg)
-    .borderRadius(this.diameter / 2)
-    .border({
-      width: this.fromFile ? 2 : 0,
-      color: Palette.recording
-    })
+    return this.accent === 'us' ? Palette.usAccent : Palette.primary;
+  }
+
+  private playCount(): number {
+    // playRev 只是让 @StorageProp 成为依赖项，计数本身在 AudioFacade 里
+    return this.playRev >= 0 ? AudioFacade.playCountOf(this.playKey) : 0;
+  }
+
+  build() {
+    Column({ space: 2 }) {
+      Row() {
+        Image($r('app.media.ic_speaker'))
+          .width(this.diameter * 0.48)
+          .height(this.diameter * 0.48)
+          .fillColor(this.playCount() > 0
+            ? this.ringColor()
+            : (this.canPlay ? Palette.primary : Palette.sub))
+      }
+      .width(this.diameter)
+      .height(this.diameter)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor(this.canPlay ? Palette.primarySoft : Palette.chipBg)
+      .borderRadius(this.diameter / 2)
+      .border({
+        width: this.source.length > 0 ? 2 : 0,
+        color: this.ringColor(),
+        style: this.playsAudio() ? BorderStyle.Solid : BorderStyle.Dashed
+      })
+
+      if (this.badgeText().length > 0) {
+        Text(this.badgeText())
+          .fontSize(8)
+          .fontColor(this.ringColor())
+          .maxLines(1)
+      }
+    }
+    .alignItems(HorizontalAlign.Center)
     .opacity(this.canPlay ? 1 : 0.6)
     .onClick(() => {
       if (this.canPlay) {

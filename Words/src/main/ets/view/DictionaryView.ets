@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { DictEntry, accentTagOf, ipaAccentOf, ipaFor, meaningText, normWord } from '../model/Models';
+import { DictEntry, accentOf, accentTagOf, ipaAccentOf, ipaFor, meaningText, normWord } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
@@ -59,9 +59,9 @@ export struct DictionaryView {
   }
 
   // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
-  private wordFromFile(word: string): boolean {
+  private wordSource(word: string): string {
     const context = this.getUIContext().getHostContext() as common.Context;
-    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+    return AudioFacade.wordAudioSource(context, word, this.store.settings().ipaAccent);
   }
 
   // 列表里的音标：按设置口音取，并明确标出实际显示的是英式还是美式
@@ -1191,7 +1191,9 @@ export struct DictionaryView {
                 SpeakerButton({
                   canPlay: !this.audioBusy,
                   diameter: 28,
-                  fromFile: this.wordFromFile(entry.word),
+                  source: this.wordSource(entry.word),
+                  accent: accentOf(this.store.settings().ipaAccent),
+                  playKey: AudioFacade.playKeyWord(entry.word, this.store.settings().ipaAccent),
                   onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
                     entry.word, this.store.settings().ipaAccent)
                 })

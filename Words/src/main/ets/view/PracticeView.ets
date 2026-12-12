@@ -4,9 +4,10 @@ import { AudioFacade } from '../service/AudioFacade';
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
   phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { ItemKind, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
+import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { graduatedOf, graduationScoreOf, itemStateOf, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
+import { DayTypeVolume, dayTypeVolumes, graduatedOf, graduationScoreOf, itemStateOf,
+  quizTypeLabelEn, quizTypeLabelZh, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
@@ -128,13 +129,12 @@ export struct PracticeView {
     return this.qType === 'audio' || this.qType === 'form';
   }
 
-  // 释义选项只显示第一条；还有其它释义时在末尾加省略号，提示可左滑看 more
+  // 释义选项只显示第一条；还有其它释义时右侧出现左滑箭头，提示可左滑看更多
   private optionMainText(option: string): string {
     if (!this.meaningOptionType()) {
       return option;
     }
-    const text = this.firstMeaningOf(option);
-    return this.hasMoreMeaning(option) ? `${text}...` : text;
+    return this.firstMeaningOf(option);
   }
 
   // 弹窗标题用词条原形；找不到时退回 key 本身
@@ -672,24 +672,24 @@ export struct PracticeView {
   }
 
   // 单词题读单词；音标题播音标录音
-  // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
-  private wordFromFile(word: string): boolean {
+  // 这个单词会用哪种音源：local 本机录音 / raw 随包录音 / tts
+  private wordSource(word: string): string {
     const context = this.getUIContext().getHostContext() as common.Context;
-    return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+    return AudioFacade.wordAudioSource(context, word, this.store.settings().ipaAccent);
   }
 
-  // 题干音源与 speakPrompt 的分流保持一致，否则描边会和实际音源对不上
-  private promptFromFile(): boolean {
+  // 题干音源与 speakPrompt 的分流保持一致，否则按钮标签会和实际音源对不上
+  private promptSource(): string {
     if (this.qKind === 'phoneme') {
-      return AudioFacade.phonemePlaysFromFile(this.qKey);
+      return AudioFacade.phonemePlaysFromFile(this.qKey) ? 'raw' : 'tts';
     }
     if (this.qType === 'sound') {
-      return AudioFacade.phonemePlaysFromFile(this.qPhoneme);
+      return AudioFacade.phonemePlaysFromFile(this.qPhoneme) ? 'raw' : 'tts';
     }
     if (this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word') {
-      return this.wordFromFile(this.qPrompt);
+      return this.wordSource(this.qPrompt);
     }
-    return false;
+    return 'tts';
   }
 
   private speakPrompt(): void {
@@ -1157,7 +1157,8 @@ export struct PracticeView {
                 .borderRadius(16)
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qKey) && !this.audioBusy,
-                  fromFile: AudioFacade.phonemePlaysFromFile(this.qKey),
+                  source: AudioFacade.phonemePlaysFromFile(this.qKey) ? 'raw' : 'tts',
+                  playKey: AudioFacade.playKeyPhoneme(this.qKey),
                   onTap: () => this.speakPrompt()
                 })
               }
@@ -1216,7 +1217,11 @@ export struct PracticeView {
                   .onClick(() => this.tapSpeak())
                   SpeakerButton({
                     canPlay: !this.audioBusy,
-                    fromFile: this.promptFromFile(),
+                    source: this.promptSource(),
+                    accent: this.qKind === 'word' ? accentOf(this.store.settings().ipaAccent) : '',
+                    playKey: this.qKind === 'word'
+                      ? AudioFacade.playKeyWord(this.qPrompt, this.store.settings().ipaAccent)
+                      : AudioFacade.playKeyPhoneme(this.qKey),
                     onTap: () => this.tapSpeak()
                   })
                 }
@@ -1256,7 +1261,8 @@ export struct PracticeView {
                   })
                 SpeakerButton({
                   canPlay: canPlayPhoneme(this.qPhoneme) && !this.audioBusy,
-                  fromFile: AudioFacade.phonemePlaysFromFile(this.qPhoneme),
+                  source: AudioFacade.phonemePlaysFromFile(this.qPhoneme) ? 'raw' : 'tts',
+                  playKey: AudioFacade.playKeyPhoneme(this.qPhoneme),
                   onTap: () => this.playPromptPhoneme()
                 })
               }
@@ -1410,7 +1416,7 @@ export struct PracticeView {
               })
           }
           Column({ space: 3 }) {
-            // 通过单词选词义（audio）：选项默认只显示第一条释义，多条时末尾加省略号
+            // 通过单词选词义（audio）：选项默认只显示第一条释义，多条时右侧显示左滑箭头
             Text(this.optionMainText(option))
               .fontSize(16)
               .fontColor(this.optionColor(index))
@@ -1462,6 +1468,16 @@ export struct PracticeView {
             }
             this.answer(index);
           })
+
+          // 右侧固定的左滑箭头：还有其它释义、且当前项没滑开时提示可以左滑看「更多」
+          if (this.meaningOptionType() && this.hasMoreMeaning(option) && this.openOption !== index) {
+            Image($r('app.media.ic_chevron_left'))
+              .width(14)
+              .height(14)
+              .fillColor(this.optionColor(index))
+              .margin({ right: 6 })
+              .hitTestBehavior(HitTestMode.Transparent)
+          }
         }
         .width('100%')
         .clip(true)
@@ -1722,9 +1738,13 @@ export struct PracticeView {
               Blank()
               SpeakerButton({
                 canPlay: this.canListenReview(),
-                fromFile: this.reviewIsSound
-                  ? AudioFacade.phonemePlaysFromFile(this.reviewKey)
-                  : this.wordFromFile(this.reviewWord),
+                source: this.reviewIsSound
+                  ? (AudioFacade.phonemePlaysFromFile(this.reviewKey) ? 'raw' : 'tts')
+                  : this.wordSource(this.reviewWord),
+                accent: this.reviewIsSound ? '' : accentOf(this.store.settings().ipaAccent),
+                playKey: this.reviewIsSound
+                  ? AudioFacade.playKeyPhoneme(this.reviewKey)
+                  : AudioFacade.playKeyWord(this.reviewWord, this.store.settings().ipaAccent),
                 onTap: () => this.speakReview()
               })
             }
@@ -2003,6 +2023,91 @@ export struct PracticeView {
       .animation({ duration: 220, curve: Curve.EaseOut }))
   }
 
+  // 今日累计：结算页只看「做了多少」，不看对错，避免强化正确率印象
+  private todayVolumes(): DayTypeVolume[] {
+    return dayTypeVolumes(this.store.state, this.store.state.activeUserId, todayKey());
+  }
+
+  private todayVolumeTotal(): number {
+    let total = 0;
+    for (const item of this.todayVolumes()) {
+      total += item.count;
+    }
+    return total;
+  }
+
+  // 条长按今日最高题型缩放；有量的题型至少留一点长度，短条也看得见
+  private volumeRatio(count: number): number {
+    let max = 0;
+    for (const item of this.todayVolumes()) {
+      if (item.count > max) {
+        max = item.count;
+      }
+    }
+    if (max <= 0) {
+      return 0;
+    }
+    return Math.max(8, Math.floor(count * 100 / max));
+  }
+
+  private volumeLabel(type: string): string {
+    return this.t(quizTypeLabelEn(type), quizTypeLabelZh(type));
+  }
+
+  @Builder
+  todayVolumeChart() {
+    Column({ space: 8 }) {
+      if (this.todayVolumeTotal() > 0) {
+        Row() {
+          Text(this.t('Done today', '今日完成'))
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.ink)
+          Blank()
+          Text(this.t(`${this.todayVolumeTotal()} items`, `${this.todayVolumeTotal()} 题`))
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.primary)
+        }
+        .width('100%')
+      }
+
+      ForEach(this.todayVolumes(), (item: DayTypeVolume) => {
+        Row({ space: 8 }) {
+          Text(this.volumeLabel(item.type))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .width(84)
+            .maxLines(1)
+          Stack({ alignContent: Alignment.Start }) {
+            Row()
+              .width('100%')
+              .height(10)
+              .backgroundColor(Palette.primarySoft)
+              .borderRadius(5)
+            Row()
+              .width(`${this.volumeRatio(item.count)}%`)
+              .height(10)
+              .backgroundColor(Palette.primary)
+              .borderRadius(5)
+          }
+          .layoutWeight(1)
+
+          Text(`${item.count}`)
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .width(30)
+            .textAlign(TextAlign.End)
+        }
+        .width('100%')
+      }, (item: DayTypeVolume) => `${item.type}_${item.count}`)
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(14)
+  }
+
   @Builder
   resultView() {
     Column({ space: 14 }) {
@@ -2018,11 +2123,14 @@ export struct PracticeView {
           : this.roundText())
         .fontSize(13)
         .fontColor(this.demo || this.quick ? Palette.sub : Palette.success)
+      if (!this.demo && this.todayVolumeTotal() > 0) {
+        this.todayVolumeChart()
+      }
       Text(this.qScored > 0
         ? this.t(`${this.qFirstTry} / ${this.qScored} correct on first try`,
           `${this.qFirstTry} / ${this.qScored} 首次答对`)
         : this.t('No questions could be generated', '本轮没能生成任何题目'))
-        .fontSize(15)
+        .fontSize(12)
         .fontColor(Palette.sub)
       if (this.qReviewed > 0) {
         Text(this.t(`${this.qReviewed} cards reviewed`, `${this.qReviewed} 张卡片需要复习`))

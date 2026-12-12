@@ -57,10 +57,8 @@ import {
   PHONEME_QUIZ_TYPES,
   PHONEME_SHADOW_TYPE,
   PHONEME_SOUND_TYPE,
-  balancedTypes,
   countDailyPractice,
   countGraduatedPractice,
-  dayTypeCounts,
   enabledPhonemeTypes,
   enabledTypes,
   ensureTypeScore,
@@ -79,7 +77,10 @@ import {
   SCORE_MAX,
   SCORE_MIN,
   tallyAttempt,
+  bumpTypeVolume,
+  pickRoundType,
   typeScoreOf,
+  typeScoresOf,
   withShadowDisabled
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
@@ -370,10 +371,19 @@ export class LearningStore {
 
   // 一组词的一次性题型分配：当天练得少的题型优先，次数相同随机。
   // 学习轮与练习轮共用。
-  private practiceTypes(userId: string, count: number, allowed: string[]): string[] {
-    const pool = allowed.length > 0 ? allowed : WORD_QUIZ_TYPES;
-    const counts = dayTypeCounts(this.host.state, userId, todayKey(), 'word');
-    return balancedTypes(pool, counts, count);
+  // 整轮题型逐卡分配：后面的卡要看本轮前面已抽到的题型统计，
+  // 所以这里按词顺序一张一张挑，不能一次性按当日计数平摊。
+  private practiceTypes(userId: string, words: string[]): string[] {
+    const used: Map<string, number> = new Map<string, number>();
+    const result: string[] = [];
+    for (const key of words) {
+      const type = pickRoundType(typeScoresOf(this.host.state, userId, key), this.disabledTypes(), used);
+      result.push(type);
+      if (type.length > 0) {
+        used.set(type, (used.get(type) || 0) + 1);
+      }
+    }
+    return result;
   }
 
   // 快照只记录“这一轮有哪些内容”，不记录进度；每次操作刷新快照时间，有效期到当天结束
@@ -661,8 +671,7 @@ export class LearningStore {
     this.roundIndex = seed.roundIndex !== undefined && seed.roundIndex > 0 ? seed.roundIndex : this.roundIndex;
     const questions: QuizQuestion[] = [];
     const frozenTypes = seed.wordTypes;
-    const allowed = enabledTypes(this.disabledTypes());
-    const types = this.practiceTypes(userId, seed.words.length, allowed);
+    const types = this.practiceTypes(userId, seed.words);
     for (let i = 0; i < seed.words.length; i++) {
       const frozen = frozenTypes !== undefined && frozenTypes.length === seed.words.length
         ? frozenTypes[i]
@@ -857,9 +866,9 @@ export class LearningStore {
       // 池内再排不出任何卡：就是今天的词练完了。轮次额度还有也不再开空轮。
       return { cards: [], reason: REASON_DAY_DONE };
     }
-    // 整轮一次性分配题型：按当日题型练次升序、平手随机，保证一轮内题型分散。
+    // 整轮一次性分配题型：逐卡取本词 passCount 最少的题型，并避开本轮已抽得最多的题型
     const allowed = enabledTypes(this.disabledTypes());
-    const types: string[] = this.practiceTypes(userId, plan.words.length, allowed);
+    const types: string[] = this.practiceTypes(userId, plan.words);
     // 先算出真正能出卡的词与音标，再拿去记账：出不了卡的词不能建 item_state，
     // 否则它会变成「有进度却没学过」的幽灵词，被后续轮次当成未毕业词反复排进来。
     const cards: SessionCard[] = [];
@@ -1034,8 +1043,7 @@ export class LearningStore {
       return REASON_NO_LEARNED;
     }
     const questions: QuizQuestion[] = [];
-    const allowed = enabledTypes(this.disabledTypes());
-    const types = this.practiceTypes(userId, words.length, allowed);
+    const types = this.practiceTypes(userId, words);
     for (let i = 0; i < words.length; i++) {
       const target = i < types.length ? types[i] : this.typeFor(userId, words[i]);
       const question = this.wordQuestionFor(userId, words[i], target);
@@ -1074,8 +1082,7 @@ export class LearningStore {
       return REASON_NO_LEARNED;
     }
     const questions: QuizQuestion[] = [];
-    const allowed = enabledTypes(this.disabledTypes());
-    const types = this.practiceTypes(userId, recent.length, allowed);
+    const types = this.practiceTypes(userId, recent);
     for (let i = 0; i < recent.length; i++) {
       const target = i < types.length ? types[i] : this.typeFor(userId, recent[i]);
       const question = this.wordQuestionFor(userId, recent[i], target);
@@ -1279,7 +1286,26 @@ export class LearningStore {
     }
     tallyAttempt(state, userId, roundDay, 'word', item.question.key, item.question.type, correct,
       roundIndex);
+    // 题型完成量在 recordTypeVolume 统一记，这里不重复累加
     this.host.markDayScoresDirty();
+  }
+
+  // 结算页的「今日题型完成量」：轮末 settleDay 会把 day_score 的 correct/wrong 清零，
+  // 因此累计量单独写进 DayState.typeVolumes，每次作答累加一次
+  private countTypeVolume(state: AppState, userId: string, day: string, type: string): void {
+    if (type.length === 0 || type === UNAVAILABLE_TYPE) {
+      return;
+    }
+    const dayState = getDayState(state, userId, day);
+    dayState.typeVolumes = bumpTypeVolume(dayState.typeVolumes, type);
+  }
+
+  // 当日题型量的唯一写入口：不分单词/音标、不分是否计分轮次、不分是否毕业词，
+  // 每次作答都记一次，与「今日音标」口径一致；说明卡不算题，仍由 countTypeVolume 过滤
+  private recordTypeVolume(userId: string, item: QuizItem): void {
+    const quiz = this.host.quiz;
+    const day = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
+    this.countTypeVolume(this.host.state, userId, day, item.question.type);
   }
 
   // 每天每词最多练 DAILY_PRACTICE_LIMIT 次：按会话记一次出场，抽卡时据此过滤。
@@ -1415,6 +1441,8 @@ export class LearningStore {
       // 练次额度照记：否则轮次外练习可以无限刷同一批词
       this.countPractice(quiz.userId, item);
       this.touchAnswerTime(quiz.userId, item, now);
+      // 答过就算一次当日题型量：记录页/错词本/弱项/快捷复习等轮次外练习同样计入
+      this.recordTypeVolume(quiz.userId, item);
       if (scored) {
         this.tallyDayScore(quiz.userId, item, correct, now);
       }
@@ -2063,6 +2091,7 @@ export class LearningStore {
       }
       this.countPractice(quiz.userId, item);
       this.touchAnswerTime(quiz.userId, item, now);
+      this.recordTypeVolume(quiz.userId, item);
       if (scored) {
         const roundIndex = quiz.roundIndex === undefined ? 0 : quiz.roundIndex;
         tallyAttempt(state, quiz.userId, dayKeyOf(quiz.startedAt),

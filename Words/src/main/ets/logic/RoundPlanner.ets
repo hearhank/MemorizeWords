@@ -328,7 +328,7 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
 
   // 按预算加新词 / 加抽查词；两类各有保底与总量上限，候选不足就留空，不互相挪用。
   // 新词保底 = 每天新词数，抽查保底 = 当天抽查额度；
-  // 剩余空位按「新词 : 抽查」比例分配（优先方七成），但新词总量不超过剩余空位的 50%。
+  // 剩余空位按设置里的「抽查占比 : 新词占比」分配（滑块 10%–90%）
   const newFloor = Math.max(0, Math.floor(cfg.newWordsPerDay));
   const spotFloor = dailySpotQuota(cfg.wordsPerSession, cfg.maxSessionsPerDay);
   let newPicked = 0;
@@ -393,15 +393,14 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   if (picked.length < target) {
     addSpotWords(spotFloor, spotFloor);
   }
-  // 3. 剩余空位按「新词 : 抽查」比例分配（优先方七成），
-  //    但新词总量不超剩余空位的 50%，避免「新词优先」时一天灌进几十个新词。
+  // 3. 剩余空位按「抽查 : 新词」= 设置里的抽查占比 : (100 − 该占比) 分配（10%–90%，步 10）。
   //    某一侧候选不足就留空，不再用另一侧填补。
   const remaining = target - picked.length;
   if (remaining > 0) {
-    const preferNew = state.settings.refillPreference === 'new';
-    const newShare = preferNew ? 0.7 : 0.3;
-    const newBudget = Math.min(Math.floor(remaining * newShare), Math.floor(remaining * 0.5));
-    const spotBudget = remaining - newBudget;
+    const percent = state.settings.refillSpotPercent === undefined
+      ? 70 : Math.min(90, Math.max(10, state.settings.refillSpotPercent));
+    const spotBudget = Math.round(remaining * percent / 100);
+    const newBudget = remaining - spotBudget;
     addNewWords(newBudget, newFloor + newBudget);
     addSpotWords(spotBudget, spotFloor + spotBudget);
   }

@@ -221,6 +221,9 @@ export interface DayState {
   poolPhonemes?: string[];
   // 1 表示池子已生成；音标池与词池都空时需要它区分「没生成」与「生成后为空」
   poolReady?: number;
+  // 当天各题型的完成量，格式 "audio:5;spelling:2"。
+  // 结算会把 day_score 的 correct/wrong 清零，结算页只能从这里读今日累计。
+  typeVolumes?: string;
 }
 
 // 未毕业词的队列状态
@@ -412,7 +415,9 @@ export interface Settings {
   poolMultiplier?: number;
   // 「即将毕业」的毕业分阈值（50–99）：达到这个百分比的词组卡时优先回收
   nearingProgress?: number;
-  // 卡位不足时优先补新词还是已毕业词：'new' | 'graduated'
+  // 卡位不足时池子补位的抽查占比（10–90，步 10）：剩余空位按「抽查 : 新词」= 该值 : (100 − 该值) 分
+  refillSpotPercent?: number;
+  // 旧开关年代的取值：'new' | 'graduated'，只在迁移到 refillSpotPercent 时读，不再写入
   refillPreference?: string;
   // 打开学习卡时自动发声
   autoSpeakOnCard: boolean;
@@ -642,7 +647,7 @@ export function defaultSettings(): Settings {
     studyIpaExpanded: false,
     poolMultiplier: 10,
     nearingProgress: 80,
-    refillPreference: 'graduated',
+    refillSpotPercent: 70,
     autoSpeakOnCard: true,
     reminderEnabled: false,
     reminderHour: 19,
@@ -673,6 +678,7 @@ export function copySettings(source: Settings): Settings {
     cardFollowUiLanguage: source.cardFollowUiLanguage !== false,
     studyIpaExpanded: source.studyIpaExpanded === true,
     poolMultiplier: source.poolMultiplier,
+    refillSpotPercent: source.refillSpotPercent,
     refillPreference: source.refillPreference,
     autoSpeakOnCard: source.autoSpeakOnCard,
     reminderEnabled: source.reminderEnabled,

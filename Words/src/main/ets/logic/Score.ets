@@ -480,6 +480,59 @@ export function pickType(scores: TypeScore[], disabled: string[]): string {
   return best;
 }
 
+// 新一轮的题型分配（单卡）：候选是本词可抽取且 passCount 最小的那组题型。
+// 组内只有一个就直接用；多个时先排除本轮已抽卡里出现最多的题型，再在剩下的里随机。
+export function pickRoundType(scores: TypeScore[], disabled: string[], usedCounts: Map<string, number>,
+  random: () => number = Math.random): string {
+  const enabled = enabledTypes(disabled);
+  const candidates: TypeScore[] = [];
+  for (const type of enabled) {
+    const score = scores.find((item: TypeScore) => item.type === type);
+    if (!score || isNA(score)) {
+      continue;
+    }
+    candidates.push(score);
+  }
+  if (candidates.length === 0) {
+    return '';
+  }
+  let least = Number.MAX_SAFE_INTEGER;
+  for (const item of candidates) {
+    const count = Number.isFinite(item.passCount) ? item.passCount : 0;
+    if (count < least) {
+      least = count;
+    }
+  }
+  const tied: string[] = [];
+  for (const item of candidates) {
+    const count = Number.isFinite(item.passCount) ? item.passCount : 0;
+    if (count === least) {
+      tied.push(item.type);
+    }
+  }
+  if (tied.length === 1) {
+    return tied[0];
+  }
+  // 本轮已抽卡里出现最多的题型；并列时按题型固定顺序取靠前的那个，保证结果可复现
+  let top = '';
+  let topCount = 0;
+  usedCounts.forEach((count: number, type: string) => {
+    if (count > topCount || (count === topCount && top.length > 0 && typeOrder(type) < typeOrder(top))) {
+      top = type;
+      topCount = count;
+    }
+  });
+  const rest: string[] = [];
+  for (const type of tied) {
+    if (type !== top) {
+      rest.push(type);
+    }
+  }
+  const pool = rest.length > 0 ? rest : tied;
+  const index = Math.floor(random() * pool.length);
+  return pool[index >= 0 && index < pool.length ? index : 0];
+}
+
 export function recordFallback(score: TypeScore): boolean {
   score.fallbackCount += 1;
   return true;
@@ -564,84 +617,92 @@ export function typeDayTallies(state: AppState, userId: string, day: string, ite
   return out;
 }
 
-// 当天每种题型已经练了多少次（不分词），题型轮换按这个计数做均衡
-export function dayTypeCounts(state: AppState, userId: string, day: string, kind: string): Map<string, number> {
-  const out: Map<string, number> = new Map<string, number>();
-  for (const row of state.dayScores) {
-    if (row.userId !== userId || row.day !== day || row.kind !== kind) {
+// 结算页的「今日题型完成量」：只看做了多少次，不看对错。
+// 同一道题答错重答算两次，所以每次作答累加 1，不做去重。
+// 不能从 dayScores 统计：轮末结算会把 correct / wrong 清零，结算页读出来全是 0，
+// 因此累计量单独存在 DayState.typeVolumes（"audio:5;spelling:2"），结算不碰它。
+export interface DayTypeVolume {
+  type: string;
+  count: number;
+}
+
+export function parseTypeVolumes(value: string | undefined): DayTypeVolume[] {
+  const out: DayTypeVolume[] = [];
+  if (value === undefined || value.length === 0) {
+    return out;
+  }
+  for (const part of value.split(';')) {
+    const pair = part.split(':');
+    if (pair.length !== 2) {
       continue;
     }
-    const used = row.correct + row.wrong;
-    if (used <= 0) {
+    const type = pair[0].trim();
+    const count = Number(pair[1]);
+    if (type.length === 0 || !Number.isFinite(count) || count <= 0) {
       continue;
     }
-    out.set(row.type, (out.get(row.type) || 0) + used);
+    out.push({ type: type, count: Math.floor(count) });
   }
   return out;
 }
 
-// 一轮的题型分配：
-//   ① 先排本轮还没出现过的题型（同一档里按当日练次升序，平手随机）；
-//   ② 全都出现过后，按当日练次升序（平手随机）；
-//   ③ 候选里除非只剩一个，否则避开上一题的题型。
-// ① 保证交叉，② 保证均衡，③ 避免相邻两道同题型。
-// 当日计数要等作答后才落盘，生成阶段只能靠本地递增模拟。
-export function balancedTypes(allowed: string[], counts: Map<string, number>, count: number,
-  random: () => number = Math.random): string[] {
-  const result: string[] = [];
-  if (allowed.length === 0 || count <= 0) {
-    return result;
+export function serializeTypeVolumes(list: DayTypeVolume[]): string {
+  const parts: string[] = [];
+  for (const item of list) {
+    if (item.count <= 0) {
+      continue;
+    }
+    parts.push(`${item.type}:${item.count}`);
   }
-  const local: Map<string, number> = new Map<string, number>();
-  for (const type of allowed) {
-    local.set(type, counts.get(type) || 0);
+  return parts.join(';');
+}
+
+// 当日某题型多做一次；传回新的序列化文本供 DayState.typeVolumes 落库
+export function bumpTypeVolume(value: string | undefined, type: string): string {
+  const list = parseTypeVolumes(value);
+  let found = false;
+  for (const item of list) {
+    if (item.type === type) {
+      item.count += 1;
+      found = true;
+      break;
+    }
   }
-  const appeared: Set<string> = new Set<string>();
-  const leastOf = (list: string[]): string[] => {
-    let least = Number.MAX_SAFE_INTEGER;
-    for (const type of list) {
-      const value = local.get(type) || 0;
-      if (value < least) {
-        least = value;
-      }
-    }
-    const tied: string[] = [];
-    for (const type of list) {
-      if ((local.get(type) || 0) === least) {
-        tied.push(type);
-      }
-    }
-    return tied;
-  };
-  for (let i = 0; i < count; i++) {
-    const fresh: string[] = [];
-    for (const type of allowed) {
-      if (!appeared.has(type)) {
-        fresh.push(type);
-      }
-    }
-    let candidates = leastOf(fresh.length > 0 ? fresh : allowed);
-    // 尽量交叉：候选不止一个时避开上一题的题型
-    if (candidates.length > 1 && result.length > 0) {
-      const prev = result[result.length - 1];
-      const others: string[] = [];
-      for (const type of candidates) {
-        if (type !== prev) {
-          others.push(type);
-        }
-      }
-      if (others.length > 0) {
-        candidates = others;
-      }
-    }
-    const index = Math.min(candidates.length - 1,
-      Math.max(0, Math.floor(random() * candidates.length)));
-    const picked = candidates[index];
-    result.push(picked);
-    appeared.add(picked);
-    local.set(picked, (local.get(picked) || 0) + 1);
+  if (!found) {
+    list.push({ type: type, count: 1 });
   }
-  return result;
+  return serializeTypeVolumes(list);
+}
+
+export function dayTypeVolumes(state: AppState, userId: string, day: string): DayTypeVolume[] {
+  let raw = '';
+  for (const item of state.days) {
+    if (item.userId === userId && item.date === day) {
+      raw = item.typeVolumes === undefined ? '' : item.typeVolumes;
+      break;
+    }
+  }
+  const out = parseTypeVolumes(raw);
+  // 多的在前，同量按题型固定顺序，保证同一份数据每次画出来一样
+  out.sort((a: DayTypeVolume, b: DayTypeVolume) => {
+    if (b.count !== a.count) {
+      return b.count - a.count;
+    }
+    return typeOrder(a.type) - typeOrder(b.type);
+  });
+  return out;
+}
+
+// 音标的今日练习量：与词的练次同一口径，只统计当天记过次数的音标
+export function dayPhonemePracticeCount(state: AppState, userId: string, day: string): number {
+  let total = 0;
+  for (const item of state.phonemeStates) {
+    if (item.userId !== userId || item.dayPracticeDay !== day) {
+      continue;
+    }
+    total += item.dayPracticeCount === undefined ? 0 : item.dayPracticeCount;
+  }
+  return total;
 }
 
 // 一轮 = 一次考查：每词每天常态两轮，用完不再进新轮（只做兑底回填）

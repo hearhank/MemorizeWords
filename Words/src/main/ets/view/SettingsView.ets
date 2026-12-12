@@ -76,7 +76,8 @@ export struct SettingsView {
   @State poolMultiplier: number = 10;
   // 即将毕业阈值：毕业分达到这个百分比就优先回收，50–99
   @State nearingProgress: number = 80;
-  @State refillGraduated: boolean = true;
+  // 补位时的抽查占比（10–90，步 10）：新词占比 = 100 − 该值
+  @State refillSpot: number = 70;
   @State consolidationMode: string = CONSOLIDATION_FULL;
   @State consolidationSize: number = 6;
   @State disabledTypes: string[] = [];
@@ -345,7 +346,8 @@ export struct SettingsView {
     this.phonemesPerDay = cfg.phonemesPerDay;
     this.poolMultiplier = poolMultiplierOf(this.store.state.settings);
     this.nearingProgress = nearingProgressOf(this.store.state.settings);
-    this.refillGraduated = this.store.state.settings.refillPreference !== 'new';
+    this.refillSpot = this.store.state.settings.refillSpotPercent === undefined
+      ? 70 : this.store.state.settings.refillSpotPercent;
     this.consolidationMode = cfg.consolidationMode;
     this.consolidationSize = cfg.consolidationSize;
     this.disabledTypes = this.store.state.disabledQuizTypes.slice();
@@ -733,12 +735,17 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  // 卡位不足时优先补已毕业词（开）还是新词（关）
-  private setRefillGraduated(enabled: boolean): void {
-    this.refillGraduated = enabled;
-    const next = this.store.settings();
-    next.refillPreference = enabled ? 'graduated' : 'new';
-    this.saveSettings(next);
+  // 补位抽查占比：滑块只有 10–90 九档，拖动时只更新显示，松手才落库
+  private setRefillSpot(value: number, mode: SliderChangeMode): void {
+    const percent = Math.min(90, Math.max(10, Math.round(value / 10) * 10));
+    if (percent !== this.refillSpot) {
+      this.refillSpot = percent;
+    }
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      const next = this.store.settings();
+      next.refillSpotPercent = percent;
+      this.saveSettings(next);
+    }
   }
 
   // 巩固范围是全局设置，对所有学习者生效
@@ -1532,21 +1539,35 @@ export struct SettingsView {
             SectionTitle({ title: this.t('Checks & refill', '抽查与补位') })
             this.stepper(this.t('Almost-graduated threshold', '即将毕业阈值'), 'nearingProgress')
             Row({ space: 12 }) {
-              Column({ space: 3 }) {
-                Text(this.t('Refill with graduated words first', '补位优先用已毕业词'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('Off: new words get the free slots first. On: spot words take 70%.',
-                  '关闭时池子补位优先新词；开启时优先抽查词（新词:抽查 = 3:7，优先方占七成）。'))
+              Column({ space: 6 }) {
+                Row() {
+                  Text(this.t('Refill spot share', '补位抽查占比'))
+                    .fontSize(14)
+                    .fontColor(Palette.ink)
+                  Blank()
+                  Text(`${this.refillSpot}%`)
+                    .fontSize(14)
+                    .fontColor(Palette.primary)
+                }
+                .width('100%')
+                Slider({
+                  value: this.refillSpot,
+                  min: 10,
+                  max: 90,
+                  step: 10,
+                  style: SliderStyle.OutSet
+                })
+                  .width('100%')
+                  .onChange((value: number, mode: SliderChangeMode) => {
+                    this.setRefillSpot(value, mode);
+                  })
+                Text(this.t(`Spot ${this.refillSpot}% · new words ${100 - this.refillSpot}%`,
+                  `池子补位时抽查占 ${this.refillSpot}%，新词占 ${100 - this.refillSpot}%。`))
                   .fontSize(11)
                   .fontColor(Palette.sub)
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.refillGraduated })
-                .onChange((isOn: boolean) => {
-                  this.setRefillGraduated(isOn);
-                })
             }
             .width('100%')
             .padding(14)

@@ -195,7 +195,7 @@ export function graduatedWordRow(g: GraduatedWord): Record<string, string | numb
 
 export const DAY_COLUMNS: string[] = [
   'user_id', 'date', 'sessions', 'rounds', 'study_rounds', 'new_introduced', 'phonemes',
-  'phonemes_shown', 'phonemes_settled', 'pool_words', 'pool_phonemes', 'pool_ready'
+  'phonemes_shown', 'phonemes_settled', 'pool_words', 'pool_phonemes', 'pool_ready', 'type_volumes'
 ];
 
 export function dayRow(d: DayState): Record<string, string | number> {
@@ -211,7 +211,8 @@ export function dayRow(d: DayState): Record<string, string | number> {
     'phonemes_settled': d.phonemesSettled === undefined ? 0 : d.phonemesSettled,
     'pool_words': symbolListText(d.poolWords === undefined ? [] : d.poolWords),
     'pool_phonemes': symbolListText(d.poolPhonemes === undefined ? [] : d.poolPhonemes),
-    'pool_ready': d.poolReady === undefined ? 0 : d.poolReady
+    'pool_ready': d.poolReady === undefined ? 0 : d.poolReady,
+    'type_volumes': d.typeVolumes === undefined ? '' : d.typeVolumes
   };
 }
 

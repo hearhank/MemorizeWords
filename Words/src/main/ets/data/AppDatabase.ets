@@ -97,7 +97,8 @@ const DAY_EXTRA_COLUMNS: string[] = [
   'phonemes_settled INTEGER NOT NULL DEFAULT 0',
   'pool_words TEXT NOT NULL DEFAULT \'[]\'',
   'pool_phonemes TEXT NOT NULL DEFAULT \'[]\'',
-  'pool_ready INTEGER NOT NULL DEFAULT 0'
+  'pool_ready INTEGER NOT NULL DEFAULT 0',
+  'type_volumes TEXT NOT NULL DEFAULT \'\''
 ];
 
 const TABLES: string[] = [
@@ -1953,6 +1954,7 @@ export class AppDatabase {
       const iPoolWords = rs.getColumnIndex('pool_words');
       const iPoolPhonemes = rs.getColumnIndex('pool_phonemes');
       const iPoolReady = rs.getColumnIndex('pool_ready');
+      const iVolumes = rs.getColumnIndex('type_volumes');
       while (rs.goToNextRow()) {
         const userId = rs.getString(iUser);
         const date = rs.getString(iDate);
@@ -1969,7 +1971,8 @@ export class AppDatabase {
           phonemesSettled: rs.getLong(iSettled),
           poolWords: iPoolWords >= 0 ? jsonStringList(rs.getString(iPoolWords)) : [],
           poolPhonemes: iPoolPhonemes >= 0 ? jsonStringList(rs.getString(iPoolPhonemes)) : [],
-          poolReady: iPoolReady >= 0 ? rs.getLong(iPoolReady) : 0
+          poolReady: iPoolReady >= 0 ? rs.getLong(iPoolReady) : 0,
+          typeVolumes: iVolumes >= 0 ? rs.getString(iVolumes) : ''
         });
       }
     } finally {
