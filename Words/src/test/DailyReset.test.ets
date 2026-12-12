@@ -210,6 +210,19 @@ export default function dailyResetTest() {
       expect(state.typeScores[0].score).assertEqual(0);
     });
 
+    it('clears_graduated_type_pass_count_but_keeps_pass_day', 0, () => {
+      const state = createEmptyState();
+      addGraduated(state, 'done', 1);
+      const score = addScore(state, 'done');
+      resetDailyPlan(state, USER, DAY);
+      // 抽查词的题型练次基准归零，选题型才会按「最少题型」重新轮转
+      expect(score.passCount).assertEqual(0);
+      // 分数与通过日保留：毕业判定、报告页要用
+      expect(score.score).assertEqual(80);
+      expect(score.passDay).assertEqual(DAY);
+      expect(score.lastPassDay).assertEqual(DAY);
+    });
+
     it('clears_phoneme_daily_fields_but_keeps_score', 0, () => {
       const state = createEmptyState();
       const p = addPhoneme(state, 'a');

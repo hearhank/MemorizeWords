@@ -250,8 +250,8 @@ export struct UserView {
                 this.onSpeedChange(value, mode);
               })
 
-            Text(this.t('Applies to word and example speech. Phoneme recordings keep their original speed.',
-              '作用于单词和例句朗读，音标录音保持原始速度。'))
+            Text(this.t('Applies to word, example and phoneme recordings.',
+              '作用于单词、例句与音标录音的播放速度。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .lineHeight(16)

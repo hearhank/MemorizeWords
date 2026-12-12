@@ -17,7 +17,7 @@ import { LearningStore } from '../main/ets/data/store/LearningStore';
 import { StoreHost } from '../main/ets/data/store/StoreHost';
 import { getDayState } from '../main/ets/logic/Scheduler';
 import { chainsOf, firstPromptDue } from '../main/ets/logic/Consolidation';
-import { isShadowType } from '../main/ets/logic/Score';
+import { dayTypeVolumes, isShadowType } from '../main/ets/logic/Score';
 import { PracticeSeed, practiceSnapshotText } from '../main/ets/logic/SessionResume';
 
 const USER = 'u1';
@@ -275,6 +275,48 @@ export default function roundContentTest() {
         expect(chain.roundIndex !== undefined && chain.roundIndex > 0).assertTrue();
         // 轮次结束后 5 分钟应到点
         expect(firstPromptDue(chain, chain.roundEndAt + 6 * 60 * 1000)).assertTrue();
+      }
+    });
+
+    it('answering_a_round_adds_today_type_volumes', 0, async () => {
+      const state = makeState();
+      const hs = makeHost(state);
+      const host = hs.host;
+      const store = hs.store;
+      store.startStudy(USER, false);
+      finishStudy(store, host);
+      expect(store.startPractice(USER)).assertEqual(REASON_NONE);
+      const types: string[] = [];
+      for (let i = 0; i < 200; i++) {
+        const quiz = host.quiz;
+        if (quiz === null || quiz.roundDone) {
+          break;
+        }
+        if (quiz.index >= quiz.items.length) {
+          await store.ensureRoundCompleted();
+          break;
+        }
+        const item = quiz.items[quiz.index];
+        types.push(item.question.type);
+        await store.answerChoice(item.question.correctIndex);
+        await store.nextQuestion();
+      }
+      // 结算页读的就是这份数据：每次作答都要在当日题型量里 +1，题型 key 与题目一致
+      const volumes = dayTypeVolumes(state, USER, todayKey());
+      let total = 0;
+      for (const volume of volumes) {
+        total += volume.count;
+      }
+      expect(types.length > 0).assertTrue();
+      expect(total).assertEqual(types.length);
+      for (const type of types) {
+        let hit = 0;
+        for (const volume of volumes) {
+          if (volume.type === type) {
+            hit = volume.count;
+          }
+        }
+        expect(hit > 0).assertTrue();
       }
     });
 

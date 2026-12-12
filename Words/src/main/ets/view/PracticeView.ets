@@ -21,6 +21,9 @@ import { WordKindTag } from './WordKindTag';
 // 把它们当参数传是安全的；把「能不能点」也当参数传就不安全了（见 answerButton 注释）。
 const ANSWER_FILL: string = 'fill';
 const ANSWER_SPELLING: string = 'spelling';
+// 毕业弹窗：停留 3 秒自动收起，图案每次从这组彩色 emoji 里随机取一个
+const GRAD_HINT_MS: number = 3000;
+const GRAD_EMBLEMS: string[] = ['🎉', '😄', '👍', '👏', '🎁', '🍎', '🚗', '✈️', '🚀'];
 
 @Component
 export struct PracticeView {
@@ -101,10 +104,11 @@ export struct PracticeView {
   private meaningDialog: CustomDialogController | null = null;
   // 左滑露出 more 的选项下标；-1 表示全部收起
   @State openOption: number = -1;
-  // 毕业达标动画：答完这题分数刚好满 100 时弹一次，约 1.6 秒自动收起，不阻塞答题
+  // 毕业达标动画：答完这题分数刚好满 100 时弹一次，3 秒后自动收起，点空白处也能立刻关
   @State gradShown: boolean = false;
   @State gradWord: string = '';
   @State gradConsolidated: boolean = false;
+  @State gradEmblem: string = '';
   private gradTimer: number = -1;
 
   private t(en: string, zh: string): string {
@@ -259,14 +263,29 @@ export struct PracticeView {
     const hit = hits[hits.length - 1];
     this.gradWord = hit.word;
     this.gradConsolidated = hit.consolidated;
+    this.gradEmblem = GRAD_EMBLEMS[Math.floor(Math.random() * GRAD_EMBLEMS.length)];
     this.gradShown = true;
     if (this.gradTimer >= 0) {
       clearTimeout(this.gradTimer);
     }
     this.gradTimer = setTimeout(() => {
-      this.gradShown = false;
+      this.dismissGraduationHint();
+    }, GRAD_HINT_MS);
+  }
+
+  // 收起毕业提示：自动到时与点空白处共用
+  private dismissGraduationHint(): void {
+    this.gradShown = false;
+    if (this.gradTimer >= 0) {
+      clearTimeout(this.gradTimer);
       this.gradTimer = -1;
-    }, 1600);
+    }
+  }
+
+  // 弹窗里的音标：与学习卡同一口径（当前口音 + displayIpa）
+  private gradWordIpa(): string {
+    const entry = findEntry(this.store.state, normWord(this.gradWord));
+    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
   }
 
   aboutToDisappear(): void {
@@ -1977,50 +1996,82 @@ export struct PracticeView {
     .onClick(() => {})
   }
 
-  // 毕业达标提示：遮罩 + 缩放弹入的星星卡片，自动收起。
-  // 不接管点击（HitTestMode.None），动画期间照样能答题、点下一个
+  // 毕业达标提示：遮罩 + 缩放弹入的卡片，左上角满格圆环，中央随机彩色图标与逐音素着色的音标。
+  // 3 秒后自动收起，点遮罩空白处也立刻收起；点卡片本身不响应
   @Builder
   graduationHint() {
     Column() {
-      Column({ space: 6 }) {
-        Image($r('app.media.ic_star'))
-          .width(44)
-          .height(44)
-          .fillColor(Palette.star)
-        Text(this.gradWord)
-          .fontSize(24)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.ink)
-          .textAlign(TextAlign.Center)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.gradConsolidated
-          ? this.t('Check done', '巩固完成')
-          : this.t('Graduated', '已毕业'))
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.success)
-        Text(this.gradConsolidated
-          ? this.t('Score reached 100 · next check in 7 days', '分数已满 100 · 7 天后再次抽查')
-          : this.t('Score reached 100 · moves to spot checks', '分数已满 100 · 进入抽查阶段'))
-          .fontSize(12)
-          .fontColor(Palette.sub)
-          .textAlign(TextAlign.Center)
+      Stack({ alignContent: Alignment.TopStart }) {
+        Column({ space: 6 }) {
+          Text(this.gradEmblem)
+            .fontSize(38)
+          Text(this.gradWord)
+            .fontSize(24)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.ink)
+            .textAlign(TextAlign.Center)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.gradWordIpa().length > 0) {
+            this.ipaLine(this.gradWordIpa(), 15)
+          }
+          Text(this.gradConsolidated
+            ? this.t('Check done', '巩固完成')
+            : this.t('Graduated', '已毕业'))
+            .fontSize(16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.success)
+          Text(this.gradConsolidated
+            ? this.t('Congrats on graduating · next check in 7 days', '恭喜毕业 · 7 天后再次抽查')
+            : this.t('Congrats on graduating · moves to spot checks', '恭喜毕业 · 进入抽查阶段'))
+            .fontSize(12)
+            .fontColor(Palette.sub)
+            .textAlign(TextAlign.Center)
+        }
+        .padding({ left: 26, right: 26, top: 32, bottom: 24 })
+        .constraintSize({ maxWidth: '78%' })
+        .backgroundColor(Palette.surface)
+        .borderRadius(22)
+        .shadow({ radius: 24, color: '#33000000', offsetY: 8 })
+        // 卡片本身不响应点击：只有遮罩空白处才关
+        .onClick(() => {})
+
+        // @Builder 返回 void，不能直接链式加属性，外套一层 Column 定位到左上角
+        Column() {
+          this.gradRing()
+        }
+        .margin({ left: 10, top: 10 })
       }
-      .padding({ left: 26, right: 26, top: 24, bottom: 24 })
-      .constraintSize({ maxWidth: '78%' })
-      .backgroundColor(Palette.surface)
-      .borderRadius(22)
-      .shadow({ radius: 24, color: '#33000000', offsetY: 8 })
     }
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .backgroundColor('#26000000')
-    .hitTestBehavior(HitTestMode.None)
+    .onClick(() => {
+      this.dismissGraduationHint();
+    })
     .transition(TransitionEffect.OPACITY
       .combine(TransitionEffect.scale({ x: 0.7, y: 0.7 }))
       .animation({ duration: 220, curve: Curve.EaseOut }))
+  }
+
+  // 左上角满格圆环：毕业分已满 100
+  @Builder
+  gradRing() {
+    Stack() {
+      Progress({ value: 100, total: 100, type: ProgressType.Ring })
+        .width(42)
+        .height(42)
+        .color(Palette.success)
+        .backgroundColor('#E6EAF3')
+        .style({ strokeWidth: 5 })
+      Text('100%')
+        .fontSize(10)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Palette.success)
+    }
+    .width(42)
+    .height(42)
   }
 
   // 今日累计：结算页只看「做了多少」，不看对错，避免强化正确率印象

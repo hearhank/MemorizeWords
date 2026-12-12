@@ -28,18 +28,18 @@ export class WordAudioPlayer {
   private seq: number = 0;
   private guard: number = -1;
 
-  playUrl(url: string, speed: media.PlaybackSpeed = media.PlaybackSpeed.SPEED_FORWARD_1_00_X): void {
+  playUrl(url: string, rate: number = 1): void {
     if (url.length === 0) {
       return;
     }
-    this.begin(url, '', speed, STREAM_TIMEOUT_MS);
+    this.begin(url, '', rate, STREAM_TIMEOUT_MS);
   }
 
-  playFile(path: string, speed: media.PlaybackSpeed = media.PlaybackSpeed.SPEED_FORWARD_1_00_X): void {
+  playFile(path: string, rate: number = 1): void {
     if (path.length === 0) {
       return;
     }
-    this.begin('', path, speed, FILE_TIMEOUT_MS);
+    this.begin('', path, rate, FILE_TIMEOUT_MS);
   }
 
   stop(): void {
@@ -53,19 +53,19 @@ export class WordAudioPlayer {
     this.release(player, fd).catch((): void => {});
   }
 
-  private begin(url: string, path: string, speed: media.PlaybackSpeed, timeoutMs: number): void {
+  private begin(url: string, path: string, rate: number, timeoutMs: number): void {
     this.seq += 1;
     const seq = this.seq;
     markAudioBusy(AUDIO_OWNER_VOICE, true);
     this.armGuard(seq, timeoutMs);
-    this.run(seq, url, path, speed, timeoutMs).catch((error: BusinessError) => {
+    this.run(seq, url, path, rate, timeoutMs).catch((error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'word audio failed %{public}s', `${error.code}`);
       reportError('media', 'word-audio', `${error.code}`);
       this.finish(seq);
     });
   }
 
-  private async run(seq: number, url: string, path: string, speed: media.PlaybackSpeed,
+  private async run(seq: number, url: string, path: string, rate: number,
     timeoutMs: number): Promise<void> {
     let created: media.AVPlayer | null = null;
     let fd = -1;
@@ -88,7 +88,7 @@ export class WordAudioPlayer {
         created.url = url;
       }
       this.player = created;
-      this.bind(created, seq, timeoutMs, speed);
+      this.bind(created, seq, timeoutMs, rate);
     } catch (error) {
       if (this.player !== null && this.player === created) {
         this.player = null;
@@ -98,8 +98,7 @@ export class WordAudioPlayer {
     }
   }
 
-  private bind(player: media.AVPlayer, seq: number, timeoutMs: number,
-    speed: media.PlaybackSpeed): void {
+  private bind(player: media.AVPlayer, seq: number, timeoutMs: number, rate: number): void {
     player.on('stateChange', (state: media.AVPlayerState) => {
       if (state === 'initialized') {
         player.prepare().catch((error: BusinessError) => {
@@ -109,9 +108,9 @@ export class WordAudioPlayer {
       } else if (state === 'prepared') {
         // 倍速只能在 prepared 之后设置；个别文件不支持变速时按原速继续播，不打断
         try {
-          player.setSpeed(speed);
+          player.setPlaybackRate(rate);
         } catch (error) {
-          hilog.warn(DOMAIN, TAG, 'setSpeed failed');
+          hilog.warn(DOMAIN, TAG, 'setPlaybackRate failed');
         }
         player.play().then(() => {
           if (seq === this.seq) {

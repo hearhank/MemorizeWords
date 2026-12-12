@@ -8,7 +8,6 @@ import { wordAudioFile } from '../data/WordAudioFiles';
 import { phonemeAudioFile } from '../data/PhonemeData';
 import { TtsVoice } from '../logic/VoiceOrder';
 import { clampTtsRate } from '../model/Models';
-import { media } from '@kit.MediaKit';
 
 // 视图层唯一的发声入口：视图不再直接 import TtsService / PhonemeAudio。
 // 这里只做转发与空串守卫，不改变播放时序——音频锁与 watchdog 的时序在
@@ -61,29 +60,9 @@ export class AudioFacade {
     TtsService.get().configure(rate, person, language);
   }
 
-  // 词音播放倍速：AVPlayer 只认固定档位，把 0.5–2.0 的滑块值吸附到最近一档。
-  // 音标录音不受影响，始终原速。
-  static wordSpeed(): media.PlaybackSpeed {
-    const rate = clampTtsRate(AudioFacade.rate);
-    if (rate < 0.625) {
-      return media.PlaybackSpeed.SPEED_FORWARD_0_50_X;
-    }
-    if (rate < 0.875) {
-      return media.PlaybackSpeed.SPEED_FORWARD_0_75_X;
-    }
-    if (rate < 1.125) {
-      return media.PlaybackSpeed.SPEED_FORWARD_1_00_X;
-    }
-    if (rate < 1.375) {
-      return media.PlaybackSpeed.SPEED_FORWARD_1_25_X;
-    }
-    if (rate < 1.625) {
-      return media.PlaybackSpeed.SPEED_FORWARD_1_50_X;
-    }
-    if (rate < 1.875) {
-      return media.PlaybackSpeed.SPEED_FORWARD_1_75_X;
-    }
-    return media.PlaybackSpeed.SPEED_FORWARD_2_00_X;
+  // 当前播放倍速：与设置里的朗读速度完全一致（0.5–2.0），录音也按这个值连续变速
+  static playbackRate(): number {
+    return clampTtsRate(AudioFacade.rate);
   }
 
   // 空白文本不发声：拼写题的题干在少数题型里可能是空串
@@ -107,12 +86,12 @@ export class AudioFacade {
     markPlayed(wordPlayKey(trimmed, accent));
     const local = existingAudioPath(context, trimmed, accent);
     if (local.length > 0) {
-      WordAudioPlayer.get().playFile(local, AudioFacade.wordSpeed());
+      WordAudioPlayer.get().playFile(local, AudioFacade.playbackRate());
       return 'local';
     }
     const raw = wordAudioFile(context, trimmed, accent);
     if (raw.length > 0) {
-      AudioFacade.playRawFile(context, raw, AudioFacade.wordSpeed());
+      AudioFacade.playRawFile(context, raw);
       return 'raw';
     }
     if (force) {
@@ -125,7 +104,7 @@ export class AudioFacade {
 
   // 在线查词里的「试听」：直接流式播有道发音，不落盘
   static previewWord(word: string, accent: string): void {
-    WordAudioPlayer.get().playUrl(youdaoAudioUrl(word, accent), AudioFacade.wordSpeed());
+    WordAudioPlayer.get().playUrl(youdaoAudioUrl(word, accent), AudioFacade.playbackRate());
   }
 
   // 下载真人发音到本机，之后这个单词优先用它
@@ -147,7 +126,7 @@ export class AudioFacade {
     if (path.length === 0) {
       return;
     }
-    WordAudioPlayer.get().playFile(path, AudioFacade.wordSpeed());
+    WordAudioPlayer.get().playFile(path, AudioFacade.playbackRate());
   }
 
   // 删除已保存的真人发音：给了 accent 只删该口音，不给则两个口音一起删
@@ -175,7 +154,7 @@ export class AudioFacade {
 
   static playPhoneme(context: common.Context, symbol: string): void {
     markPlayed(phonemePlayKey(symbol));
-    PhonemeAudio.get().play(context, symbol);
+    PhonemeAudio.get().play(context, symbol, AudioFacade.playbackRate());
   }
 
   // 这次发声用哪种音源：local 本机下载的录音 / raw 随包录音 / tts 系统朗读。
@@ -196,11 +175,10 @@ export class AudioFacade {
     return phonemeAudioFile(symbol).length > 0;
   }
 
-  // 随包词音（rawfile 路径由 data/WordAudioFiles 给）：与音标录音共用一套播放时序
-  // 随包录音：词音传 wordSpeed() 跟随朗读速度；音标页面不传，保持原速
-  static playRawFile(context: common.Context, file: string,
-    speed: media.PlaybackSpeed = media.PlaybackSpeed.SPEED_FORWARD_1_00_X): void {
-    PhonemeAudio.get().playPath(context, file, speed);
+  // 随包词音（rawfile 路径由 data/WordAudioFiles 给）：与音标录音共用一套播放时序。
+  // 词音与音标录音都按设置里的朗读速度播放
+  static playRawFile(context: common.Context, file: string): void {
+    PhonemeAudio.get().playPath(context, file, AudioFacade.playbackRate());
   }
 
   // 录音前统一静音：TTS、音标/词音、录音回放三者都停
