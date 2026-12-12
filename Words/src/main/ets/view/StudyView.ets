@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, ipaAccentOf, ipaReadings, meaningMissing, normWord, recallSecondsOf, todayKey } from '../model/Models';
+import { ItemKind, accentOf, accentTagOf, hasIpaFor, ipaReadings, meaningMissing, normWord,
+  recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme, phonemeHasUsNote, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { studyWordKindOf } from '../logic/Score';
@@ -50,10 +51,13 @@ export struct StudyView {
   // 词条配了真实例句才显示；没有例句时学习卡保持原样
   @State cardExample: string = '';
   @State cardCounter: string = '';
-  // 同一口音有多个读音时的展示序号，点注脚切换
-  @State ipaReading: number = 0;
+  // 同一口音有多个读音时的展示序号，点注脚切换；英式、美式各记一份
+  @State ukReading: number = 0;
+  @State usReading: number = 0;
   // 上一次自动朗读的卡片，避免同一张卡被重复触发
   private lastSpokenKey: string = '';
+  // 释义区里点了子链接（单词 / 更多）后的去重窗口，避免同帧又被外层当成收起
+  private revealToggleGuardUntil: number = 0;
   onChange: () => void = () => {};
   onExit: () => void = () => {};
   // 学完最后一卡后自动进入练习，不再展示学习小结
@@ -73,39 +77,53 @@ export struct StudyView {
     return cardTr(this.store, en, zh);
   }
 
-  // 音标跟当前口音走：卡片自带的 ipa 是开卡时的快照
-  private readings(): string[] {
+  // 某个口音的可选读音：卡片自带的 ipa 是开卡时的快照，只当英式兜底
+  private readingsFor(accent: string): string[] {
     const entry = findEntry(this.store.state, normWord(this.cardKey));
     if (entry !== undefined) {
-      return ipaReadings(entry, this.store.settings().ipaAccent);
+      return ipaReadings(entry, accent);
     }
-    return this.cardIpa.length > 0 ? [this.cardIpa] : [];
+    return accent === 'uk' && this.cardIpa.length > 0 ? [this.cardIpa] : [];
   }
 
-  private displayIpa(): string {
-    const list = this.readings();
+  private accentIpa(accent: string): string {
+    const list = this.readingsFor(accent);
     if (list.length === 0) {
       return '';
     }
-    return list[Math.min(this.ipaReading, list.length - 1)];
+    const index = accent === 'uk' ? this.ukReading : this.usReading;
+    return list[Math.min(index, list.length - 1)];
   }
 
-  private cycleIpaReading(): void {
-    const total = this.readings().length;
-    if (total > 1) {
-      this.ipaReading = (this.ipaReading + 1) % total;
-    }
-  }
-
-  // 音标注脚：实际显示的是哪一套，由 ipaAccentOf 算，不回退时也是英式
-  private accentLabel(): string {
+  // 这个口音是否有音标可显示：没有美式音标的词不占一行
+  private hasAccentIpa(accent: string): boolean {
     const entry = findEntry(this.store.state, normWord(this.cardKey));
     if (entry === undefined) {
-      return '';
+      return accent === 'uk' && this.cardIpa.length > 0;
     }
-    return ipaAccentOf(entry, this.store.settings().ipaAccent) === 'us'
-      ? this.t('US', '美')
-      : this.t('UK', '英');
+    return hasIpaFor(entry, accent);
+  }
+
+  // 按设置口音取音标：单词切块着色与默认朗读都用这一套
+  private displayIpa(): string {
+    return this.accentIpa(accentOf(this.store.settings().ipaAccent));
+  }
+
+  private cycleReading(accent: string): void {
+    const total = this.readingsFor(accent).length;
+    if (total <= 1) {
+      return;
+    }
+    if (accent === 'uk') {
+      this.ukReading = (this.ukReading + 1) % total;
+    } else {
+      this.usReading = (this.usReading + 1) % total;
+    }
+  }
+
+  // 音标注脚：这一行是哪一套音标
+  private accentLabel(accent: string): string {
+    return accentTagOf(accent);
   }
 
   // 已排进词条规范的词：链接置灰，再点一次把它上浮到列表最前
@@ -257,16 +275,16 @@ export struct StudyView {
     this.stopTimer();
   }
 
-  // 单词卡读单词；音标卡播音标录音。force 用于用户主动点喇叭
-  // 当前卡片会放音频文件还是交给 TTS：与 speakCard 的分流一致
-  private cardFromFile(): boolean {
+  // 当前卡片会放音频文件还是交给 TTS：与 speakAccent 的分流一致
+  private accentFromFile(accent: string): boolean {
     if (this.isWordCard) {
       const context = this.getUIContext().getHostContext() as common.Context;
-      return AudioFacade.wordPlaysFromFile(context, this.cardWord, this.store.settings().ipaAccent);
+      return AudioFacade.wordPlaysFromFile(context, this.cardWord, accent);
     }
     return AudioFacade.phonemePlaysFromFile(this.cardKey);
   }
 
+  // 打开卡片时的自动朗读：只读设置项选中的口音
   private speakCard(force: boolean = false): void {
     if (this.empty || this.finished) {
       return;
@@ -278,13 +296,50 @@ export struct StudyView {
     }
     this.lastSpokenKey = key;
     if (this.isWordCard) {
-      AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, this.cardWord,
-        this.store.settings().ipaAccent, force);
+      this.speakAccent(accentOf(this.store.settings().ipaAccent), force);
       return;
     }
     if (canPlayPhoneme(this.cardKey)) {
       AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, this.cardKey);
     }
+  }
+
+  // 点某一行的喇叭：强制用那一行的口音朗读，不看设置
+  private speakAccent(accent: string, force: boolean): void {
+    if (!this.isWordCard) {
+      return;
+    }
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, this.cardWord, accent, force);
+  }
+
+  // 一行音标 + 该口音自己的播放按钮
+  @Builder
+  ipaRow(accent: string) {
+    Row({ space: 6 }) {
+      Column() {
+        IpaLine({
+          ipa: this.accentIpa(accent),
+          accentLabel: this.accentLabel(accent),
+          readingIndex: accent === 'uk' ? this.ukReading : this.usReading,
+          readingTotal: this.readingsFor(accent).length,
+          expanded: this.expanded,
+          onToggle: (open: boolean) => {
+            this.expanded = open;
+          },
+          onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol),
+          onCycleReading: () => this.cycleReading(accent)
+        })
+      }
+      .layoutWeight(1)
+
+      SpeakerButton({
+        diameter: 32,
+        canPlay: !this.audioBusy,
+        fromFile: this.accentFromFile(accent),
+        onTap: () => this.speakAccent(accent, true)
+      })
+    }
+    .width('100%')
   }
 
   // 没有录音或播放中，Listen 置灰
@@ -388,7 +443,8 @@ export struct StudyView {
     // 本轮的卡不用等下一轮才更新；快照里的旧值只在词条被删时兜底
     const live = this.store.cardFor(card.kind, card.key);
     this.cardIpa = live === undefined ? card.ipa : live.ipa;
-    this.ipaReading = 0;
+    this.ukReading = 0;
+    this.usReading = 0;
     this.cardPos = live === undefined ? card.pos : live.pos;
     this.cardMeaning = inlineMeanings(live === undefined ? card.meaning : live.meaning);
     // 例句不在会话快照里，按当前词典现取：用户刚补过例句也能立刻显示
@@ -403,6 +459,27 @@ export struct StudyView {
     this.store.revealCard();
     this.revealed = true;
     this.onChange();
+  }
+
+  private hideReveal(): void {
+    this.store.unrevealCard();
+    this.revealed = false;
+    this.onChange();
+  }
+
+  // 释义区内的链接（单词、更多）先响应，随后冒泡到外层的收起/展开要跳过：
+  // 父容器与子组件的点击同帧都会触发，只能靠时间窗去重
+  private markInnerTap(): void {
+    this.revealToggleGuardUntil = Date.now() + 400;
+  }
+
+  // 释义区点一下显示，再点一下收起
+  private toggleReveal(): void {
+    if (this.revealed) {
+      this.hideReveal();
+      return;
+    }
+    this.reveal();
   }
 
   // 不再自评：前进一张即默认按 Good 推进记忆曲线
@@ -559,11 +636,14 @@ export struct StudyView {
                   .borderRadius(6)
                   .margin({ left: 6 })
                 Blank()
-                SpeakerButton({
-                  canPlay: this.canListen(),
-                  fromFile: this.cardFromFile(),
-                  onTap: () => this.speakCard(true)
-                })
+                // 单词卡的喇叭在音标行里（英式、美式各一个），这里只给音标卡
+                if (!this.isWordCard) {
+                  SpeakerButton({
+                    canPlay: this.canListen(),
+                    fromFile: AudioFacade.phonemePlaysFromFile(this.cardKey),
+                    onTap: () => this.speakCard(true)
+                  })
+                }
               }
               .width('100%')
 
@@ -639,19 +719,17 @@ export struct StudyView {
               .width('100%')
 
               // 音标卡的标题本身就是音标，不再重复一行；固定占位保持高度一致
-              if (this.isWordCard && this.displayIpa().length > 0) {
-                IpaLine({
-                  ipa: this.displayIpa(),
-                  accentLabel: this.accentLabel(),
-                  readingIndex: this.ipaReading,
-                  readingTotal: this.readings().length,
-                  expanded: this.expanded,
-                  onToggle: (open: boolean) => {
-                    this.expanded = open;
-                  },
-                  onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol),
-                  onCycleReading: () => this.cycleIpaReading()
-                })
+              // 学习卡同时给出英式与美式：两行音标各带自己的播放按钮，缺的那套整行不显示
+              if (this.isWordCard && (this.hasAccentIpa('uk') || this.hasAccentIpa('us'))) {
+                Column({ space: 2 }) {
+                  if (this.hasAccentIpa('uk')) {
+                    this.ipaRow('uk')
+                  }
+                  if (this.hasAccentIpa('us')) {
+                    this.ipaRow('us')
+                  }
+                }
+                .width('100%')
               } else {
                 Stack() {
                 }
@@ -688,12 +766,19 @@ export struct StudyView {
                         .fontColor(Palette.primary)
                         .decoration({ type: TextDecorationType.Underline })
                         .width('100%')
-                        .onClick(() => this.onOpenWord(this.cardKey))
+                        .onClick(() => {
+                          // 点词条入口：只打开词卡，不收起释义
+                          this.markInnerTap();
+                          this.onOpenWord(this.cardKey);
+                        })
                     } else {
                       TappableText({
                         text: firstMeaning(this.cardMeaning),
                         fontSize: 20,
-                        onWord: (word: string) => this.onOpenWord(word)
+                        onWord: (word: string) => {
+                          this.markInnerTap();
+                          this.onOpenWord(word);
+                        }
                       })
                     }
                   }
@@ -707,7 +792,11 @@ export struct StudyView {
                     .width('100%')
                     .textAlign(TextAlign.End)
                     .visibility(this.showMeaningMore() ? Visibility.Visible : Visibility.Hidden)
-                    .onClick(() => this.openMeaningDialog())
+                    .onClick(() => {
+                      // 打开释义列表：不收起释义
+                      this.markInnerTap();
+                      this.openMeaningDialog();
+                    })
                 } else {
                   Text(this.t('Tap to reveal the meaning', '点击显示释义'))
                     .fontSize(14)
@@ -722,9 +811,11 @@ export struct StudyView {
               .constraintSize({ minHeight: 140, maxHeight: 140 })
               .padding({ top: 4, bottom: 4 })
               .onClick(() => {
-                if (!this.revealed) {
-                  this.reveal();
+                // 点一下显示释义，再点一下收起；刚点过内部链接时跳过这次冒泡
+                if (Date.now() < this.revealToggleGuardUntil) {
+                  return;
                 }
+                this.toggleReveal();
               })
 
               // 揭示释义后再显示例句；没有例句时不占位

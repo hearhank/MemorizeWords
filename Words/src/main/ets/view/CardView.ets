@@ -3,8 +3,8 @@ import { letterEntry } from '../data/AlphabetData';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeHasUsNote,
   phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, cardShowsChinese,
-  ipaReadings, ipaAccentOf, meaningFor, normWord } from '../model/Models';
+import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, accentTagOf,
+  cardShowsChinese, ipaReadings, ipaAccentOf, meaningFor, normWord } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { phonemesForWord } from '../logic/PhonemeSplit';
 import { graduatedOf, itemStateOf } from '../logic/Score';
@@ -823,7 +823,7 @@ export struct CardView {
                   .fontSize(16)
                   .fontColor(Palette.sub)
                   .textAlign(TextAlign.Center)
-                Text(this.onlineIpaAccent === 'us' ? this.t('US', '美') : this.t('UK', '英'))
+                Text(this.onlineIpaAccent === 'us' ? 'US' : 'UK')
                   .fontSize(10)
                   .fontColor(Palette.sub)
               }
@@ -1172,9 +1172,7 @@ export struct CardView {
     if (!entry) {
       return '';
     }
-    return ipaAccentOf(entry, this.store.settings().ipaAccent) === 'us'
-      ? this.t('US', '美')
-      : this.t('UK', '英');
+    return accentTagOf(ipaAccentOf(entry, this.store.settings().ipaAccent));
   }
 
   // 已排进词条规范的词：链接置灰，再点一次把它上浮到列表最前

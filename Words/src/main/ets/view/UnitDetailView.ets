@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
-import { UserProfile, DictEntry, Library, Unit, ipaFor, meaningText } from '../model/Models';
+import { UserProfile, DictEntry, Library, Unit, accentTagOf, ipaAccentOf, ipaFor, meaningText } from '../model/Models';
 import { displayIpa } from '../data/PhonemeData';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
@@ -202,7 +202,16 @@ export struct UnitDetailView {
 
   private entryIpa(spelling: string): string {
     const entry = this.entry(spelling);
-    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
+    if (entry === undefined) {
+      return '';
+    }
+    const accent = this.store.settings().ipaAccent;
+    const ipa = displayIpa(ipaFor(entry, accent));
+    if (ipa.length === 0) {
+      return '';
+    }
+    // 音标旁标出实际显示的是英式还是美式
+    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
   }
 
   private entryMeaning(spelling: string): string {

@@ -82,6 +82,29 @@ export interface DictEntry {
   origin?: string;
 }
 
+// 口音取值只认 uk / us：缺失或非法值一律按美式（旧存档只有美式）
+export function accentOf(accent: string): string {
+  return accent === 'uk' ? 'uk' : 'us';
+}
+
+// 口音对应的 TTS 语言；设备没装英式语音包时由 TtsService 内部回退并对外暴露
+export function ttsLanguageForAccent(accent: string): string {
+  return accentOf(accent) === 'uk' ? 'en-GB' : 'en-US';
+}
+
+// 音标注脚：中英文界面都统一显示 UK / US，和音标字段同一套写法
+export function accentTagOf(accent: string): string {
+  return accentOf(accent) === 'uk' ? 'UK' : 'US';
+}
+
+// 该口音是否有可用音标：美式要求 ipaUs 存在且整串可识别，英式看主字段
+export function hasIpaFor(entry: DictEntry, accent: string): boolean {
+  if (accentOf(accent) === 'us') {
+    return entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs);
+  }
+  return entry.ipa.length > 0;
+}
+
 // 实际在显示的那套音标：美式字段可用时用美式，否则退回英式。
 // 卡片上的「英 / 美」注脚必须跟这个函数同一个口径，否则会出现标了美式、发的是英式
 export function ipaAccentOf(entry: DictEntry, accent: string): string {

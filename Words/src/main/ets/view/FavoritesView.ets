@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { CardTarget, ItemKind, SessionCard, UserProfile, ipaFor, normWord } from '../model/Models';
+import { CardTarget, ItemKind, SessionCard, UserProfile, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
 import { PHONEMES, PhonemeInfo, displayIpa, displayPhoneme } from '../data/PhonemeData';
 import { findEntry } from '../logic/Scheduler';
 import { EmptyState, Palette } from '../common/Ui';
@@ -42,11 +42,16 @@ export struct FavoritesView {
     return card ? card.word : key;
   }
 
-  // 音标跟当前口音走：卡片自带的 ipa 是构建时的快照
+  // 音标跟当前口音走：卡片自带的 ipa 是构建时的快照；带 UK / US 注脚
   private ipaText(key: string): string {
     const entry = findEntry(this.store.state, normWord(key));
     if (entry !== undefined) {
-      return displayIpa(ipaFor(entry, this.store.settings().ipaAccent));
+      const accent = this.store.settings().ipaAccent;
+      const ipa = displayIpa(ipaFor(entry, accent));
+      if (ipa.length === 0) {
+        return '';
+      }
+      return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
     }
     const card = this.card(key);
     return card ? card.ipa : '';

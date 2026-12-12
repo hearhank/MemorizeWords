@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
+import { accentTagOf } from '../model/Models';
 import { PHONEMES, PHONEME_GROUPS, PHONEME_US_BADGE, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor, phonemeUsOnly } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
@@ -199,7 +200,15 @@ export struct SoundsView {
         })
 
         Column({ space: 10 }) {
-          SectionTitle({ title: this.t('Letters', '字母') })
+          Row({ space: 6 }) {
+            SectionTitle({ title: this.t('Letters', '字母') })
+            Blank()
+            // 字母音标跟设置口音走，整块共用一个口音，在标题处标一次
+            Text(accentTagOf(this.store.settings().ipaAccent))
+              .fontSize(10)
+              .fontColor(Palette.sub)
+          }
+          .width('100%')
           // 与音标格同一套栅格：四列等宽、同高、同圆角，两块区域尺寸一致
           Grid() {
             ForEach(ALPHABET, (item: LetterInfo) => {

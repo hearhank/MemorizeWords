@@ -115,7 +115,7 @@ export class AppStore implements StoreHost, ReminderContext {
   private userStore: UserStore = new UserStore(this);
   private cardStore: CardStore = new CardStore(this);
   private messageStore: MessageStore = new MessageStore(this);
-  private backupStore: BackupStore = new BackupStore(this, this.dictionaryStore);
+  private backupStore: BackupStore = new BackupStore(this);
   private persistenceStore: PersistenceStore = new PersistenceStore(this, this.db);
 
   async init(context: common.Context): Promise<void> {
@@ -782,27 +782,8 @@ export class AppStore implements StoreHost, ReminderContext {
 
   async resetAllData(): Promise<void> {
     await this.userStore.resetAllData();
-    // 导入过的系统词库也一并清掉，回到随包版本
-    if (this.context !== null) {
-      this.dictionaryStore.clearInstalledDictionary(this.context);
-    }
     this.state.mergedWords = [];
     this.refreshReminder();
-  }
-
-  // 当前生效的用户基本词库词条数；0 表示用的是随包词库
-  installedDictionaryCount(): number {
-    return this.dictionaryStore.installedWordCount();
-  }
-
-  // 用户手动删除导入的系统词库：回到随包词库，合并标记一起清掉
-  async removeInstalledDictionary(): Promise<void> {
-    if (this.context === null) {
-      return;
-    }
-    this.dictionaryStore.clearInstalledDictionary(this.context);
-    this.state.mergedWords = [];
-    await this.persist();
   }
 
   verifyPin(pin: string): boolean {
@@ -1021,6 +1002,10 @@ export class AppStore implements StoreHost, ReminderContext {
     this.learningStore.revealCard();
   }
 
+  unrevealCard(): void {
+    this.learningStore.unrevealCard();
+  }
+
   async advanceCard(): Promise<boolean> {
     return this.learningStore.advanceCard();
   }
@@ -1165,23 +1150,6 @@ export class AppStore implements StoreHost, ReminderContext {
 
   async markIpaReviewed(word: string): Promise<void> {
     return this.dictionaryStore.markIpaReviewed(word);
-  }
-
-  async markCalibrateSkipped(word: string): Promise<void> {
-    return this.dictionaryStore.markCalibrateSkipped(word);
-  }
-
-  async unmarkIpaReviewed(word: string): Promise<void> {
-    return this.dictionaryStore.unmarkIpaReviewed(word);
-  }
-
-  async unmarkCalibrateSkipped(word: string): Promise<void> {
-    return this.dictionaryStore.unmarkCalibrateSkipped(word);
-  }
-
-  // 「不必校准」列表点重新校准：去掉合并标记，词会重新回到待校准池
-  async unmarkMergedWord(word: string): Promise<void> {
-    return this.dictionaryStore.unmarkMergedWord(word);
   }
 
   // 点「编辑此词条」的排队模式：返回 false 表示该词已在队列里

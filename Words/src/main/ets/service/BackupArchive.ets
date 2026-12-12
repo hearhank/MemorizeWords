@@ -179,9 +179,12 @@ export class BackupArchive {
     const present = new Set<string>(existing);
     const out: string[] = [];
     for (const entry of state.dictionary) {
-      const name = audioFileName(entry.word);
-      if (name.length > 0 && present.has(name) && !out.includes(name)) {
-        out.push(name);
+      // 录音按口音分开存：两个口音各算一个文件名
+      for (const accent of ['uk', 'us']) {
+        const name = audioFileName(entry.word, accent);
+        if (name.length > 0 && present.has(name) && !out.includes(name)) {
+          out.push(name);
+        }
       }
     }
     return out;

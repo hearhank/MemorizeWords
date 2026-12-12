@@ -4,7 +4,7 @@ import { AudioFacade } from '../service/AudioFacade';
 import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
   phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { ItemKind, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
+import { ItemKind, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { graduatedOf, graduationScoreOf, itemStateOf, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
@@ -780,9 +780,7 @@ export struct PracticeView {
     if (entry === undefined) {
       return '';
     }
-    return ipaAccentOf(entry, this.store.settings().ipaAccent) === 'us'
-      ? this.t('US', '美')
-      : this.t('UK', '英');
+    return accentTagOf(ipaAccentOf(entry, this.store.settings().ipaAccent));
   }
 
   private promptPhonemeText(): string {
@@ -1289,11 +1287,15 @@ export struct PracticeView {
                     }
                   })
                 if (this.displayHint().length > 0) {
-                  Text(this.displayHint())
-                    .fontSize(16)
-                    .fontColor(Palette.sub)
-                    .textAlign(TextAlign.Center)
-                    .width('100%')
+                  Row({ space: 4 }) {
+                    Text(this.displayHint())
+                      .fontSize(16)
+                      .fontColor(Palette.sub)
+                      .textAlign(TextAlign.Center)
+                    this.hintAccentTag()
+                  }
+                  .width('100%')
+                  .justifyContent(FlexAlign.Center)
                 }
                 Text(this.t('Tap the word for its card', '点击单词查看卡片'))
                   .fontSize(11)
@@ -1486,7 +1488,15 @@ export struct PracticeView {
 
   private optionIpa(word: string): string {
     const entry = findEntry(this.store.state, normWord(word));
-    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
+    if (entry === undefined) {
+      return '';
+    }
+    const ipa = displayIpa(ipaFor(entry, this.store.settings().ipaAccent));
+    if (ipa.length === 0) {
+      return '';
+    }
+    // 选项音标也带口音注脚，同一页不会出现分不清哪套音标的情况
+    return `${ipa} ${this.accentLabelFor(word)}`;
   }
 
   // 填写题答错时展示正确单词与音标

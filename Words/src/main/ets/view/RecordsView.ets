@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { CardTarget, DayState, DictEntry, ItemKind, ipaFor, normWord, todayKey } from '../model/Models';
+import { CardTarget, DayState, DictEntry, ItemKind, accentTagOf, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
 import { displayIpa, displayPhoneme, canPlayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
@@ -356,13 +356,21 @@ export struct RecordsView {
     return item.kind === ItemKind.PHONEME ? displayPhoneme(item.key) : item.key;
   }
 
-  // 单词后面紧跟音标；音标卡没有音标字段
+  // 单词后面紧跟音标；音标卡没有音标字段。带 UK / US 注脚，记录页也能看出是哪套
   private itemIpa(item: CardTarget): string {
     if (item.kind !== ItemKind.WORD) {
       return '';
     }
     const entry = this.entryOf(item.key);
-    return entry ? displayIpa(ipaFor(entry, this.accent())) : '';
+    if (entry === undefined) {
+      return '';
+    }
+    const accent = this.accent();
+    const ipa = displayIpa(ipaFor(entry, accent));
+    if (ipa.length === 0) {
+      return '';
+    }
+    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
   }
 
   // 音标卡给两个例词，帮助区分相近音

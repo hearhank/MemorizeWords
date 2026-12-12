@@ -27,8 +27,6 @@ export const ROUTE_LIBRARY_MANAGE: string = 'library-manage';
 export const ROUTE_UNIT: string = 'unit';
 export const ROUTE_DICTIONARY: string = 'dictionary';
 export const ROUTE_REPORT: string = 'report';
-// 校准：开发者/内测家长用，按级别把内置词条与在线词典逐条比对编辑；正式版会下线
-export const ROUTE_CALIBRATE: string = 'calibrate';
 
 export const ROUTE_SETTINGS: string = 'settings';
 export const ROUTE_PIN: string = 'pin';

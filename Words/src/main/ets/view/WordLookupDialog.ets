@@ -38,10 +38,12 @@ export struct WordLookupDialog {
   @State formMeaning: string = '';
   @State formMeaningCn: string = '';
   @State formExample: string = '';
-  // 真人发音：试听 / 保存到本机，替代读不准的 TTS
+  // 真人发音：英式与美式各存一份录音，互不覆盖，替代读不准的 TTS
   @StorageProp('audioBusy') audioBusy: boolean = false;
-  @State savingAudio: boolean = false;
-  @State audioSaved: boolean = false;
+  // 正在保存的口音，空串表示没有保存任务
+  @State savingAccent: string = '';
+  @State audioSavedUk: boolean = false;
+  @State audioSavedUs: boolean = false;
 
   // —— 编辑模式：本地 vs 在线 双栏对比 ——
   // 编辑既有词条且查询到在线结果时进入对比模式，不再直接覆盖表单
@@ -138,41 +140,60 @@ export struct WordLookupDialog {
 
   private refreshAudioSaved(): void {
     const word = this.targetWord();
-    this.audioSaved = word.length > 0 && AudioFacade.hasWordRecording(this.context(), word);
+    const ctx = this.context();
+    this.audioSavedUk = word.length > 0 && AudioFacade.hasWordRecording(ctx, word, 'uk');
+    this.audioSavedUs = word.length > 0 && AudioFacade.hasWordRecording(ctx, word, 'us');
   }
 
-  private async saveAudio(): Promise<void> {
+  private savedFor(accent: string): boolean {
+    return accent === 'uk' ? this.audioSavedUk : this.audioSavedUs;
+  }
+
+  private savingFor(accent: string): boolean {
+    return this.savingAccent === accent;
+  }
+
+  // 试听在线发音：按传入口音取源，与保存的是同一个来源
+  private previewFor(accent: string): void {
     const word = this.targetWord();
-    if (word.length === 0 || this.savingAudio) {
+    if (word.length > 0 && !this.audioBusy) {
+      AudioFacade.previewWord(word, accent);
+    }
+  }
+
+  private async saveAudioFor(accent: string): Promise<void> {
+    const word = this.targetWord();
+    if (word.length === 0 || this.savingAccent.length > 0) {
       return;
     }
-    this.savingAudio = true;
-    const ok = await AudioFacade.downloadWord(this.context(), word, this.accent());
-    this.savingAudio = false;
+    this.savingAccent = accent;
+    const ok = await AudioFacade.downloadWord(this.context(), word, accent);
+    this.savingAccent = '';
     this.refreshAudioSaved();
     this.onToast(ok
-      ? this.t('Recording saved. This word will play the recording.', '发音已保存，以后这个单词播放录音。')
+      ? this.t(`${accent === 'uk' ? 'UK' : 'US'} recording saved.`,
+        `${accent === 'uk' ? '英式' : '美式'}发音已保存，以后按该口音播放录音。`)
       : this.t('Download failed. Check your network.', '下载失败，请检查网络。'));
   }
 
   // 播放已下载到本机的真人发音
-  private playSavedAudio(): void {
+  private playSavedFor(accent: string): void {
     const word = this.targetWord();
     if (word.length > 0 && !this.audioBusy) {
-      AudioFacade.playSavedRecording(this.context(), word);
+      AudioFacade.playSavedRecording(this.context(), word, accent);
     }
   }
 
-  // 删除已保存的真人发音，恢复默认的随包录音 / TTS 播放
-  private removeAudio(): void {
+  // 删除该口音已保存的真人发音，恢复默认的随包录音 / TTS 播放
+  private removeAudioFor(accent: string): void {
     const word = this.targetWord();
-    if (word.length === 0 || this.savingAudio) {
+    if (word.length === 0 || this.savingAccent.length > 0) {
       return;
     }
-    AudioFacade.removeWordRecording(this.context(), word);
+    AudioFacade.removeWordRecording(this.context(), word, accent);
     this.refreshAudioSaved();
-    this.onToast(this.t('Recording deleted. This word will use TTS again.',
-      '发音已删除，这个单词会重新使用 TTS。'));
+    this.onToast(this.t(`${accent === 'uk' ? 'UK' : 'US'} recording deleted.`,
+      `${accent === 'uk' ? '英式' : '美式'}发音已删除，会重新使用默认发音。`));
   }
 
   // 当前准备保存的词：优先用表单里的词，还没查询时用输入框内容
@@ -247,8 +268,8 @@ export struct WordLookupDialog {
     this.remoteMeaning = this.formMeaning;
     this.remoteMeaningCn = this.formMeaningCn;
     this.remoteExample = this.formExample;
-    // 字段选择默认全部 'local'：英式音标不参与对比，只保留本地值
-    const keys: string[] = ['word', 'ipaUs', 'pos', 'meaning', 'meaningCn', 'example'];
+    // 字段选择默认全部 'local'：英式与美式音标各自独立对比
+    const keys: string[] = ['word', 'ipa', 'ipaUs', 'pos', 'meaning', 'meaningCn', 'example'];
     const next: Record<string, string> = {};
     for (const k of keys) {
       next[k] = 'local';
@@ -353,8 +374,8 @@ export struct WordLookupDialog {
   // word 字段不在对比列表里：保持原词（编辑不允许改名），后端 updateWord 也会强制忽略它
   private async confirmCompare(): Promise<void> {
     this.formWord = this.localWord;
-    // 英式音标不参与对比：无论选择哪一侧，都保留本地英式音标
-    this.formIpa = this.localIpa;
+    // 英式与美式音标各自按用户选择取值，互不牵连
+    this.formIpa = this.valueFor('ipa');
     this.formIpaUs = this.valueFor('ipaUs');
     this.formPos = this.valueFor('pos');
     this.formMeaning = this.valueFor('meaning');
@@ -440,6 +461,42 @@ export struct WordLookupDialog {
     this.onSaved();
   }
 
+  // 一个口音一条发音操作：试听在线发音、保存到本机、播放或删除已存录音
+  @Builder
+  audioRow(accent: string) {
+    Row({ space: 8 }) {
+      Text(accent === 'uk' ? this.t('UK audio', '英式发音') : this.t('US audio', '美式发音'))
+        .fontSize(11)
+        .fontColor(Palette.sub)
+      Blank()
+      this.audioAction(this.t('Preview', '试听'), this.audioBusy ? Palette.sub : Palette.primary,
+        Palette.surface, () => this.previewFor(accent))
+      if (this.savedFor(accent)) {
+        this.audioAction(this.t('Play', '播放'), Palette.primary, Palette.surface,
+          () => this.playSavedFor(accent))
+        this.audioAction(this.t('Delete', '删除'), Palette.danger, Palette.dangerSoft,
+          () => this.removeAudioFor(accent))
+      } else {
+        this.audioAction(this.savingFor(accent) ? this.t('Saving…', '保存中…') : this.t('Save audio', '保存发音'),
+          Palette.primary, Palette.surface, () => {
+            this.saveAudioFor(accent);
+          })
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  audioAction(label: string, fg: string, bg: string, action: () => void) {
+    Text(label)
+      .fontSize(12)
+      .fontColor(fg)
+      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+      .backgroundColor(bg)
+      .borderRadius(8)
+      .onClick(() => action())
+  }
+
   build() {
     Column({ space: 12 }) {
       Row() {
@@ -515,41 +572,9 @@ export struct WordLookupDialog {
       }
 
       if (this.targetWord().length > 0) {
-        Row({ space: 8 }) {
-          if (this.audioSaved) {
-            // 已保存：直接播放下载到本机的录音，不需要再走在线发音
-            Text(this.t('Play recording', '播放录音'))
-              .fontSize(12)
-              .fontColor(this.audioBusy ? Palette.sub : Palette.primary)
-              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-              .backgroundColor(Palette.surface)
-              .borderRadius(8)
-              .onClick(() => {
-                if (!this.audioBusy) {
-                  this.playSavedAudio();
-                }
-              })
-            Text(this.t('Delete recording', '删除发音'))
-              .fontSize(12)
-              .fontColor(Palette.danger)
-              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-              .backgroundColor(Palette.dangerSoft)
-              .borderRadius(8)
-              .onClick(() => this.removeAudio())
-          } else {
-            Text(this.savingAudio ? this.t('Saving…', '保存中…') : this.t('Save recording', '保存发音'))
-              .fontSize(12)
-              .fontColor(this.savingAudio ? Palette.sub : Palette.primary)
-              .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-              .backgroundColor(Palette.surface)
-              .borderRadius(8)
-              .onClick(() => {
-                if (!this.savingAudio) {
-                  this.saveAudio();
-                }
-              })
-          }
-          Blank()
+        Column({ space: 6 }) {
+          this.audioRow('uk')
+          this.audioRow('us')
         }
         .width('100%')
       }
@@ -603,7 +628,8 @@ export struct WordLookupDialog {
             }
             .width('100%')
 
-            // 单词短语的名字不参与对比；英式音标也不对比，只对比美式音标及其它字段
+            // 单词短语的名字不参与对比；英式与美式音标各占一行，可分别选择
+            this.compareRow('ipa', this.t('IPA (UK)', '英式音标'))
             this.compareRow('ipaUs', this.t('IPA (US)', '美式音标'))
             this.compareRow('pos', this.t('Part of speech', '词性'))
             this.compareRow('meaningCn', this.t('Chinese meaning', '中文释义'))

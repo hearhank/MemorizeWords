@@ -1,4 +1,4 @@
-import { AppState, RoundLog, defaultSettings, normWord } from '../model/Models';
+import { AppState, RoundLog, accentOf, defaultSettings, normWord } from '../model/Models';
 import { PHONEME_SHADOW_TYPE, WORD_SHADOW_TYPE } from './Score';
 
 export const STATE_VERSION: number = 5;
@@ -103,10 +103,8 @@ export function normalizeState(raw: AppState): AppState {
     if (!state.settings.studyMode) {
       state.settings.studyMode = 'mixed';
     }
-    // 音标与发音统一美式：不再提供口音切换，旧数据里的 uk 一律纠正
-    if (state.settings.ipaAccent !== 'us') {
-      state.settings.ipaAccent = 'us';
-    }
+    // 口音只认英式 / 美式，旧数据缺失或非法值按美式
+    state.settings.ipaAccent = accentOf(state.settings.ipaAccent);
     if (state.settings.reminderEnabled === undefined) {
       state.settings.reminderEnabled = false;
     }

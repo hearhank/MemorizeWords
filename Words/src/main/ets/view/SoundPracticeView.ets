@@ -2,7 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
   phonemeHasUsNote, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
-import { DictEntry, ItemKind, SessionCard, ipaFor, normWord } from '../model/Models';
+import { DictEntry, ItemKind, SessionCard, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { PHONEME_SOUND_TYPE } from '../logic/Score';
@@ -339,10 +339,27 @@ export struct SoundPracticeView {
     return Palette.sub;
   }
 
-  // 选项单词的音标，按设置里的口音取英式或美式
-  private optionIpa(word: string): string {
+  // 例词音标附 UK / US 注脚：卡片快照里的 ipa 是构建时按设置口音取的
+  private ipaWithTag(word: string, ipa: string): string {
     const entry = findEntry(this.store.state, word);
-    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
+    if (entry === undefined) {
+      return ipa;
+    }
+    const accent = ipaAccentOf(entry, this.store.settings().ipaAccent);
+    return `${ipa} ${accentTagOf(accent)}`;
+  }
+
+  // 选项单词的音标，按设置里的口音取英式或美式，并标出是哪一套
+  private optionIpa(word: string): string {    const entry = findEntry(this.store.state, word);
+    if (entry === undefined) {
+      return '';
+    }
+    const accent = this.store.settings().ipaAccent;
+    const ipa = displayIpa(ipaFor(entry, accent));
+    if (ipa.length === 0) {
+      return '';
+    }
+    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
   }
 
   build() {
@@ -502,7 +519,7 @@ export struct SoundPracticeView {
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                 if (card.ipa.length > 0) {
-                  Text(card.ipa)
+                  Text(this.ipaWithTag(card.word, card.ipa))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                     .maxLines(1)

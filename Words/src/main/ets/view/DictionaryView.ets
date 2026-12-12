@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { DictEntry, ipaFor, meaningText, normWord } from '../model/Models';
+import { DictEntry, accentTagOf, ipaAccentOf, ipaFor, meaningText, normWord } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
@@ -62,6 +62,16 @@ export struct DictionaryView {
   private wordFromFile(word: string): boolean {
     const context = this.getUIContext().getHostContext() as common.Context;
     return AudioFacade.wordPlaysFromFile(context, word, this.store.settings().ipaAccent);
+  }
+
+  // 列表里的音标：按设置口音取，并明确标出实际显示的是英式还是美式
+  private wordIpa(entry: DictEntry): string {
+    const accent = this.store.settings().ipaAccent;
+    const ipa = displayIpa(ipaFor(entry, accent));
+    if (ipa.length === 0) {
+      return '';
+    }
+    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
   }
 
   // 查询词与筛选跨页面存活：点进单词信息会重建本视图，用 AppStorage 保住搜索上下文
@@ -1188,8 +1198,8 @@ export struct DictionaryView {
               }
               .width('100%')
               Row({ space: 8 }) {
-                if (ipaFor(entry, 'us').length > 0) {
-                  Text(displayIpa(ipaFor(entry, 'us')))
+                if (this.wordIpa(entry).length > 0) {
+                  Text(this.wordIpa(entry))
                     .fontSize(12)
                     .fontColor(Palette.sub)
                     .maxLines(1)

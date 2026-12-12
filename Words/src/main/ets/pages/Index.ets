@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { openNotificationSettings } from './../service/SystemSettings';
 import { AppStore, ImportReport } from './../data/AppStore';
-import { CardTarget, UserProfile, ItemKind, normWord, ttsPersonOf, ttsRateOf } from './../model/Models';
+import { CardTarget, UserProfile, ItemKind, normWord, ttsLanguageForAccent, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { PHONEMES } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
 import { FileService, SaveResult } from './../service/FileService';
@@ -27,7 +27,6 @@ import { ReportView } from './../view/ReportView';
 import { RoundWordsView } from './../view/RoundWordsView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
-import { CalibrateView } from './../view/CalibrateView';
 import { SettingsView } from './../view/SettingsView';
 import { CardConfigView } from './../view/CardConfigView';
 import { MessagesView } from './../view/MessagesView';
@@ -39,7 +38,7 @@ import { BackCommand, BackKind, NavState, resolveBack, resolveMainBack } from '.
 import { ActionOutcome, BackupPickResult, IndexActions } from './IndexActions';
 import {
   CARD_LINK_CHART, CARD_LINK_CONFIG, CARD_LINK_SETTINGS, CARD_LINK_STUDY, CARD_LINK_WORD,
-  ROUTE_BOOT, ROUTE_CALIBRATE, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
+  ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
   ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
   ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
@@ -368,9 +367,9 @@ struct Index {
     AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), this.ttsLanguageOf());
   }
 
-  // 音标与发音固定美式；系统 TTS 也只有 en-US
+  // 朗读语言跟随口音设置：英式请求 en-GB，设备没装英式语音包时由 TTS 回退
   private ttsLanguageOf(): string {
-    return 'en-US';
+    return ttsLanguageForAccent(this.store.settings().ipaAccent);
   }
 
   // record 为空表示只弹提示；result/error 会同时写入 24 小时消息中心
@@ -1110,12 +1109,6 @@ struct Index {
           onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_REPORT)
         })
-      } else if (this.route === ROUTE_CALIBRATE) {
-        CalibrateView({
-          onBack: () => this.back(),
-          onToast: (message: string) => this.toast(message),
-          onChange: () => this.bump()
-        })
       } else if (this.route === ROUTE_LIBRARY_MANAGE) {
         LibraryManageView({
           libraryId: this.routeLibraryId,
@@ -1191,11 +1184,6 @@ struct Index {
           },
           onOpenDictionarySpec: () => {
             this.openDictionary(true, this.t('Normalize entries', '词条规范'), ROUTE_SETTINGS);
-          },
-          onOpenCalibrate: () => {
-            this.nav.enter(ROUTE_CALIBRATE, ROUTE_SETTINGS);
-            this.route = ROUTE_CALIBRATE;
-            this.bump();
           },
           onOpenCardDemo: (demoId: string) => this.startCardDemo(demoId)
         })

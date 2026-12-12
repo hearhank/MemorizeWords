@@ -1,4 +1,6 @@
 import { AppStore } from '../data/AppStore';
+import { accentTagOf, ipaAccentOf, normWord } from '../model/Models';
+import { findEntry } from '../logic/Scheduler';
 import { CardWord, cardRoundWords } from '../logic/CardData';
 import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
@@ -22,6 +24,16 @@ export struct RoundWordsView {
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
+  }
+
+  // 音标后补 UK / US 注脚：卡片快照里的 ipa 是构建时按设置口音取的
+  private ipaText(item: CardWord): string {
+    const entry = findEntry(this.store.state, normWord(item.w));
+    if (entry === undefined) {
+      return item.i;
+    }
+    const accent = ipaAccentOf(entry, this.store.settings().ipaAccent);
+    return `${item.i} ${accentTagOf(accent)}`;
   }
 
   private sync(): void {
@@ -77,7 +89,7 @@ export struct RoundWordsView {
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                   if (item.i.length > 0) {
-                    Text(item.i)
+                    Text(this.ipaText(item))
                       .fontSize(12)
                       .fontColor(Palette.sub)
                   }

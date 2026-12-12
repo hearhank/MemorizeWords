@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { Library, MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, DictEntry, recallSecondsOf, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { Library, MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, DictEntry, recallSecondsOf, ttsLanguageForAccent,
+  ttsPersonOf, ttsRateOf } from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
@@ -75,9 +76,9 @@ export struct UserView {
     });
   }
 
-  // 音标与发音固定美式；系统 TTS 也只有 en-US
+  // 朗读语言跟随口音设置：英式请求 en-GB，设备没装英式语音包时由 TTS 回退
   private ttsLanguage(): string {
-    return 'en-US';
+    return ttsLanguageForAccent(this.store.settings().ipaAccent);
   }
 
   // 拖动只改本地显示，松手或点轨道后才写入

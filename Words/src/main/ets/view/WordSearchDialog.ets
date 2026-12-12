@@ -14,6 +14,7 @@ import {
   localSearch,
   needsLookup
 } from '../logic/WordSearch';
+import { accentTagOf } from '../model/Models';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -405,11 +406,17 @@ export struct WordSearchDialog {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (hit.ipa.length > 0 || hit.ipaUs.length > 0) {
-            Text(displayIpa(hit.ipaUs.length > 0 ? hit.ipaUs : hit.ipa))
-              .fontSize(12)
-              .fontColor(Palette.sub)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            Row({ space: 3 }) {
+              Text(displayIpa(hit.ipaUs.length > 0 ? hit.ipaUs : hit.ipa))
+                .fontSize(12)
+                .fontColor(Palette.sub)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              // 这一行音标是美式还是英式
+              Text(accentTagOf(hit.ipaUs.length > 0 ? 'us' : 'uk'))
+                .fontSize(10)
+                .fontColor(Palette.sub)
+            }
           }
           Text(this.sourceLabel(hit))
             .fontSize(10)

@@ -3,7 +3,7 @@ import { TtsService } from './TtsService';
 import { PhonemeAudio } from './PhonemeAudio';
 import { VoicePlayer } from './VoicePlayer';
 import { WordAudioPlayer } from './WordAudioPlayer';
-import { downloadLocalAudio, hasLocalAudio, localAudioPath, removeLocalAudio, youdaoAudioUrl } from './WordAudioCache';
+import { downloadLocalAudio, existingAudioPath, hasLocalAudio, removeLocalAudio, youdaoAudioUrl } from './WordAudioCache';
 import { wordAudioFile } from '../data/WordAudioFiles';
 import { phonemeAudioFile } from '../data/PhonemeData';
 import { TtsVoice } from '../logic/VoiceOrder';
@@ -33,13 +33,15 @@ export class AudioFacade {
 
   // 单词发声：已下载的真人录音 > 随包录音 > 系统 TTS
   // 系统 TTS 对个别词的读音不准（如 now → no），下载一次后就用录音代替
+  // 录音按口音分开存，英式不会播到之前下载的美式录音
   static playWord(context: common.Context, word: string, accent: string, force: boolean = false): string {
     const trimmed = word.trim();
     if (trimmed.length === 0) {
       return 'none';
     }
-    if (hasLocalAudio(context, trimmed)) {
-      WordAudioPlayer.get().playFile(localAudioPath(context, trimmed));
+    const local = existingAudioPath(context, trimmed, accent);
+    if (local.length > 0) {
+      WordAudioPlayer.get().playFile(local);
       return 'local';
     }
     const raw = wordAudioFile(context, trimmed, accent);
@@ -65,22 +67,26 @@ export class AudioFacade {
     return downloadLocalAudio(context, word, accent);
   }
 
-  static hasWordRecording(context: common.Context, word: string): boolean {
-    return hasLocalAudio(context, word);
+  static hasWordRecording(context: common.Context, word: string, accent: string): boolean {
+    return hasLocalAudio(context, word, accent);
   }
 
   // 只播放已下载到本机的真人发音；没有录音时不回退到 TTS
-  static playSavedRecording(context: common.Context, word: string): void {
+  static playSavedRecording(context: common.Context, word: string, accent: string): void {
     const trimmed = word.trim();
-    if (trimmed.length === 0 || !hasLocalAudio(context, trimmed)) {
+    if (trimmed.length === 0) {
       return;
     }
-    WordAudioPlayer.get().playFile(localAudioPath(context, trimmed));
+    const path = existingAudioPath(context, trimmed, accent);
+    if (path.length === 0) {
+      return;
+    }
+    WordAudioPlayer.get().playFile(path);
   }
 
-  // 删除已保存的真人发音：之后这个单词回到「随包录音 → TTS」的默认优先级
-  static removeWordRecording(context: common.Context, word: string): void {
-    removeLocalAudio(context, word);
+  // 删除已保存的真人发音：给了 accent 只删该口音，不给则两个口音一起删
+  static removeWordRecording(context: common.Context, word: string, accent?: string): void {
+    removeLocalAudio(context, word, accent);
   }
 
   // 用户主动点播放：跳过 30 秒冷却，立即重新创建一次引擎
@@ -112,7 +118,7 @@ export class AudioFacade {
     if (trimmed.length === 0) {
       return false;
     }
-    if (hasLocalAudio(context, trimmed)) {
+    if (hasLocalAudio(context, trimmed, accent)) {
       return true;
     }
     return wordAudioFile(context, trimmed, accent).length > 0;

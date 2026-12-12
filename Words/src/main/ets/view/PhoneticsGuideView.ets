@@ -3,7 +3,7 @@ import { GuideFaq, MINIMAL_PAIRS, MinimalPair, PAIR_WORD_IPA, PairIpa, PairWord,
 import {
   displayIpa, displayPhoneme, displayUsIpa, phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor
 } from '../data/PhonemeData';
-import { normWord } from '../model/Models';
+import { accentTagOf, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
 import { wordAudioFile } from '../data/WordAudioFiles';
@@ -36,6 +36,14 @@ export struct PhoneticsGuideView {
     return isChinese(this.store) ? zh : en;
   }
 
+  // 音标后补 UK / US 注脚：这一行到底是哪一套
+  private withTag(ipa: string, accent: string): string {
+    if (ipa.length === 0) {
+      return '';
+    }
+    return `${ipa} ${accentTagOf(accent)}`;
+  }
+
   // 例词音标跟当前口音走。美式字段的裸 i / 裸 e 要借英式字段展开（sheep 写作 /ʃip/），
   // 直接走 displayIpa 会被归一成 /ʃɪp/，和 ship 撞成一样
   private ipaOf(word: string): string {
@@ -44,12 +52,12 @@ export struct PhoneticsGuideView {
       if (this.store.settings().ipaAccent === 'us' && entry.ipaUs.length > 0) {
         const us = displayUsIpa(entry.ipaUs, entry.ipa);
         if (us.length > 0) {
-          return us;
+          return this.withTag(us, 'us');
         }
       }
       const uk = displayIpa(entry.ipa);
       if (uk.length > 0) {
-        return uk;
+        return this.withTag(uk, 'uk');
       }
     }
     const fallback: PairIpa | undefined = PAIR_WORD_IPA.get(normWord(word));
@@ -57,9 +65,9 @@ export struct PhoneticsGuideView {
       return '';
     }
     if (this.store.settings().ipaAccent === 'us' && fallback.us.length > 0) {
-      return displayUsIpa(fallback.us, fallback.uk);
+      return this.withTag(displayUsIpa(fallback.us, fallback.uk), 'us');
     }
-    return displayIpa(fallback.uk);
+    return this.withTag(displayIpa(fallback.uk), 'uk');
   }
 
   private playSymbol(symbol: string): void {

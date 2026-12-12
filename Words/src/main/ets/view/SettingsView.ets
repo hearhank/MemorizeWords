@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { UserProfile, Library, Settings, ipaFor, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { UserProfile, Library, Settings, accentOf, accentTagOf, ipaFor, ttsLanguageForAccent,
+  ttsPersonOf, ttsRateOf } from '../model/Models';
 import { displayIpa } from '../data/PhonemeData';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
@@ -54,7 +55,6 @@ export struct SettingsView {
   onExportBackup: (domains: string[]) => void = () => {};
   onOpenDictionary: () => void = () => {};
   onOpenDictionarySpec: () => void = () => {};
-  onOpenCalibrate: () => void = () => {};
   onOpenCardDemo: (demoId: string) => void = () => {};
 
   @State newUserName: string = '';
@@ -91,10 +91,10 @@ export struct SettingsView {
   @State ttsPersonValue: number = 0;
   @State showMeaningCn: boolean = false;
   @State cardFollowUiLanguage: boolean = true;
-  // 用户基本词库（导入的系统词库）词条数，0 表示用随包词库
-  @State installedDictionaryCount: number = 0;
   @State studyIpaExpanded: boolean = false;
   @State autoSpeak: boolean = true;
+  // 口音：uk 英式 / us 美式，决定卡片音标、朗读与自动发声的口音
+  @State ipaAccent: string = 'us';
   // 点「编辑此词条」直接开搜索弹窗；关着时只把词排进词条规范
   @State editEntrySearch: boolean = false;
   @State learnerList: UserProfile[] = [];
@@ -102,8 +102,6 @@ export struct SettingsView {
   // 词库内容原地变化时用 tick 让 ForEach 重建对应行，避免名称/数量不刷新
   @State libraryTick: number = 0;
   @State packPickerOpen: boolean = false;
-  // 已校准词条数：用户在校准页保存过副本（dictionaryEdits 里 origin 非空）的数量
-  @State calibratedCount: number = 0;
   @State activeUserId: string = '';
   @State reminderEnabled: boolean = false;
   @State reminderHour: number = 19;
@@ -156,7 +154,6 @@ export struct SettingsView {
   private exportDialog: CustomDialogController | null = null;
   private importDialog: CustomDialogController | null = null;
   private cleanupDialog: CustomDialogController | null = null;
-  private installedDialog: CustomDialogController | null = null;
 
   aboutToAppear(): void {
     this.section = this.initialSection;
@@ -173,6 +170,7 @@ export struct SettingsView {
     this.lookupHosts = settings.lookupHosts;
     this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
     this.studyIpaExpanded = settings.studyIpaExpanded === true;
+    this.ipaAccent = accentOf(settings.ipaAccent);
     this.refreshLists();
     this.loadVoices();
   }
@@ -198,19 +196,11 @@ export struct SettingsView {
     this.studyMode = this.store.settings().studyMode;
     this.showMeaningCn = this.store.settings().showMeaningCn;
     this.cardFollowUiLanguage = this.store.settings().cardFollowUiLanguage !== false;
-    this.installedDictionaryCount = this.store.installedDictionaryCount();
     this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
+    this.ipaAccent = accentOf(this.store.settings().ipaAccent);
     this.editEntrySearch = this.store.settings().editEntrySearch === true;
     this.syncRoundSettings();
     this.ttsPersonValue = ttsPersonOf(this.store.activeUser());
-    // 已校准项：用户保存过的内置词条副本（origin 非空表示从内置词衍生）
-    let n = 0;
-    for (const e of this.store.state.dictionaryEdits) {
-      if (e.origin !== undefined && e.origin.length > 0) {
-        n += 1;
-      }
-    }
-    this.calibratedCount = n;
   }
 
   // listVoices 是 IPC，只在本页出现时拉一次
@@ -245,9 +235,21 @@ export struct SettingsView {
     this.ttsPersonValue = person;
     const rate = ttsRateOf(user);
     this.store.updateTtsSettings(user.id, rate, person).then(() => {
-      AudioFacade.configure(rate, person, 'en-US');
+      AudioFacade.configure(rate, person, ttsLanguageForAccent(this.ipaAccent));
       this.onChange();
     });
+  }
+
+  // 切换口音：音标显示、自动发声与 TTS 语言一起改
+  private setIpaAccent(accent: string): void {
+    this.ipaAccent = accentOf(accent);
+    const next = this.store.settings();
+    next.ipaAccent = this.ipaAccent;
+    const user = this.store.activeUser();
+    if (user) {
+      AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), ttsLanguageForAccent(this.ipaAccent));
+    }
+    this.saveSettings(next);
   }
 
   private changeStudyMode(mode: string): void {
@@ -257,26 +259,27 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  // 试听：系统只有一套美式英文音色，读几个词确认音量与语速
+  // 试听：按当前口音读几个词，确认音量与语速
   private previewAccent(): void {
     const user = this.store.activeUser();
     if (!user) {
       return;
     }
-    AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), 'en-US');
+    AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), ttsLanguageForAccent(this.ipaAccent));
     AudioFacade.speak('schedule, car, tomato');
   }
 
-  // 试听文本旁边标出音标，方便对着听
+  // 试听文本旁边标出音标，方便对着听；注脚与实际朗读口音一致
   private accentSample(): string {
     const words: string[] = ['schedule', 'car', 'tomato'];
+    const tag = accentTagOf(this.ipaAccent);
     const parts: string[] = [];
     for (const word of words) {
       const entry = findEntry(this.store.state, word);
-      const ipa = entry !== undefined ? displayIpa(ipaFor(entry, 'us')) : '';
+      const ipa = entry !== undefined ? displayIpa(ipaFor(entry, this.ipaAccent)) : '';
       parts.push(ipa.length > 0 ? `${word} ${ipa}` : word);
     }
-    return parts.join('  ·  ');
+    return parts.length > 0 ? `${tag} · ${parts.join('  ·  ')}` : '';
   }
 
   // 开启后卡片释义优先显示中文；关闭时全部保持英文
@@ -1647,12 +1650,40 @@ export struct SettingsView {
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Pronunciation', '音标与发音') })
-            // 系统 TTS 只有 en-US，没有英式语音包：不再提供口音切换
-            Text(this.t('IPA and speech are both American English.',
-              '音标显示与朗读发音均为美式英语。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
+            Row() {
+              Text(this.t('Accent', '口音'))
+                .fontSize(13)
+                .fontColor(Palette.sub)
+              Blank()
+              Text(this.t('IPA and speech follow it', '音标与朗读都按它来'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+            }
+            .width('100%')
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              Column() {
+                Chip({
+                  label: this.t('British', '英式'),
+                  note: 'UK',
+                  active: this.ipaAccent === 'uk',
+                  onTap: () => this.setIpaAccent('uk')
+                })
+              }
+              .margin({ right: 8, bottom: 6 })
+
+              Column() {
+                Chip({
+                  label: this.t('American', '美式'),
+                  note: 'US',
+                  active: this.ipaAccent === 'us',
+                  onTap: () => this.setIpaAccent('us')
+                })
+              }
+              .margin({ right: 8, bottom: 6 })
+            }
+            .width('100%')
+
             Row({ space: 10 }) {
               AppButton({
                 label: this.t('Try it', '试听'),
@@ -1666,8 +1697,13 @@ export struct SettingsView {
                 .maxLines(3)
             }
             .width('100%')
-            Text(this.t('Words without an American transcription keep the British one.',
-              '没有美式音标的单词会继续显示英式音标。'))
+            Text(this.t('The study card always shows UK and US side by side; practice cards and other pages follow this setting.',
+              '学习卡会同时显示英式与美式，练习卡及其它位置按这里的选择显示并自动朗读。'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .width('100%')
+            Text(this.t('British speech needs an English (UK) voice pack. Without it the system reads US English.',
+              '英式朗读需要设备装有英式语音包，没有时系统会回退到美式。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
@@ -1942,10 +1978,6 @@ export struct SettingsView {
             this.actionRow(this.t('Normalize entries', '词条规范'),
               this.t('Empty English meaning, non-standard IPA, or missing words',
                 '英文释义缺失、音标不规范或缺词'), 'spec')
-            this.actionRow(this.t('Calibrate', '校准'),
-              this.t('Compare every entry with the online dictionary, level by level',
-                '按级别逐条与在线词典比对'), 'calibrate')
-            this.installedDictionaryRow()
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -2239,78 +2271,8 @@ export struct SettingsView {
         this.onOpenDictionary();
         return;
       }
-      if (kind === 'calibrate') {
-        this.onOpenCalibrate();
-        return;
-      }
       this.onOpenDictionarySpec();
     })
-  }
-
-  // 用户基本词库：导入的系统词库存在时覆盖随包词库，可以在这里查看条数与删除
-  @Builder
-  installedDictionaryRow() {
-    Row({ space: 10 }) {
-      Column({ space: 3 }) {
-        Text(this.t('Imported dictionary', '用户基本词库'))
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.ink)
-        Text(this.installedDictionaryCount > 0
-          ? this.t(`${this.installedDictionaryCount} entries · overrides the bundled dictionary`,
-            `${this.installedDictionaryCount} 条 · 覆盖随包词库`)
-          : this.t('Not imported. The bundled dictionary is in use.', '未导入，正在使用随包词库'))
-          .fontSize(11)
-          .fontColor(Palette.sub)
-          .maxLines(2)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      if (this.installedDictionaryCount > 0) {
-        Text(this.t('Remove', '删除'))
-          .fontSize(13)
-          .fontColor(Palette.danger)
-          .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-          .backgroundColor(Palette.dangerSoft)
-          .borderRadius(8)
-          .onClick(() => this.confirmRemoveInstalledDictionary())
-      }
-    }
-    .width('100%')
-    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
-    .backgroundColor(Palette.surface)
-    .borderRadius(12)
-  }
-
-  private confirmRemoveInstalledDictionary(): void {
-    const dialog = new CustomDialogController({
-      builder: ConfirmDialog({
-        title: this.t('Remove imported dictionary', '删除用户基本词库'),
-        body: this.t('After removing, the bundled dictionary is used again. Words you edited stay as editable copies.',
-          '删除后回到随包词库。你编辑过的词条仍以编辑副本保留，不会丢。'),
-        confirmLabel: this.t('Remove', '删除'),
-        cancelLabel: this.t('Cancel', '取消'),
-        onConfirm: () => {
-          this.installedDialog?.close();
-          this.removeInstalledDictionary();
-        },
-        onClosed: (): void => {
-          this.installedDialog?.close();
-        }
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      customStyle: true
-    });
-    this.installedDialog = dialog;
-    dialog.open();
-  }
-
-  private async removeInstalledDictionary(): Promise<void> {
-    await this.store.removeInstalledDictionary();
-    this.installedDictionaryCount = this.store.installedDictionaryCount();
-    this.onToast(this.t('Imported dictionary removed', '已删除用户基本词库'));
-    this.onChange();
   }
 
   @Builder

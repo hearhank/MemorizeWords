@@ -959,6 +959,13 @@ export class LearningStore {
     }
   }
 
+  // 收起释义：与 revealCard 对称，重新同步卡片时不会又变回已揭示
+  unrevealCard(): void {
+    if (this.host.session) {
+      this.host.session.revealed = false;
+    }
+  }
+
   // 答对/答完一张学习卡后推进到下一张；一轮学完时才结算
   async advanceCard(): Promise<boolean> {
     const session = this.host.session;

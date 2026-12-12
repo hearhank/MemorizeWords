@@ -1,6 +1,6 @@
 // 返回键策略：纯函数，不碰 ArkUI；Index 只负责按命令执行副作用
 import {
-  ROUTE_CALIBRATE, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
+  ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_PIN, ROUTE_PRACTICE,
   ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE, ROUTE_STUDY,
   ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY, ROUTE_PHONETICS_GUIDE
@@ -92,10 +92,6 @@ export function resolveBack(route: string, backTo: string, ctx: BackContext): Ba
   }
   if (route === ROUTE_REPORT) {
     return command(BackKind.POP, backTo.length > 0 ? backTo : ROUTE_SETTINGS);
-  }
-  // 校准页：返回键直接回设置 data 分区
-  if (route === ROUTE_CALIBRATE) {
-    return command(BackKind.POP, ROUTE_SETTINGS);
   }
   if (route === ROUTE_SETTINGS) {
     // 二级页先收回列表，再退出设置
