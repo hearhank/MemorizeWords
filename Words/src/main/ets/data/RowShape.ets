@@ -117,7 +117,8 @@ export function itemStateRow(s: ItemState): Record<string, string | number> {
 }
 
 export const TYPE_SCORE_COLUMNS: string[] = [
-  'user_id', 'word_key', 'type', 'score', 'pass_day', 'pass_count', 'fallback_count', 'last_pass_day'
+  'user_id', 'word_key', 'type', 'score', 'pass_day', 'pass_count', 'fallback_count', 'last_pass_day',
+  'practice_count'
 ];
 
 export function typeScoreRow(s: TypeScore): Record<string, string | number> {
@@ -129,7 +130,8 @@ export function typeScoreRow(s: TypeScore): Record<string, string | number> {
     'pass_day': s.passDay,
     'pass_count': s.passCount,
     'fallback_count': s.fallbackCount,
-    'last_pass_day': s.lastPassDay
+    'last_pass_day': s.lastPassDay,
+    'practice_count': s.practiceCount === undefined ? 0 : s.practiceCount
   };
 }
 

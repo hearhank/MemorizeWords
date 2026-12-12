@@ -33,6 +33,8 @@ import {
   typeScoreOf,
   typeScoresOf,
   pickRoundType,
+  poolTypeVolumes,
+  resetPoolTypeProgress,
   bumpTypeVolume,
   parseTypeVolumes,
   dayTypeVolumes,
@@ -518,6 +520,43 @@ export default function scoreTest() {
       expect(volumes.length).assertEqual(1);
       expect(volumes[0].type).assertEqual('audio');
       expect(volumes[0].count).assertEqual(1);
+    });
+
+    // 题型练次按「池内词的 practiceCount」汇总：池外的词不计，且跨轮次累积
+    it('pool_type_volumes_sum_practice_counts_of_pool_words', 0, () => {
+      const state = createEmptyState();
+      const dayRow = addDay(state, DAY);
+      dayRow.poolWords = ['cat', 'dog'];
+      ensureTypeScore(state, USER, 'cat', 'audio').practiceCount = 3;
+      ensureTypeScore(state, USER, 'cat', 'meaning').practiceCount = 1;
+      ensureTypeScore(state, USER, 'dog', 'audio').practiceCount = 2;
+      // 池外的词不该出现在统计里
+      ensureTypeScore(state, USER, 'fox', 'audio').practiceCount = 9;
+      const volumes = poolTypeVolumes(state, USER, DAY);
+      expect(volumes.length).assertEqual(2);
+      expect(volumes[0].type).assertEqual('audio');
+      expect(volumes[0].count).assertEqual(5);
+      expect(volumes[1].type).assertEqual('meaning');
+      expect(volumes[1].count).assertEqual(1);
+    });
+
+    // 进池清零：只清指定词的 passCount 与 practiceCount，其它词与分数不受影响
+    it('reset_pool_progress_clears_only_entering_words', 0, () => {
+      const state = createEmptyState();
+      const catAudio = ensureTypeScore(state, USER, 'cat', 'audio');
+      catAudio.passCount = 4;
+      catAudio.practiceCount = 7;
+      catAudio.score = 60;
+      const dogAudio = ensureTypeScore(state, USER, 'dog', 'audio');
+      dogAudio.passCount = 2;
+      dogAudio.practiceCount = 5;
+      resetPoolTypeProgress(state, USER, ['cat']);
+      expect(catAudio.passCount).assertEqual(0);
+      expect(catAudio.practiceCount).assertEqual(0);
+      // 分数是毕业判定用的累计值，不跟着练次一起清
+      expect(catAudio.score).assertEqual(60);
+      expect(dogAudio.passCount).assertEqual(2);
+      expect(dogAudio.practiceCount).assertEqual(5);
     });
 
     // 音标今日练次：按音标累加，昨天记的不会并进今天

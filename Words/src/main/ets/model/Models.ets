@@ -286,6 +286,8 @@ export interface TypeScore {
   fallbackCount: number;
   // 最近一次答对的自然日：组卡据此判断「今天所有题型是否都答对」
   lastPassDay: string;
+  // 入池以来的作答次数（含答错、重试）；进池时清零，出池前一直累加，结算页按它统计
+  practiceCount?: number;
 }
 
 // 毕业表：graduated 为 0 表示题型已齐但未满 3 天（待满日）

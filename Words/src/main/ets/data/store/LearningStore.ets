@@ -71,6 +71,7 @@ import {
   recordRoundOutcome,
   recordFallback,
   resetFallback,
+  resetPoolTypeProgress,
   quizPointsOf,
   shadowCorrect,
   shadowDelta,
@@ -803,8 +804,51 @@ export class LearningStore {
     const count = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
     ensureDailyPhonemes(state, userId, dayState, count);
     // 当天固定学习池：进当天就定下来，之后每轮只从池里取
-    ensureDailyPool(state, userId, day, now, this.disabledTypes());
+    const firstBuild = dayState.poolReady !== 1;
+    const pool = ensureDailyPool(state, userId, day, now, this.disabledTypes());
+    // 进池清零：只在当天第一次建好池时执行，且只清「今天新进池」的词，
+    // 连续多日留在池中的词保留累计练次（否则每天都会从同一题型重新开始）
+    if (firstBuild && this.resetEnteringPoolProgress(userId, day, pool.words) > 0) {
+      this.host.markTypeScoresDirty();
+    }
     this.host.save();
+  }
+
+  // 词从「不在池」变成「在池」时，把它的题型练次归零：返回被清零的词数。
+  // 判定用的是上一个有池记录的日子，因此出池后再被抽回来的词会重新从 0 开始
+  private resetEnteringPoolProgress(userId: string, day: string, pool: string[]): number {
+    if (pool.length === 0) {
+      return 0;
+    }
+    const state = this.host.state;
+    let prevDate = '';
+    for (const item of state.days) {
+      if (item.userId !== userId || item.date >= day || item.poolWords === undefined) {
+        continue;
+      }
+      if (item.date > prevDate) {
+        prevDate = item.date;
+      }
+    }
+    const prev: Set<string> = new Set<string>();
+    if (prevDate.length > 0) {
+      for (const item of state.days) {
+        if (item.userId !== userId || item.date !== prevDate || item.poolWords === undefined) {
+          continue;
+        }
+        for (const key of item.poolWords) {
+          prev.add(key);
+        }
+      }
+    }
+    const entering: string[] = [];
+    for (const key of pool) {
+      if (!prev.has(key)) {
+        entering.push(key);
+      }
+    }
+    resetPoolTypeProgress(state, userId, entering);
+    return entering.length;
   }
 
   // 清掉「源词库里找不到词条」的进度行：学习词库引用了缺词时，
@@ -1305,7 +1349,16 @@ export class LearningStore {
   private recordTypeVolume(userId: string, item: QuizItem): void {
     const quiz = this.host.quiz;
     const day = quiz !== null ? dayKeyOf(quiz.startedAt) : todayKey();
-    this.countTypeVolume(this.host.state, userId, day, item.question.type);
+    const type = item.question.type;
+    this.countTypeVolume(this.host.state, userId, day, type);
+    // 词的作答次数按「词 + 题型」累计：答错、重试都算，进池时归零，
+    // 结算页的题型统计直接汇总这份数据
+    if (item.question.kind !== ItemKind.WORD || type.length === 0 || type === UNAVAILABLE_TYPE) {
+      return;
+    }
+    const score = ensureTypeScore(this.host.state, userId, item.question.key, type);
+    score.practiceCount = (score.practiceCount === undefined ? 0 : score.practiceCount) + 1;
+    this.host.markTypeScoresDirty();
   }
 
   // 每天每词最多练 DAILY_PRACTICE_LIMIT 次：按会话记一次出场，抽卡时据此过滤。

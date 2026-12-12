@@ -4,36 +4,30 @@ import {
   copySettings, normWord
 } from '../model/Models';
 
-// 分区备份：一个 zip 里按“系统词库 / 用户词库 / 用户信息 / 通用配置”各存一份，
-// 导出选域，导入按压缩包里实际存在的文件决定可选域。
+// 分区备份：zip 里只有「用户词库 / 用户信息 / 通用配置」三部分。
+// 系统词库（随包词条）与已下载音频不再备份：词条随包装机就有，音频体积大且可重新下载。
+// 用户信息按用户拆成单独文件，文件名就是用户名，便于单个用户迁移与查看。
 export const BUNDLE_APP: string = 'memorize-bundle';
 export const BUNDLE_VERSION: number = 1;
 
-export const DOMAIN_DICTIONARY: string = 'dictionary';
 export const DOMAIN_USERWORDS: string = 'userwords';
 export const DOMAIN_USERS: string = 'users';
 export const DOMAIN_SETTINGS: string = 'settings';
 
-export const FILE_DICTIONARY: string = 'dictionary.json';
 export const FILE_USERWORDS: string = 'userwords.json';
-export const FILE_USERS: string = 'users.json';
 export const FILE_SETTINGS: string = 'settings.json';
 export const FILE_MANIFEST: string = 'manifest.json';
-// 用户下载的真人发音，与 userwords.json 同属用户词库
-export const DIR_AUDIO: string = 'audio';
+// 旧版的单文件用户信息：只在导入老备份时认得，导出不再生成
+export const FILE_USERS: string = 'users.json';
+// 每个用户一个文件，放这个子目录，文件名是用户名
+export const DIR_USER_FILES: string = 'users';
+const USER_FILE_SUFFIX: string = '.json';
 
 export interface BundleManifest {
   app: string;
   version: number;
   exportedAt: number;
   domains: string[];
-}
-
-export interface DictionaryBundle {
-  version: number;
-  exportedAt: number;
-  // 只含随包词条，用户词在 userwords 里另存
-  entries: DictEntry[];
 }
 
 export interface UserWordsBundle {
@@ -51,10 +45,26 @@ export interface UserWordsBundle {
   frozenWords: string[];
   specQueue: SpecQueueItem[];
   specSeed: string;
-  // 音频文件名清单（就是单词或短语的小写形式 + .mp3），文件本体在 audio/ 目录
-  audio: string[];
 }
 
+// 一个用户的完整数据：档案与个人配置在 user 里，其余按 userId 关联
+export interface UserBundle {
+  version: number;
+  exportedAt: number;
+  user: UserProfile;
+  libraries: Library[];
+  itemStates: ItemState[];
+  typeScores: TypeScore[];
+  graduatedWords: GraduatedWord[];
+  phonemeStates: PhonemeState[];
+  dayScores: DayScore[];
+  days: DayState[];
+  consolidation: ConsolidationChain[];
+  roundLogs: RoundLog[];
+  cursors: Cursor[];
+}
+
+// 旧版单文件用户信息：只用于导入老备份
 export interface UsersBundle {
   version: number;
   exportedAt: number;
@@ -79,25 +89,12 @@ export interface SettingsBundle {
   settings: Settings;
   messages: AppMessage[];
   milestones: string[];
-}
-
-export function fileForDomain(domain: string): string {
-  if (domain === DOMAIN_DICTIONARY) {
-    return FILE_DICTIONARY;
-  }
-  if (domain === DOMAIN_USERWORDS) {
-    return FILE_USERWORDS;
-  }
-  if (domain === DOMAIN_USERS) {
-    return FILE_USERS;
-  }
-  return FILE_SETTINGS;
+  // 界面上「当前用户」随通用配置一起存；家长密码不进备份（导出置空，还原时缺省不动）
+  activeUserId?: string;
+  parentPin?: string;
 }
 
 export function domainForFile(file: string): string {
-  if (file === FILE_DICTIONARY) {
-    return DOMAIN_DICTIONARY;
-  }
   if (file === FILE_USERWORDS) {
     return DOMAIN_USERWORDS;
   }
@@ -110,16 +107,41 @@ export function domainForFile(file: string): string {
   return '';
 }
 
-// 按压缩包里实际存在的文件名推断可选域，不依赖 manifest 是否完整
+// 压缩包内的相对路径是否是一个「按用户名命名」的用户文件
+export function isUserFilePath(rel: string): boolean {
+  return rel.indexOf(`${DIR_USER_FILES}/`) >= 0 && rel.endsWith(USER_FILE_SUFFIX);
+}
+
+// 用户文件名 → 用户名：只去扩展名，路径前缀不影响（zip 内层级由系统决定）
+export function userNameOfFile(rel: string): string {
+  const at = rel.lastIndexOf('/');
+  const base = at < 0 ? rel : rel.substring(at + 1);
+  return base.substring(0, base.length - USER_FILE_SUFFIX.length);
+}
+
+// 用户名 → 文件名：去掉路径分隔符等文件系统不接受的字符，空名留个兜底
+export function cleanUserFileName(name: string): string {
+  const trimmed = name.trim();
+  const replaced = trimmed.replace(/[\\/:*?"<>|]/g, '_');
+  return replaced.length > 0 ? replaced : 'user';
+}
+
+// 按压缩包里实际存在的文件推断可选域，不依赖 manifest 是否完整。
+// zip 内层级由系统决定，固定文件按文件名比对，用户文件按 users/ 目录识别。
 export function domainsFromFiles(files: string[]): string[] {
   const found: string[] = [];
-  for (const name of files) {
-    const domain = domainForFile(name);
+  for (const rel of files) {
+    const domain = isUserFilePath(rel) ? DOMAIN_USERS : domainForFile(baseNameOf(rel));
     if (domain.length > 0 && !found.includes(domain)) {
       found.push(domain);
     }
   }
   return found;
+}
+
+function baseNameOf(rel: string): string {
+  const at = rel.lastIndexOf('/');
+  return at < 0 ? rel : rel.substring(at + 1);
 }
 
 export function buildManifest(domains: string[], now: number): BundleManifest {
@@ -138,15 +160,7 @@ export function parseManifest(text: string): BundleManifest | null {
   }
 }
 
-export function sliceDictionary(state: AppState, now: number): DictionaryBundle {
-  return {
-    version: BUNDLE_VERSION,
-    exportedAt: now,
-    entries: state.dictionary.filter((entry: DictEntry) => entry.builtin)
-  };
-}
-
-export function sliceUserWords(state: AppState, now: number, audio: string[]): UserWordsBundle {
+export function sliceUserWords(state: AppState, now: number): UserWordsBundle {
   return {
     version: BUNDLE_VERSION,
     exportedAt: now,
@@ -158,28 +172,27 @@ export function sliceUserWords(state: AppState, now: number, audio: string[]): U
     mergedWords: state.mergedWords.slice(),
     frozenWords: state.frozenWords.slice(),
     specQueue: state.specQueue.slice(),
-    specSeed: state.specSeed,
-    audio: audio.slice()
+    specSeed: state.specSeed
   };
 }
 
-export function sliceUsers(state: AppState, now: number): UsersBundle {
+// 一个用户的全部数据：档案、学习词库、进度、当日与历史记录
+export function sliceUser(state: AppState, user: UserProfile, now: number): UserBundle {
+  const id = user.id;
   return {
     version: BUNDLE_VERSION,
     exportedAt: now,
-    users: state.users.slice(),
-    activeUserId: state.activeUserId,
-    parentPin: state.parentPin,
-    libraries: state.libraries.slice(),
-    itemStates: state.itemStates.slice(),
-    typeScores: state.typeScores.slice(),
-    graduatedWords: state.graduatedWords.slice(),
-    phonemeStates: state.phonemeStates.slice(),
-    dayScores: state.dayScores.slice(),
-    days: state.days.slice(),
-    consolidation: state.consolidation.slice(),
-    roundLogs: state.roundLogs.slice(),
-    cursors: state.cursors.slice()
+    user: copyUser(user, id),
+    libraries: state.libraries.filter((row: Library) => row.userId === id),
+    itemStates: state.itemStates.filter((row: ItemState) => row.userId === id),
+    typeScores: state.typeScores.filter((row: TypeScore) => row.userId === id),
+    graduatedWords: state.graduatedWords.filter((row: GraduatedWord) => row.userId === id),
+    phonemeStates: state.phonemeStates.filter((row: PhonemeState) => row.userId === id),
+    dayScores: state.dayScores.filter((row: DayScore) => row.userId === id),
+    days: state.days.filter((row: DayState) => row.userId === id),
+    consolidation: state.consolidation.filter((row: ConsolidationChain) => row.userId === id),
+    roundLogs: state.roundLogs.filter((row: RoundLog) => row.userId === id),
+    cursors: state.cursors.filter((row: Cursor) => row.userId === id)
   };
 }
 
@@ -189,15 +202,11 @@ export function sliceSettings(state: AppState, now: number): SettingsBundle {
     exportedAt: now,
     settings: copySettings(state.settings),
     messages: state.messages.slice(),
-    milestones: state.milestones.slice()
+    milestones: state.milestones.slice(),
+    activeUserId: state.activeUserId,
+    // 家长密码不写进备份：备份文件会被导出到用户自选位置，明文密码跟着走就是泄露
+    parentPin: ''
   };
-}
-
-// 导入系统词库：只替换随包词条，本地用户词原样保留
-export function applyDictionary(state: AppState, bundle: DictionaryBundle): void {
-  const userEntries = state.dictionary.filter((entry: DictEntry) => !entry.builtin);
-  const restored = bundle.entries.filter((entry: DictEntry) => entry.builtin);
-  state.dictionary = restored.concat(userEntries);
 }
 
 // 导入用户词库：只替换用户词与编辑副本，系统词条原样保留
@@ -215,6 +224,64 @@ export function applyUserWords(state: AppState, bundle: UserWordsBundle): void {
   state.specSeed = bundle.specSeed;
 }
 
+// 导入一个用户的文件：同名用户就地覆盖（沿用本地 id，当前用户等引用不断），
+// 没有同名用户就新建；本人的旧数据先整体清掉，避免旧进度与新数据混在一起。
+// 返回该用户在本地使用的 id。
+export function applyUserBundle(state: AppState, bundle: UserBundle): string {
+  const incoming = bundle.user;
+  const name = incoming === undefined || incoming.name === undefined ? '' : incoming.name.trim();
+  const existing = state.users.find((user: UserProfile) => user.name.trim() === name);
+  const id = existing !== undefined ? existing.id : freeUserId(state, incoming.id);
+  removeUserData(state, id);
+  state.users = state.users.filter((user: UserProfile) => user.id !== id);
+  state.users.push(copyUser(incoming, id));
+  for (const row of bundle.libraries) {
+    row.userId = id;
+    state.libraries.push(row);
+  }
+  for (const row of bundle.itemStates) {
+    row.userId = id;
+    state.itemStates.push(row);
+  }
+  for (const row of bundle.typeScores) {
+    row.userId = id;
+    state.typeScores.push(row);
+  }
+  for (const row of bundle.graduatedWords) {
+    row.userId = id;
+    state.graduatedWords.push(row);
+  }
+  for (const row of bundle.phonemeStates) {
+    row.userId = id;
+    state.phonemeStates.push(row);
+  }
+  for (const row of bundle.dayScores) {
+    row.userId = id;
+    state.dayScores.push(row);
+  }
+  for (const row of bundle.days) {
+    row.userId = id;
+    // 当日行的主键带 userId，换 id 时必须一起改
+    row.key = `${id}|${row.date}`;
+    state.days.push(row);
+  }
+  for (const row of bundle.consolidation) {
+    row.userId = id;
+    state.consolidation.push(row);
+  }
+  for (const row of bundle.roundLogs) {
+    row.userId = id;
+    row.id = `${id}|${row.startedAt}`;
+    state.roundLogs.push(row);
+  }
+  for (const row of bundle.cursors) {
+    row.userId = id;
+    state.cursors.push(row);
+  }
+  return id;
+}
+
+// 旧版单文件用户信息：整份覆盖，只给老备份用
 export function applyUsers(state: AppState, bundle: UsersBundle): void {
   state.users = bundle.users.slice();
   state.activeUserId = bundle.activeUserId;
@@ -235,6 +302,78 @@ export function applySettings(state: AppState, bundle: SettingsBundle): void {
   state.settings = copySettings(bundle.settings);
   state.messages = bundle.messages.slice();
   state.milestones = bundle.milestones.slice();
+  // 老备份没有这一项，缺省时保留本地的当前用户
+  if (bundle.activeUserId !== undefined && bundle.activeUserId.length > 0) {
+    state.activeUserId = bundle.activeUserId;
+  }
+  // 密码不进备份（导出时置空），还原时只在备份里确实带了密码时才覆盖本地
+  if (bundle.parentPin !== undefined && bundle.parentPin.length > 0) {
+    state.parentPin = bundle.parentPin;
+  }
+}
+
+function copyUser(user: UserProfile, id: string): UserProfile {
+  const copy: UserProfile = {
+    id: id,
+    name: user.name,
+    color: user.color,
+    createdAt: user.createdAt
+  };
+  if (user.wordsPerSession !== undefined) {
+    copy.wordsPerSession = user.wordsPerSession;
+  }
+  if (user.maxSessionsPerDay !== undefined) {
+    copy.maxSessionsPerDay = user.maxSessionsPerDay;
+  }
+  if (user.newWordsPerDay !== undefined) {
+    copy.newWordsPerDay = user.newWordsPerDay;
+  }
+  if (user.phonemeEnabled !== undefined) {
+    copy.phonemeEnabled = user.phonemeEnabled;
+  }
+  if (user.phonemesPerDay !== undefined) {
+    copy.phonemesPerDay = user.phonemesPerDay;
+  }
+  if (user.recallSeconds !== undefined) {
+    copy.recallSeconds = user.recallSeconds;
+  }
+  if (user.ttsRate !== undefined) {
+    copy.ttsRate = user.ttsRate;
+  }
+  if (user.ttsPerson !== undefined) {
+    copy.ttsPerson = user.ttsPerson;
+  }
+  if (user.pinnedWords !== undefined) {
+    copy.pinnedWords = user.pinnedWords.slice();
+  }
+  return copy;
+}
+
+// 备份里带来的 id 可能和本地别的用户撞车，撞了就换个没被占用的
+function freeUserId(state: AppState, wanted: string): string {
+  const base = wanted === undefined || wanted.length === 0 ? 'user' : wanted;
+  if (!state.users.some((user: UserProfile) => user.id === base)) {
+    return base;
+  }
+  let n = 2;
+  while (state.users.some((user: UserProfile) => user.id === `${base}-${n}`)) {
+    n += 1;
+  }
+  return `${base}-${n}`;
+}
+
+// 清掉某个用户在各表里的行（用户档案由调用方处理）
+function removeUserData(state: AppState, id: string): void {
+  state.libraries = state.libraries.filter((row: Library) => row.userId !== id);
+  state.itemStates = state.itemStates.filter((row: ItemState) => row.userId !== id);
+  state.typeScores = state.typeScores.filter((row: TypeScore) => row.userId !== id);
+  state.graduatedWords = state.graduatedWords.filter((row: GraduatedWord) => row.userId !== id);
+  state.phonemeStates = state.phonemeStates.filter((row: PhonemeState) => row.userId !== id);
+  state.dayScores = state.dayScores.filter((row: DayScore) => row.userId !== id);
+  state.days = state.days.filter((row: DayState) => row.userId !== id);
+  state.consolidation = state.consolidation.filter((row: ConsolidationChain) => row.userId !== id);
+  state.roundLogs = state.roundLogs.filter((row: RoundLog) => row.userId !== id);
+  state.cursors = state.cursors.filter((row: Cursor) => row.userId !== id);
 }
 
 // 合并：把用户词库的编辑固化到系统词条上，并记进 mergedWords（内容已确认，校准页不必再比对）。

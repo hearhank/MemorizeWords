@@ -363,7 +363,8 @@ export function ensureTypeScore(state: AppState, userId: string, wordKey: string
     passDay: '',
     passCount: 0,
     fallbackCount: 0,
-    lastPassDay: ''
+    lastPassDay: '',
+    practiceCount: 0
   };
   state.typeScores.push(created);
   return created;
@@ -693,9 +694,72 @@ export function dayTypeVolumes(state: AppState, userId: string, day: string): Da
   return out;
 }
 
+// 结算页的「题型练习次数」：直接统计学习池里的词——每个词每个题型练过几次就加几次。
+// 它与「当天独立记账」无关：跨轮次一直累积，只在词进入学习池的那一刻归零。
+export function poolTypeVolumes(state: AppState, userId: string, day: string): DayTypeVolume[] {
+  const inPool: Set<string> = new Set<string>();
+  for (const item of state.days) {
+    if (item.userId !== userId || item.date !== day) {
+      continue;
+    }
+    if (item.poolWords !== undefined) {
+      for (const key of item.poolWords) {
+        inPool.add(key);
+      }
+    }
+    break;
+  }
+  if (inPool.size === 0) {
+    return [];
+  }
+  const counts: Map<string, number> = new Map<string, number>();
+  for (const score of state.typeScores) {
+    if (score.userId !== userId || !inPool.has(score.wordKey)) {
+      continue;
+    }
+    const count = score.practiceCount === undefined ? 0 : score.practiceCount;
+    if (count <= 0) {
+      continue;
+    }
+    const prev = counts.get(score.type);
+    counts.set(score.type, (prev === undefined ? 0 : prev) + count);
+  }
+  const out: DayTypeVolume[] = [];
+  counts.forEach((count: number, type: string) => {
+    out.push({ type: type, count: count });
+  });
+  // 多的在前，同量按题型固定顺序，保证同一份数据每次画出来一样
+  out.sort((a: DayTypeVolume, b: DayTypeVolume) => {
+    if (b.count !== a.count) {
+      return b.count - a.count;
+    }
+    return typeOrder(a.type) - typeOrder(b.type);
+  });
+  return out;
+}
+
+// 词的题型练次归零：只在「进入学习池」这一刻调用。
+// passCount 是选题型的均衡基准（毕业前不再按天清），practiceCount 是结算页的统计量，
+// 两者一起从 0 重新累计，跨天留在池中的词不受影响。
+export function resetPoolTypeProgress(state: AppState, userId: string, wordKeys: string[]): void {
+  if (wordKeys.length === 0) {
+    return;
+  }
+  const targets: Set<string> = new Set<string>();
+  for (const key of wordKeys) {
+    targets.add(key);
+  }
+  for (const score of state.typeScores) {
+    if (score.userId !== userId || !targets.has(score.wordKey)) {
+      continue;
+    }
+    score.passCount = 0;
+    score.practiceCount = 0;
+  }
+}
+
 // 音标的今日练习量：与词的练次同一口径，只统计当天记过次数的音标
-export function dayPhonemePracticeCount(state: AppState, userId: string, day: string): number {
-  let total = 0;
+export function dayPhonemePracticeCount(state: AppState, userId: string, day: string): number {  let total = 0;
   for (const item of state.phonemeStates) {
     if (item.userId !== userId || item.dayPracticeDay !== day) {
       continue;

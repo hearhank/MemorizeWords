@@ -5053,27 +5053,28 @@
 
         <!-- Edge paths -->
         <path data-edge-from="poolState" data-edge-to="quota" data-edge-key="0" data-composition-points="134,119;174,119" d="M 134 119 L 174 119" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="quota" data-edge-to="roundPlan" data-edge-label="池内取词" data-edge-key="1" data-composition-points="220,153;220,243;248,243" d="M 220 153 L 220 243 L 248 243" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="quota" data-edge-to="roundPlan" data-edge-key="1" data-composition-points="220,153;220,243;248,243" d="M 220 153 L 220 243 L 248 243" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="roundPlan" data-edge-to="fill" data-edge-key="2" data-composition-points="352,243;380,243" d="M 352 243 L 380 243" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="fill" data-edge-to="typePick" data-edge-key="3" data-composition-points="430,277;430,290;430,290;430,333" d="M 430 277 L 430 290 L 430 290 L 430 333" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="typePick" data-edge-to="answer" data-edge-key="4" data-composition-points="430,401;430,414;500,414;500,465" d="M 430 401 L 430 414 L 500 414 L 500 465" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="answer" data-edge-to="settle" data-edge-key="5" data-composition-points="500,517;500,549;625,549;625,517" d="M 500 517 L 500 549 L 625 549 L 625 517" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="settle" data-edge-to="graduate" data-edge-label="满 100" data-edge-key="6" data-composition-points="625,517;625,538;625,538;625,589" d="M 625 517 L 625 538 L 625 538 L 625 589" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="answer" data-edge-to="settle" data-edge-key="5" data-composition-points="500,517;500,557;625,557;625,525" d="M 500 517 L 500 557 L 625 557 L 625 525" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="settle" data-edge-to="graduate" data-edge-label="满 100" data-edge-key="6" data-composition-points="625,525;625,538;625,538;625,589" d="M 625 525 L 625 538 L 625 538 L 625 589" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="graduate" data-edge-to="spot" data-edge-key="7" data-composition-points="625,641;625,681;500,681;500,649" d="M 625 641 L 625 681 L 500 681 L 500 649" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="spot" data-edge-to="reset" data-edge-key="8" data-composition-points="500,649;500,797;300,797;300,765" d="M 500 649 L 500 797 L 300 797 L 300 765" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="reset" data-edge-to="poolState" data-edge-label="次日重建" data-edge-key="9" data-composition-points="248,739;14,739;14,119;42,119" d="M 248 739 L 14 739 L 14 119 L 42 119" class="a-dashed" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
 
         <!-- Nodes -->
-        <g id="node-poolState" data-node-id="poolState" data-node-label="每日学习池" tabindex="0" role="button" aria-label="Focus 每日学习池, ensureDailyPool, 每日学习池 › 当天建池" aria-pressed="false" data-node-kind="database" data-node-sublabel="ensureDailyPool" data-node-context="每日学习池 › 当天建池">
-          <title>每日学习池 · ensureDailyPool · 每日学习池 › 当天建池</title>
-          <rect x="42" y="93" width="92" height="52" rx="6" class="c-mask"/>
-          <rect x="42" y="93" width="92" height="52" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(48 99) scale(0.6875)">
+        <g id="node-poolState" data-node-id="poolState" data-node-label="每日学习池" tabindex="0" role="button" aria-label="Focus 每日学习池, 建池 · 进池清练次, 每日学习池 › 当天建池" aria-pressed="false" data-node-kind="database" data-node-sublabel="建池 · 进池清练次" data-node-tag="ensureDailyPool" data-node-context="每日学习池 › 当天建池">
+          <title>每日学习池 · 建池 · 进池清练次 · 每日学习池 › 当天建池 · ensureDailyPool</title>
+          <rect x="42" y="85" width="92" height="68" rx="6" class="c-mask"/>
+          <rect x="42" y="85" width="92" height="68" rx="6" class="c-database" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(48 91) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label data-detail-anchor x="88" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">每日学习池</text>
-          <text data-detail="context" x="88" y="131" class="t-muted" font-size="8" text-anchor="middle">ensureDailyPool</text>
+          <text data-node-label data-detail-anchor x="88" y="106" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">每日学习池</text>
+          <text data-detail="context" x="88" y="123" class="t-muted" font-size="8" text-anchor="middle">建池 · 进池清练次</text>
+        <text data-detail="fine" x="88" y="141" class="t-database" font-size="7" text-anchor="middle">ensureDailyPool</text>
         </g>
 
         <g id="node-quota" data-node-id="quota" data-node-label="补位配比" tabindex="0" role="button" aria-label="Focus 补位配比, 抽查 10%~90%, 每日学习池 › 当天建池" aria-pressed="false" data-node-kind="backend" data-node-sublabel="抽查 10%~90%" data-node-tag="滑块" data-node-context="每日学习池 › 当天建池">
@@ -5137,15 +5138,16 @@
           <text data-detail="context" x="500" y="503" class="t-muted" font-size="8" text-anchor="middle">选项 / 拼写 / 跟读</text>
         </g>
 
-        <g id="node-settle" data-node-id="settle" data-node-label="轮末结算" tabindex="0" role="button" aria-label="Focus 轮末结算, 净胜计分 · passCount+1, 作答与结算 › 结算 → 毕业" aria-pressed="false" data-node-kind="backend" data-node-sublabel="净胜计分 · passCount+1" data-node-context="作答与结算 › 结算 → 毕业">
-          <title>轮末结算 · 净胜计分 · passCount+1 · 作答与结算 › 结算 → 毕业</title>
-          <rect x="573" y="465" width="104" height="52" rx="6" class="c-mask"/>
-          <rect x="573" y="465" width="104" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(579 471) scale(0.6875)">
+        <g id="node-settle" data-node-id="settle" data-node-label="轮末结算" tabindex="0" role="button" aria-label="Focus 轮末结算, 净胜计分 · passCount+1, 作答与结算 › 结算 → 毕业" aria-pressed="false" data-node-kind="backend" data-node-sublabel="净胜计分 · passCount+1" data-node-tag="每次作答 practiceCount+1" data-node-context="作答与结算 › 结算 → 毕业">
+          <title>轮末结算 · 净胜计分 · passCount+1 · 作答与结算 › 结算 → 毕业 · 每次作答 practiceCount+1</title>
+          <rect x="573" y="457" width="104" height="68" rx="6" class="c-mask"/>
+          <rect x="573" y="457" width="104" height="68" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(579 463) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label data-detail-anchor x="625" y="486" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">轮末结算</text>
-          <text data-detail="context" x="625" y="503" class="t-muted" font-size="7.2" text-anchor="middle">净胜计分 · passCount+1</text>
+          <text data-node-label data-detail-anchor x="625" y="478" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">轮末结算</text>
+          <text data-detail="context" x="625" y="495" class="t-muted" font-size="7.2" text-anchor="middle">净胜计分 · passCount+1</text>
+        <text data-detail="fine" x="625" y="513" class="t-backend" font-size="6.6" text-anchor="middle">每次作答 practiceCount+1</text>
         </g>
 
         <g id="node-graduate" data-node-id="graduate" data-node-label="满 100 毕业" tabindex="0" role="button" aria-label="Focus 满 100 毕业, 删 item_state · 等级+1, 毕业与抽查 › 结算 → 毕业" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="删 item_state · 等级+1" data-node-context="毕业与抽查 › 结算 → 毕业">
@@ -5171,8 +5173,8 @@
         <text data-detail="fine" x="500" y="637" class="t-cloud" font-size="7" text-anchor="middle">等级 5 退役</text>
         </g>
 
-        <g id="node-reset" data-node-id="reset" data-node-label="日切重置" tabindex="0" role="button" aria-label="Focus 日切重置, 清当日练次与题型基准, 次日重置 › 组轮 + 出题" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="清当日练次与题型基准" data-node-context="次日重置 › 组轮 + 出题">
-          <title>日切重置 · 清当日练次与题型基准 · 次日重置 › 组轮 + 出题</title>
+        <g id="node-reset" data-node-id="reset" data-node-label="日切重置" tabindex="0" role="button" aria-label="Focus 日切重置, 清分数与通过日 · 练次不动, 次日重置 › 组轮 + 出题" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="清分数与通过日 · 练次不动" data-node-context="次日重置 › 组轮 + 出题">
+          <title>日切重置 · 清分数与通过日 · 练次不动 · 次日重置 › 组轮 + 出题</title>
           <rect x="248" y="713" width="104" height="52" rx="6" class="c-mask"/>
           <rect x="248" y="713" width="104" height="52" rx="6" class="c-messagebus" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(254 719) scale(0.6875)">
@@ -5182,22 +5184,19 @@
             <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
           <text data-node-label data-detail-anchor x="300" y="734" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">日切重置</text>
-          <text data-detail="context" x="300" y="751" class="t-muted" font-size="8" text-anchor="middle">清当日练次与题型基准</text>
+          <text data-detail="context" x="300" y="751" class="t-muted" font-size="6.4" text-anchor="middle">清分数与通过日 · 练次不动</text>
         </g>
 
         <!-- Edge labels -->
 
-        <g data-detail="context" data-edge-from="quota" data-edge-to="roundPlan" data-edge-label="池内取词" data-edge-key="1">
-          <rect x="195.8" y="188" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="220" y="198" class="t-muted" font-size="8" text-anchor="middle">池内取词</text>
-        </g>
+
 
 
 
 
         <g data-detail="context" data-edge-from="settle" data-edge-to="graduate" data-edge-label="满 100" data-edge-key="6">
-          <rect x="579.6" y="518" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="599" y="528" class="t-backend" font-size="8" text-anchor="middle">满 100</text>
+          <rect x="579.6" y="529" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="599" y="539" class="t-backend" font-size="8" text-anchor="middle">满 100</text>
         </g>
 
 
@@ -5425,6 +5424,7 @@
           <li>&bull; 容量 = 每轮卡位 × 池倍数，未毕业旧词先占位</li>
           <li>&bull; 保底先补新词再补抽查词，剩余空位按 10%~90% 滑块分配</li>
           <li>&bull; 抽查每日配额 = min(2 × 轮数, 20% × 卡位 × 轮数)</li>
+          <li>&bull; 词进入池的那一刻把 passCount 与 practiceCount 归零，出池前不再清</li>
         </ul>
       </div>
 
@@ -5436,7 +5436,8 @@
         <ul>
           <li>&bull; ① 补考 ≤2 ② 第一轮新词优先 ③ 即将毕业 ≤2 ④ 负分词 ≤2 ⑤ 抽查 ⑥ 其余 ≥60% 卡位按当日练次升序</li>
           <li>&bull; 候选不足时放宽：练满的未毕业词 → 池内全部未毕业词 → 音标补位 → 剩余抽查词 → 同轮重复（每词最多 2 份）</li>
-          <li>&bull; 题型整轮逐词分配：passCount 最少优先，并列时避开本轮已抽最多的题型</li>
+          <li>&bull; 题型整轮逐词分配：passCount 最少优先，并列时避开本轮已抽最多的题型；练次不按天清，只随进出池重置</li>
+          <li>&bull; 结算页统计直接汇总池内词的 practiceCount（每次作答 +1，含答错与重试）</li>
         </ul>
       </div>
 

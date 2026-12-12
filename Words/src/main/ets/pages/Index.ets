@@ -6,7 +6,7 @@ import { PHONEMES } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
 import { FileService, SaveResult } from './../service/FileService';
 import { BundleArchive } from './../service/BackupArchive';
-import { DOMAIN_DICTIONARY, DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS } from './../logic/BackupBundle';
+import { DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS } from './../logic/BackupBundle';
 
 import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
@@ -72,8 +72,8 @@ import {
 
 // 主界面标签下标：0 音标、1 今天、2 记录
 const TODAY_TAB: number = 1;
-// 备份提醒等入口没有勾选界面，一律导出全部内容
-const BACKUP_ALL_DOMAINS: string[] = [DOMAIN_DICTIONARY, DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS];
+// 备份提醒等入口没有勾选界面，一律导出全部内容（系统词库与已下载发音不在备份范围内）
+const BACKUP_ALL_DOMAINS: string[] = [DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS];
 
 @Entry
 @Component

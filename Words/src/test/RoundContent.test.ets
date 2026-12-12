@@ -318,6 +318,14 @@ export default function roundContentTest() {
         }
         expect(hit > 0).assertTrue();
       }
+      // 结算页现在按「池内词的每题型练习次数」统计：每个词每次作答都要累加一次
+      let practices = 0;
+      for (const score of state.typeScores) {
+        if (score.userId === USER) {
+          practices += score.practiceCount === undefined ? 0 : score.practiceCount;
+        }
+      }
+      expect(practices).assertEqual(types.length);
     });
 
     it('fresh_practice_uses_only_words_just_learned', 0, () => {

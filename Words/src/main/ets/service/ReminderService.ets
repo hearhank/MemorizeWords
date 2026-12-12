@@ -56,6 +56,12 @@ export class ReminderService {
     if (!settings.reminderEnabled) {
       await ReminderService.cancel(settings.reminderId);
       await store.setReminderId(0);
+      // 短时巩固提醒跟随这个总开关：关闭时把已排出去的一并撤销，否则它们到点照样会响
+      for (const id of store.liveReminderIds()) {
+        if (id > 0 && id !== settings.reminderId) {
+          await ReminderService.cancel(id);
+        }
+      }
       return;
     }
     // 通知开关没开时发不出去：记一条错误就返回，授权框由用户开启提醒时主动请求

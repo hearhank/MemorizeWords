@@ -50,6 +50,7 @@ export const TYPE_SCORE_DDL: string = `CREATE TABLE IF NOT EXISTS type_score (
   score REAL NOT NULL DEFAULT 0, pass_day TEXT NOT NULL DEFAULT '',
   pass_count INTEGER NOT NULL DEFAULT 0, fallback_count INTEGER NOT NULL DEFAULT 0,
   last_pass_day TEXT NOT NULL DEFAULT '',
+  practice_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, word_key, type))`;
 
 export const GRADUATED_WORD_DDL: string = `CREATE TABLE IF NOT EXISTS graduated_word (

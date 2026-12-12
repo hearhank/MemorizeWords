@@ -7,7 +7,7 @@ import { common } from '@kit.AbilityKit';
 import { BundleArchive } from '../service/BackupArchive';
 import { BackupPickResult } from '../pages/IndexActions';
 import {
-  DOMAIN_DICTIONARY, DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS
+  DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS
 } from '../logic/BackupBundle';
 
 import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
@@ -458,8 +458,8 @@ export struct SettingsView {
     next.reminderMinute = this.reminderMinute;
     this.saveSettings(next);
     this.onToast(enabled
-      ? this.t('Daily reminder is on', '每日提醒已开启')
-      : this.t('Daily reminder is off', '每日提醒已关闭'));
+      ? this.t('Phone notifications are on', '手机通知已开启')
+      : this.t('Phone notifications are off; in-app prompts stay', '手机通知已关闭，应用内提示保留'));
   }
 
   private shiftReminder(delta: number): void {
@@ -620,7 +620,7 @@ export struct SettingsView {
     const dialog = new CustomDialogController({
       builder: BackupDialog({
         mode: BACKUP_MODE_EXPORT,
-        domains: [DOMAIN_DICTIONARY, DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS],
+        domains: [DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS],
         onConfirm: (chosen: string[]) => {
           this.exportDialog?.close();
           this.onExportBackup(chosen);
@@ -977,10 +977,8 @@ export struct SettingsView {
       builder: BackupDialog({
         mode: BACKUP_MODE_IMPORT,
         domains: archive.domains,
-        dictionaryCount: archive.dictionaryCount,
         userWordCount: archive.userWordCount,
         userCount: archive.userCount,
-        audioCount: archive.audioCount,
         onConfirm: (chosen: string[], mergeToSystem: boolean) => {
           this.importDialog?.close();
           this.onApplyBackup(context, archive, chosen, mergeToSystem).then(() => {
@@ -1660,8 +1658,8 @@ export struct SettingsView {
               }
               .width('100%')
             }
-            Text(this.t('If today\'s rounds are already finished, the reminder skips today.',
-              '如果今天的轮次已经完成，提醒会跳过当天。'))
+            Text(this.t('If today\'s rounds are already finished, the reminder skips today. This switch only controls phone notifications: with it off, no daily or consolidation notifications appear, while in-app banners and the message center still remind you.',
+              '如果今天的轮次已经完成，提醒会跳过当天。这个开关只管手机通知：关闭后每日提醒与短时巩固都不再弹出系统通知，应用内的消息条与消息中心仍会照常提示。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')

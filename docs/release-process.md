@@ -11,7 +11,7 @@
 | 应用名称 | Memorize（应用内显示名 `app_name`） |
 | 包名 bundleName | `com.chenhan.Memorize` |
 | 模块 | `Words`（entry，phone） |
-| 版本 | versionName `0.1.4` / versionCode `1004` |
+| 版本 | versionName `0.2.1` / versionCode `1005` |
 | 兼容 SDK | `6.1.0(23)`，target `26` |
 | 开发工具 | DevEco Studio `26.0.1.290`（Release 版） |
 | 签名配置 | 当前为调试证书（`debugKey`），不可用于正式上架 |
@@ -47,8 +47,8 @@ AGC 注册开发者账号并创建 HarmonyOS 应用
 
 | 检查项 | 要求 | 本项目状态 |
 | --- | --- | --- |
-| versionCode | 每次上架必须大于历史版本，且同一版本号不可重复上传 | 当前为 `1004`（尚未上架） |
-| versionName | 面向用户的版本号，建议语义化 | ✅ `0.1.4` |
+| versionCode | 每次上架必须大于历史版本，且同一版本号不可重复上传 | 当前为 `1005`（尚未上架） |
+| versionName | 面向用户的版本号，建议语义化 | ✅ `0.2.1` |
 | bundleName | 必须与 AGC 创建应用时填写的包名完全一致 | ⚠ 待创建 AGC 应用 |
 | bundleType | `app.json5` 中为 `app`（或不配置） | ✅ |
 | installationFree | 必须为 `false`（非免安装） | ✅ |

@@ -11,7 +11,8 @@ import { dayKeyOf, getDayState } from './Scheduler';
 // - 未毕业词（含待满日词）的学习状态全部清 0：毕业分、题型分、通过天数、出场与练次、
 //   当日轮次记录全部归零；item_state 保留（created_day 不变），词仍是已引入的旧词，
 //   不会丢失早期单元的词，也不重新占用新词定额。
-// - 待满日（graduated = 0）的毕业行删除；已毕业词只清当日练次与题型练次基准，毕业状态与抽查记录不动。
+// - 待满日（graduated = 0）的毕业行删除；已毕业词只清当日练次，毕业状态与抽查记录不动。
+//   题型练次（passCount / practiceCount）不参与每日重置：它只在词进入学习池时归零。
 // - 音标清当日轮次与练次，分数保留。
 // - 当天的学习轮次、作答记录、轮次回看、巩固链与已计数轮次键全部还原。
 // 学习池标记为未生成，下次进入当天时按当前条件重新建池拉取词组。
@@ -59,30 +60,15 @@ export function resetDailyPlan(state: AppState, userId: string, day: string): vo
     // 已引入过的词不是新词：createdDay 保留，不重新占用新词定额
     item.isNew = 0;
   }
-  // 已毕业词：题型行不清分，只清「练次」这个均衡基准
-  const graduatedKeys: Set<string> = new Set<string>();
-  for (const g of state.graduatedWords) {
-    if (g.userId === userId && g.graduated === 1) {
-      graduatedKeys.add(g.wordKey);
-    }
-  }
-  // 3. 未毕业词的题型分清 0（保留行，避免 N/A 判定把词锁死）
+  // 3. 未毕业词的题型分清 0（保留行，避免 N/A 判定把词锁死）。
+  // 练次（passCount / practiceCount）不在这里清：它只在词「进出学习池」时归零，
+  // 因为一个词可能跨多日才毕业，每天清零会让它每天都从同一个题型重新开始。
   for (const score of state.typeScores) {
-    if (score.userId !== userId) {
-      continue;
-    }
-    if (graduatedKeys.has(score.wordKey)) {
-      // 抽查词每天只清 passCount：pickRoundType 按 passCount 最少选题型，
-      // 不清零的话跨天累计的偏差会让同一题型反复被抽；passDay/score 保留，毕业判定要用
-      score.passCount = 0;
-      continue;
-    }
-    if (!pendingKeys.has(score.wordKey)) {
+    if (score.userId !== userId || !pendingKeys.has(score.wordKey)) {
       continue;
     }
     score.score = 0;
     score.passDay = '';
-    score.passCount = 0;
     score.fallbackCount = 0;
     score.lastPassDay = '';
   }

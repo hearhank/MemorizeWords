@@ -62,7 +62,8 @@ function addScore(state: AppState, key: string, userId: string = USER): TypeScor
     passDay: DAY,
     passCount: 3,
     fallbackCount: 1,
-    lastPassDay: DAY
+    lastPassDay: DAY,
+    practiceCount: 2
   };
   state.typeScores.push(row);
   return row;
@@ -185,7 +186,9 @@ export default function dailyResetTest() {
       const score = state.typeScores[0];
       expect(score.score).assertEqual(0);
       expect(score.passDay).assertEqual('');
-      expect(score.passCount).assertEqual(0);
+      // 练次不在每日重置里清：它只在词进入学习池时归零，否则多日才毕业的词每天都会从同一题型重来
+      expect(score.passCount).assertEqual(3);
+      expect(score.practiceCount).assertEqual(2);
       expect(score.fallbackCount).assertEqual(0);
       expect(score.lastPassDay).assertEqual('');
     });
@@ -210,13 +213,14 @@ export default function dailyResetTest() {
       expect(state.typeScores[0].score).assertEqual(0);
     });
 
-    it('clears_graduated_type_pass_count_but_keeps_pass_day', 0, () => {
+    it('keeps_graduated_type_progress_until_next_pool_entry', 0, () => {
       const state = createEmptyState();
       addGraduated(state, 'done', 1);
       const score = addScore(state, 'done');
       resetDailyPlan(state, USER, DAY);
-      // 抽查词的题型练次基准归零，选题型才会按「最少题型」重新轮转
-      expect(score.passCount).assertEqual(0);
+      // 已毕业词的题型练次同样不按天清：进池那一刻才归零
+      expect(score.passCount).assertEqual(3);
+      expect(score.practiceCount).assertEqual(2);
       // 分数与通过日保留：毕业判定、报告页要用
       expect(score.score).assertEqual(80);
       expect(score.passDay).assertEqual(DAY);

@@ -4,7 +4,6 @@ import { ImportedBundle } from '../data/store/BackupStore';
 import { CardTarget, PlanResult, REASON_ALL_DONE, REASON_DAY_DONE, REASON_NO_CARDS, REASON_NO_LEARNED, REASON_NO_LIBRARY, REASON_NO_USER, REASON_ROUNDS_DONE } from '../model/Models';
 import { FileService, SaveResult } from '../service/FileService';
 import { BackupArchive, BundleArchive } from '../service/BackupArchive';
-import { DOMAIN_USERWORDS } from '../logic/BackupBundle';
 import { pastedLibraryName } from '../logic/ImportName';
 import { sliceFrom } from '../logic/Records';
 import { ROUTE_MAIN, ROUTE_PRACTICE, ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_WEAK_STUDY, ROUTE_DICTIONARY, ROUTE_SETTINGS } from '../logic/Routes';
@@ -193,15 +192,12 @@ export class IndexActions {
     }
     try {
       const bundle: ImportedBundle = {
-        dictionaryText: archive.dictionaryText,
         userWordsText: archive.userWordsText,
+        userFiles: archive.userFiles,
         usersText: archive.usersText,
         settingsText: archive.settingsText
       };
       const ok = await this.store.applyBundle(bundle, domains, mergeToSystem);
-      if (ok && domains.includes(DOMAIN_USERWORDS)) {
-        BackupArchive.importAudio(context, archive);
-      }
       outcome.message = ok
         ? this.t('Backup imported', '备份已导入')
         : this.t('Could not import this backup', '无法导入这个备份');

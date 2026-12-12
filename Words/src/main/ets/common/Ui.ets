@@ -125,12 +125,17 @@ export struct SpeakerButton {
   @StorageProp('audioPlayRev') playRev: number = 0;
   onTap: () => void = () => {};
 
-  private playsAudio(): boolean {
-    return this.source === 'local' || this.source === 'raw';
+  // 当前生效的音源：播过一次之后以实际用过的音源为准，没播过才用调用方给的预判值。
+  // 预判只是「按清单推测」，而真正发声的是 playWord 当场选的那一支，两者不一致时
+  // 必须以实际为准，否则环上的实线/虚线会和耳朵听到的对不上。
+  private effectiveSource(): string {
+    const actual = this.playKey.length > 0 ? AudioFacade.playedSourceOf(this.playKey) : '';
+    return actual.length > 0 ? actual : this.source;
   }
 
-  private badgeText(): string {
-    return this.accent === 'uk' ? 'UK' : (this.accent === 'us' ? 'US' : '');
+  private playsAudio(): boolean {
+    const source = this.effectiveSource();
+    return source === 'local' || source === 'raw';
   }
 
   // 环与图标同色：金色 UK / 橙色 US；不分口音的按钮沿用主色
@@ -147,34 +152,25 @@ export struct SpeakerButton {
   }
 
   build() {
-    Column({ space: 2 }) {
-      Row() {
-        Image($r('app.media.ic_speaker'))
-          .width(this.diameter * 0.48)
-          .height(this.diameter * 0.48)
-          .fillColor(this.playCount() > 0
-            ? this.ringColor()
-            : (this.canPlay ? Palette.primary : Palette.sub))
-      }
-      .width(this.diameter)
-      .height(this.diameter)
-      .justifyContent(FlexAlign.Center)
-      .backgroundColor(this.canPlay ? Palette.primarySoft : Palette.chipBg)
-      .borderRadius(this.diameter / 2)
-      .border({
-        width: this.source.length > 0 ? 2 : 0,
-        color: this.ringColor(),
-        style: this.playsAudio() ? BorderStyle.Solid : BorderStyle.Dashed
-      })
-
-      if (this.badgeText().length > 0) {
-        Text(this.badgeText())
-          .fontSize(8)
-          .fontColor(this.ringColor())
-          .maxLines(1)
-      }
+    // 口音只靠环的颜色区分（UK 金 / US 橙），按钮下方不再挂 UK/US 文字
+    Row() {
+      Image($r('app.media.ic_speaker'))
+        .width(this.diameter * 0.48)
+        .height(this.diameter * 0.48)
+        .fillColor(this.playCount() > 0
+          ? this.ringColor()
+          : (this.canPlay ? Palette.primary : Palette.sub))
     }
-    .alignItems(HorizontalAlign.Center)
+    .width(this.diameter)
+    .height(this.diameter)
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(this.canPlay ? Palette.primarySoft : Palette.chipBg)
+    .borderRadius(this.diameter / 2)
+    .border({
+      width: this.effectiveSource().length > 0 ? 2 : 0,
+      color: this.ringColor(),
+      style: this.playsAudio() ? BorderStyle.Solid : BorderStyle.Dashed
+    })
     .opacity(this.canPlay ? 1 : 0.6)
     .onClick(() => {
       if (this.canPlay) {

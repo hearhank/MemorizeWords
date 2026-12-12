@@ -52,18 +52,6 @@
     ],
     "extensionAbilities": [
       {
-        "name": "WordsBackupAbility",
-        "srcEntry": "./ets/wordsbackupability/WordsBackupAbility.ets",
-        "type": "backup",
-        "exported": false,
-        "metadata": [
-          {
-            "name": "ohos.extension.backup",
-            "resource": "$profile:backup_config"
-          }
-        ],
-      },
-      {
         "name": "WordsFormAbility",
         "srcEntry": "./ets/entryformability/WordsFormAbility.ets",
         "type": "form",

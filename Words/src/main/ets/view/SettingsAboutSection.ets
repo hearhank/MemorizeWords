@@ -1,4 +1,15 @@
+import { bundleManager } from '@kit.AbilityKit';
 import { AppButton, Palette, SectionTitle } from '../common/Ui';
+
+// 版本号取自打包信息，不在文案里手写，避免与 AppScope/app.json5 脱节
+function readVersionText(): string {
+  try {
+    const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+    return `${info.versionName} (${info.versionCode})`;
+  } catch (error) {
+    return '';
+  }
+}
 
 // 关于页：纯展示 + 一条测试通知入口。
 // 文案与逻辑从 SettingsView 整体搬过来，行为保持一致。
@@ -8,6 +19,7 @@ export struct SettingsAboutSection {
   onToast: (message: string) => void = () => {};
   onSendTestNotification: () => void = () => {};
   t: (en: string, zh: string) => string = (en: string) => en;
+  private version: string = readVersionText();
 
   private shown(section: string): Visibility {
     return this.section === section ? Visibility.Visible : Visibility.None;
@@ -39,6 +51,18 @@ export struct SettingsAboutSection {
           .fontColor(Palette.sub)
           .lineHeight(18)
           .width('100%')
+
+        if (this.version.length > 0) {
+          Row({ space: 6 }) {
+            Text(this.t('Version', '版本'))
+              .fontSize(12)
+              .fontColor(Palette.sub)
+            Text(this.version)
+              .fontSize(12)
+              .fontColor(Palette.ink)
+          }
+          .width('100%')
+        }
 
         this.aboutLine(this.t('Cards read themselves out: words, phrases, letters and phonemes. Turn this off under Card autoplay.',
           '卡片学习：单词、短语、字母、音标，打开即朗读；可在「卡片自动发声」里关掉。'))

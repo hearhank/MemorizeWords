@@ -1,14 +1,13 @@
 import { AppStore } from '../data/AppStore';
-import {
-  DOMAIN_DICTIONARY, DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS
-} from '../logic/BackupBundle';
+import { DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS } from '../logic/BackupBundle';
 import { AppButton, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 export const BACKUP_MODE_EXPORT: string = 'export';
 export const BACKUP_MODE_IMPORT: string = 'import';
 
-// 备份的分区选择：导出时勾什么写什么，导入时包里有什么就勾什么
+// 备份的分区选择：导出时勾什么写什么，导入时包里有什么就勾什么。
+// 系统词库与已下载音频不在备份范围内，这里不再出现对应的勾选项。
 @CustomDialog
 export struct BackupDialog {
   controller?: CustomDialogController;
@@ -16,10 +15,8 @@ export struct BackupDialog {
   mode: string = BACKUP_MODE_EXPORT;
   // 可选域，按固定顺序展示
   domains: string[] = [];
-  dictionaryCount: number = 0;
   userWordCount: number = 0;
   userCount: number = 0;
-  audioCount: number = 0;
   onConfirm: (domains: string[], mergeToSystem: boolean) => void = () => {};
   onClosed: () => void = () => {};
 
@@ -61,9 +58,6 @@ export struct BackupDialog {
   }
 
   private titleOf(domain: string): string {
-    if (domain === DOMAIN_DICTIONARY) {
-      return this.t('System dictionary', '系统词库');
-    }
     if (domain === DOMAIN_USERWORDS) {
       return this.t('Your words', '用户词库');
     }
@@ -74,20 +68,19 @@ export struct BackupDialog {
   }
 
   private descOf(domain: string): string {
-    if (domain === DOMAIN_DICTIONARY) {
-      return this.t('Entries that ship with the app.', '随包词条。');
-    }
     if (domain === DOMAIN_USERWORDS) {
       return this.isImport()
-        ? this.t(`Word edits and added words, plus ${this.audioCount} recordings.`,
-          `编辑与新增的词条，以及 ${this.audioCount} 段发音。`)
-        : this.t('Word edits, added words and downloaded recordings.', '在线添加、编辑的词条与已下载的发音。');
+        ? this.t(`Word edits and added words: ${this.userWordCount} entries.`,
+          `编辑与新增的词条：${this.userWordCount} 条。`)
+        : this.t('Word edits and added words. Downloaded audio is not included.',
+          '在线添加、编辑的词条；已下载的发音不在备份里。');
     }
     if (domain === DOMAIN_USERS) {
       return this.isImport()
-        ? this.t(`${this.userCount} learners with their libraries, rounds and records.`,
-          `${this.userCount} 位学习者的词库、进度与记录。`)
-        : this.t('Learners, libraries, progress and records.', '学习者、词库、进度与记录。');
+        ? this.t(`${this.userCount} file(s), one per learner, named after the learner.`,
+          `${this.userCount} 个文件，每个学习者一份，按用户名命名。`)
+        : this.t('One file per learner, named after the learner: profile, settings, libraries, progress and records.',
+          '每个学习者一个文件，按用户名命名：档案与个人设置、学习词库、学习进度、当日与历史记录。');
     }
     return this.t('Display, pronunciation and lookup preferences.', '显示、发音与查词偏好。');
   }
@@ -95,9 +88,6 @@ export struct BackupDialog {
   private countOf(domain: string): string {
     if (!this.isImport()) {
       return '';
-    }
-    if (domain === DOMAIN_DICTIONARY) {
-      return `${this.dictionaryCount}`;
     }
     if (domain === DOMAIN_USERWORDS) {
       return `${this.userWordCount}`;
@@ -159,10 +149,10 @@ export struct BackupDialog {
       .width('100%')
 
       Text(this.isImport()
-        ? this.t('Only the ticked parts are imported; everything else stays as it is.',
-          '只导入勾选的部分，未勾选的本地数据保持不变。')
-        : this.t('Only the ticked parts are written to the backup file.',
-          '只把勾选的部分写进备份文件。'))
+        ? this.t('Only the ticked parts are imported; everything else stays as it is. The system dictionary and downloaded audio are never touched.',
+          '只导入勾选的部分，未勾选的本地数据保持不变；系统词库与已下载发音不会被改动。')
+        : this.t('Only the ticked parts are written to the backup file. The system dictionary and downloaded audio are left out on purpose.',
+          '只把勾选的部分写进备份文件；系统词库与已下载发音不写进备份。'))
         .fontSize(11)
         .fontColor(Palette.sub)
         .width('100%')

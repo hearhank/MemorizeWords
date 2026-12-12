@@ -6,7 +6,7 @@ import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, ph
 import { PhonemeNote } from './PhonemeNote';
 import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { DayTypeVolume, dayTypeVolumes, graduatedOf, graduationScoreOf, itemStateOf,
+import { DayTypeVolume, poolTypeVolumes, graduatedOf, graduationScoreOf, itemStateOf,
   quizTypeLabelEn, quizTypeLabelZh, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
@@ -1361,17 +1361,6 @@ export struct PracticeView {
                   .onClick(() => this.openMeaningDialog(
                     this.qAnswered ? this.wordForDialog(this.qKey) : '', this.qPrompt))
               }
-              if (this.displayHint().length > 0) {
-                Row({ space: 4 }) {
-                  Text(this.displayHint())
-                    .fontSize(16)
-                    .fontColor(Palette.sub)
-                    .textAlign(TextAlign.Center)
-                  this.hintAccentTag()
-                }
-                .width('100%')
-                .justifyContent(FlexAlign.Center)
-              }
             }
           }
           .width('100%')
@@ -2076,7 +2065,7 @@ export struct PracticeView {
 
   // 今日累计：结算页只看「做了多少」，不看对错，避免强化正确率印象
   private todayVolumes(): DayTypeVolume[] {
-    return dayTypeVolumes(this.store.state, this.store.state.activeUserId, todayKey());
+    return poolTypeVolumes(this.store.state, this.store.state.activeUserId, todayKey());
   }
 
   private todayVolumeTotal(): number {

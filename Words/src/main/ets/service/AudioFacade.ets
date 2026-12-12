@@ -16,6 +16,9 @@ import { clampTtsRate } from '../model/Models';
 // 本次运行里每个对象（词 / 音标 + 口音）播了几次：
 // 播放按钮据此区分「没听过」与「听过」，卡片进入时的自动播放也算，所以必须在发声入口记账。
 const playCounts: Map<string, number> = new Map<string, number>();
+// 每个播放键上一次实际用的音源（local / raw / tts）：播放按钮的实线/虚线环按它画，
+// 不再只靠「预判」，否则随包录音读不到而退化成 TTS 时图标会和实际发声对不上
+const playSources: Map<string, string> = new Map<string, string>();
 // 播放计数变化通知：SpeakerButton 监听它重绘图标（普通 Map 改了不会触发刷新）
 export const AUDIO_PLAY_REV: string = 'audioPlayRev';
 
@@ -51,6 +54,11 @@ export class AudioFacade {
     return key.length === 0 ? 0 : (playCounts.get(key) || 0);
   }
 
+  // 这个播放键上一次真正用了哪种音源；没播过返回空串（调用方回退到预判）
+  static playedSourceOf(key: string): string {
+    return key.length === 0 ? '' : (playSources.get(key) || '');
+  }
+
   static ensure(): void {
     TtsService.get().ensure();
   }
@@ -83,23 +91,27 @@ export class AudioFacade {
     if (trimmed.length === 0) {
       return 'none';
     }
-    markPlayed(wordPlayKey(trimmed, accent));
+    const key = wordPlayKey(trimmed, accent);
     const local = existingAudioPath(context, trimmed, accent);
+    let used: string = 'tts';
     if (local.length > 0) {
       WordAudioPlayer.get().playFile(local, AudioFacade.playbackRate());
-      return 'local';
-    }
-    const raw = wordAudioFile(context, trimmed, accent);
-    if (raw.length > 0) {
-      AudioFacade.playRawFile(context, raw);
-      return 'raw';
-    }
-    if (force) {
-      TtsService.get().speak(trimmed, true);
+      used = 'local';
     } else {
-      TtsService.get().speak(trimmed);
+      const raw = wordAudioFile(context, trimmed, accent);
+      if (raw.length > 0) {
+        AudioFacade.playRawFile(context, raw);
+        used = 'raw';
+      } else if (force) {
+        TtsService.get().speak(trimmed, true);
+      } else {
+        TtsService.get().speak(trimmed);
+      }
     }
-    return 'tts';
+    // 先登记音源再记账：markPlayed 会推进 playRev，按钮那时读到的就是这次实际用的音源
+    playSources.set(key, used);
+    markPlayed(key);
+    return used;
   }
 
   // 在线查词里的「试听」：直接流式播有道发音，不落盘

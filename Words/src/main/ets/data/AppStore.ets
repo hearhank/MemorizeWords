@@ -455,7 +455,8 @@ export class AppStore implements StoreHost, ReminderContext {
 
   // 一次性系统提醒（短时巩固）；卡片示例模式不碰系统状态
   scheduleReminder(title: string, content: string, at: number): Promise<number> {
-    if (this.demo) {
+    // 短时巩固提醒跟随「学习提醒」总开关：关掉时连通知授权都不申请，直接不发
+    if (this.demo || !this.settings().reminderEnabled) {
       return Promise.resolve(0);
     }
     return ReminderService.scheduleOnce(this, title, content, at);

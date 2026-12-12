@@ -1047,7 +1047,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       type: 'spelling',
       key: key,
       prompt: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage)),
-      hint: ipaFor(entry, state.settings.ipaAccent),
+      // 拼词题的标题不给整词音标：那等于把要拼的词念出来
+      hint: '',
       options: fill.options,
       correctIndex: -1,
       maskedWord: fill.maskedWord,

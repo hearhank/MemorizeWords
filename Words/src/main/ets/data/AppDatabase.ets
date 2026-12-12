@@ -62,7 +62,8 @@ const ITEM_STATE_EXTRA_COLUMNS: string[] = [
 
 // 题型最近一次答对日：组卡靠它判断「今天所有题型是否都答对」
 const TYPE_SCORE_EXTRA_COLUMNS: string[] = [
-  'last_pass_day TEXT NOT NULL DEFAULT \'\''
+  'last_pass_day TEXT NOT NULL DEFAULT \'\'',
+  'practice_count INTEGER NOT NULL DEFAULT 0'
 ];
 
 const PHONEME_STATE_EXTRA_COLUMNS: string[] = [
@@ -1772,6 +1773,7 @@ export class AppDatabase {
       const iPassCount = rs.getColumnIndex('pass_count');
       const iFallback = rs.getColumnIndex('fallback_count');
       const iLastPass = rs.getColumnIndex('last_pass_day');
+      const iPractice = rs.getColumnIndex('practice_count');
       while (rs.goToNextRow()) {
         list.push({
           userId: rs.getString(iUser),
@@ -1781,7 +1783,8 @@ export class AppDatabase {
           passDay: rs.getString(iPassDay),
           passCount: rs.getLong(iPassCount),
           fallbackCount: rs.getLong(iFallback),
-          lastPassDay: rs.getString(iLastPass)
+          lastPassDay: rs.getString(iLastPass),
+          practiceCount: iPractice >= 0 ? rs.getLong(iPractice) : 0
         });
       }
     } finally {

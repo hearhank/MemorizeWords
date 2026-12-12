@@ -637,6 +637,13 @@ export struct StudyView {
                   .backgroundColor(Palette.primarySoft)
                   .borderRadius(6)
                   .margin({ left: 6 })
+                // 词类型标签（新 / 复 / 抽 / 补）跟着顶部这一行，不再单独占单词上方一行
+                if (this.wordKind().length > 0) {
+                  Row() {
+                    WordKindTag({ kinds: [this.wordKind()], zh: this.store.settings().uiLanguage === 'zh' })
+                  }
+                  .margin({ left: 6 })
+                }
                 Blank()
                 // 单词卡的喇叭在音标行里（英式、美式各一个），这里只给音标卡
                 if (!this.isWordCard) {
@@ -673,16 +680,6 @@ export struct StudyView {
                 .height(72)
                 .margin({ top: -6, bottom: -6 })
                 .justifyContent(FlexAlign.Center)
-
-                // 词类型标签：新 / 复 / 抽 / 补（仅单词卡）
-                if (this.wordKind().length > 0) {
-                  Row() {
-                    WordKindTag({ kinds: [this.wordKind()], zh: this.store.settings().uiLanguage === 'zh' })
-                  }
-                  .width('100%')
-                  .justifyContent(FlexAlign.Center)
-                  .margin({ bottom: 4 })
-                }
 
                 // 单词和音标的字形高度不同，标题行按最高字形固定高度
                 Row() {

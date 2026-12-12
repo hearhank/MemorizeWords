@@ -4,13 +4,12 @@ import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { AppState, DictEntry, UserProfile } from '../model/Models';
-import { audioFileName } from './WordAudioCache';
+import { AppState, UserProfile } from '../model/Models';
 import {
-  DIR_AUDIO, DOMAIN_DICTIONARY, DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS,
-  DictionaryBundle, FILE_DICTIONARY, FILE_MANIFEST, FILE_SETTINGS, FILE_USERS, FILE_USERWORDS,
-  SettingsBundle, UserWordsBundle, UsersBundle, buildManifest, domainsFromFiles, fileForDomain,
-  sliceDictionary, sliceSettings, sliceUserWords, sliceUsers
+  DIR_USER_FILES, DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS,
+  FILE_MANIFEST, FILE_SETTINGS, FILE_USERS, FILE_USERWORDS,
+  SettingsBundle, UserBundle, UserWordsBundle, buildManifest, cleanUserFileName, domainsFromFiles,
+  isUserFilePath, sliceSettings, sliceUser, sliceUserWords, userNameOfFile
 } from '../logic/BackupBundle';
 
 const DOMAIN = 0x0000;
@@ -19,26 +18,30 @@ const TAG = 'BackupArchive';
 const EXPORT_DIR = 'backup-export';
 const IMPORT_DIR = 'backup-import';
 const ZIP_NAME = 'memorize-backup.zip';
-const AUDIO_DIR = 'word-audio';
+
+// 备份里的一个用户文件：name 是用户名（就是 zip 内的文件名），text 是文件内容
+export interface UserFile {
+  name: string;
+  text: string;
+}
 
 export interface BundleArchive {
   // 压缩包里实际存在的域，用来决定导入时的可选项
   domains: string[];
   exportedAt: number;
-  dictionaryText: string;
   userWordsText: string;
+  // 每个用户一个文件，按用户名对应到本地用户
+  userFiles: UserFile[];
+  // 旧版单文件的用户信息，新备份里为空
   usersText: string;
   settingsText: string;
-  // 解压出来的音频目录，空串表示备份里没有音频
-  audioDir: string;
   // 各域规模，供选择弹窗展示
-  dictionaryCount: number;
   userWordCount: number;
   userCount: number;
-  audioCount: number;
 }
 
-// 分区备份的打包与解包：一个 zip 里按域各存一份 json，音频放 audio/ 子目录
+// 分区备份的打包与解包：一个 zip 里按域各存一份 json，用户按用户名各存一个文件。
+// 系统词库（随包词条）与已下载音频不参与备份与还原。
 export class BackupArchive {
   // 生成 zip 并返回沙箱内路径；调用方负责把它交给文件选择器保存
   static async build(context: common.Context, state: AppState, domains: string[], now: number): Promise<string> {
@@ -46,29 +49,41 @@ export class BackupArchive {
     BackupArchive.removeTree(work);
     fs.mkdirSync(work, true);
     BackupArchive.writeText(`${work}/${FILE_MANIFEST}`, JSON.stringify(buildManifest(domains, now)));
-    if (domains.includes(DOMAIN_DICTIONARY)) {
-      const bundle: DictionaryBundle = sliceDictionary(state, now);
-      BackupArchive.writeText(`${work}/${FILE_DICTIONARY}`, JSON.stringify(bundle));
+    if (domains.includes(DOMAIN_USERWORDS)) {
+      const bundle: UserWordsBundle = sliceUserWords(state, now);
+      BackupArchive.writeText(`${work}/${FILE_USERWORDS}`, JSON.stringify(bundle));
     }
     if (domains.includes(DOMAIN_USERS)) {
-      const bundle: UsersBundle = sliceUsers(state, now);
-      BackupArchive.writeText(`${work}/${FILE_USERS}`, JSON.stringify(bundle));
+      BackupArchive.writeUsers(context, work, state, now);
     }
     if (domains.includes(DOMAIN_SETTINGS)) {
       const bundle: SettingsBundle = sliceSettings(state, now);
       BackupArchive.writeText(`${work}/${FILE_SETTINGS}`, JSON.stringify(bundle));
-    }
-    if (domains.includes(DOMAIN_USERWORDS)) {
-      const audio = BackupArchive.audioFiles(context, state);
-      const bundle: UserWordsBundle = sliceUserWords(state, now, audio);
-      BackupArchive.writeText(`${work}/${FILE_USERWORDS}`, JSON.stringify(bundle));
-      BackupArchive.copyAudio(context, work, audio);
     }
     const zipPath = `${context.cacheDir}/${ZIP_NAME}`;
     BackupArchive.removeFile(zipPath);
     const options: zlib.Options = {};
     await zlib.compressFile(work, zipPath, options);
     return zipPath;
+  }
+
+  // 每个用户一个文件，文件名就是用户名；重名的后一个加序号，避免互相覆盖
+  private static writeUsers(context: common.Context, work: string, state: AppState, now: number): void {
+    const dir = `${work}/${DIR_USER_FILES}`;
+    fs.mkdirSync(dir, true);
+    const used: Set<string> = new Set<string>();
+    for (const user of state.users) {
+      const bundle: UserBundle = sliceUser(state, user, now);
+      let base = cleanUserFileName(user.name);
+      let name = base;
+      let n = 2;
+      while (used.has(name)) {
+        name = `${base}-${n}`;
+        n += 1;
+      }
+      used.add(name);
+      BackupArchive.writeText(`${dir}/${name}.json`, JSON.stringify(bundle));
+    }
   }
 
   // 把选择器给出的 zip 解到缓存目录并读回各域文本
@@ -92,28 +107,24 @@ export class BackupArchive {
       return null;
     }
     const files = BackupArchive.collectFiles(outDir, '');
-    const names = files.map((rel: string) => BackupArchive.baseName(rel));
-    const domains = domainsFromFiles(names);
+    const domains = domainsFromFiles(files);
     if (domains.length === 0) {
       return null;
     }
     const archive: BundleArchive = {
       domains: domains,
       exportedAt: 0,
-      dictionaryText: BackupArchive.pickText(outDir, files, FILE_DICTIONARY),
       userWordsText: BackupArchive.pickText(outDir, files, FILE_USERWORDS),
+      userFiles: BackupArchive.pickUsers(outDir, files),
       usersText: BackupArchive.pickText(outDir, files, FILE_USERS),
       settingsText: BackupArchive.pickText(outDir, files, FILE_SETTINGS),
-      audioDir: BackupArchive.pickDir(outDir, files, `${DIR_AUDIO}/`),
-      dictionaryCount: 0,
       userWordCount: 0,
-      userCount: 0,
-      audioCount: 0
+      userCount: 0
     };
-    archive.dictionaryCount = BackupArchive.countOf(archive.dictionaryText, 'entries');
     archive.userWordCount = BackupArchive.countOf(archive.userWordsText, 'entries');
-    archive.userCount = BackupArchive.countOf(archive.usersText, 'users');
-    archive.audioCount = BackupArchive.countOf(archive.userWordsText, 'audio');
+    archive.userCount = archive.userFiles.length > 0
+      ? archive.userFiles.length
+      : BackupArchive.countOf(archive.usersText, 'users');
     const manifestRel = BackupArchive.findRel(files, FILE_MANIFEST);
     if (manifestRel.length > 0) {
       try {
@@ -126,83 +137,26 @@ export class BackupArchive {
     return archive;
   }
 
-  // 把备份里的音频补进本机录音目录，同名覆盖
-  static importAudio(context: common.Context, archive: BundleArchive): number {
-    if (archive.audioDir.length === 0) {
-      return 0;
-    }
-    const target = `${context.filesDir}/${AUDIO_DIR}`;
-    try {
-      if (!fs.accessSync(target)) {
-        fs.mkdirSync(target, true);
+  // 读出所有按用户名命名的用户文件
+  private static pickUsers(root: string, files: string[]): UserFile[] {
+    const out: UserFile[] = [];
+    for (const rel of files) {
+      if (!isUserFilePath(rel)) {
+        continue;
       }
-    } catch (error) {
       try {
-        fs.mkdirSync(target, true);
-      } catch (inner) {
-        return 0;
-      }
-    }
-    let count = 0;
-    let names: string[] = [];
-    try {
-      names = fs.listFileSync(archive.audioDir);
-    } catch (error) {
-      return 0;
-    }
-    for (const name of names) {
-      try {
-        fs.copyFileSync(`${archive.audioDir}/${name}`, `${target}/${name}`);
-        count += 1;
+        out.push({ name: userNameOfFile(rel), text: BackupArchive.readText(`${root}/${rel}`) });
       } catch (error) {
-        hilog.warn(DOMAIN, TAG, 'audio copy skipped: %{public}s', name);
+        hilog.warn(DOMAIN, TAG, 'user file skipped: %{public}s', rel);
       }
     }
-    return count;
+    return out;
   }
 
   static clearCache(context: common.Context): void {
     BackupArchive.removeTree(`${context.cacheDir}/${EXPORT_DIR}`);
     BackupArchive.removeTree(`${context.cacheDir}/${IMPORT_DIR}`);
     BackupArchive.removeFile(`${context.cacheDir}/${ZIP_NAME}`);
-  }
-
-  // 本机已下载的发音文件清单。只认能对应到词条的文件：
-  // 文件名就是单词本身，旧版哈希命名的残留文件不会被导出
-  private static audioFiles(context: common.Context, state: AppState): string[] {
-    let existing: string[] = [];
-    try {
-      existing = fs.listFileSync(`${context.filesDir}/${AUDIO_DIR}`);
-    } catch (error) {
-      return [];
-    }
-    const present = new Set<string>(existing);
-    const out: string[] = [];
-    for (const entry of state.dictionary) {
-      // 录音按口音分开存：两个口音各算一个文件名
-      for (const accent of ['uk', 'us']) {
-        const name = audioFileName(entry.word, accent);
-        if (name.length > 0 && present.has(name) && !out.includes(name)) {
-          out.push(name);
-        }
-      }
-    }
-    return out;
-  }
-
-  private static copyAudio(context: common.Context, work: string, audio: string[]): void {
-    if (audio.length === 0) {
-      return;
-    }
-    const dir = `${work}/${DIR_AUDIO}`;
-    fs.mkdirSync(dir, true);
-    for (const name of audio) {
-      try {
-        fs.copyFileSync(`${context.filesDir}/${AUDIO_DIR}/${name}`, `${dir}/${name}`);
-      } catch (error) {
-        hilog.warn(DOMAIN, TAG, 'audio export skipped: %{public}s', name);
-      }
-    }
   }
 
   private static writeText(path: string, text: string): void {
@@ -276,16 +230,6 @@ export class BackupArchive {
     }
   }
 
-  private static pickDir(root: string, files: string[], marker: string): string {
-    for (const rel of files) {
-      if (rel.indexOf(marker) >= 0) {
-        const dir = rel.substring(0, rel.lastIndexOf('/'));
-        return `${root}/${dir}`;
-      }
-    }
-    return '';
-  }
-
   private static countOf(text: string, key: string): number {
     if (text.length === 0) {
       return 0;
@@ -294,9 +238,6 @@ export class BackupArchive {
       const holder = JSON.parse(text) as CountHolder;
       if (key === 'users') {
         return holder.users === undefined ? 0 : holder.users.length;
-      }
-      if (key === 'audio') {
-        return holder.audio === undefined ? 0 : holder.audio.length;
       }
       return holder.entries === undefined ? 0 : holder.entries.length;
     } catch (error) {
@@ -326,9 +267,12 @@ export class BackupArchive {
 }
 
 interface CountHolder {
-  entries?: DictEntry[];
+  entries?: DictEntryLike[];
   users?: UserProfile[];
-  audio?: string[];
+}
+
+interface DictEntryLike {
+  word: string;
 }
 
 interface BundleManifestLike {
