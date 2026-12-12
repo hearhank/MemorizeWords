@@ -72,6 +72,10 @@ import {
 
 // 主界面标签下标：0 音标、1 今天、2 记录
 const TODAY_TAB: number = 1;
+// 全屏页面转场：淡入淡出 250ms。云测要求不是单帧直切、且 8.5 英寸以下设备不短于 200ms，
+// 主界面常驻挂载不做转场，只有进出这些全屏页时才用。
+const PAGE_FADE: TransitionEffect =
+  TransitionEffect.OPACITY.animation({ duration: 250, curve: Curve.Friction });
 // 备份提醒等入口没有勾选界面，一律导出全部内容（系统词库与已下载发音不在备份范围内）
 const BACKUP_ALL_DOMAINS: string[] = [DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS];
 
@@ -959,6 +963,7 @@ struct Index {
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, ROUTE_STUDY),
           onToast: (message: string) => this.toast(message)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_USER) {
         UserView({
           onBack: () => this.goMain(1),
@@ -982,23 +987,27 @@ struct Index {
           onOpenSpecWord: (word: string) => this.openSpecFromUser(word),
           onChange: () => this.bump()
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_ROUND_WORDS) {
         RoundWordsView({
           onBack: () => this.goMain(1),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_ROUND_WORDS)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_PHONETICS_GUIDE) {
         PhoneticsGuideView({
           onBack: () => this.back(),
           onOpenWord: (word: string) =>
             this.startCard(ItemKind.WORD, normWord(word), ROUTE_PHONETICS_GUIDE)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_FAVORITES) {
         FavoritesView({
           onBack: () => this.back(),
           onStartPinnedStudy: (keys: string[]) => this.startPinnedStudy(keys, ROUTE_FAVORITES),
           onChange: () => this.bump()
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_USER_LIBRARIES) {
         UserLibrariesView({
           onBack: () => this.back(),
@@ -1011,6 +1020,7 @@ struct Index {
             this.bump();
           }
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_WEAK_STUDY) {
         StudyView({
           onChange: () => this.bump(),
@@ -1027,6 +1037,7 @@ struct Index {
           onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, ROUTE_WEAK_STUDY),
           onToast: (message: string) => this.toast(message)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_PRACTICE) {
         PracticeView({
           onChange: () => this.bump(),
@@ -1035,6 +1046,7 @@ struct Index {
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_PRACTICE),
           onToast: (message: string) => this.toast(message)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_CARD_DEMO) {
         this.cardDemoView()
       } else if (this.route === ROUTE_CARD) {
@@ -1063,6 +1075,7 @@ struct Index {
           onChanged: () => this.bump(),
           onStep: (delta: number) => this.stepCard(delta)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_SOUND_PRACTICE) {
         SoundPracticeView({
           symbol: this.routeSymbol,
@@ -1071,6 +1084,7 @@ struct Index {
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_PIN) {
         PinView({
           onSuccess: () => {
@@ -1092,6 +1106,7 @@ struct Index {
             this.goMain(1);
           }
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_LIBRARY) {
         LibraryDetailView({
           libraryId: this.routeLibraryId,
@@ -1104,11 +1119,13 @@ struct Index {
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_REPORT) {
         ReportView({
           onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_REPORT)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_LIBRARY_MANAGE) {
         LibraryManageView({
           libraryId: this.routeLibraryId,
@@ -1126,6 +1143,7 @@ struct Index {
             this.bump();
           }
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_UNIT) {
         UnitDetailView({
           libraryId: this.routeLibraryId,
@@ -1137,6 +1155,7 @@ struct Index {
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_DICTIONARY) {
         DictionaryView({
           startSpec: this.dictSpecMode,
@@ -1148,12 +1167,14 @@ struct Index {
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_CARD_CONFIG) {
         CardConfigView({
           formId: this.cardFormId,
           onBack: () => this.goMain(1),
           onChange: () => this.bump()
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_SETTINGS) {
         SettingsView({
           backTick: this.settingsBackTick,
@@ -1187,6 +1208,7 @@ struct Index {
           },
           onOpenCardDemo: (demoId: string) => this.startCardDemo(demoId)
         })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_MESSAGES) {
         MessagesView({
           onBack: () => this.back(),
@@ -1197,6 +1219,7 @@ struct Index {
           onStartConsolidation: (day: string, round: number) => this.startConsolidation(day, round),
           onOpenSystemSettings: () => this.openSystemSettings()
         })
+          .transition(PAGE_FADE)
       }
     }
     .width('100%')
@@ -1228,6 +1251,7 @@ struct Index {
         onChanged: () => this.bump(),
         onStep: (delta: number) => this.stepDemoCard(delta)
       })
+        .transition(PAGE_FADE)
     } else if (this.demoType === DEMO_SOUND_CARD) {
       SoundPracticeView({
         symbol: this.routeSymbol,
@@ -1236,6 +1260,7 @@ struct Index {
         onChange: () => this.bump(),
         onToast: (message: string) => this.toast(message)
       })
+        .transition(PAGE_FADE)
     } else if (this.store.session !== null) {
       StudyView({
         onChange: () => this.bump(),
@@ -1246,6 +1271,7 @@ struct Index {
         onOpenPhoneme: (symbol: string) => this.startCard(ItemKind.PHONEME, symbol, ROUTE_CARD_DEMO),
         onToast: (message: string) => this.toast(message)
       })
+        .transition(PAGE_FADE)
     } else {
       PracticeView({
         demo: true,
@@ -1255,6 +1281,7 @@ struct Index {
         onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_CARD_DEMO),
         onToast: (message: string) => this.toast(message)
       })
+        .transition(PAGE_FADE)
     }
   }
 
@@ -1301,6 +1328,7 @@ struct Index {
     .padding({ left: 28, right: 28, top: 48, bottom: 48 })
     .justifyContent(FlexAlign.Center)
     .backgroundColor(Palette.bg)
+    .transition(PAGE_FADE)
   }
 
   @Builder

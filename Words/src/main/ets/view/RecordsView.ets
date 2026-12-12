@@ -630,6 +630,7 @@ export struct RecordsView {
           this.pager()
         }
       }
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .layoutWeight(1)
       .width('100%')
       .padding({ left: 20, right: 20, bottom: 28 })

@@ -1108,6 +1108,7 @@ export struct DictionaryView {
             }, (item: string) => item)
           }
         }
+        .edgeEffect(EdgeEffect.Spring)
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
         .width('100%')
@@ -1259,6 +1260,7 @@ export struct DictionaryView {
         // key 带上冻结态：冻结只改 store、不推表，key 不变的话同一行会复用旧节点，文案与配色不会重跑
         }, (entry: DictEntry) => `${entry.word}|${this.isFrozenEntry(entry) ? 'f' : 'n'}`)
       }
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .padding({ left: 20, right: 20, bottom: 24 })
       .layoutWeight(1)
       .scrollBar(BarState.Off)
@@ -1344,6 +1346,7 @@ export struct DictionaryView {
           }
           .width('100%')
         }
+        .edgeEffect(EdgeEffect.Spring)
         .width('100%')
         .constraintSize({ maxHeight: 216 })
         .scrollBar(BarState.Off)
@@ -1534,6 +1537,7 @@ export struct DictionaryView {
       .padding({ left: 20, right: 20, bottom: 24 })
       .width('100%')
     }
+    .edgeEffect(EdgeEffect.Spring)
     .layoutWeight(1)
     .scrollBar(BarState.Off)
   }

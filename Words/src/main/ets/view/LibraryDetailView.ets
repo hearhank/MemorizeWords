@@ -221,6 +221,7 @@ export struct LibraryDetailView {
         .padding({ left: 20, right: 20 })
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .align(Alignment.TopStart)

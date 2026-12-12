@@ -1084,6 +1084,7 @@ export struct PracticeView {
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
 
@@ -1386,6 +1387,7 @@ export struct PracticeView {
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
     }
@@ -1860,6 +1862,7 @@ export struct PracticeView {
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
     }

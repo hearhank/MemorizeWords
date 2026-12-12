@@ -2058,6 +2058,7 @@ export struct SettingsView {
         .width('100%')
         .justifyContent(FlexAlign.Start)
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .align(Alignment.TopStart)
       .scrollBar(BarState.Off)

@@ -576,6 +576,7 @@ export struct CardView {
             .lineHeight(23)
             .width('100%')
         }
+        .edgeEffect(EdgeEffect.Spring)
         .constraintSize({ maxHeight: 420 })
         .width('100%')
         .scrollBar(BarState.Off)
@@ -634,6 +635,7 @@ export struct CardView {
         .padding({ left: 20, right: 20, bottom: 28 })
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .width('100%')
       .scrollBar(BarState.Off)

@@ -47,6 +47,7 @@ export struct MeaningDialog {
           }
         }, (item: string, index: number) => `${index}_${item}`)
       }
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .width('100%')
       .constraintSize({ maxHeight: 360 })
       .scrollBar(BarState.Auto)

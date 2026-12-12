@@ -275,6 +275,7 @@ export struct PhoneticsGuideView {
         .width('100%')
         .padding({ left: 20, right: 20, bottom: 24 })
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
     }

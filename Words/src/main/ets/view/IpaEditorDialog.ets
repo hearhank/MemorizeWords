@@ -179,6 +179,7 @@ export struct IpaEditorDialog {
         }
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .height(240)
       .scrollBar(BarState.Off)
       .width('100%')

@@ -442,6 +442,7 @@ export struct ReportView {
         .padding({ left: 20, right: 20, bottom: 28 })
         .width('100%')
       }
+      .edgeEffect(EdgeEffect.Spring)
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .align(Alignment.TopStart)

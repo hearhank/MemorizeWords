@@ -311,6 +311,7 @@ export struct WordSearchDialog {
             this.hitRow(hit)
           }, (hit: SearchHit) => `${hit.source}_${hit.word}`)
         }
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .width('100%')
         .height(320)
         .scrollBar(BarState.Auto)
