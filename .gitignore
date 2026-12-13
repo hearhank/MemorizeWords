@@ -19,6 +19,15 @@ dictionary_cleanup/cmudict.dict
 dictionary_cleanup/ecdict-head.csv
 dictionary_cleanup/youdao_audio/
 Words/src/main/resources/rawfile/ecdict.csv
+# 音标核对报告：本地排查产物，只保留 ipa-changes.csv 与 ipa-export.csv 入库
+dictionary_cleanup/ipa-audit.csv
+dictionary_cleanup/ipa-cambridge.csv
+dictionary_cleanup/ipa-crosscheck.csv
+dictionary_cleanup/ipa-online-fixes.csv
+dictionary_cleanup/ipa-online-verify.csv
+dictionary_cleanup/ipa-uk-vowel-check.csv
+dictionary_cleanup/ipa-uk-*-candidates.csv
+__pycache__/
 # 音标补丁覆盖系统词库前的自动备份（单份 6 MB 左右，不入库）
 tools/ipa-backup/
 # 批量改释义前的词库备份与改写预览
