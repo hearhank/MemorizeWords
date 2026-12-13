@@ -646,6 +646,7 @@ export struct CardView {
         IpaLine({
           ipa: this.accentIpa(accent),
           accentLabel: accentTagOf(accent),
+          usStyle: accentOf(accent) === 'us',
           readingIndex: accent === 'uk' ? this.ukReading : this.usReading,
           readingTotal: this.accentReadings(accent).length,
           expanded: this.ipaExpanded,

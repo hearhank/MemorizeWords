@@ -193,17 +193,28 @@ export function phonemeHasUsNote(symbol: string): boolean {
 }
 
 // 把词典里的任意音标写法归一成内部音标，再按美式写法输出。
-// 单词与例词仍然显示美式：随包录音只有美式，要跟录音对应。
+// 只用于确知是美式的场景（在线查询、随包录音）；按设置口音展示请用 displayIpaByAccent。
 // 界面直接打印原始 ipa 会出现 /kloz/、/o/ 这类与音标表不一致的写法
 export function displayIpa(ipa: string): string {
-  return segmentsText(ipa);
+  return segmentsText(ipa, true);
+}
+
+// 英式音标展示：保留 eə / ɪə / ʊə / ɜː / əʊ / iː 等英式符号，不套 KK 写法
+export function displayUkIpa(ipa: string): string {
+  return segmentsText(ipa, false);
+}
+
+// 按设置口音展示：美式套 KK 字形，英式保留英式符号。
+// 音标旁的 UK / US 注脚必须与本函数同一口径，否则会出现标着英式、印的是美式
+export function displayIpaByAccent(ipa: string, accent: string): string {
+  return segmentsText(ipa, accent !== 'uk');
 }
 
 // 分词结果拼回字符串，顺手消掉卷舌音叠出来的重复 r：
 // aeroplane 的 eə+r、assurance 的 ʊə+r、deterrent 的 ɜː+r
-function segmentsText(ipa: string): string {
+function segmentsText(ipa: string, usStyle: boolean = true): string {
   let text = '';
-  for (const segment of ipaSegments(ipa)) {
+  for (const segment of ipaSegments(ipa, usStyle)) {
     text += segment.text;
   }
   return text.replace(/rr/g, 'r').replace(/ɝr/g, 'ɝ');
@@ -716,7 +727,7 @@ function fluentChunk(chunk: string): string {
   return chunk.replace(/g/g, 'ɡ').replace(/:/g, 'ː');
 }
 
-export function ipaSegments(ipa: string): IpaSegment[] {
+export function ipaSegments(ipa: string, usStyle: boolean = true): IpaSegment[] {
   // 先统一音标写法，保证界面显示的也是应用使用的音标符号
   const text = normalizeNotation(ipa);
   const segments: IpaSegment[] = [];
@@ -731,8 +742,9 @@ export function ipaSegments(ipa: string): IpaSegment[] {
       }
     }
     if (matched.length > 0) {
-      // 界面统一美式写法：əʊ→oʊ、ɒ→ɑ、ɜː→ɝ，字形也归一（g→ɡ）
-      segments.push({ text: symbolUsOf(matched), symbol: matched });
+      // text 只决定字形：美式套 KK（əʊ→oʊ、ɒ→ɑ、eə→ɛr、ɜː→ɝ），英式保留原符号。
+      // symbol 始终是内部英式音素，着色与跳转都按它走，不受 usStyle 影响
+      segments.push({ text: usStyle ? symbolUsOf(matched) : matched, symbol: matched });
       i += matched.length;
     } else {
       const ch = text.charAt(i);

@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { GuideFaq, MINIMAL_PAIRS, MinimalPair, PAIR_WORD_IPA, PairIpa, PairWord, PHONETICS_FAQ } from '../data/PhoneticsGuide';
 import {
-  displayIpa, displayPhoneme, displayUsIpa, phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor
+  displayPhoneme, displayUkIpa, displayUsIpa, phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor
 } from '../data/PhonemeData';
 import { accentOf, accentTagOf, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
@@ -55,7 +55,7 @@ export struct PhoneticsGuideView {
           return this.withTag(us, 'us');
         }
       }
-      const uk = displayIpa(entry.ipa);
+      const uk = displayUkIpa(entry.ipa);
       if (uk.length > 0) {
         return this.withTag(uk, 'uk');
       }
@@ -67,7 +67,7 @@ export struct PhoneticsGuideView {
     if (this.store.settings().ipaAccent === 'us' && fallback.us.length > 0) {
       return this.withTag(displayUsIpa(fallback.us, fallback.uk), 'us');
     }
-    return this.withTag(displayIpa(fallback.uk), 'uk');
+    return this.withTag(displayUkIpa(fallback.uk), 'uk');
   }
 
   private playSymbol(symbol: string): void {

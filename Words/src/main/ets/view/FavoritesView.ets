@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { CardTarget, ItemKind, SessionCard, UserProfile, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
-import { PHONEMES, PhonemeInfo, displayIpa, displayPhoneme } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, displayIpaByAccent, displayPhoneme } from '../data/PhonemeData';
 import { findEntry } from '../logic/Scheduler';
 import { EmptyState, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
@@ -47,11 +47,12 @@ export struct FavoritesView {
     const entry = findEntry(this.store.state, normWord(key));
     if (entry !== undefined) {
       const accent = this.store.settings().ipaAccent;
-      const ipa = displayIpa(ipaFor(entry, accent));
+      const shown = ipaAccentOf(entry, accent);
+      const ipa = displayIpaByAccent(ipaFor(entry, accent), shown);
       if (ipa.length === 0) {
         return '';
       }
-      return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
+      return `${ipa} ${accentTagOf(shown)}`;
     }
     const card = this.card(key);
     return card ? card.ipa : '';

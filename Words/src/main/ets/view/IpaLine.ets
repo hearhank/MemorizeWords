@@ -7,6 +7,8 @@ export struct IpaLine {
   @Prop ipa: string = '';
   // 「英 / 美」注脚：空串不显示。口径由调用方用 ipaAccentOf 算好再传
   @Prop accentLabel: string = '';
+  // 字形体系：true 套 KK 美式写法，false 保留英式符号。必须与 accentLabel 同源
+  @Prop usStyle: boolean = true;
   // 同一口音下有多个读音时显示「1/2」，点注脚切换
   @Prop readingIndex: number = 0;
   @Prop readingTotal: number = 1;
@@ -37,7 +39,7 @@ export struct IpaLine {
   }
 
   private segments(): IpaSegment[] {
-    return ipaSegments(this.ipa);
+    return ipaSegments(this.ipa, this.usStyle);
   }
 
   // 固定高度 + 双向居中：不靠基线对齐，长短音标块才能齐平

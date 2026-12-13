@@ -323,6 +323,7 @@ export struct StudyView {
         IpaLine({
           ipa: this.accentIpa(accent),
           accentLabel: this.accentLabel(accent),
+          usStyle: accentOf(accent) === 'us',
           readingIndex: accent === 'uk' ? this.ukReading : this.usReading,
           readingTotal: this.readingsFor(accent).length,
           expanded: this.expanded,

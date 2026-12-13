@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpa, displayPhoneme, phonemeFontSize,
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpaByAccent, displayPhoneme, phonemeFontSize,
   phonemeHasUsNote, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { DictEntry, ItemKind, SessionCard, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
@@ -350,16 +350,18 @@ export struct SoundPracticeView {
   }
 
   // 选项单词的音标，按设置里的口音取英式或美式，并标出是哪一套
-  private optionIpa(word: string): string {    const entry = findEntry(this.store.state, word);
+  private optionIpa(word: string): string {
+    const entry = findEntry(this.store.state, word);
     if (entry === undefined) {
       return '';
     }
     const accent = this.store.settings().ipaAccent;
-    const ipa = displayIpa(ipaFor(entry, accent));
+    const shown = ipaAccentOf(entry, accent);
+    const ipa = displayIpaByAccent(ipaFor(entry, accent), shown);
     if (ipa.length === 0) {
       return '';
     }
-    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
+    return `${ipa} ${accentTagOf(shown)}`;
   }
 
   build() {

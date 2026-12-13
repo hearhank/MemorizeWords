@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
 import { UserProfile, DictEntry, Library, Unit, accentOf, accentTagOf, ipaAccentOf, ipaFor, meaningText } from '../model/Models';
-import { displayIpa } from '../data/PhonemeData';
+import { displayIpaByAccent } from '../data/PhonemeData';
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
@@ -219,12 +219,13 @@ export struct UnitDetailView {
       return '';
     }
     const accent = this.store.settings().ipaAccent;
-    const ipa = displayIpa(ipaFor(entry, accent));
+    const shown = ipaAccentOf(entry, accent);
+    const ipa = displayIpaByAccent(ipaFor(entry, accent), shown);
     if (ipa.length === 0) {
       return '';
     }
     // 音标旁标出实际显示的是英式还是美式
-    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
+    return `${ipa} ${accentTagOf(shown)}`;
   }
 
   private entryMeaning(spelling: string): string {

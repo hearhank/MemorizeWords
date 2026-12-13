@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { DictEntry, ItemKind, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
-import { canPlayPhoneme, displayIpa, displayPhoneme, phonemeNoteText, phonemeSampleWord } from '../data/PhonemeData';
+import { canPlayPhoneme, displayIpa, displayIpaByAccent, displayPhoneme, phonemeNoteText, phonemeSampleWord } from '../data/PhonemeData';
 import { findEntry } from '../logic/Scheduler';
 import { SHADOW_EXCELLENT, SHADOW_FAIR, SHADOW_GOOD, SHADOW_POOR, shadowDelta } from '../logic/Score';
 import { AudioFacade } from '../service/AudioFacade';
@@ -98,12 +98,13 @@ export struct ShadowCardView {
     const entry: DictEntry | undefined = findEntry(this.store.state, normWord(this.itemKey));
     if (entry !== undefined) {
       const accent = this.store.settings().ipaAccent;
-      const ipa = displayIpa(ipaFor(entry, accent));
+      const shown = ipaAccentOf(entry, accent);
+      const ipa = displayIpaByAccent(ipaFor(entry, accent), shown);
       if (ipa.length === 0) {
         return '';
       }
       // 音标旁标出实际显示的是英式还是美式
-      return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
+      return `${ipa} ${accentTagOf(shown)}`;
     }
     const card = this.store.cardFor(ItemKind.WORD, this.itemKey);
     return card ? displayIpa(card.ipa) : '';

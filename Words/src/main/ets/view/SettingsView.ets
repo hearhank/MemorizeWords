@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { UserProfile, Library, Settings, accentOf, accentTagOf, ipaFor, ttsLanguageForAccent,
   ttsPersonOf, ttsRateOf } from '../model/Models';
-import { displayIpa } from '../data/PhonemeData';
+import { displayIpaByAccent } from '../data/PhonemeData';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
 import { BundleArchive } from '../service/BackupArchive';
@@ -255,7 +255,7 @@ export struct SettingsView {
     const parts: string[] = [];
     for (const word of words) {
       const entry = findEntry(this.store.state, word);
-      const ipa = entry !== undefined ? displayIpa(ipaFor(entry, this.ipaAccent)) : '';
+      const ipa = entry !== undefined ? displayIpaByAccent(ipaFor(entry, this.ipaAccent), this.ipaAccent) : '';
       parts.push(ipa.length > 0 ? `${word} ${ipa}` : word);
     }
     return parts.length > 0 ? `${tag} · ${parts.join('  ·  ')}` : '';

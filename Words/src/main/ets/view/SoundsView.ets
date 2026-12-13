@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { accentTagOf } from '../model/Models';
-import { PHONEMES, PHONEME_GROUPS, PHONEME_US_BADGE, PhonemeInfo, displayIpa, displayPhoneme, phonemeGroupBg,
+import { PHONEMES, PHONEME_GROUPS, PHONEME_US_BADGE, PhonemeInfo, displayIpaByAccent, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor, phonemeUsOnly } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
@@ -88,7 +88,8 @@ export struct SoundsView {
   }
 
   private letterIpaText(letter: string): string {
-    return displayIpa(letterIpa(letter, this.store.settings().ipaAccent));
+    const accent = this.store.settings().ipaAccent;
+    return displayIpaByAccent(letterIpa(letter, accent), accent);
   }
 
   private isMastered(symbol: string): boolean {

@@ -12,7 +12,7 @@ import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
 import { IpaEditorDialog } from './IpaEditorDialog';
 import { OnlineLookup } from '../service/OnlineLookup';
-import { ipaNeedsNotationReview, displayIpa } from '../data/PhonemeData';
+import { ipaNeedsNotationReview, displayIpaByAccent } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
   from '../logic/SpecMark';
@@ -91,11 +91,12 @@ export struct DictionaryView {
   // 列表里的音标：按设置口音取，并明确标出实际显示的是英式还是美式
   private wordIpa(entry: DictEntry): string {
     const accent = this.store.settings().ipaAccent;
-    const ipa = displayIpa(ipaFor(entry, accent));
+    const shown = ipaAccentOf(entry, accent);
+    const ipa = displayIpaByAccent(ipaFor(entry, accent), shown);
     if (ipa.length === 0) {
       return '';
     }
-    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
+    return `${ipa} ${accentTagOf(shown)}`;
   }
 
   // 查询词与筛选跨页面存活：点进单词信息会重建本视图，用 AppStorage 保住搜索上下文

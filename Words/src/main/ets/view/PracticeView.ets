@@ -1,8 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
-import { IpaSegment, canPlayPhoneme, displayIpa, displayPhoneme, ipaSegments, phonemeColorFor, phonemeFontSize,
-  phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
+import { IpaSegment, canPlayPhoneme, displayIpaByAccent, displayPhoneme, ipaSegments, phonemeColorFor,
+  phonemeFontSize, phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
@@ -282,10 +282,14 @@ export struct PracticeView {
     }
   }
 
-  // 弹窗里的音标：与学习卡同一口径（当前口音 + displayIpa）
+  // 弹窗里的音标：与学习卡同一口径（当前口音 + 该音标实际属于哪一套）
   private gradWordIpa(): string {
     const entry = findEntry(this.store.state, normWord(this.gradWord));
-    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
+    if (entry === undefined) {
+      return '';
+    }
+    const accent = this.store.settings().ipaAccent;
+    return displayIpaByAccent(ipaFor(entry, accent), ipaAccentOf(entry, accent));
   }
 
   aboutToDisappear(): void {
@@ -744,9 +748,11 @@ export struct PracticeView {
 
   // 回顾层的音标也跟当前口音走；音标题没有词典条目，回退当时的快照
   private reviewIpaText(): string {
+    const accent = this.store.settings().ipaAccent;
     const entry = findEntry(this.store.state, normWord(this.reviewKey));
-    const raw = entry !== undefined ? ipaFor(entry, this.store.settings().ipaAccent) : this.reviewIpa;
-    return displayIpa(raw);
+    const raw = entry !== undefined ? ipaFor(entry, accent) : this.reviewIpa;
+    const shown = entry !== undefined ? ipaAccentOf(entry, accent) : accent;
+    return displayIpaByAccent(raw, shown);
   }
 
   private hintReadings(): string[] {
@@ -762,11 +768,12 @@ export struct PracticeView {
     if (!this.qHint.startsWith('/')) {
       return this.qHint;
     }
+    const shown = this.accentShownFor(this.qKey);
     const list = this.hintReadings();
     if (list.length === 0) {
-      return displayIpa(this.qHint);
+      return displayIpaByAccent(this.qHint, shown);
     }
-    return displayIpa(list[Math.min(this.hintReading, list.length - 1)]);
+    return displayIpaByAccent(list[Math.min(this.hintReading, list.length - 1)], shown);
   }
 
   private cycleHintReading(): void {
@@ -800,6 +807,19 @@ export struct PracticeView {
       return '';
     }
     return accentTagOf(ipaAccentOf(entry, this.store.settings().ipaAccent));
+  }
+
+  // 该词条实际显示的是哪一套音标：与 accentLabelFor 同一来源，供音标块选字形
+  private accentShownFor(word: string): string {
+    const entry = findEntry(this.store.state, normWord(word));
+    if (entry === undefined) {
+      return this.store.settings().ipaAccent;
+    }
+    return ipaAccentOf(entry, this.store.settings().ipaAccent);
+  }
+
+  private accentUsFor(word: string): boolean {
+    return this.accentShownFor(word) !== 'uk';
   }
 
   private promptPhonemeText(): string {
@@ -1517,7 +1537,8 @@ export struct PracticeView {
     if (entry === undefined) {
       return '';
     }
-    const ipa = displayIpa(ipaFor(entry, this.store.settings().ipaAccent));
+    const accent = this.store.settings().ipaAccent;
+    const ipa = displayIpaByAccent(ipaFor(entry, accent), ipaAccentOf(entry, accent));
     if (ipa.length === 0) {
       return '';
     }
@@ -1872,9 +1893,9 @@ export struct PracticeView {
 
   // 弹层音标与学习卡一致：逐个音标按发音类型着色
   @Builder
-  ipaLine(ipa: string, size: number) {
+  ipaLine(ipa: string, size: number, usStyle: boolean) {
     Text() {
-      ForEach(ipaSegments(ipa), (segment: IpaSegment, index: number) => {
+      ForEach(ipaSegments(ipa, usStyle), (segment: IpaSegment, index: number) => {
         if (segment.symbol.length > 0) {
           Span(segment.text)
             .fontColor(phonemeColorFor(segment.symbol))
@@ -1952,7 +1973,7 @@ export struct PracticeView {
         }
         if (this.resultIpa().length > 0) {
           Row() {
-            this.ipaLine(this.resultIpa(), 15)
+            this.ipaLine(this.resultIpa(), 15, this.accentUsFor(this.resultInfo()))
             Text(this.accentLabelFor(this.resultInfo()))
               .fontSize(10)
               .fontColor(Palette.sub)
@@ -2005,7 +2026,7 @@ export struct PracticeView {
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.gradWordIpa().length > 0) {
-            this.ipaLine(this.gradWordIpa(), 15)
+            this.ipaLine(this.gradWordIpa(), 15, this.accentUsFor(this.gradWord))
           }
           Text(this.gradConsolidated
             ? this.t('Check done', '巩固完成')
@@ -2396,6 +2417,10 @@ export struct PracticeView {
       return '';
     }
     const entry = findEntry(this.store.state, normWord(word));
-    return entry ? displayIpa(ipaFor(entry, this.store.settings().ipaAccent)) : '';
+    if (entry === undefined) {
+      return '';
+    }
+    const accent = this.store.settings().ipaAccent;
+    return displayIpaByAccent(ipaFor(entry, accent), ipaAccentOf(entry, accent));
   }
 }

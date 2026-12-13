@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { CardTarget, DayState, DictEntry, ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
-import { displayIpa, displayPhoneme, canPlayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
+import { displayIpaByAccent, displayPhoneme, canPlayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
 import { canPin } from '../logic/Pins';
@@ -366,11 +366,12 @@ export struct RecordsView {
       return '';
     }
     const accent = this.accent();
-    const ipa = displayIpa(ipaFor(entry, accent));
+    const shown = ipaAccentOf(entry, accent);
+    const ipa = displayIpaByAccent(ipaFor(entry, accent), shown);
     if (ipa.length === 0) {
       return '';
     }
-    return `${ipa} ${accentTagOf(ipaAccentOf(entry, accent))}`;
+    return `${ipa} ${accentTagOf(shown)}`;
   }
 
   // 音标卡给两个例词，帮助区分相近音
