@@ -606,19 +606,12 @@ export struct TodayView {
             .padding({ bottom: 22 })
             .justifyContent(FlexAlign.Center)
 
-            // 左下角薄弱项入口与短时复习次数，右下角显示轮次
+            // 左下角短时复习次数，右下角显示轮次（薄弱项入口只保留上方三档那一处）
             Row() {
-              if (this.weakCount() > 0) {
-                Text(this.t(`Weak items · ${this.weakCount()}`, `薄弱项 · ${this.weakCount()}`))
-                  .fontSize(11)
-                  .fontColor(Palette.primary)
-                  .onClick(() => this.onStartWeakStudy())
-              }
               Text(this.t(`Quick review · ${this.consolidationsToday()}`,
                 `短时复习 · ${this.consolidationsToday()}`))
                 .fontSize(11)
                 .fontColor(this.consolidationsToday() > 0 ? Palette.success : Palette.sub)
-                .margin({ left: this.weakCount() > 0 ? 10 : 0 })
               Blank()
               Text(this.roundText())
                 .fontSize(13)

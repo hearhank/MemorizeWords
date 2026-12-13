@@ -30,6 +30,15 @@ function phonemePlayKey(symbol: string): string {
   return `p|${symbol}`;
 }
 
+// 单个英文字母（A–Z / a–z）：字母卡朗读的是字母名，不能用词典里的单词录音
+function isSingleLetter(text: string): boolean {
+  if (text.length !== 1) {
+    return false;
+  }
+  const code = text.charCodeAt(0);
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
 function markPlayed(key: string): void {
   if (key.length === 0) {
     return;
@@ -92,6 +101,18 @@ export class AudioFacade {
       return 'none';
     }
     const key = wordPlayKey(trimmed, accent);
+    // 单个字母一律走 TTS：词典里的「a」是冠词读音 /ə/，念字母名应为 /eɪ/，
+    // 已下载的同名录音同样不能用，所以这里直接跳过两种录音
+    if (isSingleLetter(trimmed)) {
+      if (force) {
+        TtsService.get().speak(trimmed, true);
+      } else {
+        TtsService.get().speak(trimmed);
+      }
+      playSources.set(key, 'tts');
+      markPlayed(key);
+      return 'tts';
+    }
     const local = existingAudioPath(context, trimmed, accent);
     let used: string = 'tts';
     if (local.length > 0) {

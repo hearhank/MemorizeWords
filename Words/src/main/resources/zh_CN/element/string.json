@@ -1,0 +1,8 @@
+{
+  "string": [
+    {
+      "name": "microphone_reason",
+      "value": "录制跟读语音，用于与标准发音对比"
+    }
+  ]
+}

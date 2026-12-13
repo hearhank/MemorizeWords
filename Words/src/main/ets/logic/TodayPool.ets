@@ -247,6 +247,22 @@ export function progressBucketIndex(progress: number): number {
   return 3;
 }
 
+// 按实际分数分档：0–25 / 25–50 / 50–75 / 75–100，左闭右开。
+// 用分数而不是「进度比例」分档，边界与界面上「0-25」等标签一一对应；
+// NaN 与负分归入第一档。
+export function scoreBucketIndex(score: number): number {
+  if (!(score >= 25)) {
+    return 0;
+  }
+  if (!(score >= 50)) {
+    return 1;
+  }
+  if (!(score >= 75)) {
+    return 2;
+  }
+  return 3;
+}
+
 // 首页状态框的「真实进度」。
 // 分母 = 当天固定学习池的大小（`DayState.poolWords` + `poolPhonemes`，由 ensureDailyPool 生成）。
 // 分子 = 池子里今天「练过」的项：词看今天有没有作答，毕业词看当天是否完成抽查，音标看当天作答。
@@ -343,35 +359,41 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
 }
 
 // 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致
-// 待毕业进度分布：与首页三档同一口径，按当天池子算。
-// 池内还没引入的词进度就是 0%，必须落在 0–25 档，否则「大半没学」在图上完全看不出来。
-// 池内的毕业词（抽查）不算待毕业，不参与分布。
+// 待掌握进度分布：范围是当天池子（词 + 池内音标），按各项的「当前分数」分档，
+// 满 100 分的项（已掌握）不进分布，所以分母就是「分数低于 100 的池内项」。
+// 注意：已毕业词在抽查循环里同样有 0–100 的分数（可能 80 分），不能整类排除，
+// 只有分数满 100 才算已掌握。
 export function pendingProgressSpread(state: AppState, userId: string, disabled: string[],
   day: string = ''): ProgressSpread {
   const spread = emptyProgressSpread();
   const targetDay = day.length > 0 ? day : dayKeyOf(Date.now());
   const dayState = getDayState(state, userId, targetDay);
   const pool = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
-  // 池子还没建时退回「已引入词」口径，避免整张图空白
+  // 池子还没建时退回「已引入词」口径，避免整张图空白（这里不排除满分项，只把分数夹到 100 便于分档）
   if (pool.length === 0) {
     for (const item of state.itemStates) {
       if (item.userId !== userId) {
         continue;
       }
-      const progress = wordProgressOf(item);
-      spread.buckets[progressBucketIndex(progress)] += 1;
+      const score = graduationScoreOf(item);
+      spread.buckets[scoreBucketIndex(score > SCORE_MAX ? SCORE_MAX : score)] += 1;
       spread.total += 1;
     }
     return spread;
   }
   for (const key of pool) {
     const graduated = graduatedOf(state, userId, key);
+    let score = 0;
     if (graduated !== undefined && graduated.graduated === 1) {
+      score = graduationScoreOf(graduated);
+    } else {
+      const item = itemStateOf(state, userId, key);
+      score = item === undefined ? 0 : graduationScoreOf(item);
+    }
+    if (score >= SCORE_MAX) {
       continue;
     }
-    const item = itemStateOf(state, userId, key);
-    const progress = item === undefined ? 0 : wordProgressOf(item);
-    spread.buckets[progressBucketIndex(progress)] += 1;
+    spread.buckets[scoreBucketIndex(score)] += 1;
     spread.total += 1;
   }
   // 音标同样是池子容量的一部分，不进分布的话四档之和会对不上首页三档
@@ -385,7 +407,7 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
     if (score >= PHONEME_MAX_SCORE) {
       continue;
     }
-    spread.buckets[progressBucketIndex(clamp01(score / PHONEME_MAX_SCORE))] += 1;
+    spread.buckets[scoreBucketIndex(score)] += 1;
     spread.total += 1;
   }
   return spread;
@@ -422,22 +444,26 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
     return counts;
   }
-  // 三档是对「当日学习池」的过滤，池内每个词都要落到一档：
-  //   待学习 = 当日练次为 0（含已毕业的抽查词、池内未引入的新词）
-  //   待复习 = 当日练过但没掌握（未毕业词 / 未满分音标）
-  //   薄弱项 = 学习分数为负（词看毕业分、音标看掌握分），无论今天练没练过
+  // 三档是对「当日学习池」的划分，池内每个没满 100 分的项都要落到一档，三段之和 = 池内未毕业项数：
+  //   薄弱项 = 分数为负（不论今天练没练过）
+  //   待复习 = 今天练过、且不是薄弱项
+  //   待学习 = 今天没练、且不是薄弱项
+  // 满分 100 的词 / 满分音标视为已掌握，不落任何一档。
   for (const key of pool) {
     const graduated = graduatedOf(state, userId, key);
     if (graduated !== undefined && graduated.graduated === 1) {
-      if (graduationScoreOf(graduated) < 0) {
+      // 抽查中的已毕业词：分数没满 100，仍在池子里练，按同一套规则落档
+      const score = graduationScoreOf(graduated);
+      if (score >= SCORE_MAX) {
+        continue;
+      }
+      if (score < 0) {
         counts.weak += 1;
-        continue;
+      } else if (graduatedPracticeCountToday(graduated, day) > 0) {
+        counts.review += 1;
+      } else {
+        counts.todo += 1;
       }
-      // 已毕业词已经掌握：今天抽过的不再算待复习，没抽到的算今天还没练
-      if (graduatedPracticeCountToday(graduated, day) > 0) {
-        continue;
-      }
-      counts.todo += 1;
       continue;
     }
     const item = itemStateOf(state, userId, key);
@@ -543,7 +569,9 @@ interface WeakPick {
   fail: number;
 }
 
-// 弱项练习的取词：分数最低（负得最多）的优先，其次按词形稳定排序
+// 弱项练习的取词：分数最低（负得最多）的优先，其次按词形稳定排序。
+// 已毕业但抽查分为负的词也算薄弱项（首页三档把它们计入薄弱），这里必须一起取，
+// 否则会出现「显示有薄弱项、点进去却没有」的口径不一致。
 export function weakWordKeys(state: AppState, userId: string, disabled: string[], limit: number,
   day: string = ''): string[] {
   const picked: WeakPick[] = [];
@@ -555,6 +583,16 @@ export function weakWordKeys(state: AppState, userId: string, disabled: string[]
       continue;
     }
     picked.push({ key: item.wordKey, fail: graduationScoreOf(item) });
+  }
+  for (const word of state.graduatedWords) {
+    if (word.userId !== userId || word.graduated !== 1) {
+      continue;
+    }
+    const score = graduationScoreOf(word);
+    if (!(score < 0)) {
+      continue;
+    }
+    picked.push({ key: word.wordKey, fail: score });
   }
   picked.sort((a: WeakPick, b: WeakPick) => {
     if (a.fail !== b.fail) {

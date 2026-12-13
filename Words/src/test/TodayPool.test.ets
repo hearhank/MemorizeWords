@@ -24,6 +24,7 @@ import {
   sortByScoreDesc,
   sortEntries,
   statusCountsOf,
+  weakWordKeys,
   wordCoveredToday
 } from '../main/ets/logic/TodayPool';
 
@@ -775,31 +776,74 @@ export default function todayPoolTest() {
       expect(spread.buckets[3]).assertEqual(1);
     });
 
-    // 池里的已毕业词：今天没抽到的算待学习，抽到的与负分的各归各档
-    it('status_counts_include_graduated_pool_words', 0, () => {
+    // 已毕业词在抽查循环里仍有 0–100 的分数，必须按分数落到对应区间：
+    // 只有满 100 分才算已掌握、不进分母；25/50/75 是左闭右开的边界。
+    it('spread_buckets_pool_words_by_score', 0, () => {
       const state = createEmptyState();
       const day = dayKeyOf(DAY_START);
       const dayState = getDayState(state, USER, day);
-      dayState.poolWords = ['a', 'done', 'weak', 'checked'];
+      dayState.poolWords = ['s24', 's25', 's50', 's75', 's100'];
+      dayState.poolReady = 1;
+      const scores: number[] = [24, 25, 50, 75, 100];
+      for (let i = 0; i < scores.length; i++) {
+        const row = graduated(`s${scores[i]}`, DAY_START - 5000, DAY_START + 10, 0, 0);
+        row.graduationScore = scores[i];
+        state.graduatedWords.push(row);
+      }
+      const spread = pendingProgressSpread(state, USER, [], day);
+      // 100 分不占分母：24→0-25，25→25-50，50→50-75，75→75-100
+      expect(spread.total).assertEqual(4);
+      expect(spread.buckets[0]).assertEqual(1);
+      expect(spread.buckets[1]).assertEqual(1);
+      expect(spread.buckets[2]).assertEqual(1);
+      expect(spread.buckets[3]).assertEqual(1);
+    });
+
+    // 池里的已毕业词（抽查中）只要没满 100 分就和未毕业词一起落档；
+    // 薄弱项与待复习互斥，三段之和 = 池内未毕业项数
+    it('status_counts_split_graduated_pool_words_by_score', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolWords = ['a', 'done', 'weak', 'checked', 'mastered'];
       dayState.poolReady = 1;
       const answered = item('a', DAY_START + 10, 0);
       countDailyPractice(answered, day, 1);
       state.itemStates.push(answered);
-      // 已毕业但今天还没抽到：算今天还没练
+      // 已毕业但今天还没抽到：分数没满 100，仍算待学习
       state.graduatedWords.push(graduated('done', DAY_START, 0, 0, 0));
-      // 已毕业且分数为负：算薄弱
+      // 已毕业且抽查分为负：算薄弱项（弱项练习也取得到它）
       const weak = graduated('weak', DAY_START, 0, 0, 0);
       weak.graduationScore = -40;
       state.graduatedWords.push(weak);
-      // 已毕业且今天抽过：已掌握，不再进待复习
+      // 已毕业且今天抽过：算待复习
       const checked = graduated('checked', DAY_START, 0, 0, 0);
       checked.dayPracticeDay = day;
       checked.dayPracticeCount = 1;
       state.graduatedWords.push(checked);
+      // 满 100 分：已掌握，不落任何一档
+      const mastered = graduated('mastered', DAY_START, 0, 0, 0);
+      mastered.graduationScore = 100;
+      state.graduatedWords.push(mastered);
       const counts = statusCountsOf(state, USER, day);
-      expect(counts.review).assertEqual(1);
       expect(counts.todo).assertEqual(1);
+      expect(counts.review).assertEqual(2);
       expect(counts.weak).assertEqual(1);
+    });
+
+    // 薄弱项计数与弱项练习取词必须同源：已毕业的负分词两边都要有
+    it('weak_word_keys_include_graduated_negative_words', 0, () => {
+      const state = createEmptyState();
+      state.itemStates.push(item('weak', DAY_START, 0, 0, -40));
+      const spot = graduated('spot', DAY_START, 0, 0, 0);
+      spot.graduationScore = -10;
+      state.graduatedWords.push(spot);
+      state.graduatedWords.push(graduated('fine', DAY_START, 0, 0, 0));
+      const keys = weakWordKeys(state, USER, [], 10, dayKeyOf(DAY_START));
+      expect(keys.length).assertEqual(2);
+      // 负得最多的排前面
+      expect(keys[0]).assertEqual('weak');
+      expect(keys[1]).assertEqual('spot');
     });
   });
 }
