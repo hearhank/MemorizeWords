@@ -6,10 +6,13 @@ import { findEntry, masteredCount } from '../logic/Scheduler';
 import { AudioFacade } from '../service/AudioFacade';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
+import { OnlineLookup } from '../service/OnlineLookup';
 
 @Component
 export struct UnitDetailView {
   store: AppStore = AppStore.get();
+  // 在线查词是否可用：关闭时不提供「添加词条」入口
+  private readonly online: boolean = OnlineLookup.available();
   @StorageProp('stateRev') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   libraryId: string = '';
@@ -144,7 +147,12 @@ export struct UnitDetailView {
                     Text(spelling)
                       .fontSize(17)
                       .fontColor(Palette.warning)
-                      .onClick(() => this.onAddWord(spelling))
+                      .onClick(() => {
+                        // 在线查词/编辑关闭时不提供“添加词条”入口
+                        if (this.online) {
+                          this.onAddWord(spelling);
+                        }
+                      })
                   }
                   if (this.entry(spelling)) {
                     Text(this.entryIpa(spelling))
@@ -175,10 +183,12 @@ export struct UnitDetailView {
                       spelling, this.store.settings().ipaAccent)
                   })
                 } else {
-                  Text(this.t('Add entry', '添加词条'))
-                    .fontSize(12)
-                    .fontColor(Palette.warning)
-                    .onClick(() => this.onAddWord(spelling))
+                  if (this.online) {
+                    Text(this.t('Add entry', '添加词条'))
+                      .fontSize(12)
+                      .fontColor(Palette.warning)
+                      .onClick(() => this.onAddWord(spelling))
+                  }
                 }
               }
               .width('100%')

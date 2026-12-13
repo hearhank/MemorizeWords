@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
 import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
-import { LookupService } from '../service/LookupService';
+import { OnlineLookup } from '../service/OnlineLookup';
 import { AudioFacade } from '../service/AudioFacade';
 import { IpaEditorDialog } from './IpaEditorDialog';
 import { findEntry } from '../logic/Scheduler';
@@ -65,30 +65,33 @@ export struct WordLookupDialog {
   @State remoteExample: string = '';
   // 字段选择：键是 fieldKey()，值 'local' | 'remote'
   @State fieldChoice: Record<string, string> = {};
-  private ipaUkDialog: CustomDialogController = new CustomDialogController({
-    builder: IpaEditorDialog({
-      readValue: () => this.formIpa,
-      accentLabel: 'IPA (UK)',
-      tr: (en: string, zh: string) => this.t(en, zh),
-      onConfirm: (value: string) => {
-        this.formIpa = value;
-      }
-    }),
-    customStyle: true,
-    autoCancel: true
-  });
-  private ipaUsDialog: CustomDialogController = new CustomDialogController({
-    builder: IpaEditorDialog({
-      readValue: () => this.formIpaUs,
-      accentLabel: 'IPA (US)',
-      tr: (en: string, zh: string) => this.t(en, zh),
-      onConfirm: (value: string) => {
-        this.formIpaUs = value;
-      }
-    }),
-    customStyle: true,
-    autoCancel: true
-  });
+  // 英式/美式共用一个音标编辑弹窗：点哪个输入框就先用哪个口音，弹窗内可切换
+  private ipaDialog: CustomDialogController | null = null;
+
+  private openIpaEditor(accent: string): void {
+    const dialog = new CustomDialogController({
+      builder: IpaEditorDialog({
+        initialAccent: accent,
+        readValue: (which: string) => which === 'us' ? this.formIpaUs : this.formIpa,
+        tr: (en: string, zh: string) => this.t(en, zh),
+        onConfirm: (value: string, which: string) => {
+          if (which === 'us') {
+            this.formIpaUs = value;
+          } else {
+            this.formIpa = value;
+          }
+        },
+        onClosed: () => {
+          this.ipaDialog?.close();
+          this.ipaDialog = null;
+        }
+      }),
+      customStyle: true,
+      autoCancel: true
+    });
+    this.ipaDialog = dialog;
+    dialog.open();
+  }
 
   aboutToAppear(): void {
     if (this.initialWord.length > 0) {
@@ -222,7 +225,7 @@ export struct WordLookupDialog {
     this.found = false;
     this.status = '';
     const settings = this.store.settings();
-    const result = await LookupService.fetchWord(word, settings.lookupUrl, settings.lookupHosts);
+    const result = await OnlineLookup.fetch(word, settings.lookupUrl, settings.lookupHosts);
     this.busy = false;
     if (result === null) {
       this.status = this.t('No result. Check the lookup URL in Settings.',
@@ -694,7 +697,7 @@ export struct WordLookupDialog {
               .backgroundColor(Palette.surface)
               .padding({ left: 12, right: 12, top: 4, bottom: 4 })
               .justifyContent(FlexAlign.Center)
-              .onClick(() => this.ipaUkDialog.open())
+              .onClick(() => this.openIpaEditor('uk'))
               Column({ space: 2 }) {
                 Text(this.t('IPA (US)', '美式音标'))
                   .fontSize(9)
@@ -713,7 +716,7 @@ export struct WordLookupDialog {
               .backgroundColor(Palette.surface)
               .padding({ left: 12, right: 12, top: 4, bottom: 4 })
               .justifyContent(FlexAlign.Center)
-              .onClick(() => this.ipaUsDialog.open())
+              .onClick(() => this.openIpaEditor('us'))
             }
             .width('100%')
             TextInput({ placeholder: this.t('Part of speech', '词性'), text: this.formPos })

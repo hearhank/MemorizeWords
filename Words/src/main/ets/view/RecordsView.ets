@@ -536,9 +536,18 @@ export struct RecordsView {
   }
 
   // 先关弹层再开卡片：打开卡片会切 route，本页当场销毁
+  // 命中的词若在当前列表里，就用整份列表当卡组，上下滑可直接翻；否则退化为单卡
   private openPickedWord(word: string): void {
     this.closeSearch();
-    this.onOpenCards([{ kind: ItemKind.WORD, key: normWord(word) }], 0);
+    const key = normWord(word);
+    for (let i = 0; i < this.poolTargetList.length; i++) {
+      const target = this.poolTargetList[i];
+      if (target.kind === ItemKind.WORD && target.key === key) {
+        this.onOpenCards(this.poolTargetList, i);
+        return;
+      }
+    }
+    this.onOpenCards([{ kind: ItemKind.WORD, key: key }], 0);
   }
 
   private openManualAdd(word: string): void {

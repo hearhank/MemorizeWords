@@ -1,9 +1,21 @@
 import { http } from '@kit.NetworkKit';
 import { LOOKUP_MAX_BYTES, LookupResult, lookupUrlError, lookupUrlFor, parseYoudaoJson } from '../logic/DictionaryLookup';
+import { ONLINE_LOOKUP_ENABLED } from '../common/FeatureFlags';
 
-export class LookupService {
-  // 在线查词：仅允许 https + 白名单域名，响应体限制 512 KB
-  static async fetchWord(word: string, template: string, extraHosts: string = ''): Promise<LookupResult | null> {
+// 在线查词总门面：能力判断与网络请求都只在这里做。
+// 约束：其它模块一律通过本类访问在线查词，不要直接引用 FeatureFlags。
+export class OnlineLookup {
+  // 是否支持在线查词：UI 的入口显隐、逻辑层的联网与否都问这里
+  static available(): boolean {
+    return ONLINE_LOOKUP_ENABLED;
+  }
+
+  // 查一个词：开关关闭、参数不合法或请求失败时返回 null（调用方只做展示分支）
+  // 仅允许 https + 白名单域名，响应体限制 512 KB
+  static async fetch(word: string, template: string, extraHosts: string = ''): Promise<LookupResult | null> {
+    if (!ONLINE_LOOKUP_ENABLED) {
+      return null;
+    }
     if (word.trim().length === 0) {
       return null;
     }

@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { AppStore } from '../data/AppStore';
 import { findEntry } from '../logic/Scheduler';
 import { displayIpa } from '../data/PhonemeData';
-import { LookupService } from '../service/LookupService';
+import { OnlineLookup } from '../service/OnlineLookup';
 import { AudioFacade } from '../service/AudioFacade';
 import {
   SEARCH_ONLINE,
@@ -14,7 +14,7 @@ import {
   localSearch,
   needsLookup
 } from '../logic/WordSearch';
-import { accentOf, accentTagOf } from '../model/Models';
+import { accentOf, accentTagOf, normWord } from '../model/Models';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { tr } from '../common/I18n';
 
@@ -54,6 +54,8 @@ export struct WordSearchDialog {
   private timer: number = -1;
   // 每次查询与每次关闭都自增，回包不匹配就丢弃
   private token: number = 0;
+  // 在线查词是否可用：关闭时只查本机词库，结果行也不显示「补全 / 编辑」
+  private readonly online: boolean = OnlineLookup.available();
 
   aboutToAppear(): void {
     this.reset();
@@ -154,39 +156,66 @@ export struct WordSearchDialog {
     }
     this.token += 1;
     const mine = this.token;
-    // 本地命中即停，不联网
+    // 先查本机词库（我的词条 + 系统词典），有完全一致的词条就不再联网
     const local = localSearch(this.store.state.dictionary, text, LOCAL_LIMIT);
-    if (local.length > 0) {
-      this.hits = local;
+    this.hits = local;
+    if (this.hasExact(local, text) || !this.online) {
       this.searching = false;
-      this.asked = false;
+      this.asked = local.length === 0;
       return;
     }
-    this.hits = [];
+    // 没有完全一致的词条且在线查词开着：本地结果先显示，再补一次在线查询
     this.searching = true;
     const settings = this.store.settings();
-    const result = await LookupService.fetchWord(text, settings.lookupUrl, settings.lookupHosts);
+    const result = await OnlineLookup.fetch(text, settings.lookupUrl, settings.lookupHosts);
     if (mine !== this.token) {
       return;
     }
     this.searching = false;
-    this.asked = true;
-    if (result !== null) {
-      this.hits = [hitFromOnline(result)];
+    this.asked = this.hits.length === 0;
+    if (result === null) {
+      return;
     }
+    const online = hitFromOnline(result);
+    const next: SearchHit[] = [];
+    let replaced = false;
+    for (const item of this.hits) {
+      if (normWord(item.word) === normWord(online.word)) {
+        next.push(online);
+        replaced = true;
+      } else {
+        next.push(item);
+      }
+    }
+    if (!replaced) {
+      next.push(online);
+    }
+    this.hits = next;
     // 无结果不弹 toast：列表位置的提示已经说明一切，两者同时出现只是噪声
+  }
+
+  // 本地结果里是否有与输入完全一致的词条（不只是前缀或包含匹配）
+  private hasExact(hits: SearchHit[], text: string): boolean {
+    const q = normWord(text);
+    for (const hit of hits) {
+      if (normWord(hit.word) === q) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // 本地命中但缺音标或缺释义：补问一次在线并就地替换
   private async complete(hit: SearchHit): Promise<void> {
-    if (this.searching) {
+    // 在线查词关闭时没有补全来源
+    if (!this.online || this.searching) {
       return;
     }
     this.token += 1;
     const mine = this.token;
     this.searching = true;
     const settings = this.store.settings();
-    const result = await LookupService.fetchWord(hit.word, settings.lookupUrl, settings.lookupHosts);
+    const result = await OnlineLookup.fetch(hit.word, settings.lookupUrl, settings.lookupHosts);
     if (mine !== this.token) {
       return;
     }
@@ -299,8 +328,11 @@ export struct WordSearchDialog {
           }, 100);
         })
 
-      Text(this.t('Your words first, then the system dictionary, then online.',
-        '先查我的词条，再查系统词典，最后查在线。'))
+      Text(this.online
+        ? this.t('Your words first, then the system dictionary, then online.',
+          '先查我的词条，再查系统词典，最后查在线。')
+        : this.t('Your words first, then the system dictionary.',
+          '先查我的词条，再查系统词典。'))
         .fontSize(11)
         .fontColor(Palette.sub)
         .width('100%')
@@ -322,8 +354,11 @@ export struct WordSearchDialog {
           .width('100%')
           .padding({ top: 20, bottom: 20 })
       } else if (this.asked) {
-        Text(this.t('Nothing found in your words, the dictionary, or online. If it should exist, check the lookup URL in Settings.',
-          '你的词条、系统词典与在线都没有找到；如果应该能查到，请检查设置里的查词地址。'))
+        Text(this.online
+          ? this.t('Nothing found in your words, the dictionary, or online. If it should exist, check the lookup URL in Settings.',
+            '你的词条、系统词典与在线都没有找到；如果应该能查到，请检查设置里的查词地址。')
+          : this.t('Nothing found in your words or the built-in dictionary.',
+            '你的词条与系统词典里都没有找到。'))
           .fontSize(13)
           .fontColor(Palette.sub)
           .lineHeight(19)
@@ -439,7 +474,7 @@ export struct WordSearchDialog {
       .layoutWeight(1)
       .onClick(() => this.onPick(hit.word))
 
-      if (needsLookup(hit) && hit.source !== SEARCH_ONLINE) {
+      if (this.online && needsLookup(hit) && hit.source !== SEARCH_ONLINE) {
         Text(this.t('Fill', '补全'))
           .fontSize(11)
           .fontColor(Palette.primary)
@@ -459,7 +494,7 @@ export struct WordSearchDialog {
         onTap: () => this.speak(hit.word)
       })
       // 只有已在词库里的词才能编辑；在线未入库的结果走右侧的「+」
-      if (this.alreadyLocal(hit.word)) {
+      if (this.online && this.alreadyLocal(hit.word)) {
         Text(this.t('Edit', '编辑'))
           .fontSize(11)
           .fontColor(Palette.primary)

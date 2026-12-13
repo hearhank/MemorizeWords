@@ -68,8 +68,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     aliasZh: '音义',
     labelEn: 'Listen and choose the meaning',
     labelZh: '听音选义',
-    noteEn: 'Hear the word, choose the English meaning',
-    noteZh: '听单词，选出对应的英文释义'
+    noteEn: 'Hear the word, choose its meaning',
+    noteZh: '听单词，选出对应的释义'
   },
   {
     id: DEMO_QUIZ_FORM,
@@ -77,8 +77,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     aliasZh: '形义',
     labelEn: 'See the form and choose the meaning',
     labelZh: '看形选义',
-    noteEn: 'Read the word and its IPA, choose the English meaning',
-    noteZh: '看单词拼写与音标，选出对应的英文释义'
+    noteEn: 'Read the word, choose its meaning',
+    noteZh: '看单词，选出对应的释义'
   },
   {
     id: DEMO_QUIZ_MEANING,
@@ -95,8 +95,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     aliasZh: '义形',
     labelEn: 'Spell from the meaning',
     labelZh: '看义拼词',
-    noteEn: 'Fill in the missing letters',
-    noteZh: '看释义补全缺失的字母'
+    noteEn: 'Read the meaning, spell the word',
+    noteZh: '看释义，拼写对应的单词'
   },
   {
     id: DEMO_QUIZ_SOUND,
@@ -113,8 +113,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     aliasZh: '音形',
     labelEn: 'Listen and choose the word',
     labelZh: '听音选词',
-    noteEn: 'Hear the word, choose the spelling',
-    noteZh: '听单词，选出对应的拼写'
+    noteEn: 'Hear the sound, choose the matching word',
+    noteZh: '听声音，选择对应的单词'
   },
   {
     id: DEMO_QUIZ_LISTEN_SPELL,
@@ -122,8 +122,8 @@ export const DEMO_CARDS: DemoCardInfo[] = [
     aliasZh: '音形',
     labelEn: 'Spell from the sound',
     labelZh: '听音拼词',
-    noteEn: 'One block per phoneme, no keyboard needed',
-    noteZh: '一个音标一个字母块，无需键盘'
+    noteEn: 'Hear the sound, spell the word',
+    noteZh: '听声音，拼写对应的单词'
   },
   {
     id: DEMO_QUIZ_SHADOW,

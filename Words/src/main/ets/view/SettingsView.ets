@@ -10,7 +10,6 @@ import {
   DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS
 } from '../logic/BackupBundle';
 
-import { DEFAULT_LOOKUP_URL, lookupUrlError } from '../logic/DictionaryLookup';
 import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
@@ -28,8 +27,9 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { BackupDialog, BACKUP_MODE_EXPORT, BACKUP_MODE_IMPORT } from './BackupDialog';
 import { CleanupDialog } from './CleanupDialog';
 import { PasteImportDialog } from './PasteImportDialog';
-import { WordLookupDialog } from './WordLookupDialog';
 import { SettingsAboutSection } from './SettingsAboutSection';
+import { LookupSettingsSection } from './LookupSettingsSection';
+import { OnlineLookup } from '../service/OnlineLookup';
 
 @Component
 export struct SettingsView {
@@ -112,13 +112,10 @@ export struct SettingsView {
   @State pinReset: boolean = true;
   // 总开关：打开后所有 PIN 门禁一律放行
   @State pinDisabled: boolean = false;
-  @State lookupUrl: string = '';
-  @State lookupHosts: string = '';
-  // '' / 'scheme' / 'chars' / 'host'，用于设置页即时校验
-  @State lookupError: string = '';
-  @State lookupSaved: boolean = false;
   // 空串显示分类列表，其余值进入对应二级设置页
   @State section: string = '';
+  // 在线查词是否可用：菜单入口与相关分区都由它决定
+  private readonly online: boolean = OnlineLookup.available();
   // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
   private gateDialog: CustomDialogController | null = null;
   private pasteDialog: CustomDialogController = new CustomDialogController({
@@ -128,22 +125,6 @@ export struct SettingsView {
       },
       onClosed: (): void => {
         this.pasteDialog.close();
-      },
-      onToast: (message: string) => this.onToast(message)
-    }),
-    autoCancel: true,
-    alignment: DialogAlignment.Center,
-    customStyle: true
-  });
-
-  private lookupDialog: CustomDialogController = new CustomDialogController({
-    builder: WordLookupDialog({
-      onSaved: () => {
-        this.onToast(this.t('Entry saved', '词条已保存'));
-        this.onChange();
-      },
-      onClosed: (): void => {
-        this.lookupDialog.close();
       },
       onToast: (message: string) => this.onToast(message)
     }),
@@ -167,9 +148,6 @@ export struct SettingsView {
     this.pinDelete = settings.pinDelete;
     this.pinReset = settings.pinReset;
     this.pinDisabled = settings.pinDisabled;
-    this.lookupUrl = settings.lookupUrl;
-    this.lookupHosts = settings.lookupHosts;
-    this.lookupError = lookupUrlError(settings.lookupUrl, settings.lookupHosts);
     this.studyIpaExpanded = settings.studyIpaExpanded === true;
     this.ipaAccent = accentOf(settings.ipaAccent);
     this.refreshLists();
@@ -426,22 +404,6 @@ export struct SettingsView {
   private async saveSettings(next: Settings): Promise<void> {
     await this.store.updateSettings(next);
     this.onChange();
-  }
-
-  private saveLookupUrl(): void {
-    const next = this.store.settings();
-    const trimmed = this.lookupUrl.trim();
-    const extra = this.lookupHosts.trim();
-    const error = lookupUrlError(trimmed.length > 0 ? trimmed : DEFAULT_LOOKUP_URL, extra);
-    this.lookupError = error;
-    if (error.length > 0) {
-      return;
-    }
-    next.lookupUrl = trimmed.length > 0 ? trimmed : DEFAULT_LOOKUP_URL;
-    next.lookupHosts = extra;
-    this.lookupUrl = next.lookupUrl;
-    this.lookupSaved = true;
-    this.saveSettings(next);
   }
 
   private reminderTimeText(): string {
@@ -1001,19 +963,6 @@ export struct SettingsView {
     return this.libraryList.filter((l: Library) => l.id !== sourceId);
   }
 
-  // 消息测试：用户主动点击，所以每次都重新请求一次通知权限。
-  // 失败时直接把诊断信息展示出来（错误码 + 当前有效提醒数），否则没法定位
-  private sendTestNotification(): void {
-    this.store.scheduleTestNotification().then((detail: string) => {
-      this.onToast(detail.length === 0
-        ? this.t('Test notification scheduled. It should arrive in about 5 seconds.',
-          '测试通知已排入，约 5 秒后到达。')
-        : this.t(`Not sent: ${detail}`, `没有发出：${detail}`));
-    }).catch((error: Error) => {
-      this.onToast(this.t(`Not sent: ${error.message}`, `没有发出：${error.message}`));
-    });
-  }
-
   build() {
     Column() {
       Row() {
@@ -1055,9 +1004,11 @@ export struct SettingsView {
               this.menuRow(this.t('Display & voice', '显示与发音'),
                 this.t('US IPA · Card display', '美式音标 · 卡片显示'),
                 'general')
-              this.menuRow(this.t('Online lookup', '在线查词'),
-                this.t('Lookup URL and allowed domains', '查词地址与允许的域名'),
-                'lookup')
+              if (this.online) {
+                this.menuRow(this.t('Online lookup', '在线查词'),
+                  this.t('Lookup URL and allowed domains', '查词地址与允许的域名'),
+                  'lookup')
+              }
               this.menuRow(this.t('Data & tools', '数据与工具'),
                 this.t('Backup, reset and entries', '备份、重置与词条管理'),
                 'data')
@@ -1068,7 +1019,7 @@ export struct SettingsView {
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
               this.menuRow(this.t('About', '关于'),
-                this.t('What this app does and a notification test', '功能简介与消息测试'),
+                this.t('What this app does', '功能简介'),
                 'about')
             }
             .width('100%')
@@ -1818,71 +1769,13 @@ export struct SettingsView {
             .width('100%')
           }
           .width('100%')
-          .visibility(this.shown('general'))
+          .visibility(this.online ? this.shown('general') : Visibility.None)
 
-          Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Online word lookup', '在线查词') })
-            Text(this.t('Use {word} as the placeholder in the lookup URL. JSON dictionaries such as Youdao work best.',
-              '查词地址用 {word} 作为占位符，推荐使用有道等 JSON 词典接口。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
-            TextInput({ placeholder: DEFAULT_LOOKUP_URL, text: this.lookupUrl })
-              .constraintSize({ minHeight: 44 })
-              .borderRadius(12)
-              .backgroundColor(Palette.surface)
-              .padding({ left: 14, right: 14 })
-              .onChange((value: string) => {
-                this.lookupUrl = value;
-                this.lookupSaved = false;
-                this.lookupError = lookupUrlError(value, this.lookupHosts);
-              })
-            TextInput({ placeholder: this.t('Own domains, comma separated', '自建域名，逗号分隔'),
-              text: this.lookupHosts })
-              .constraintSize({ minHeight: 44 })
-              .borderRadius(12)
-              .backgroundColor(Palette.surface)
-              .padding({ left: 14, right: 14 })
-              .onChange((value: string) => {
-                this.lookupHosts = value;
-                this.lookupSaved = false;
-                this.lookupError = lookupUrlError(this.lookupUrl, value);
-              })
-            if (this.lookupError.length > 0) {
-              Text(this.lookupError === 'chars'
-                ? this.t('The address contains unsupported characters (backslash or spaces).',
-                  '地址包含不支持的字符（反斜杠或空格）。')
-                : (this.lookupError === 'scheme'
-                  ? this.t('Only https URLs are allowed.', '只允许 https 地址。')
-                  : this.t('Only https URLs on the allowlist are allowed. Register your own domain in the field above first.',
-                    '只允许白名单内的 https 地址，自建域名请先在上方的输入框登记。')))
-                .fontSize(11)
-                .fontColor(Palette.danger)
-                .width('100%')
-            }
-            if (this.lookupSaved) {
-              Text(this.t('Lookup URL saved', '查词地址已保存'))
-                .fontSize(11)
-                .fontColor(Palette.primary)
-                .width('100%')
-            }
-            AppButton({
-              label: this.t('Save lookup URL', '保存查词地址'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => this.saveLookupUrl()
-            })
-            AppButton({
-              label: this.t('Add a word online', '在线添加词条'),
-              bg: Palette.primarySoft,
-              fg: Palette.primary,
-              onTap: () => {
-                this.lookupDialog.open();
-              }
-            })
-          }
-          .width('100%')
-          .visibility(this.shown('lookup'))
+          LookupSettingsSection({
+            section: this.section,
+            onToast: (message: string) => this.onToast(message),
+            onChange: () => this.onChange()
+          })
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Data', '数据') })
@@ -2050,7 +1943,6 @@ export struct SettingsView {
           SettingsAboutSection({
             section: this.section,
             onToast: (message: string) => this.onToast(message),
-            onSendTestNotification: () => this.sendTestNotification(),
             t: (en: string, zhText: string) => this.t(en, zhText)
           })
         }

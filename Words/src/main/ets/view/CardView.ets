@@ -4,14 +4,14 @@ import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phon
   phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { PhonemeNote } from './PhonemeNote';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, accentOf, accentTagOf,
-  cardShowsChinese, ipaReadings, ipaAccentOf, meaningFor, normWord } from '../model/Models';
+  cardShowsChinese, hasIpaFor, ipaReadings, ipaAccentOf, meaningFor, normWord, todayKey } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { phonemesForWord } from '../logic/PhonemeSplit';
-import { graduatedOf, itemStateOf } from '../logic/Score';
+import { graduatedOf, itemStateOf, studyWordKindOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
-import { LookupService } from '../service/LookupService';
+import { OnlineLookup } from '../service/OnlineLookup';
 import { AppButton, Palette, SpeakerButton, Tag } from '../common/Ui';
 import { TappableText } from '../common/TappableText';
 import { cardTr, isChinese } from '../common/I18n';
@@ -24,6 +24,7 @@ import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { isQueued } from '../logic/SpecQueue';
 import { firstMeaning, splitMeanings } from '../logic/MeaningList';
 import { MeaningDialog } from './MeaningDialog';
+import { WordKindTag } from './WordKindTag';
 import { display } from '@kit.ArkUI';
 
 // 音标卡的示例单词最多展示几个
@@ -44,6 +45,13 @@ export struct CardView {
   @State ipaExpanded: boolean = false;
   // 同一口音有多个读音时的展示序号，点注脚切换
   @State ipaReading: number = 0;
+  // 英式、美式各自的读音序号：卡片同时显示两行音标，各自独立切换
+  @State ukReading: number = 0;
+  @State usReading: number = 0;
+  // 卡片内容是否已滑到顶/底：上下滑翻卡只在边缘生效，避免和内容滚动打架
+  @State atTop: boolean = true;
+  @State atBottom: boolean = false;
+  private scroller: Scroller = new Scroller();
   // 词库未收录时自动在线查询，查到完整结果再提示添加到词典
   @State lookupBusy: boolean = false;
   @State lookupDone: boolean = false;
@@ -64,6 +72,8 @@ export struct CardView {
   @State onlineMeaningCn: string = '';
   @State onlineExample: string = '';
   private lookupKey: string = '';
+  // 在线查词是否可用：关闭时不联网、不显示在线结果区入口
+  private readonly online: boolean = OnlineLookup.available();
   // 上一次自动朗读的卡片：同一张卡不重复触发
   private lastAutoKey: string = '';
   private gateDialog: CustomDialogController | null = null;
@@ -145,6 +155,18 @@ export struct CardView {
     return this.audioBusy ? 0.2 : 0.5;
   }
 
+  // 上下滑切卡专用：当前卡的声音没播完就直接终止再换卡，避免两张卡叠音。
+  // 只给滑动手势用；箭头点击仍走 step()，保持「等朗读结束再换卡」的原行为。
+  private swipeStep(delta: number): void {
+    if (!this.allows(delta > 0)) {
+      return;
+    }
+    if (this.audioBusy) {
+      AudioFacade.stopAll();
+    }
+    this.onStep(delta);
+  }
+
   private isWord(): boolean {
     return this.cardKind === 'word';
   }
@@ -186,6 +208,12 @@ export struct CardView {
   private onCardChanged(): void {
     this.ipaExpanded = false;
     this.ipaReading = 0;
+    this.ukReading = 0;
+    this.usReading = 0;
+    // 换卡后回到顶部：否则上一张的滚动位置会让上下滑一直处于「已到底」
+    this.atTop = true;
+    this.atBottom = false;
+    this.scroller.scrollEdge(Edge.Top);
     this.activeSpelling = '';
     this.showTip = false;
     this.meaningOverflow = false;
@@ -242,6 +270,10 @@ export struct CardView {
 
   // 只有词典里确实没有这个词才联网；同一张卡自动查一次，失败后可手动重试
   private startLookup(force: boolean = false): void {
+    // 在线查词总开关关闭时完全不联网，只显示“词典未收录”
+    if (!this.online) {
+      return;
+    }
     if (!this.isWord() || this.entry() || this.cardKey.length === 0) {
       return;
     }
@@ -258,7 +290,7 @@ export struct CardView {
     this.lookupOk = false;
     this.lookupText = '';
     const settings = this.store.settings();
-    LookupService.fetchWord(key, settings.lookupUrl, settings.lookupHosts).then((result) => {
+    OnlineLookup.fetch(key, settings.lookupUrl, settings.lookupHosts).then((result) => {
       // 请求返回时可能已经切到别的卡
       if (this.cardKey !== key) {
         return;
@@ -524,17 +556,17 @@ export struct CardView {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       this.cardBody()
-      // 左右两边的提示箭头：Transparent 让 Scroll 与滑动手势照常拿到触摸
-      Row() {
+      // 上下两个提示箭头：上=上一张，下=下一张；Transparent 让 Scroll 与滑动手势照常拿到触摸
+      Column() {
         this.arrowMark(false)
         Blank()
         this.arrowMark(true)
       }
       .width('100%')
       .height('100%')
-      .padding({ left: 2, right: 2 })
+      .padding({ top: 2, bottom: 2 })
       .justifyContent(FlexAlign.SpaceBetween)
-      .alignItems(VerticalAlign.Center)
+      .alignItems(HorizontalAlign.Center)
       .hitTestBehavior(HitTestMode.Transparent)
       if (this.showTip) {
         this.tipSheet()
@@ -593,7 +625,7 @@ export struct CardView {
 
   @Builder
   arrowMark(forward: boolean) {
-    Image(forward ? $r('app.media.ic_chevron_right') : $r('app.media.ic_chevron_left'))
+    Image($r('app.media.ic_chevron_right'))
       .width(22)
       .height(22)
       .padding(6)
@@ -601,7 +633,41 @@ export struct CardView {
       .fillColor(Palette.primary)
       .backgroundColor(Palette.surface)
       .opacity(this.arrowOpacity(forward))
+      // 右箭头转成下箭头（下一张）与上箭头（上一张）
+      .rotate({ angle: forward ? 90 : -90 })
       .onClick(() => this.step(forward ? 1 : -1))
+  }
+
+  // 一行音标 + 该口音自己的播放按钮，与学习卡同一结构
+  @Builder
+  ipaRow(accent: string) {
+    Row({ space: 6 }) {
+      Column() {
+        IpaLine({
+          ipa: this.accentIpa(accent),
+          accentLabel: accentTagOf(accent),
+          readingIndex: accent === 'uk' ? this.ukReading : this.usReading,
+          readingTotal: this.accentReadings(accent).length,
+          expanded: this.ipaExpanded,
+          onToggle: (open: boolean) => {
+            this.ipaExpanded = open;
+          },
+          onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol),
+          onCycleReading: () => this.cycleAccentReading(accent)
+        })
+      }
+      .layoutWeight(1)
+
+      SpeakerButton({
+        diameter: 32,
+        canPlay: !this.audioBusy,
+        source: this.accentSource(accent),
+        accent: accent,
+        playKey: AudioFacade.playKeyWord(this.wordTitle(), accent),
+        onTap: () => this.speakAccent(accent, true)
+      })
+    }
+    .width('100%')
   }
 
   @Builder
@@ -624,7 +690,7 @@ export struct CardView {
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 8 })
 
-      Scroll() {
+      Scroll(this.scroller) {
         Column({ space: 16 }) {
           if (this.isSoundCard()) {
             this.soundCard()
@@ -643,15 +709,21 @@ export struct CardView {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
-    .gesture(
-      PanGesture({ direction: PanDirection.Horizontal, distance: 20 })
+    // 上下滑翻卡：与内容滚动并行识别，只有滚到顶/底之后继续滑才换卡，避免抢走滚动
+    .parallelGesture(
+      PanGesture({ direction: PanDirection.Vertical, distance: 20 })
+        .onActionStart(() => {
+          this.atTop = this.scroller.currentOffset().yOffset <= 0;
+          this.atBottom = this.scroller.isAtEnd();
+        })
         .onActionEnd((event: GestureEvent) => {
-          if (event.offsetX <= -20) {
-            this.step(1);
+          // 上滑 = 下一张（需已到底），下滑 = 上一张（需已在顶）；内容不够长时两个方向都可用
+          if (event.offsetY <= -60 && this.atBottom) {
+            this.swipeStep(1);
             return;
           }
-          if (event.offsetX >= 20) {
-            this.step(-1);
+          if (event.offsetY >= 60 && this.atTop) {
+            this.swipeStep(-1);
           }
         })
     )
@@ -675,14 +747,20 @@ export struct CardView {
           Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
         }
         Tag({ label: this.practiceLabel() })
+        if (this.wordKind().length > 0) {
+          WordKindTag({ kinds: [this.wordKind()], zh: this.store.settings().uiLanguage === 'zh' })
+        }
         Blank()
-        SpeakerButton({
-          canPlay: !this.audioBusy,
-          source: this.wordSource(this.wordTitle()),
-          accent: accentOf(this.store.settings().ipaAccent),
-          playKey: AudioFacade.playKeyWord(this.wordTitle(), this.store.settings().ipaAccent),
-          onTap: () => this.listenWord()
-        })
+        // 单词卡的喇叭在英式、美式两行音标里，各管一个口音；字母卡没有音标行，仍放这里
+        if (this.isLetterCard()) {
+          SpeakerButton({
+            canPlay: !this.audioBusy,
+            source: this.wordSource(this.wordTitle()),
+            accent: accentOf(this.store.settings().ipaAccent),
+            playKey: AudioFacade.playKeyWord(this.wordTitle(), this.store.settings().ipaAccent),
+            onTap: () => this.listenWord()
+          })
+        }
       }
       .width('100%')
 
@@ -732,19 +810,17 @@ export struct CardView {
       }
       .width('100%')
 
-      if (this.wordIpa().length > 0) {
-        IpaLine({
-          ipa: this.wordIpa(),
-          accentLabel: this.accentLabel(),
-          readingIndex: this.ipaReading,
-          readingTotal: this.readings().length,
-          expanded: this.ipaExpanded,
-          onToggle: (expanded: boolean) => {
-            this.ipaExpanded = expanded;
-          },
-          onOpenPhoneme: (symbol: string) => this.onOpenPhoneme(symbol),
-          onCycleReading: () => this.cycleIpaReading()
-        })
+      // 同时给出英式与美式：两行音标各带自己的播放按钮，缺的那一套整行不显示
+      if (this.isWord() && (this.hasAccentIpa('uk') || this.hasAccentIpa('us'))) {
+        Column({ space: 2 }) {
+          if (this.hasAccentIpa('uk')) {
+            this.ipaRow('uk')
+          }
+          if (this.hasAccentIpa('us')) {
+            this.ipaRow('us')
+          }
+        }
+        .width('100%')
       }
 
       // 变形词（studies 等）标注与原形的关系，点击打开原形卡片
@@ -873,22 +949,24 @@ export struct CardView {
               .textAlign(TextAlign.Center)
               .width('100%')
             Row({ space: 10 }) {
-              Text(this.t('Retry', '重试'))
-                .fontSize(14)
-                .fontColor(Palette.primary)
-                .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-                .backgroundColor(Palette.primarySoft)
-                .borderRadius(10)
-                .onClick(() => {
-                  this.startLookup(true);
-                })
-              Text(this.t('Add entry', '添加词条'))
-                .fontSize(14)
-                .fontColor(Palette.primary)
-                .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-                .backgroundColor(Palette.primarySoft)
-                .borderRadius(10)
-                .onClick(() => this.onAddWord(this.cardKey))
+              if (this.online) {
+                Text(this.t('Retry', '重试'))
+                  .fontSize(14)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(10)
+                  .onClick(() => {
+                    this.startLookup(true);
+                  })
+                Text(this.t('Add entry', '添加词条'))
+                  .fontSize(14)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(10)
+                  .onClick(() => this.onAddWord(this.cardKey))
+              }
             }
           }
         }
@@ -914,7 +992,7 @@ export struct CardView {
         })
       }
 
-      if (this.isWord() && !this.isLetterCard()) {
+      if (this.online && this.isWord() && !this.isLetterCard()) {
         Text(this.t('Edit this entry', '编辑此词条'))
           .fontSize(12)
           .fontColor(this.specQueued() ? Palette.sub : Palette.primary)
@@ -1171,6 +1249,64 @@ export struct CardView {
     if (total > 1) {
       this.ipaReading = (this.ipaReading + 1) % total;
     }
+  }
+
+  // 指定口音的全部读音：该口音没有音标时返回空数组
+  private accentReadings(accent: string): string[] {
+    const entry = this.entry();
+    return entry ? ipaReadings(entry, accent) : [];
+  }
+
+  // 该口音有没有音标可显示：缺的那一套整行不渲染，与学习卡一致
+  private hasAccentIpa(accent: string): boolean {
+    const entry = this.entry();
+    if (!entry) {
+      return false;
+    }
+    return hasIpaFor(entry, accent);
+  }
+
+  private accentIpa(accent: string): string {
+    const list = this.accentReadings(accent);
+    if (list.length === 0) {
+      return '';
+    }
+    const index = accent === 'uk' ? this.ukReading : this.usReading;
+    return list[Math.min(index, list.length - 1)];
+  }
+
+  private cycleAccentReading(accent: string): void {
+    const total = this.accentReadings(accent).length;
+    if (total <= 1) {
+      return;
+    }
+    if (accent === 'uk') {
+      this.ukReading = (this.ukReading + 1) % total;
+    } else {
+      this.usReading = (this.usReading + 1) % total;
+    }
+  }
+
+  // 按指定口音朗读：两行音标各用自己口音的音源
+  private speakAccent(accent: string, force: boolean): void {
+    AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context, this.wordTitle(), accent, force);
+  }
+
+  private accentSource(accent: string): string {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordAudioSource(context, this.wordTitle(), accent);
+  }
+
+  // 词类型标签（新 / 复 / 抽 / 补）：与学习卡同一套判定
+  private wordKind(): string {
+    if (!this.isWord() || this.isLetterCard() || this.cardKey.length === 0) {
+      return '';
+    }
+    const user = this.store.activeUser();
+    if (!user) {
+      return '';
+    }
+    return studyWordKindOf(this.store.state, user.id, this.cardKey, todayKey());
   }
 
   // 音标注脚：与 wordIpa 同一口径，美式字段不可用时也是英式

@@ -3,10 +3,13 @@ import { UserProfile, Cursor, Library, Unit, meaningText } from '../model/Models
 import { findEntry, masteredCount } from '../logic/Scheduler';
 import { Palette, Tag } from '../common/Ui';
 import { tr } from '../common/I18n';
+import { OnlineLookup } from '../service/OnlineLookup';
 
 @Component
 export struct LibraryDetailView {
   store: AppStore = AppStore.get();
+  // 在线查词是否可用：关闭时不提供「添加词条」入口
+  private readonly online: boolean = OnlineLookup.available();
   @StorageProp('stateRev') revision: number = 0;
   libraryId: string = '';
   onBack: () => void = () => {};
@@ -154,9 +157,11 @@ export struct LibraryDetailView {
                     .fontSize(12)
                     .fontColor(Palette.primary)
                 } else {
-                  Text(this.t('Add entry', '添加词条'))
-                    .fontSize(12)
-                    .fontColor(Palette.warning)
+                  if (this.online) {
+                    Text(this.t('Add entry', '添加词条'))
+                      .fontSize(12)
+                      .fontColor(Palette.warning)
+                  }
                 }
               }
               .width('100%')
@@ -166,7 +171,7 @@ export struct LibraryDetailView {
               .onClick(() => {
                 if (this.hasEntry(word)) {
                   this.onOpenWord(word);
-                } else {
+                } else if (this.online) {
                   this.onAddWord(word);
                 }
               })

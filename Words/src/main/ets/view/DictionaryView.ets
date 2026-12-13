@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { DictEntry, accentOf, accentTagOf, ipaAccentOf, ipaFor, meaningText, normWord } from '../model/Models';
+import { CardTarget, DictEntry, ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, meaningText, normWord }
+  from '../model/Models';
 import { AudioFacade } from '../service/AudioFacade';
 import { FileService, SaveResult } from '../service/FileService';
 import { common } from '@kit.AbilityKit';
@@ -10,6 +11,7 @@ import { findEntry } from '../logic/Scheduler';
 import { dictionaryIndexFor } from '../logic/DictionaryIndex';
 import { WordLookupDialog } from './WordLookupDialog';
 import { IpaEditorDialog } from './IpaEditorDialog';
+import { OnlineLookup } from '../service/OnlineLookup';
 import { ipaNeedsNotationReview, displayIpa } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
 import { SPEC_DONE, SPEC_DONE_FROZEN, SPEC_PENDING, SPEC_PENDING_FROZEN, isWordFrozen, specStateOf }
@@ -51,11 +53,33 @@ export struct DictionaryView {
   titleText: string = '';
   onBack: () => void = () => {};
   onOpenWord: (word: string) => void = () => {};
+  // 打开浏览卡时带上当前可见列表（当前页/当前筛选结果），上下滑即可继续翻，不必回列表
+  onOpenCards: (items: CardTarget[], index: number) => void = () => {};
   onChange: () => void = () => {};
   onToast: (message: string) => void = () => {};
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
+  }
+
+  // 点词打开浏览卡：卡组就是当前可见的这一页/这一份筛选结果，上下滑即可换词
+  private openEntryList(word: string): void {
+    const items: CardTarget[] = [];
+    let index = 0;
+    const key = normWord(word);
+    for (let i = 0; i < this.rows.length; i++) {
+      const entry = this.rows[i];
+      const target: CardTarget = { kind: ItemKind.WORD, key: normWord(entry.word) };
+      items.push(target);
+      if (normWord(entry.word) === key) {
+        index = i;
+      }
+    }
+    if (items.length === 0) {
+      this.onOpenWord(word);
+      return;
+    }
+    this.onOpenCards(items, index);
   }
 
   // 这个单词会放音频文件还是交给 TTS：用于给播放按钮描边
@@ -112,38 +136,46 @@ export struct DictionaryView {
   private searchTimer: number = -1;
   private missingAll: string[] = [];
   private specCache: DictEntry[] = [];
+  // 在线查词是否可用：关闭时只保留本地编辑与离线新增，不联网
+  private readonly online: boolean = OnlineLookup.available();
   private lookupDialog: CustomDialogController | null = null;
-  // 英式/美式音标各一个编辑弹窗：弹窗创建时绑定参数，所以用闭包读取当前表单值
-  private ipaUkDialog: CustomDialogController = new CustomDialogController({
-    builder: IpaEditorDialog({
-      readValue: () => this.formIpa,
-      accentLabel: 'IPA (UK)',
-      tr: (en: string, zh: string) => this.t(en, zh),
-      onConfirm: (value: string) => {
-        this.formIpa = value;
-      }
-    }),
-    customStyle: true,
-    autoCancel: true
-  });
-  private ipaUsDialog: CustomDialogController = new CustomDialogController({
-    builder: IpaEditorDialog({
-      readValue: () => this.formIpaUs,
-      accentLabel: 'IPA (US)',
-      tr: (en: string, zh: string) => this.t(en, zh),
-      onConfirm: (value: string) => {
-        this.formIpaUs = value;
-      }
-    }),
-    customStyle: true,
-    autoCancel: true
-  });
+  // 英式/美式共用一个音标编辑弹窗：点哪个输入框就先用哪个口音，弹窗内可切换
+  private ipaDialog: CustomDialogController | null = null;
+
+  private openIpaEditor(accent: string): void {
+    const dialog = new CustomDialogController({
+      builder: IpaEditorDialog({
+        initialAccent: accent,
+        readValue: (which: string) => which === 'us' ? this.formIpaUs : this.formIpa,
+        tr: (en: string, zh: string) => this.t(en, zh),
+        onConfirm: (value: string, which: string) => {
+          if (which === 'us') {
+            this.formIpaUs = value;
+          } else {
+            this.formIpa = value;
+          }
+        },
+        onClosed: () => {
+          this.ipaDialog?.close();
+          this.ipaDialog = null;
+        }
+      }),
+      customStyle: true,
+      autoCancel: true
+    });
+    this.ipaDialog = dialog;
+    dialog.open();
+  }
 
   aboutToAppear(): void {
     this.specMode = this.startSpec;
     this.specDone = SPEC_DONE_PENDING;
     this.specType = SPEC_TYPE_ALL;
     this.reloadAll();
+    // 在线查词/编辑关闭时，外部“直达编辑/新增”的入口不生效，只停在词条列表
+    if (!this.online) {
+      return;
+    }
     if (this.editWord.trim().length > 0) {
       const entry = findEntry(this.store.state, this.editWord.trim());
       if (entry !== undefined) {
@@ -695,8 +727,10 @@ export struct DictionaryView {
     this.editingOriginal = '';
     this.formWord = word.trim();
     this.formIpa = '';
+    this.formIpaUs = '';
     this.formPos = '';
     this.formMeaning = '';
+    this.formMeaningCn = '';
     this.formExample = '';
   }
   private startEdit(entry: DictEntry): void {
@@ -856,6 +890,7 @@ export struct DictionaryView {
   @Builder
   entryActions(entry: DictEntry) {
     Row({ space: 8 }) {
+      // 浏览与词条规范都提供手动编辑：只改本地数据，离线时同样可用，不触发在线查询
       Row() {
         Text(this.t('Edit', '编辑'))
           .fontSize(13)
@@ -939,8 +974,11 @@ export struct DictionaryView {
       Text(this.specMode
         ? this.t('Entries that need a quick review or were added by you.',
           '需要修订的词条，以及你新增的词条。')
-        : this.t('All entries can be edited. Editing a built-in word saves an editable copy that overrides the system entry; delete the copy to restore the original.',
-          '所有词条都可以修改。修改内置词条会新增一条可编辑副本覆盖系统词条；删除副本即可恢复原词条。'))
+        : (this.online
+          ? this.t('All entries can be edited. Editing a built-in word saves an editable copy that overrides the system entry; delete the copy to restore the original.',
+            '所有词条都可以修改。修改内置词条会新增一条可编辑副本覆盖系统词条；删除副本即可恢复原词条。')
+          : this.t('Browse entries here. To revise an entry, open Normalize entries and edit it there.',
+            '这里用于浏览词条；需要修订时请进「词条规范」手动编辑。')))
         .fontSize(12)
         .fontColor(Palette.sub)
         .lineHeight(18)
@@ -1017,6 +1055,22 @@ export struct DictionaryView {
         .margin({ left: 20, right: 20 })
       }
 
+      // 离线新增：不查在线，直接打开空白表单手动录入
+      if (!this.online) {
+        Row({ space: 8 }) {
+          Text(this.t('+ Add a word', '＋ 新增词条'))
+            .fontSize(12)
+            .fontColor(Palette.primary)
+            .textAlign(TextAlign.Center)
+            .layoutWeight(1)
+            .padding({ top: 9, bottom: 9 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => this.startAdd(''))
+        }
+        .margin({ left: 20, right: 20 })
+      }
+
       if (this.specMode) {
         Row({ space: 8 }) {
           TextInput({
@@ -1034,7 +1088,7 @@ export struct DictionaryView {
               this.reloadRows();
             })
           // 输入词在词典里一个都对不上时才给「添加」：查到后自动排进规范列表最前
-          if (this.specQuery.trim().length > 0 && !this.hasExactEntry(this.specQuery)) {
+          if (this.online && this.specQuery.trim().length > 0 && !this.hasExactEntry(this.specQuery)) {
             Text(this.t('Add', '添加'))
               .fontSize(12)
               .fontColor(Palette.onPrimary)
@@ -1188,7 +1242,7 @@ export struct DictionaryView {
                   .maxLines(2)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
-                  .onClick(() => this.onOpenWord(entry.word))
+                  .onClick(() => this.openEntryList(entry.word))
                 SpeakerButton({
                   canPlay: !this.audioBusy,
                   diameter: 28,
@@ -1303,8 +1357,11 @@ export struct DictionaryView {
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.ink)
         .width('100%')
-      Text(this.t('Words in your libraries that the dictionary does not contain. Look them up online and add them here.',
-        '词库里出现但词典尚未收录的词。用上面的输入框输入后即可在线查询并加入。'))
+      Text(this.online
+        ? this.t('Words in your libraries that the dictionary does not contain. Look them up online and add them here.',
+          '词库里出现但词典尚未收录的词。用上面的输入框输入后即可在线查询并加入。')
+        : this.t('Words in your libraries that the dictionary does not contain.',
+          '词库里出现但词典尚未收录的词。'))
         .fontSize(11)
         .fontColor(Palette.sub)
         .lineHeight(16)
@@ -1330,13 +1387,15 @@ export struct DictionaryView {
                   .fontSize(14)
                   .fontColor(Palette.warning)
                   .layoutWeight(1)
-                Text(this.t('Look up & add', '查询并添加'))
-                  .fontSize(12)
-                  .fontColor(Palette.primary)
-                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                  .backgroundColor(Palette.primarySoft)
-                  .borderRadius(8)
-                  .onClick(() => this.openMissingLookup(word))
+                if (this.online) {
+                  Text(this.t('Look up & add', '查询并添加'))
+                    .fontSize(12)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(8)
+                    .onClick(() => this.openMissingLookup(word))
+                }
               }
               .width('100%')
               .padding({ left: 12, right: 12, top: 9, bottom: 9 })
@@ -1361,7 +1420,7 @@ export struct DictionaryView {
   formView() {
     Scroll() {
       Column({ space: 12 }) {
-        Text(this.mode === 'add' ? 'Add a word' : 'Edit word')
+        Text(this.mode === 'add' ? this.t('Add a word', '新增词条') : this.t('Edit word', '编辑词条'))
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.ink)
@@ -1395,16 +1454,18 @@ export struct DictionaryView {
             })
           // 查询按钮：编辑既有词条走"对比模式"弹窗（用户选字段后保存副本）；
           // 新增词条走"在线查词弹窗"（查询结果回填表单）。按钮固定窄宽，单词框占满剩余空间。
-          AppButton({
-            label: this.t('Look up', '查询'),
-            bg: Palette.primarySoft,
-            fg: Palette.primary,
-            buttonHeight: 40,
-            buttonWidth: 64,
-            onTap: () => {
-              this.openLookupForEdit();
-            }
-          })
+          if (this.online) {
+            AppButton({
+              label: this.t('Look up', '查询'),
+              bg: Palette.primarySoft,
+              fg: Palette.primary,
+              buttonHeight: 40,
+              buttonWidth: 64,
+              onTap: () => {
+                this.openLookupForEdit();
+              }
+            })
+          }
         }
         .width('100%')
         if (this.mode === 'edit') {
@@ -1433,7 +1494,7 @@ export struct DictionaryView {
         .borderRadius(12)
         .backgroundColor(Palette.surface)
         .padding({ left: 14, right: 14 })
-        .onClick(() => this.ipaUkDialog.open())
+        .onClick(() => this.openIpaEditor('uk'))
 
         Text(this.t('IPA (US)', '美式音标'))
           .fontSize(12)
@@ -1453,7 +1514,7 @@ export struct DictionaryView {
         .borderRadius(12)
         .backgroundColor(Palette.surface)
         .padding({ left: 14, right: 14 })
-        .onClick(() => this.ipaUsDialog.open())
+        .onClick(() => this.openIpaEditor('us'))
 
         Text(this.t('Part of speech', '词性'))
           .fontSize(12)

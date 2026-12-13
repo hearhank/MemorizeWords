@@ -23,10 +23,13 @@ import { GateDialog } from './GateDialog';
 import { firstMeaning, inlineMeanings, splitMeanings } from '../logic/MeaningList';
 import { MeaningDialog } from './MeaningDialog';
 import { WordKindTag } from './WordKindTag';
+import { OnlineLookup } from '../service/OnlineLookup';
 
 @Component
 export struct StudyView {
   store: AppStore = AppStore.get();
+  // 在线查词是否可用：关闭时不显示「编辑此词条」入口
+  private readonly online: boolean = OnlineLookup.available();
   @State revealed: boolean = false;
   // 打散：音标与单词（含短语）一起拆成色块着色；默认值由设置决定
   @State expanded: boolean = false;
@@ -859,7 +862,7 @@ export struct StudyView {
               })
             }
 
-            if (this.isWordCard && this.cardKey.length > 0) {
+            if (this.online && this.isWordCard && this.cardKey.length > 0) {
               Text(this.t('Edit this entry', '编辑此词条'))
                 .fontSize(12)
                 .fontColor(this.specQueued() ? Palette.sub : Palette.primary)

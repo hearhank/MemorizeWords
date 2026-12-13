@@ -738,15 +738,15 @@ struct Index {
     this.goMain(tab >= 0 ? tab : 1);
   }
 
-  // 记录页：整份列表作为卡组，从点击的位置开始滑
-  private openCardList(items: CardTarget[], index: number): void {
+  // 列表点开的卡组：从点击的位置开始上下滑；返回时回到来源页（记录页默认回首页 Tab）
+  private openCardList(items: CardTarget[], index: number, returnRoute: string = ROUTE_MAIN): void {
     if (items.length === 0) {
       return;
     }
     const next: CardStackState = cardListStack(items, index);
     this.cardStack = next.items;
     this.cardIndex = next.index;
-    this.nav.enter(ROUTE_CARD, ROUTE_MAIN);
+    this.nav.enter(ROUTE_CARD, returnRoute);
     this.route = ROUTE_CARD;
     this.bump();
   }
@@ -1164,6 +1164,8 @@ struct Index {
           titleText: this.dictTitle,
           onBack: () => this.back(),
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_DICTIONARY),
+          onOpenCards: (items: CardTarget[], index: number) =>
+            this.openCardList(items, index, ROUTE_DICTIONARY),
           onChange: () => this.bump(),
           onToast: (message: string) => this.toast(message)
         })

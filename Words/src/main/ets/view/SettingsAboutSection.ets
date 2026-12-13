@@ -1,5 +1,6 @@
 import { bundleManager } from '@kit.AbilityKit';
-import { AppButton, Palette, SectionTitle } from '../common/Ui';
+import { Palette, SectionTitle } from '../common/Ui';
+import { OnlineLookup } from '../service/OnlineLookup';
 
 // 版本号取自打包信息，不在文案里手写，避免与 AppScope/app.json5 脱节
 function readVersionText(): string {
@@ -17,9 +18,10 @@ function readVersionText(): string {
 export struct SettingsAboutSection {
   @Prop section: string;
   onToast: (message: string) => void = () => {};
-  onSendTestNotification: () => void = () => {};
   t: (en: string, zh: string) => string = (en: string) => en;
   private version: string = readVersionText();
+  // 在线查词是否可用：决定关于页是否提到联网查词
+  private readonly online: boolean = OnlineLookup.available();
 
   private shown(section: string): Visibility {
     return this.section === section ? Visibility.Visible : Visibility.None;
@@ -74,27 +76,13 @@ export struct SettingsAboutSection {
           '短时巩固：每轮结束后 5 分钟提醒一次，首次巩固完成后再过 30 分钟提醒一次。'))
         this.aboutLine(this.t('Several learners can share one device, each with a separate local profile.',
           '多学习者：一台设备可建多个本地档案，进度互不干扰。'))
-        this.aboutLine(this.t('Learning data stays on this device, and you can export a backup anytime. Only words missing from the built-in dictionary are looked up online.',
-          '学习数据只存在本机，可随时导出备份；只有内置词典查不到的词才会联网查词。'))
-      }
-      .width('100%')
-
-      Column({ space: 10 }) {
-        SectionTitle({ title: this.t('Notification test', '消息测试') })
-        Text(this.t('Tap and a system notification arrives in 5 seconds. Use it to check whether notifications and lock-screen display work on this phone.',
-          '点一下，5 秒后发出一条系统通知。用来确认这台手机的通知权限与锁屏显示是否正常。'))
-          .fontSize(11)
-          .fontColor(Palette.sub)
-          .lineHeight(16)
-          .width('100%')
-        AppButton({
-          label: this.t('Send a test notification', '发送测试通知'),
-          bg: Palette.primarySoft,
-          fg: Palette.primary,
-          onTap: () => {
-            this.onSendTestNotification();
-          }
-        })
+        if (this.online) {
+          this.aboutLine(this.t('Learning data stays on this device, and you can export a backup anytime. Only words missing from the built-in dictionary are looked up online.',
+            '学习数据只存在本机，可随时导出备份；只有内置词典查不到的词才会联网查词。'))
+        } else {
+          this.aboutLine(this.t('Learning data stays on this device, and you can export a backup anytime.',
+            '学习数据只存在本机，可随时导出备份。'))
+        }
       }
       .width('100%')
     }
