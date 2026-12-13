@@ -1,0 +1,2613 @@
+[
+ {
+  "word": "Christmas Eve",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Christmas card",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Christmas tree",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Field Marshal",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "In certain nations the highest military rank, ranking below only the commander in chief; now essentially disused."
+   }
+  ]
+ },
+ {
+  "word": "Fleet Street",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Great Britain",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "House of Representatives",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Ice Age",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A period of long-term reduction in the temperature of Earth's surface and atmosphere, resulting in the presence of major polar ice sheets that reach the ocean and calve icebergs."
+   },
+   {
+    "pos": "noun",
+    "text": "Any of several glacial periods (within a scientific ice age) marked by episodes of extensive glaciation alternating with episodes of relative warmth (interglacial)."
+   }
+  ]
+ },
+ {
+  "word": "Liberal party",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Mickey Mouse",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "National curriculum",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Native American",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Olympic Games",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Red Cross",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Santa Claus",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "Third World",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A developing country."
+   }
+  ]
+ },
+ {
+  "word": "White Paper",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A factual write-up of something, specifically devoid of the appearance of marketing."
+   },
+   {
+    "pos": "noun",
+    "text": "(European Union) A parliamentary document announcing government policy."
+   },
+   {
+    "pos": "noun",
+    "text": "(European Union) A document published by the European Commission that contains proposals for European Union action in a specific area."
+   }
+  ]
+ },
+ {
+  "word": "acid rain",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Rain which is unusually acidic (pH of less than the natural range of 5 to 6); caused mainly by atmospheric pollution with sulphur dioxide and nitrogen compounds."
+   }
+  ]
+ },
+ {
+  "word": "affirmative action",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A set of policies or programs providing advantages for people of a group who are seen to have traditionally been discriminated against."
+   },
+   {
+    "pos": "noun",
+    "text": "A specific policy with such a goal."
+   }
+  ]
+ },
+ {
+  "word": "age of consent",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The age at which a person is legally considered to be mature enough to engage willingly in sexual intercourse, so that it is not a crime for someone else to have sex with the person."
+   }
+  ]
+ },
+ {
+  "word": "ahead of",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "preposition",
+    "text": "In front of."
+   },
+   {
+    "pos": "preposition",
+    "text": "Preceding."
+   },
+   {
+    "pos": "preposition",
+    "text": "In the future of."
+   },
+   {
+    "pos": "preposition",
+    "text": "In advance of."
+   },
+   {
+    "pos": "preposition",
+    "text": "Having made more progress than."
+   }
+  ]
+ },
+ {
+  "word": "air base",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "air raid",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An attack on a surface target by aircraft."
+   },
+   {
+    "pos": "noun",
+    "text": "A passing-heavy offensive scheme based on a shotgun formation with four wide receivers and a single running back."
+   }
+  ]
+ },
+ {
+  "word": "air traffic controller",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "amino acid",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any organic compound containing both an amino and a carboxylic acid functional group."
+   },
+   {
+    "pos": "noun",
+    "text": "Any of the twenty naturally occurring α-amino acids (having the amino, and carboxylic acid groups on the same carbon atom), and a variety of side chains, that combine, via peptide bonds, to form proteins."
+   }
+  ]
+ },
+ {
+  "word": "animal rights",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Certain fundamental rights that animals are entitled to, such as the right to be spared undue suffering."
+   }
+  ]
+ },
+ {
+  "word": "artificial intelligence",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Intelligence exhibited by an artificial (non-natural, man-made) entity."
+   }
+  ]
+ },
+ {
+  "word": "asking price",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The list price or sticker price of an item; the price without any discounts or incentives."
+   }
+  ]
+ },
+ {
+  "word": "assembly line",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A system of workers and machinery in which a product is assembled in a series of consecutive operations; typically the product is conveyed by a continuously moving belt"
+   }
+  ]
+ },
+ {
+  "word": "attorney general",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A major government officer throughout the English-speaking world, generally responsible for interpreting the law for the head of government and executive department and functioning as chief prosecutor, with the ability to bring civil and criminal actions directly."
+   }
+  ]
+ },
+ {
+  "word": "barbed wire",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Twisted strands of steel wire, often coated with zinc, having barbs evenly spaced along them; used to construct agricultural and military fences."
+   }
+  ]
+ },
+ {
+  "word": "best man",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The primary attendant to the groom in a wedding ceremony."
+   }
+  ]
+ },
+ {
+  "word": "birth rate",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The ratio of total live births to total population for a specific community or nation in a specified period; often expressed in births per thousand per year"
+   }
+  ]
+ },
+ {
+  "word": "black pepper",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The plant Piper nigrum."
+   },
+   {
+    "pos": "noun",
+    "text": "The dried, unripe berries (peppercorns) of the Piper nigrum plant which are commonly used as a spice and seasoning. They are either used whole, or in a ground or crushed form."
+   }
+  ]
+ },
+ {
+  "word": "black smith",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "boarding school",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A school which provides board and lodging as well as tuition, with students going home at weekends or between terms."
+   },
+   {
+    "pos": "noun",
+    "text": "By extension a boarding school in which a dominant or colonial culture whitewashes a subordinate one de-culturizing the students of their native language, customs, religion, and culture."
+   }
+  ]
+ },
+ {
+  "word": "body language",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Nonverbal communication by means of facial expressions, eye behavior, gestures, posture, and the like; often thought to be involuntary."
+   },
+   {
+    "pos": "noun",
+    "text": "Deliberate, usually culturally influenced, nonverbal communication using the body through facial expressions, gestures, dance, mime, etc."
+   }
+  ]
+ },
+ {
+  "word": "bone marrow",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The fatty vascular tissue that fills the cavities of bones, being the place where new blood cells are produced."
+   }
+  ]
+ },
+ {
+  "word": "bronze medal",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A medal made of, or having the colour of, bronze, given as a prize for finishing in third place"
+   },
+   {
+    "pos": "noun",
+    "text": "(by extension) Finishing in third position."
+   }
+  ]
+ },
+ {
+  "word": "building society",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A type of financial institution which traditionally was based on lending money (as mortgages) to society members to buy houses, from other members pooled savings and/or money borrowed wholesale."
+   }
+  ]
+ },
+ {
+  "word": "capital punishment",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The practice of putting a person to death as a punishment for a crime."
+   }
+  ]
+ },
+ {
+  "word": "case study",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Research performed in detail on a single individual, group, incident or community, as opposed to, for instance, a sample of the whole population."
+   },
+   {
+    "pos": "noun",
+    "text": "A case used in a such research."
+   }
+  ]
+ },
+ {
+  "word": "cash flow",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The sum of cash revenues and expenditures over a period of time."
+   },
+   {
+    "pos": "noun",
+    "text": "A statement of such transactions."
+   }
+  ]
+ },
+ {
+  "word": "central government",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "chain reaction",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A nuclear reaction in which particles produced by the fission of one atom trigger fissions of other atoms."
+   },
+   {
+    "pos": "noun",
+    "text": "A series of events, each one causing or influencing the next."
+   }
+  ]
+ },
+ {
+  "word": "chamber of commerce",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An association of businesses to promote their interests in a community."
+   }
+  ]
+ },
+ {
+  "word": "civil servant",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A person employed in the civil service; a government employee."
+   }
+  ]
+ },
+ {
+  "word": "coffee shop",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A small café or restaurant typically selling light refreshments along with coffee-based drinks."
+   }
+  ]
+ },
+ {
+  "word": "colour scheme",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A colourway"
+   }
+  ]
+ },
+ {
+  "word": "comic book",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A book or magazine that uses sequences of drawings to tell a story or series of stories, primarily in serialized form, usually fiction."
+   }
+  ]
+ },
+ {
+  "word": "computer game",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An electronic game, especially a game played using a general-purpose computer (as opposed to a game console)."
+   }
+  ]
+ },
+ {
+  "word": "concentration camp",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A camp where troops are assembled, prior to combat or transport."
+   },
+   {
+    "pos": "noun",
+    "text": "A camp where large numbers of people, especially political prisoners, prisoners of war, refugees etc., are detained for the purpose of confining them in one place, typically with inadequate or inhumane facilities."
+   },
+   {
+    "pos": "noun",
+    "text": "A situation wherein crowding and extremely harsh conditions take place."
+   }
+  ]
+ },
+ {
+  "word": "contact lens",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A thin lens, made of flexible or rigid plastic, that is placed directly on to the eye to correct vision, used as an alternative to spectacles, or, if coloured, to change one's eye color cosmetically."
+   }
+  ]
+ },
+ {
+  "word": "cost of living",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The average cost of a standard set of basic necessities of life, especially of food, shelter and clothing."
+   }
+  ]
+ },
+ {
+  "word": "county council",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The administrative body of a county"
+   }
+  ]
+ },
+ {
+  "word": "cover version",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A version of a song that is a new performance or rerecording of that song by a different artist."
+   }
+  ]
+ },
+ {
+  "word": "cruise missile",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A winged missile, designed for a guided flight at low altitudes, as opposed to a ballistic missile."
+   }
+  ]
+ },
+ {
+  "word": "dance floor",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A large floor, usually made of hardwood, used primarily for dancing."
+   }
+  ]
+ },
+ {
+  "word": "day off",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A day of vacation; a day when one does not attend work, school etc"
+   }
+  ]
+ },
+ {
+  "word": "death rate",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The number of deaths per given unit of population over a given period of time."
+   }
+  ]
+ },
+ {
+  "word": "death row",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The section of a prison which houses those inmates who are sentenced to death."
+   }
+  ]
+ },
+ {
+  "word": "death toll",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The number of dead as a result of a war, natural disaster or other incident."
+   }
+  ]
+ },
+ {
+  "word": "department store",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A large store containing many different departments, each of which deals in the sale of different goods or services."
+   }
+  ]
+ },
+ {
+  "word": "desert island",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An uninhabited island, especially one in the tropics"
+   }
+  ]
+ },
+ {
+  "word": "dining room",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A room, in a home or hotel, where meals are eaten. Some restaurants provide private dining rooms for hire, away from the main public eating areas."
+   }
+  ]
+ },
+ {
+  "word": "dining table",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A table, usually in a dining room, on which meals are served."
+   }
+  ]
+ },
+ {
+  "word": "dinner party",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A relatively formal meal at which invited guests eat in the home of the host"
+   }
+  ]
+ },
+ {
+  "word": "double standard",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The situation of two or more groups, one of which is tacitly excused from following a standard generally regarded as applying to all groups, or contrariwise, forced to follow a standard others are tacitly excused from"
+   },
+   {
+    "pos": "noun",
+    "text": "A pair of monetary values, i.e. a gold standard and a silver standard, both of which are legal tender."
+   }
+  ]
+ },
+ {
+  "word": "drinking water",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Water that is suitable or intended for ingestion by humans."
+   }
+  ]
+ },
+ {
+  "word": "ethnic cleansing",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The mass expulsion or killing of people belonging to one ethnic or religious group by those of another."
+   }
+  ]
+ },
+ {
+  "word": "exchange rate",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The amount of one currency that a person or institution defines as equivalent to another when either buying or selling it at any particular moment"
+   },
+   {
+    "pos": "noun",
+    "text": "The rate at which one currency can be exchanged for another, usually expressed as the value of the one in terms of the other."
+   }
+  ]
+ },
+ {
+  "word": "extra time",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An additional period played at the end of a game if the score is tied after the standard allocation of time."
+   }
+  ]
+ },
+ {
+  "word": "face value",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The amount or value listed on a bill, note, stamp, etc.; the stated value or amount."
+   },
+   {
+    "pos": "noun",
+    "text": "No more or less than what is stated; a literal or direct meaning or interpretation."
+   }
+  ]
+ },
+ {
+  "word": "family doctor",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A practitioner of family medicine."
+   }
+  ]
+ },
+ {
+  "word": "far east",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "fast food",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Food that is served quickly, often standardized and pre-prepared."
+   },
+   {
+    "pos": "noun",
+    "text": "A type of food that is quickly made, but of low nutritional value; junk food."
+   },
+   {
+    "pos": "noun",
+    "text": "Anything standardized, quickly available, and inexpensive, often, of low value."
+   }
+  ]
+ },
+ {
+  "word": "fine art",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An exact skill that needs practice to perfect."
+   },
+   {
+    "pos": "noun",
+    "text": "Singular of fine arts"
+   }
+  ]
+ },
+ {
+  "word": "first aid",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Basic medical care given to an injury victim, usually where the injury is slight or where better care is not available."
+   }
+  ]
+ },
+ {
+  "word": "first lady",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The wife (or woman of similar rank) of a male chief executive of a nation; especially the wife of the President of a country."
+   },
+   {
+    "pos": "noun",
+    "text": "The wife of a male pastor."
+   },
+   {
+    "pos": "noun",
+    "text": "The leading woman in a specified field of endeavor."
+   }
+  ]
+ },
+ {
+  "word": "first name",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The first element of a full name in cultures that place the given name first."
+   }
+  ]
+ },
+ {
+  "word": "first person",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "(grammar) Forms of pronouns or verbs used for the speaker or writer of the sentence in which they occur."
+   },
+   {
+    "pos": "noun",
+    "text": "A form of narrative writing using verbs in the first person in order to give the impression that the action is happening to the narrator."
+   }
+  ]
+ },
+ {
+  "word": "food chain",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The feeding relationships between species in a biotic community."
+   },
+   {
+    "pos": "noun",
+    "text": "A hierarchy."
+   }
+  ]
+ },
+ {
+  "word": "food processor",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A small kitchen appliance for chopping or pureeing food."
+   }
+  ]
+ },
+ {
+  "word": "foreign exchange",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The exchange of currency from one country for currency from another country."
+   },
+   {
+    "pos": "noun",
+    "text": "Foreign currency."
+   }
+  ]
+ },
+ {
+  "word": "fossil fuel",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any fuel derived from hydrocarbon deposits such as coal, petroleum, natural gas and, to some extent, peat; these fuels are non-renewable, and their burning generates the greenhouse gas carbon dioxide."
+   }
+  ]
+ },
+ {
+  "word": "founding father",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A man who founded something."
+   }
+  ]
+ },
+ {
+  "word": "free enterprise",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An economic system of business governed by the laws of supply and demand with minimal government interference, regulation, or subsidy"
+   }
+  ]
+ },
+ {
+  "word": "front line",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A front, or a boundary between opposing positions."
+   },
+   {
+    "pos": "noun",
+    "text": "A site of a conflict, effort, or controversial matter of any kind."
+   },
+   {
+    "pos": "noun",
+    "text": "The site of interaction with outsiders, such as customers."
+   },
+   {
+    "pos": "noun",
+    "text": "A low level."
+   },
+   {
+    "pos": "noun",
+    "text": "Attack, collectively the attackers or forwards."
+   }
+  ]
+ },
+ {
+  "word": "front page",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The first, and initially visible, page of a publication."
+   }
+  ]
+ },
+ {
+  "word": "gas station",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Filling station / petrol station; an establishment which sells gasoline (petrol) and diesel"
+   }
+  ]
+ },
+ {
+  "word": "gene therapy",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any of several therapies involving the insertion of genes into a patient's cells in order to replace defective ones."
+   }
+  ]
+ },
+ {
+  "word": "general election",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An election, usually held at regular intervals, in which candidates are elected in all or most constituencies or electoral districts of a nation."
+   }
+  ]
+ },
+ {
+  "word": "general public",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "genetic engineering",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The practice or science of genetic modification."
+   },
+   {
+    "pos": "noun",
+    "text": "Genetic modification."
+   }
+  ]
+ },
+ {
+  "word": "global warming",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A sustained increase in the average temperature of the Earth, sufficient to cause climate change."
+   }
+  ]
+ },
+ {
+  "word": "gold medal",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A medal made of, or having the colour of, gold, given as a prize for winning"
+   },
+   {
+    "pos": "noun",
+    "text": "(by extension) Finishing in first position, winning"
+   }
+  ]
+ },
+ {
+  "word": "golden age",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A period of happiness, peace, prosperity, and/or great progress."
+   },
+   {
+    "pos": "noun",
+    "text": "(classical mythology) The Golden Age."
+   }
+  ]
+ },
+ {
+  "word": "golf ball",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A small, usually white ball that is designed for use in the game of golf."
+   },
+   {
+    "pos": "noun",
+    "text": "A typeball."
+   }
+  ]
+ },
+ {
+  "word": "golf club",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "In golf, the implement used to hit the golf ball."
+   },
+   {
+    "pos": "noun",
+    "text": "A club or organization where golf is played."
+   }
+  ]
+ },
+ {
+  "word": "golf course",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The land where one plays golf, with tees, fairways, greens and flags in holes."
+   }
+  ]
+ },
+ {
+  "word": "grammar school",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A school that teaches its pupils the grammar system of a European language, especially Latin and Greek."
+   },
+   {
+    "pos": "noun",
+    "text": "A secondary school that stresses academic over practical or vocational education, until recent times open to those pupils who had passed the 11-plus examination."
+   },
+   {
+    "pos": "noun",
+    "text": "Elementary school."
+   }
+  ]
+ },
+ {
+  "word": "grand jury",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A group of citizens assembled by the government to hear evidence against an accused, and determine whether an indictment for a crime should be brought."
+   },
+   {
+    "pos": "noun",
+    "text": "The legal process that uses such a jury"
+   }
+  ]
+ },
+ {
+  "word": "greenhouse effect",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The process by which a planet is warmed by its atmosphere."
+   }
+  ]
+ },
+ {
+  "word": "ground rule",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A rule regarding play on a specific field, course, or court."
+   },
+   {
+    "pos": "noun",
+    "text": "(usually in the plural) The basic rules or standards; whatever someone must know before proceeding."
+   }
+  ]
+ },
+ {
+  "word": "ground work",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "guinea pig",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A tailless rodent of the family Caviidae and the genus Cavia, with short ears and larger than a hamster; the species Cavia porcellus is often kept as a pet."
+   },
+   {
+    "pos": "noun",
+    "text": "A rodent of any of several species within the family Caviidae."
+   },
+   {
+    "pos": "noun",
+    "text": "A living experimental subject."
+   },
+   {
+    "pos": "noun",
+    "text": "A professional company director, without time or real qualifications for the duties."
+   },
+   {
+    "pos": "noun",
+    "text": "A midshipman in the East India service; (by extension) a low-skilled or non-proficient seaman."
+   }
+  ]
+ },
+ {
+  "word": "head start",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "health food",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any food that is considered to be especially beneficial to health."
+   }
+  ]
+ },
+ {
+  "word": "heart attack",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An acute myocardial infarction, sometimes fatal, caused by the sudden occurrence of coronary thrombosis, which obstructs the blood supply to the heart and leads to necrosis of heart muscle tissue."
+   },
+   {
+    "pos": "noun",
+    "text": "Death or failure."
+   }
+  ]
+ },
+ {
+  "word": "high school",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An institution which provides all or part of secondary education."
+   },
+   {
+    "pos": "noun",
+    "text": "Secondary school"
+   }
+  ]
+ },
+ {
+  "word": "horse racing",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A sport where horses and their jockeys compete to race around a track the fastest."
+   }
+  ]
+ },
+ {
+  "word": "hot air",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Air that has been heated, especially so as to function as the lifting agent of a hot-air balloon."
+   },
+   {
+    "pos": "noun",
+    "text": "Empty, confused, or exaggerated talk lacking meaning or substance; bluster."
+   }
+  ]
+ },
+ {
+  "word": "ill health",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A state of illness, or bad health."
+   }
+  ]
+ },
+ {
+  "word": "immune system",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The system that differentiates self from non-self and protects the body from foreign substances and pathogenic organisms by producing an immune response. It includes organs such as the thymus, the spleen and lymph nodes; tissue such as bone marrow, and lymphoid tissues such as the tonsils; cells such as lymphocytes including the B cells and T cells, and cell products such as antibodies."
+   }
+  ]
+ },
+ {
+  "word": "industrial relations",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The relationship between management and workers in a given industry."
+   }
+  ]
+ },
+ {
+  "word": "information technology",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The practice of creating and/or studying computer systems and applications."
+   },
+   {
+    "pos": "noun",
+    "text": "The computing department of an organization."
+   }
+  ]
+ },
+ {
+  "word": "international relations",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The study of relationships among countries, commonly abbreviated as IR."
+   },
+   {
+    "pos": "noun",
+    "text": "The relationships themselves"
+   }
+  ]
+ },
+ {
+  "word": "jet lag",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A physical condition caused by crossing time zones during flight; often the result of disruption to the circadian rhythms of the body."
+   }
+  ]
+ },
+ {
+  "word": "lead singer",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "legal aid",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Free or low-cost service in the field of law, for the indigent."
+   }
+  ]
+ },
+ {
+  "word": "life assurance",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An insurance policy that pays out on death (or on certain other conditions)."
+   }
+  ]
+ },
+ {
+  "word": "life imprisonment",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "light year",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A unit of length (abbreviation ly; equal to just under 10 trillion kilometres (1016 metres)) equal to the distance light travels in one Julian year; used to measure extremely large distances."
+   },
+   {
+    "pos": "noun",
+    "text": "(only in plural) A very long way."
+   },
+   {
+    "pos": "noun",
+    "text": "(only in plural) A very long time."
+   }
+  ]
+ },
+ {
+  "word": "little finger",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The outermost and smallest finger of the hand, next to the ring finger, farthest from the thumb."
+   }
+  ]
+ },
+ {
+  "word": "local time",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The official time in a particular region or time zone."
+   }
+  ]
+ },
+ {
+  "word": "locker room",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A room attached to an athletic, recreational, or workplace facility, filled with lockers for storage of clothing and equipment; clothes are generally changed there."
+   },
+   {
+    "pos": "adjective",
+    "text": "Characteristic of conversations held in locker rooms; that is, either very informal, boastful, juvenile, or explicitly sexual."
+   },
+   {
+    "pos": "noun",
+    "text": "Slang term for inhalants."
+   }
+  ]
+ },
+ {
+  "word": "love life",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An individual's amorous or sexual relationships."
+   }
+  ]
+ },
+ {
+  "word": "machine gun",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A type of fully automatic firearm that fires bullets in rapid succession by a single action of the trigger and is capable of sustained fire."
+   }
+  ]
+ },
+ {
+  "word": "machine tool",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A tool, typically a power-driven machine, used for machining, such as a lathe, milling machine, shaper, planer, hobber, drill press or jig borer."
+   }
+  ]
+ },
+ {
+  "word": "main land",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "main stream",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "market research",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The systematic collection and evaluation of data regarding customers' preferences for actual and potential products and services."
+   }
+  ]
+ },
+ {
+  "word": "market share",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Percentage of some market held by a company."
+   }
+  ]
+ },
+ {
+  "word": "martial law",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Rule by military authorities, especially when imposed on a civilian population in time of war or other crisis, or in an occupied territory."
+   }
+  ]
+ },
+ {
+  "word": "middle age",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The period of life between youth and old age; midlife"
+   }
+  ]
+ },
+ {
+  "word": "middle ages",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "military service",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Service in an army or other military organisation, whether as a chosen job or as a result of an involuntary draft (conscription)."
+   }
+  ]
+ },
+ {
+  "word": "mirror image",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An image that is reversed from left to right, as it would appear if seen in a mirror; a reflection."
+   }
+  ]
+ },
+ {
+  "word": "mixed up",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "verb",
+    "text": "To mix or blend thoroughly and completely."
+   },
+   {
+    "pos": "verb",
+    "text": "To combine thoroughly."
+   },
+   {
+    "pos": "verb",
+    "text": "To prepare something from ingredients that are mixed."
+   },
+   {
+    "pos": "verb",
+    "text": "To confuse or reverse."
+   },
+   {
+    "pos": "verb",
+    "text": "(usually passive, with with, often with be or get) To become involved with, especially socially or romantically."
+   }
+  ]
+ },
+ {
+  "word": "mobile phone",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A portable telephone that connects with the telephone network over radio wave transmission."
+   }
+  ]
+ },
+ {
+  "word": "motion picture",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A sequence of images depicting people or objects in motion, preserved on a recording medium and capable of being projected for viewing."
+   },
+   {
+    "pos": "noun",
+    "text": "A movie."
+   }
+  ]
+ },
+ {
+  "word": "mountain bike",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A bicycle specially designed for off-road riding, typically with straight, flat handlebars, a heavier frame than road bikes, higher ground clearance, and wider tires, sometimes with knobs on them for greater traction."
+   }
+  ]
+ },
+ {
+  "word": "musical instrument",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A device, object, contrivance or machine used to produce musical notes or sounds."
+   }
+  ]
+ },
+ {
+  "word": "national park",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An area of land that is not built upon, but reserved by the national government for recreational use."
+   }
+  ]
+ },
+ {
+  "word": "natural gas",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A mixture of gaseous hydrocarbons associated with petroleum deposits; mostly methane with smaller amounts of ethane, propane and butane; principally used as a fuel."
+   }
+  ]
+ },
+ {
+  "word": "natural resources",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any source of wealth that occurs naturally, especially minerals, fossil fuels, timber, etc."
+   }
+  ]
+ },
+ {
+  "word": "nervous system",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An organ system that coordinates the activities of muscles, monitors organs, constructs and processes data received from the senses and initiates actions."
+   }
+  ]
+ },
+ {
+  "word": "next door",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "adjective",
+    "text": "(usually postpositive) That is in an adjacent place; that is located next door."
+   },
+   {
+    "pos": "adverb",
+    "text": "In an adjacent building, room or place."
+   },
+   {
+    "pos": "preposition",
+    "text": "Next door to."
+   }
+  ]
+ },
+ {
+  "word": "no one",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "pronoun",
+    "text": "Used in contrast to anyone, someone or everyone: not one person; nobody."
+   }
+  ]
+ },
+ {
+  "word": "nuclear reactor",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any device in which a controlled chain reaction is maintained for the purpose of creating heat (for power generation) or for creating neutrons and other fission products for experimental, medical or other purposes."
+   }
+  ]
+ },
+ {
+  "word": "nursery school",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A school where pre-school children play and learn at the same time."
+   }
+  ]
+ },
+ {
+  "word": "of course",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "adjective",
+    "text": "(except in matter of course) That is part of ordinary behaviour or custom; customary, natural."
+   },
+   {
+    "pos": "adverb",
+    "text": "In due course; as a matter of course, as a natural result."
+   },
+   {
+    "pos": "adverb",
+    "text": "Naturally, as would be expected; for obvious reasons, obviously."
+   },
+   {
+    "pos": "interjection",
+    "text": "Indicates enthusiastic agreement."
+   }
+  ]
+ },
+ {
+  "word": "off duty",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "oil well",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A hole drilled into the earth from which petroleum is pumped."
+   }
+  ]
+ },
+ {
+  "word": "old man",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An elderly man."
+   },
+   {
+    "pos": "noun",
+    "text": "One's father."
+   },
+   {
+    "pos": "noun",
+    "text": "A husband, or significant other."
+   },
+   {
+    "pos": "noun",
+    "text": "One's male employer."
+   },
+   {
+    "pos": "noun",
+    "text": "A unit's commanding officer, or the commander of a naval vessel."
+   },
+   {
+    "pos": "noun",
+    "text": "Term of address for a male friend."
+   },
+   {
+    "pos": "noun",
+    "text": "Unregenerate human nature."
+   },
+   {
+    "pos": "noun",
+    "text": "An aromatic shrub, Artemisia abrotanum, related to wormwood."
+   }
+  ]
+ },
+ {
+  "word": "open letter",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A letter addressed to one person, or more, but published (as for example in a newspaper) for the public to read."
+   }
+  ]
+ },
+ {
+  "word": "open market",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A competitive market where buyers and sellers can operate without restrictions."
+   }
+  ]
+ },
+ {
+  "word": "opera house",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A theatre, or similar building, primarily used for staging opera."
+   }
+  ]
+ },
+ {
+  "word": "opposite sex",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "ozone layer",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A region of the stratosphere, between 15 and 30 kilometres in altitude, containing a relatively high concentration of ozone, which absorbs most solar ultraviolet radiation."
+   }
+  ]
+ },
+ {
+  "word": "party political",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "adjective",
+    "text": "Related to party politics"
+   }
+  ]
+ },
+ {
+  "word": "party politics",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Politics that is dominated by rivalry between political parties"
+   }
+  ]
+ },
+ {
+  "word": "pen pal",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A friend with whom one communicates using letters, usually over a long distance."
+   }
+  ]
+ },
+ {
+  "word": "penalty area",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "(futsal) An area of a pitch or field, inside which a penalty is given to the offensive team if a foul is made by the defensive team."
+   }
+  ]
+ },
+ {
+  "word": "personal computer",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A small computer, built around a microprocessor, for use by one person at a time."
+   }
+  ]
+ },
+ {
+  "word": "phone call",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A conversation held by means of a telephone."
+   }
+  ]
+ },
+ {
+  "word": "police officer",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A peace officer and member of a police force, i.e. policeman or policewoman."
+   }
+  ]
+ },
+ {
+  "word": "political asylum",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The protection, by a sovereign state, of a person who is persecuted in his own country for his political opinions or activity"
+   }
+  ]
+ },
+ {
+  "word": "political correctness",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Avoidance of expressions or actions that can be perceived to exclude, marginalize or insult people who are socially disadvantaged or discriminated against."
+   },
+   {
+    "pos": "noun",
+    "text": "The result or product of being politically correct."
+   }
+  ]
+ },
+ {
+  "word": "political science",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The systematic study of government and politics."
+   },
+   {
+    "pos": "noun",
+    "text": "The analytical study of public policy and policies, past, present, and prospective."
+   }
+  ]
+ },
+ {
+  "word": "poll tax",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A tax determined as a uniform, fixed amount per individual."
+   },
+   {
+    "pos": "noun",
+    "text": "A tax that must be paid in order to vote."
+   }
+  ]
+ },
+ {
+  "word": "power base",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The source of a person's or organization's power or influence"
+   }
+  ]
+ },
+ {
+  "word": "press release",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An official written statement that is sent to the media so that it can be publicized."
+   }
+  ]
+ },
+ {
+  "word": "pressure group",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An advocacy group."
+   }
+  ]
+ },
+ {
+  "word": "private enterprise",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "private sector",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "All organizations in an economy or jurisdiction that are not controlled by government, including privately owned businesses and not-for-profit organizations."
+   }
+  ]
+ },
+ {
+  "word": "profit margin",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The ratio of net income to net sales of a company expressed as a percentage."
+   }
+  ]
+ },
+ {
+  "word": "public opinion",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The opinion of the public, the popular view."
+   }
+  ]
+ },
+ {
+  "word": "put out",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The statistic of the number of outs a defensive player directly caused."
+   },
+   {
+    "pos": "verb",
+    "text": "(of eyes) To blind."
+   },
+   {
+    "pos": "verb",
+    "text": "To place outside, to remove, particularly"
+   },
+   {
+    "pos": "verb",
+    "text": "To cause something to be out, particularly"
+   },
+   {
+    "pos": "verb",
+    "text": "To go out, to head out, especially to set sail."
+   },
+   {
+    "pos": "verb",
+    "text": "To cause something to go out, particularly"
+   },
+   {
+    "pos": "verb",
+    "text": "(originally United States slang) To consent to sex."
+   },
+   {
+    "pos": "adjective",
+    "text": "Taking offense; indignant."
+   }
+  ]
+ },
+ {
+  "word": "real world",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The realm of human experience comprising physical objects, and excluding theoretical constructs, hypotheses, artificial environments, and \"virtual\" worlds such as the Internet, computer simulations, or the imagination."
+   },
+   {
+    "pos": "adjective",
+    "text": "Having a practicable, verifiable quality; not imaginary, theoretical or based in a non-physical realm, such as heaven or cyberspace."
+   }
+  ]
+ },
+ {
+  "word": "role model",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A person who serves as an example, whose behavior is emulated by others"
+   }
+  ]
+ },
+ {
+  "word": "royal family",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "second best",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Something (or someone) that is inferior to the best."
+   }
+  ]
+ },
+ {
+  "word": "second thought",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Singular of second thoughts"
+   }
+  ]
+ },
+ {
+  "word": "secondary school",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "sense of humour",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The quality of an individual to find certain things funny."
+   }
+  ]
+ },
+ {
+  "word": "service industry",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An industry that does not produce any goods, but only provides a service, such as banking or insurance."
+   }
+  ]
+ },
+ {
+  "word": "sewing machine",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any mechanical or electromechanical device used to stitch cloth or other material; normally uses two threads to form lock stitches"
+   }
+  ]
+ },
+ {
+  "word": "sex appeal",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Sexual attractiveness."
+   }
+  ]
+ },
+ {
+  "word": "sexual harassment",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Harassment in the form of unwelcome sexual advances."
+   }
+  ]
+ },
+ {
+  "word": "shop assistant",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An employee in a shop, a shopkeeper."
+   }
+  ]
+ },
+ {
+  "word": "short cut",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A path between two points that is faster than the commonly used paths."
+   },
+   {
+    "pos": "noun",
+    "text": "A method to accomplish something that omits one or more steps."
+   },
+   {
+    "pos": "noun",
+    "text": "(in the Microsoft family of operating systems) A file that points to the location of another file and serves as a quick way to access it."
+   },
+   {
+    "pos": "noun",
+    "text": "A keyboard shortcut: a combination of keystrokes that provides easier access to a command or operation."
+   }
+  ]
+ },
+ {
+  "word": "slow motion",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A technique of film, photography and video to stretch time and allow visibility of things normally happening too fast to be conveniently examined."
+   }
+  ]
+ },
+ {
+  "word": "smoked salmon",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "soap opera",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A radio or television serial, typically broadcast in the afternoon or evening, about the lives of melodramatic characters, which are often filled with strong emotions, highly dramatic situations and suspense."
+   }
+  ]
+ },
+ {
+  "word": "social life",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "sold out",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "sound system",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An electronic system used to reproduce sound."
+   },
+   {
+    "pos": "noun",
+    "text": "The set of speech sounds that make up a language; a phonology."
+   },
+   {
+    "pos": "noun",
+    "text": "A mobile platform playing selected recorded music, set up as a social event, often with an entrance fee."
+   }
+  ]
+ },
+ {
+  "word": "space shuttle",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Any vehicle capable of travelling repeatedly between the Earth's surface and outer space carrying people or cargo."
+   },
+   {
+    "pos": "noun",
+    "text": "Any vehicle capable of repeatedly travelling between destinations in outer space carrying people or cargo."
+   }
+  ]
+ },
+ {
+  "word": "space station",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A crewed artificial satellite designed for long-term habitation, research, etc."
+   }
+  ]
+ },
+ {
+  "word": "special needs",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Needs for special care, services or accommodations for disabilities."
+   }
+  ]
+ },
+ {
+  "word": "speed limit",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The maximum speed permitted by law for vehicles on the road; also the maximum speed permitted over a stretch of railway line."
+   }
+  ]
+ },
+ {
+  "word": "split second",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The nick of time; a brief moment."
+   }
+  ]
+ },
+ {
+  "word": "sports car",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An automobile designed for high speed and power, tight handling, and flashy looks."
+   }
+  ]
+ },
+ {
+  "word": "standard of living",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A relative measure of the quality of life a person or group has."
+   }
+  ]
+ },
+ {
+  "word": "starting point",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "(sometimes figurative) The place where a journey starts."
+   },
+   {
+    "pos": "noun",
+    "text": "The first steps when commencing an activity."
+   }
+  ]
+ },
+ {
+  "word": "still life",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A work of art depicting an arrangement of inanimate objects."
+   },
+   {
+    "pos": "noun",
+    "text": "A pattern that does not change from one generation to the next."
+   }
+  ]
+ },
+ {
+  "word": "stock exchange",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A building that trades stocks in of companies for money and vice versa."
+   },
+   {
+    "pos": "noun",
+    "text": "An organisation that trades stocks in of companies for money and vice versa."
+   }
+  ]
+ },
+ {
+  "word": "success story",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Anecdotal evidence for the benefits of some product or policy."
+   },
+   {
+    "pos": "noun",
+    "text": "A successful person or thing, serving as a model for others."
+   }
+  ]
+ },
+ {
+  "word": "sudden death",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Instantaneous, unexpected death not caused by violence or trauma."
+   },
+   {
+    "pos": "noun",
+    "text": "(games) A period or mode of play in which the next player or team to score wins instantly; often in an extra period of time following a tie at the end of the regular period of play."
+   }
+  ]
+ },
+ {
+  "word": "symphony orchestra",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A large orchestra that traditionally plays Western classical orchestral music."
+   }
+  ]
+ },
+ {
+  "word": "table tennis",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A game or sport (similar to tennis) that involves the hitting of a light plastic ball across a table (fashioned like a mini tennis court) by racquets (a.k.a. paddles, a.k.a bats in Britain)"
+   }
+  ]
+ },
+ {
+  "word": "talk show",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A television or radio programme in which a host converses on various topics with guests who may be experts, celebrities, or members of the listening or viewing audience."
+   }
+  ]
+ },
+ {
+  "word": "task force",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A group of people working towards a particular task, project, or activity, especially assigned in a particular capacity."
+   }
+  ]
+ },
+ {
+  "word": "tax return",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A declaration of income etc. for tax purposes: a report of income, deductions, contributions, and related financial information filed by a taxpayer with a national or local tax authority, used by the authority to determine the amount of taxation, usually consisting of forms completed by the taxpayer."
+   }
+  ]
+ },
+ {
+  "word": "test pilot",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An aviator who flies new and modified aircraft in specific maneuvers."
+   }
+  ]
+ },
+ {
+  "word": "time zone",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "top secret",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "adjective",
+    "text": "Information classified at the highest level of sensitivity by a government, based on an assessment that it would cause exceptionally grave damage to national security if disclosed."
+   },
+   {
+    "pos": "adjective",
+    "text": "A level of security clearance needed to access such information."
+   },
+   {
+    "pos": "adjective",
+    "text": "Pertaining to any especially sensitive closed-room activities."
+   }
+  ]
+ },
+ {
+  "word": "tour operator",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A company that sells package holidays."
+   }
+  ]
+ },
+ {
+  "word": "trade mark",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "trade unionist",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A member of a trade union."
+   }
+  ]
+ },
+ {
+  "word": "traffic jam",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A situation in which road traffic accumulates until it is stationary or very slow."
+   }
+  ]
+ },
+ {
+  "word": "traffic light",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A signalling device positioned at a road intersection or pedestrian crossing to indicate when it may be safe to drive, ride or walk, using a universal colour code."
+   },
+   {
+    "pos": "noun",
+    "text": "The coloured dots on stamp sheet margins printed with offset litho or photogravure methods, used by the printers to check colour accuracy."
+   }
+  ]
+ },
+ {
+  "word": "upper lip",
+  "status": 404,
+  "defs": []
+ },
+ {
+  "word": "venture capital",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "Money invested in an innovative enterprise in which both the potential for profit and the risk of loss are considerable."
+   }
+  ]
+ },
+ {
+  "word": "video recorder",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "An electronic device for recording video signals, for example onto magnetic tape or videodisks."
+   }
+  ]
+ },
+ {
+  "word": "videophone",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A telephone capable of transmitting both audio and video signals in both directions."
+   }
+  ]
+ },
+ {
+  "word": "virtual reality",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A computer technology that simulates a real or imagined environment so that the user can interact with it as if physically present."
+   }
+  ]
+ },
+ {
+  "word": "vote of no confidence",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A parliamentary motion representing the lack of confidence of a parliament in the standing government. A passed motion of no confidence usually results in the government's fall."
+   }
+  ]
+ },
+ {
+  "word": "waiting room",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A room in some public place for people to wait."
+   }
+  ]
+ },
+ {
+  "word": "way of life",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A style of living that reflects the attitudes of a person or group; a lifestyle."
+   }
+  ]
+ },
+ {
+  "word": "well done",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "adjective",
+    "text": "Performed well."
+   },
+   {
+    "pos": "adjective",
+    "text": "Well-cooked."
+   },
+   {
+    "pos": "interjection",
+    "text": "An exclamation of praise or endorsement of an achievement."
+   }
+  ]
+ },
+ {
+  "word": "wild flower",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A wild (uncultivated) flowering plant."
+   },
+   {
+    "pos": "noun",
+    "text": "A flower from such a plant."
+   }
+  ]
+ },
+ {
+  "word": "wine bar",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A drinking establishment where only wine is served."
+   }
+  ]
+ },
+ {
+  "word": "working capital",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A financial metric that is a measure of current assets of a business that exceeds its liabilities and can be applied to its operation"
+   }
+  ]
+ },
+ {
+  "word": "working class",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "The social class of those who perform physical work for a living, as opposed to the professional or middle class, the upper class, or others."
+   },
+   {
+    "pos": "adjective",
+    "text": "Of or pertaining to the working class; suggestive of the working class in manner of speaking, outlook, appearance or other qualities."
+   }
+  ]
+ },
+ {
+  "word": "world view",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "One's personal view of the world and how one interprets it."
+   },
+   {
+    "pos": "noun",
+    "text": "The totality of one's beliefs about reality."
+   },
+   {
+    "pos": "noun",
+    "text": "A general philosophy or view of life."
+   }
+  ]
+ },
+ {
+  "word": "world war",
+  "status": 200,
+  "defs": [
+   {
+    "pos": "noun",
+    "text": "A war involving the major nations of the world."
+   }
+  ]
+ }
+]

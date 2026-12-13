@@ -1,0 +1,1514 @@
+[
+  {
+    "word": "according to",
+    "ipa": "/əˈkɔːdɪŋ ˌtuː/",
+    "ipaUs": "/əˈkɔrdɪŋ ˌtu/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/according-to",
+    "confidence": "high"
+  },
+  {
+    "word": "ad hoc",
+    "ipa": "",
+    "ipaUs": "/ˌæd ˈhɑk/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/ad-hoc",
+    "confidence": "high"
+  },
+  {
+    "word": "affirmative action",
+    "ipa": "/əˌfɜːmətɪv ˈækʃən/",
+    "ipaUs": "/əˌfɝmətɪv ˈækʃən/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/affirmative-action",
+    "confidence": "high"
+  },
+  {
+    "word": "air traffic controller",
+    "ipa": "/ˌeə træfɪk kənˈtrəʊlə/",
+    "ipaUs": "/ˌer træfɪk kənˈtroʊlɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/air-traffic-controller",
+    "confidence": "high"
+  },
+  {
+    "word": "Alzheimer's Disease",
+    "ipa": "",
+    "ipaUs": "/ˈɔltsˌhɑɪmərz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/alzheimer-s-disease",
+    "confidence": "high"
+  },
+  {
+    "word": "amino acid",
+    "ipa": "",
+    "ipaUs": "/əˌminoʊ ˈæsɪd/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/amino-acid",
+    "confidence": "high"
+  },
+  {
+    "word": "animal rights",
+    "ipa": "/ˌænɪməl ˈraɪts/",
+    "ipaUs": "/ˌænɪməl ˈraɪts/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/animal-rights",
+    "confidence": "high"
+  },
+  {
+    "word": "answering machine",
+    "ipa": "",
+    "ipaUs": "/ˈænsɚɪŋ məˌʃin/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/answering-machine",
+    "confidence": "high"
+  },
+  {
+    "word": "armed forces",
+    "ipa": "/ˌɑːmd ˈfɔːsɪz/",
+    "ipaUs": "/ˌɑrmd ˈfɔrsɪz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/armed-forces",
+    "confidence": "high"
+  },
+  {
+    "word": "arms race",
+    "ipa": "/ˈɑːmz ˌreɪs/",
+    "ipaUs": "/ˈɑrmz ˌreɪs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/arms-race",
+    "confidence": "high"
+  },
+  {
+    "word": "asking price",
+    "ipa": "/ˈɑːskɪŋ ˌpraɪs/",
+    "ipaUs": "/ˈæskɪŋ ˌpraɪs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/asking-price",
+    "confidence": "high"
+  },
+  {
+    "word": "attent",
+    "ipa": "",
+    "ipaUs": "/əˈtɛnt/",
+    "source": "https://www.dictionary.com/browse/attent",
+    "confidence": "medium"
+  },
+  {
+    "word": "au pair",
+    "ipa": "",
+    "ipaUs": "/ˌoʊ ˈper/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/au-pair",
+    "confidence": "high"
+  },
+  {
+    "word": "B.C.",
+    "ipa": "/ˌbiːˈsiː/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/dictionary/english/bc",
+    "confidence": "high"
+  },
+  {
+    "word": "barbed wire",
+    "ipa": "/ˌbɑːbd ˈwaɪə/",
+    "ipaUs": "/ˌbɑrbd ˈwaɪr/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/barbed-wire",
+    "confidence": "high"
+  },
+  {
+    "word": "best man",
+    "ipa": "/ˌbest ˈmæn/",
+    "ipaUs": "/ˌbest ˈmæn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/best-man",
+    "confidence": "high"
+  },
+  {
+    "word": "best seller",
+    "ipa": "/ˌbest ˈselə/",
+    "ipaUs": "/ˌbest ˈselɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/bestseller",
+    "confidence": "high"
+  },
+  {
+    "word": "betting shop",
+    "ipa": "",
+    "ipaUs": "/ˈbetɪŋ ˌʃɑp/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/betting-shop",
+    "confidence": "high"
+  },
+  {
+    "word": "black smith",
+    "ipa": "/ˈblæk smɪθ/",
+    "ipaUs": "/ˈblæk smɪθ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/blacksmith",
+    "confidence": "high"
+  },
+  {
+    "word": "boarding school",
+    "ipa": "/ˈbɔːdɪŋ ˌskuːl/",
+    "ipaUs": "/ˈbɔrdɪŋ ˌskul/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/boarding-school",
+    "confidence": "high"
+  },
+  {
+    "word": "bogged down",
+    "ipa": "/bɒɡd ˈdaʊn/",
+    "ipaUs": "/bɑɡd ˈdaʊn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/be-get-bogged-down",
+    "confidence": "medium"
+  },
+  {
+    "word": "bona fide",
+    "ipa": "",
+    "ipaUs": "/ˌboʊnə ˈfaɪdi/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/bona-fide",
+    "confidence": "high"
+  },
+  {
+    "word": "bone marrow",
+    "ipa": "",
+    "ipaUs": "/ˈboʊn ˌmæroʊ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/bone-marrow",
+    "confidence": "high"
+  },
+  {
+    "word": "breathing space",
+    "ipa": "/ˈbriːðɪŋ ˌspeɪs/",
+    "ipaUs": "/ˈbriðɪŋ ˌspeɪs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/breathing-space",
+    "confidence": "high"
+  },
+  {
+    "word": "by-product",
+    "ipa": "",
+    "ipaUs": "/ˈbaɪˌprɑdəkt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/by-product",
+    "confidence": "high"
+  },
+  {
+    "word": "capital gains",
+    "ipa": "/ˌkæpɪtəl ˈɡeɪnz/",
+    "ipaUs": "/ˌkæpɪtəl ˈɡeɪnz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/capital-gains",
+    "confidence": "high"
+  },
+  {
+    "word": "carbon monoxide",
+    "ipa": "/ˌkɑːbən məˈnɒksaɪd/",
+    "ipaUs": "/ˌkɑrbən məˈnɑksaɪd/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/carbon-monoxide",
+    "confidence": "high"
+  },
+  {
+    "word": "caster sugar",
+    "ipa": "",
+    "ipaUs": "/ˈkæstɚ ˌʃʊɡɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/caster-sugar",
+    "confidence": "high"
+  },
+  {
+    "word": "CD",
+    "ipa": "/ˌsiːˈdiː/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/dictionary/english/cd",
+    "confidence": "high"
+  },
+  {
+    "word": "CD player",
+    "ipa": "/ˌsiːˈdiː ˌpleɪə/",
+    "ipaUs": "/ˌsiˈdi ˌpleɪɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/cd-player",
+    "confidence": "high"
+  },
+  {
+    "word": "CD-ROM",
+    "ipa": "",
+    "ipaUs": "/ˌsidiˈrɑm/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/cd-rom",
+    "confidence": "high"
+  },
+  {
+    "word": "Chief Constable",
+    "ipa": "/ˌtʃiːf ˈkʌnstəbəl/",
+    "ipaUs": "/ˌtʃif ˈkɑnstəbəl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/chief-constable",
+    "confidence": "high"
+  },
+  {
+    "word": "civil liberties",
+    "ipa": "/ˌsɪvəl ˈlɪbətiz/",
+    "ipaUs": "/ˌsɪvəl ˈlɪbɚtiz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/civil-liberties",
+    "confidence": "high"
+  },
+  {
+    "word": "civil rights",
+    "ipa": "",
+    "ipaUs": "/ˌsɪvəl ˈraɪts/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/civil-rights",
+    "confidence": "high"
+  },
+  {
+    "word": "comic book",
+    "ipa": "",
+    "ipaUs": "/ˈkɑmɪk ˌbʊk/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/comic-book",
+    "confidence": "high"
+  },
+  {
+    "word": "compact disc",
+    "ipa": "/ˌkɒmpækt ˈdɪsk/",
+    "ipaUs": "/ˌkɑmpækt ˈdɪsk/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/compact-disc",
+    "confidence": "high"
+  },
+  {
+    "word": "current affairs",
+    "ipa": "/ˌkʌrənt əˈfeəz/",
+    "ipaUs": "/ˌkɝənt əˈferz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/current-affairs",
+    "confidence": "high"
+  },
+  {
+    "word": "cutting edge",
+    "ipa": "",
+    "ipaUs": "/ˌkʌtɪŋ ˈedʒ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/cutting-edge",
+    "confidence": "high"
+  },
+  {
+    "word": "cystic fibrosis",
+    "ipa": "",
+    "ipaUs": "/ˌsɪstɪk faɪˈbroʊsɪs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/cystic-fibrosis",
+    "confidence": "high"
+  },
+  {
+    "word": "de facto",
+    "ipa": "",
+    "ipaUs": "/ˌdɪ ˈfæktoʊ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/de-facto",
+    "confidence": "high"
+  },
+  {
+    "word": "death squad",
+    "ipa": "",
+    "ipaUs": "/ˈdeθ ˌskwɑd/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/death-squad",
+    "confidence": "high"
+  },
+  {
+    "word": "death toll",
+    "ipa": "",
+    "ipaUs": "/ˈdeθ ˌtoʊl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/death-toll",
+    "confidence": "high"
+  },
+  {
+    "word": "dining room",
+    "ipa": "/ˈdaɪnɪŋ ˌruːm/",
+    "ipaUs": "/ˈdaɪnɪŋ ˌrum/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/dining-room",
+    "confidence": "high"
+  },
+  {
+    "word": "dining table",
+    "ipa": "",
+    "ipaUs": "/ˈdaɪnɪŋ ˌteɪbəl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/dining-table",
+    "confidence": "high"
+  },
+  {
+    "word": "down stairs",
+    "ipa": "/ˌdaʊn ˈsteəz/",
+    "ipaUs": "/ˌdaʊn ˈsterz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/downstairs",
+    "confidence": "high"
+  },
+  {
+    "word": "Downing Street",
+    "ipa": "/ˈdaʊnɪŋ striːt/",
+    "ipaUs": "/ˈdaʊnɪŋ strit/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/downing-street",
+    "confidence": "high"
+  },
+  {
+    "word": "Dr",
+    "ipa": "/ˈdɒktə/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/dictionary/english/doctor",
+    "confidence": "medium"
+  },
+  {
+    "word": "drawing board",
+    "ipa": "/ˈdrɔɪŋ ˌbɔːd/",
+    "ipaUs": "/ˈdrɔɪŋ ˌbɔrd/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/drawing-board",
+    "confidence": "none"
+  },
+  {
+    "word": "drawing room",
+    "ipa": "/ˈdrɔɪŋ ˌruːm/",
+    "ipaUs": "/ˈdrɔɪŋ ˌrum/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/drawing-room",
+    "confidence": "none"
+  },
+  {
+    "word": "dressing gown",
+    "ipa": "",
+    "ipaUs": "/ˈdresɪŋ ˌɡaʊn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/dressing-gown",
+    "confidence": "high"
+  },
+  {
+    "word": "dressing room",
+    "ipa": "",
+    "ipaUs": "/ˈdresɪŋ ˌrum/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/dressing-room",
+    "confidence": "high"
+  },
+  {
+    "word": "dressing table",
+    "ipa": "",
+    "ipaUs": "/ˈdresɪŋ ˌteɪbəl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/dressing-table",
+    "confidence": "high"
+  },
+  {
+    "word": "drinking water",
+    "ipa": "",
+    "ipaUs": "/ˈdrɪŋkɪŋ ˌwɑtɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/drinking-water",
+    "confidence": "high"
+  },
+  {
+    "word": "driving licence",
+    "ipa": "",
+    "ipaUs": "/ˈdraɪvɪŋ ˌlaɪsəns/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/driving-licence",
+    "confidence": "high"
+  },
+  {
+    "word": "dvd",
+    "ipa": "/ˌdiːviːˈdiː/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/dictionary/english/dvd",
+    "confidence": "high"
+  },
+  {
+    "word": "emergency services",
+    "ipa": "",
+    "ipaUs": "/ɪˌmɝdʒənsi ˈsɝvɪsɪz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/emergency-services",
+    "confidence": "high"
+  },
+  {
+    "word": "en masse",
+    "ipa": "",
+    "ipaUs": "/ˌɑn ˈmæs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/en-masse",
+    "confidence": "high"
+  },
+  {
+    "word": "et al.",
+    "ipa": "/et ˈæl/",
+    "ipaUs": "/et ˈæl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/et-al",
+    "confidence": "high"
+  },
+  {
+    "word": "ethnic cleansing",
+    "ipa": "",
+    "ipaUs": "/ˌeθnɪk ˈklenzɪŋ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/ethnic-cleansing",
+    "confidence": "high"
+  },
+  {
+    "word": "extended family",
+    "ipa": "",
+    "ipaUs": "/ɪkˌstendɪd ˈfæməli/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/extended-family",
+    "confidence": "high"
+  },
+  {
+    "word": "fairy tale",
+    "ipa": "/ˈfeəri ˌteɪl/",
+    "ipaUs": "/ˈferi ˌteɪl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/fairy-tale",
+    "confidence": "high"
+  },
+  {
+    "word": "fallopian tube",
+    "ipa": "",
+    "ipaUs": "/fəˌloʊpiən ˈtub/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/fallopian-tube",
+    "confidence": "high"
+  },
+  {
+    "word": "family planning",
+    "ipa": "/ˌfæməli ˈplænɪŋ/",
+    "ipaUs": "/ˌfæməli ˈplænɪŋ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/family-planning",
+    "confidence": "high"
+  },
+  {
+    "word": "fire brigade",
+    "ipa": "/ˈfaɪə brɪˌɡeɪd/",
+    "ipaUs": "/ˈfaɪr brɪˌɡeɪd/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/fire-brigade",
+    "confidence": "high"
+  },
+  {
+    "word": "first-rate",
+    "ipa": "/ˌfɜːstˈreɪt/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/dictionary/english/first-rate",
+    "confidence": "high"
+  },
+  {
+    "word": "fiscal year",
+    "ipa": "",
+    "ipaUs": "/ˈfɪskəl ˈjɪr/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/fiscal-year",
+    "confidence": "high"
+  },
+  {
+    "word": "focal point",
+    "ipa": "",
+    "ipaUs": "/ˌfoʊkəl ˈpɔɪnt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/focal-point",
+    "confidence": "high"
+  },
+  {
+    "word": "food poisoning",
+    "ipa": "",
+    "ipaUs": "/ˈfud ˌpɔɪzənɪŋ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/food-poisoning",
+    "confidence": "high"
+  },
+  {
+    "word": "food processor",
+    "ipa": "",
+    "ipaUs": "/ˈfud ˌprɑsesɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/food-processor",
+    "confidence": "high"
+  },
+  {
+    "word": "founder member",
+    "ipa": "",
+    "ipaUs": "/ˌfaʊndɚ ˈmembɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/founder-member",
+    "confidence": "high"
+  },
+  {
+    "word": "frying pan",
+    "ipa": "/ˈfraɪɪŋ ˌpæn/",
+    "ipaUs": "/ˈfraɪɪŋ ˌpæn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/frying-pan",
+    "confidence": "high"
+  },
+  {
+    "word": "global warming",
+    "ipa": "",
+    "ipaUs": "/ˌɡloʊbəl ˈwɔrmɪŋ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/global-warming",
+    "confidence": "high"
+  },
+  {
+    "word": "Grand Prix",
+    "ipa": "",
+    "ipaUs": "/ˌɡrɑn ˈpri/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/grand-prix",
+    "confidence": "high"
+  },
+  {
+    "word": "grass roots",
+    "ipa": "/ˈɡrɑːs ruːts/",
+    "ipaUs": "/ˈɡræs ruts/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/grassroots",
+    "confidence": "high"
+  },
+  {
+    "word": "guinea pig",
+    "ipa": "",
+    "ipaUs": "/ˈɡɪni ˌpɪɡ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/guinea-pig",
+    "confidence": "high"
+  },
+  {
+    "word": "hand grenade",
+    "ipa": "",
+    "ipaUs": "/ˈhænd ɡrəˌneɪd/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/hand-grenade",
+    "confidence": "high"
+  },
+  {
+    "word": "handtruck",
+    "ipa": "",
+    "ipaUs": "/ˈhænd ˌtrʌk/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/hand-truck",
+    "confidence": "high"
+  },
+  {
+    "word": "hiding place",
+    "ipa": "",
+    "ipaUs": "/ˈhaɪdɪŋ ˌpleɪs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/hiding-place",
+    "confidence": "high"
+  },
+  {
+    "word": "High Commissioner",
+    "ipa": "/ˌhaɪ kəˈmɪʃənə/",
+    "ipaUs": "/ˌhaɪ kəˈmɪʃənɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/high-commissioner",
+    "confidence": "high"
+  },
+  {
+    "word": "high heels",
+    "ipa": "",
+    "ipaUs": "/ˌhaɪ ˈhilz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/high-heels",
+    "confidence": "high"
+  },
+  {
+    "word": "high lands",
+    "ipa": "",
+    "ipaUs": "/ˈhaɪləndz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/highlands",
+    "confidence": "high"
+  },
+  {
+    "word": "high tech",
+    "ipa": "",
+    "ipaUs": "/ˌhaɪˈtek/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/high-tech",
+    "confidence": "high"
+  },
+  {
+    "word": "higher education",
+    "ipa": "",
+    "ipaUs": "/ˌhaɪɚ edjʊˈkeɪʃən/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/higher-education",
+    "confidence": "high"
+  },
+  {
+    "word": "Home Counties",
+    "ipa": "/ˌhəʊm ˈkaʊntiz/",
+    "ipaUs": "/ˌhoʊm ˈkaʊntiz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/home-counties",
+    "confidence": "high"
+  },
+  {
+    "word": "horse racing",
+    "ipa": "",
+    "ipaUs": "/ˈhɔrs ˌreɪsɪŋ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/horse-racing",
+    "confidence": "high"
+  },
+  {
+    "word": "House of Commons",
+    "ipa": "/ˌhaʊs əv ˈkɒmənz/",
+    "ipaUs": "/ˌhaʊs əv ˈkɑmənz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/house-of-commons",
+    "confidence": "high"
+  },
+  {
+    "word": "House of Lords",
+    "ipa": "/ˌhaʊs əv ˈlɔːdz/",
+    "ipaUs": "/ˌhaʊs əv ˈlɔrdz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/house-of-lords",
+    "confidence": "high"
+  },
+  {
+    "word": "House of Representatives",
+    "ipa": "/ˌhaʊs əv reprɪˈzentətɪvz/",
+    "ipaUs": "/ˌhaʊs əv ˌreprɪˈzentətɪvz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/house-of-representatives",
+    "confidence": "high"
+  },
+  {
+    "word": "Houses of Parliament",
+    "ipa": "/ˌhaʊzɪz əv ˈpɑːlɪmənt/",
+    "ipaUs": "/ˌhaʊzɪz əv ˈpɑrləmənt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/houses-of-parliament",
+    "confidence": "high"
+  },
+  {
+    "word": "housing association",
+    "ipa": "",
+    "ipaUs": "/ˈhaʊzɪŋ əˌsoʊsieɪʃən/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/housing-association",
+    "confidence": "high"
+  },
+  {
+    "word": "housing benefit",
+    "ipa": "",
+    "ipaUs": "/ˈhaʊzɪŋ ˌbenəfɪt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/housing-benefit",
+    "confidence": "high"
+  },
+  {
+    "word": "housing estate",
+    "ipa": "",
+    "ipaUs": "/ˈhaʊzɪŋ ɪˌsteɪt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/housing-estate",
+    "confidence": "high"
+  },
+  {
+    "word": "housing project",
+    "ipa": "",
+    "ipaUs": "/ˈhaʊzɪŋ ˌprɑdʒekt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/housing-project",
+    "confidence": "high"
+  },
+  {
+    "word": "human resources",
+    "ipa": "/ˌhjuːmən rɪˈzɔːsɪz/",
+    "ipaUs": "/ˌhjumən ˈrisɔrsɪz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/human-resources",
+    "confidence": "high"
+  },
+  {
+    "word": "hung up",
+    "ipa": "",
+    "ipaUs": "/ˌhʌŋ ˈʌp/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/hung-up",
+    "confidence": "high"
+  },
+  {
+    "word": "ice cream",
+    "ipa": "/ˌaɪs ˈkriːm/",
+    "ipaUs": "/ˈaɪs ˌkrim/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/ice-cream",
+    "confidence": "high"
+  },
+  {
+    "word": "ice hockey",
+    "ipa": "",
+    "ipaUs": "/ˈaɪs ˌhɑki/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/ice-hockey",
+    "confidence": "high"
+  },
+  {
+    "word": "icing sugar",
+    "ipa": "",
+    "ipaUs": "/ˈaɪsɪŋ ˌʃʊɡɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/icing-sugar",
+    "confidence": "high"
+  },
+  {
+    "word": "industrial relations",
+    "ipa": "",
+    "ipaUs": "/ɪnˌdʌstriəl rɪˈleɪʃənz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/industrial-relations",
+    "confidence": "high"
+  },
+  {
+    "word": "insofar as",
+    "ipa": "/ˌɪnsəˈfɑː əz/",
+    "ipaUs": "/ˌɪnsəˈfɑr əz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/insofar-as",
+    "confidence": "medium"
+  },
+  {
+    "word": "international relations",
+    "ipa": "",
+    "ipaUs": "/ˌɪntɚˈnæʃənəl rɪˈleɪʃənz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/international",
+    "confidence": "medium"
+  },
+  {
+    "word": "lending rate",
+    "ipa": "",
+    "ipaUs": "/ˈlendɪŋ ˌreɪt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/lending-rate",
+    "confidence": "high"
+  },
+  {
+    "word": "Lib Dem",
+    "ipa": "",
+    "ipaUs": "/ˌlɪb ˈdem/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/lib-dem",
+    "confidence": "high"
+  },
+  {
+    "word": "Liberal Democrat",
+    "ipa": "/ˌlɪbərəl ˈdeməkræt/",
+    "ipaUs": "/ˌlɪbərəl ˈdeməkræt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/liberal-democrat",
+    "confidence": "high"
+  },
+  {
+    "word": "life expectancy",
+    "ipa": "/ˈlaɪf ɪkˌspektənsi/",
+    "ipaUs": "/ˈlaɪf ɪkˌspektənsi/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/life-expectancy",
+    "confidence": "high"
+  },
+  {
+    "word": "life imprisonment",
+    "ipa": "",
+    "ipaUs": "/ˌlaɪf ɪmˈprɪzənmənt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/life-imprisonment",
+    "confidence": "high"
+  },
+  {
+    "word": "lion's share",
+    "ipa": "/ˈlaɪənz ʃeə/",
+    "ipaUs": "/ˈlaɪənz ʃer/",
+    "source": "https://www.oxfordlearnersdictionaries.com/definition/english/lion",
+    "confidence": "medium"
+  },
+  {
+    "word": "living-room",
+    "ipa": "/ˈlɪvɪŋ ˌruːm/",
+    "ipaUs": "/ˈlɪvɪŋ ˌrum/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/living-room",
+    "confidence": "high"
+  },
+  {
+    "word": "locker room",
+    "ipa": "/ˈlɒkə ˌruːm/",
+    "ipaUs": "/ˈlɑkɚ ˌrum/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/locker-room",
+    "confidence": "high"
+  },
+  {
+    "word": "managing director",
+    "ipa": "",
+    "ipaUs": "/ˌmænədʒɪŋ dɪˈrektɚ/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/managing-director",
+    "confidence": "high"
+  },
+  {
+    "word": "manor house",
+    "ipa": "",
+    "ipaUs": "/ˈmænɚ haʊs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/manor",
+    "confidence": "medium"
+  },
+  {
+    "word": "market forces",
+    "ipa": "/ˌmɑːkɪt ˈfɔːsɪz/",
+    "ipaUs": "/ˌmɑrkɪt ˈfɔrsɪz/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/market-forces",
+    "confidence": "high"
+  },
+  {
+    "word": "martial art",
+    "ipa": "",
+    "ipaUs": "/ˌmɑrʃəl ˈɑrt/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/martial-art",
+    "confidence": "high"
+  },
+  {
+    "word": "martial law",
+    "ipa": "",
+    "ipaUs": "/ˌmɑrʃəl ˈlɑ/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/martial-law",
+    "confidence": "high"
+  },
+  {
+    "word": "Mickey Mouse",
+    "ipa": "/ˌmɪki ˈmaʊs/",
+    "ipaUs": "/ˌmɪki ˈmaʊs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/mickey-mouse",
+    "confidence": "high"
+  },
+  {
+    "word": "middle ages",
+    "ipa": "/ˈmɪdəl ˌeɪdʒɪz/",
+    "ipaUs": "/ˈmɪdəl ˌeɪdʒɪz/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/middle-ages",
+    "confidence": "high"
+  },
+  {
+    "word": "miscarriage of justice",
+    "ipa": "/mɪsˌkærɪdʒ əv ˈdʒʌstɪs/",
+    "ipaUs": "/mɪsˌkerɪdʒ əv ˈdʒʌstɪs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/miscarriage-of-justice",
+    "confidence": "high"
+  },
+  {
+    "word": "mixed up",
+    "ipa": "",
+    "ipaUs": "/ˌmɪkst ˈʌp/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/mixed-up",
+    "confidence": "high"
+  },
+  {
+    "word": "multiple sclerosis",
+    "ipa": "",
+    "ipaUs": "/ˌmʌltəpəl skləˈroʊsɪs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/multiple-sclerosis",
+    "confidence": "high"
+  },
+  {
+    "word": "national anthem",
+    "ipa": "/ˌnæʃənəl ˈænθəm/",
+    "ipaUs": "/ˌnæʃənəl ˈænθəm/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/national-anthem",
+    "confidence": "high"
+  },
+  {
+    "word": "natural resources",
+    "ipa": "/ˌnætʃərəl rɪˈzɔːsɪz/",
+    "ipaUs": "/ˌnætʃɚəl ˈrisɔrsɪz/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/natural-resources",
+    "confidence": "high"
+  },
+  {
+    "word": "negotiating table",
+    "ipa": "/nəˈɡəʊʃieɪtɪŋ ˌteɪbəl/",
+    "ipaUs": "/nəˈɡoʊʃieɪtɪŋ ˌteɪbəl/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/negotiating-table",
+    "confidence": "high"
+  },
+  {
+    "word": "new Testament",
+    "ipa": "/ˌnjuː ˈtestəmənt/",
+    "ipaUs": "/ˌnu ˈtestəmənt/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/new-testament",
+    "confidence": "high"
+  },
+  {
+    "word": "O level",
+    "ipa": "/ˈəʊ ˌlevəl/",
+    "ipaUs": "/ˈoʊ ˌlevəl/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/o-level",
+    "confidence": "high"
+  },
+  {
+    "word": "oil slick",
+    "ipa": "",
+    "ipaUs": "/ˈɔɪl ˌslɪk/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/oil-slick",
+    "confidence": "high"
+  },
+  {
+    "word": "old fashioned",
+    "ipa": "/ˌəʊldˈfæʃənd/",
+    "ipaUs": "/ˌoʊldˈfæʃənd/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/old-fashioned",
+    "confidence": "high"
+  },
+  {
+    "word": "Old Testament",
+    "ipa": "/ˌəʊld ˈtestəmənt/",
+    "ipaUs": "/ˌoʊld ˈtestəmənt/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/old-testament",
+    "confidence": "high"
+  },
+  {
+    "word": "Olympic Games",
+    "ipa": "/əˌlɪmpɪk ˈɡeɪmz/",
+    "ipaUs": "/oʊˌlɪmpɪk ˈɡeɪmz/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/olympic-games",
+    "confidence": "high"
+  },
+  {
+    "word": "op. cit.",
+    "ipa": "",
+    "ipaUs": "/ˌɑp ˈsɪt/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/op-cit",
+    "confidence": "high"
+  },
+  {
+    "word": "operating system",
+    "ipa": "/ˈɒpəreɪtɪŋ ˌsɪstəm/",
+    "ipaUs": "/ˈɑpəreɪtɪŋ ˌsɪstəm/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/operating-system",
+    "confidence": "high"
+  },
+  {
+    "word": "organiser",
+    "ipa": "/ˈɔːɡənaɪzə/",
+    "ipaUs": "/ˈɔrɡənaɪzɚ/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/organizer",
+    "confidence": "high"
+  },
+  {
+    "word": "organized crime",
+    "ipa": "",
+    "ipaUs": "/ˌɔrɡənaɪzd ˈkraɪm/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/organized-crime",
+    "confidence": "high"
+  },
+  {
+    "word": "ozone layer",
+    "ipa": "/ˈəʊzəʊn ˌleɪə/",
+    "ipaUs": "/ˈoʊzoʊn ˌleɪɚ/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/ozone-layer",
+    "confidence": "high"
+  },
+  {
+    "word": "P.M.",
+    "ipa": "/ˌpiːˈem/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/pm",
+    "confidence": "high"
+  },
+  {
+    "word": "peanut butter",
+    "ipa": "",
+    "ipaUs": "/ˈpinʌt ˌbʌtɚ/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/peanut-butter",
+    "confidence": "high"
+  },
+  {
+    "word": "per annum",
+    "ipa": "",
+    "ipaUs": "/pɝ ˈænəm/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/per-annum",
+    "confidence": "high"
+  },
+  {
+    "word": "per capita",
+    "ipa": "",
+    "ipaUs": "/pɝ ˈkæpɪtə/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/per-capita",
+    "confidence": "high"
+  },
+  {
+    "word": "personal best",
+    "ipa": "",
+    "ipaUs": "/ˌpɝsənəl ˈbest/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/personal-best",
+    "confidence": "high"
+  },
+  {
+    "word": "picket line",
+    "ipa": "/ˈpɪkɪt ˌlaɪn/",
+    "ipaUs": "/ˈpɪkɪt ˌlaɪn/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/picket-line",
+    "confidence": "high"
+  },
+  {
+    "word": "playing field",
+    "ipa": "/ˈpleɪɪŋ ˌfiːld/",
+    "ipaUs": "/ˈpleɪɪŋ ˌfild/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/playing-field",
+    "confidence": "high"
+  },
+  {
+    "word": "PO Box",
+    "ipa": "/ˈpiːəʊ ˌbɒks/",
+    "ipaUs": "/ˈpioʊ ˌbɑks/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/po-box",
+    "confidence": "high"
+  },
+  {
+    "word": "political asylum",
+    "ipa": "",
+    "ipaUs": "/pəˌlɪtəkəl əˈsaɪləm/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/political-asylum",
+    "confidence": "high"
+  },
+  {
+    "word": "political correctness",
+    "ipa": "",
+    "ipaUs": "/pəˌlɪtəkəl kəˈrektnəs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/political-correctness",
+    "confidence": "high"
+  },
+  {
+    "word": "polling station",
+    "ipa": "",
+    "ipaUs": "/ˈpoʊlɪŋ ˌsteɪʃən/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/polling-station",
+    "confidence": "high"
+  },
+  {
+    "word": "prep school",
+    "ipa": "",
+    "ipaUs": "/ˈprep ˌskul/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/prep-school",
+    "confidence": "high"
+  },
+  {
+    "word": "probation officer",
+    "ipa": "/prəˈbeɪʃən ˌɒfɪsə/",
+    "ipaUs": "/proʊˈbeɪʃən ˌɑfɪsɚ/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/probation-officer",
+    "confidence": "high"
+  },
+  {
+    "word": "protend",
+    "ipa": "",
+    "ipaUs": "/proʊˈtend/",
+    "source": "https://www.merriam-webster.com/dictionary/protend",
+    "confidence": "high"
+  },
+  {
+    "word": "public relations",
+    "ipa": "/ˌpʌblɪk rɪˈleɪʃənz/",
+    "ipaUs": "/ˌpʌblɪk rɪˈleɪʃənz/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/public-relations",
+    "confidence": "high"
+  },
+  {
+    "word": "public works",
+    "ipa": "/ˌpʌblɪk ˈwɜːks/",
+    "ipaUs": "/ˌpʌblɪk ˈwɝks/",
+    "source": "https://www.oxfordlearnersdictionaries.com/definition/english/public-works",
+    "confidence": "high"
+  },
+  {
+    "word": "publishing house",
+    "ipa": "",
+    "ipaUs": "/ˈpʌblɪʃɪŋ ˌhaʊs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/publishing-house",
+    "confidence": "high"
+  },
+  {
+    "word": "race relations",
+    "ipa": "",
+    "ipaUs": "/ˌreɪs rɪˈleɪʃənz/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/race-relations",
+    "confidence": "high"
+  },
+  {
+    "word": "reservior",
+    "ipa": "/ˈrezəvwɑː/",
+    "ipaUs": "/ˈrezɚvwɑr/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/reservoir",
+    "confidence": "medium"
+  },
+  {
+    "word": "rheumatoid arthritis",
+    "ipa": "",
+    "ipaUs": "/ˌrumətɔɪd ɑrˈθraɪtəs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/rheumatoid-arthritis",
+    "confidence": "high"
+  },
+  {
+    "word": "Richter scale",
+    "ipa": "/ˈrɪktə skeɪl/",
+    "ipaUs": "/ˈrɪktɚ skeɪl/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/richter-scale",
+    "confidence": "high"
+  },
+  {
+    "word": "Royal Highness",
+    "ipa": "/ˌrɔɪəl ˈhaɪnəs/",
+    "ipaUs": "/ˌrɔɪəl ˈhaɪnəs/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/royal-highness",
+    "confidence": "high"
+  },
+  {
+    "word": "safe haven",
+    "ipa": "/ˌseɪf ˈheɪvən/",
+    "ipaUs": "/ˌseɪf ˈheɪvən/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/safe-haven",
+    "confidence": "high"
+  },
+  {
+    "word": "sales tax",
+    "ipa": "/ˈseɪlz ˌtæks/",
+    "ipaUs": "/ˈseɪlz ˌtæks/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/sales-tax",
+    "confidence": "high"
+  },
+  {
+    "word": "Santa Claus",
+    "ipa": "",
+    "ipaUs": "/ˈsæntə ˌklɑz/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/santa-claus",
+    "confidence": "high"
+  },
+  {
+    "word": "school leaver",
+    "ipa": "/ˌskuːl ˈliːvə/",
+    "ipaUs": "/ˌskul ˈlivɚ/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/school-leaver",
+    "confidence": "high"
+  },
+  {
+    "word": "screwed up",
+    "ipa": "/ˌskruːd ˈʌp/",
+    "ipaUs": "/ˌskrud ˈʌp/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/screwed-up",
+    "confidence": "high"
+  },
+  {
+    "word": "second best",
+    "ipa": "/ˌsekənd ˈbest/",
+    "ipaUs": "/ˌsekənd ˈbest/",
+    "source": "https://www.oxfordlearnersdictionaries.com/definition/english/second-best",
+    "confidence": "high"
+  },
+  {
+    "word": "second-hand",
+    "ipa": "",
+    "ipaUs": "/ˌsekəndˈhænd/",
+    "source": "https://dictionary.cambridge.org/pronunciation/english/second-hand",
+    "confidence": "high"
+  },
+  {
+    "word": "seminate",
+    "ipa": "",
+    "ipaUs": "/ˈseməˌneɪt/",
+    "source": "https://www.merriam-webster.com/medical/seminate",
+    "confidence": "medium"
+  },
+  {
+    "word": "sewing machine",
+    "ipa": "/ˈsəʊɪŋ məˌʃiːn/",
+    "ipaUs": "/ˈsoʊɪŋ məˌʃin/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sewing-machine",
+    "confidence": "high"
+  },
+  {
+    "word": "sexual harassment",
+    "ipa": "",
+    "ipaUs": "/ˌsekʃuəl həˈræsmənt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sexual-harassment",
+    "confidence": "high"
+  },
+  {
+    "word": "show jumping",
+    "ipa": "",
+    "ipaUs": "/ˈʃoʊ ˌdʒʌmpɪŋ/",
+    "source": "https://www.oxfordlearnersdictionaries.com/definition/english/showjumping",
+    "confidence": "medium"
+  },
+  {
+    "word": "sitting-room",
+    "ipa": "/ˈsɪtɪŋ ˌruːm/",
+    "ipaUs": "/ˈsɪtɪŋ ˌrum/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sitting-room",
+    "confidence": "high"
+  },
+  {
+    "word": "sleeping bag",
+    "ipa": "",
+    "ipaUs": "/ˈslipɪŋ ˌbæɡ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sleeping-bag",
+    "confidence": "high"
+  },
+  {
+    "word": "sleeping pill",
+    "ipa": "/ˈsliːpɪŋ ˌpɪl/",
+    "ipaUs": "/ˈslipɪŋ ˌpɪl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sleeping-pill",
+    "confidence": "high"
+  },
+  {
+    "word": "smoked salmon",
+    "ipa": "",
+    "ipaUs": "/ˌsmoʊkt ˈsæmən/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/smoked-salmon",
+    "confidence": "high"
+  },
+  {
+    "word": "so-called",
+    "ipa": "/ˈsəʊˌkɔːld/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/dictionary/english/so-called",
+    "confidence": "high"
+  },
+  {
+    "word": "social services",
+    "ipa": "",
+    "ipaUs": "/ˌsoʊʃəl ˈsɝvɪsɪz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/social-services",
+    "confidence": "medium"
+  },
+  {
+    "word": "sold out",
+    "ipa": "",
+    "ipaUs": "/soʊld aʊt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sold",
+    "confidence": "medium"
+  },
+  {
+    "word": "special needs",
+    "ipa": "",
+    "ipaUs": "/ˌspeʃəl ˈniz/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/special-needs",
+    "confidence": "high"
+  },
+  {
+    "word": "spending money",
+    "ipa": "",
+    "ipaUs": "/ˈspendɪŋ ˌmʌni/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/spending-money",
+    "confidence": "high"
+  },
+  {
+    "word": "sports car",
+    "ipa": "/ˈspɔːts ˌkɑː/",
+    "ipaUs": "/ˈspɔrts ˌkɑr/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sports-car",
+    "confidence": "high"
+  },
+  {
+    "word": "stained glass",
+    "ipa": "",
+    "ipaUs": "/ˌsteɪnd ˈɡlæs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/stained-glass",
+    "confidence": "high"
+  },
+  {
+    "word": "stamped addressed envelope",
+    "ipa": "/ˌstæmpt əˌdrest ˈenvələʊp/",
+    "ipaUs": "/ˌstæmpt əˌdrest ˈɑnvəloʊp/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/stamped-addressed-envelope",
+    "confidence": "high"
+  },
+  {
+    "word": "standing ovation",
+    "ipa": "",
+    "ipaUs": "/ˈstændɪŋ oʊˈveɪʃən/",
+    "source": "https://www.collinsdictionary.com/dictionary/english/standing-ovation",
+    "confidence": "medium"
+  },
+  {
+    "word": "starting point",
+    "ipa": "/ˈstɑːtɪŋ ˌpɔɪnt/",
+    "ipaUs": "/ˈstɑrtɪŋ ˌpɔɪnt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/starting-point",
+    "confidence": "high"
+  },
+  {
+    "word": "state of affairs",
+    "ipa": "/steɪt əv əˈfeəz/",
+    "ipaUs": "/steɪt əv əˈferz/",
+    "source": "https://www.collinsdictionary.com/dictionary/english/state-of-affairs",
+    "confidence": "medium"
+  },
+  {
+    "word": "stately home",
+    "ipa": "",
+    "ipaUs": "/ˌsteɪtli ˈhoʊm/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/stately-home",
+    "confidence": "high"
+  },
+  {
+    "word": "status quo",
+    "ipa": "",
+    "ipaUs": "/ˌsteɪtəs ˈkwoʊ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/status-quo",
+    "confidence": "high"
+  },
+  {
+    "word": "steering wheel",
+    "ipa": "",
+    "ipaUs": "/ˈstɪrɪŋ ˌwil/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/steering-wheel",
+    "confidence": "high"
+  },
+  {
+    "word": "stepping stone",
+    "ipa": "",
+    "ipaUs": "/ˈstepɪŋ ˌstoʊn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/stepping-stone",
+    "confidence": "high"
+  },
+  {
+    "word": "sticking point",
+    "ipa": "/ˈstɪkɪŋ ˌpɔɪnt/",
+    "ipaUs": "/ˈstɪkɪŋ ˌpɔɪnt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/sticking-point",
+    "confidence": "high"
+  },
+  {
+    "word": "stumbling block",
+    "ipa": "/ˈstʌmbəlɪŋ ˌblɒk/",
+    "ipaUs": "/ˈstʌmbəlɪŋ ˌblɑk/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/stumbling-block",
+    "confidence": "high"
+  },
+  {
+    "word": "tax evasion",
+    "ipa": "/ˈtæks ɪˌveɪʒən/",
+    "ipaUs": "/ˈtæks ɪˌveɪʒən/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/tax-evasion",
+    "confidence": "high"
+  },
+  {
+    "word": "tidal wave",
+    "ipa": "/ˈtaɪdəl ˌweɪv/",
+    "ipaUs": "/ˈtaɪdəl ˌweɪv/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/tidal-wave",
+    "confidence": "high"
+  },
+  {
+    "word": "tied up",
+    "ipa": "",
+    "ipaUs": "/taɪd ʌp/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/tie-up",
+    "confidence": "medium"
+  },
+  {
+    "word": "trade unionist",
+    "ipa": "",
+    "ipaUs": "/ˌtreɪd ˈjuniənɪst/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/trade-unionist",
+    "confidence": "medium"
+  },
+  {
+    "word": "uh huh",
+    "ipa": "/ʌ ˈhʌ/",
+    "ipaUs": "/ʌ ˈhʌ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/uh-huh",
+    "confidence": "high"
+  },
+  {
+    "word": "unheard of",
+    "ipa": "",
+    "ipaUs": "/ʌnˈhɝd əv/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/unheard-of",
+    "confidence": "high"
+  },
+  {
+    "word": "United Kingdom",
+    "ipa": "/jəˌnaɪtɪd ˈkɪŋdəm/",
+    "ipaUs": "/jəˌnaɪtɪd ˈkɪŋdəm/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/united-kingdom",
+    "confidence": "high"
+  },
+  {
+    "word": "up-to-date",
+    "ipa": "",
+    "ipaUs": "/ˌʌptə ˈdeɪt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/up-to-date",
+    "confidence": "high"
+  },
+  {
+    "word": "upside down",
+    "ipa": "",
+    "ipaUs": "/ˌʌpsaɪd ˈdaʊn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/upside-down",
+    "confidence": "high"
+  },
+  {
+    "word": "uptodate",
+    "ipa": "/ˌʌptə ˈdeɪt/",
+    "ipaUs": "/ˌʌptə ˈdeɪt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/up-to-date",
+    "confidence": "medium"
+  },
+  {
+    "word": "vantage point",
+    "ipa": "",
+    "ipaUs": "/ˈvæntɪdʒ ˌpɔɪnt/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/vantage-point",
+    "confidence": "high"
+  },
+  {
+    "word": "vcd",
+    "ipa": "/ˌviː siː ˈdiː/",
+    "ipaUs": "/ˌvi si ˈdi/",
+    "source": "https://dict.youdao.com/w/vcd/",
+    "confidence": "medium"
+  },
+  {
+    "word": "vested interest",
+    "ipa": "",
+    "ipaUs": "/ˌvestɪd ˈɪntrəst/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/vested-interest",
+    "confidence": "high"
+  },
+  {
+    "word": "vice versa",
+    "ipa": "",
+    "ipaUs": "/ˌvaɪs ˈvɝsə/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/vice-versa",
+    "confidence": "high"
+  },
+  {
+    "word": "waiting list",
+    "ipa": "/ˈweɪtɪŋ ˌlɪst/",
+    "ipaUs": "/ˈweɪtɪŋ ˌlɪst/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/waiting-list",
+    "confidence": "high"
+  },
+  {
+    "word": "waiting room",
+    "ipa": "/ˈweɪtɪŋ ˌruːm/",
+    "ipaUs": "/ˈweɪtɪŋ ˌrum/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/waiting-room",
+    "confidence": "high"
+  },
+  {
+    "word": "washing machine",
+    "ipa": "/ˈwɒʃɪŋ məˌʃiːn/",
+    "ipaUs": "/ˈwɑʃɪŋ məˌʃin/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/washing-machine",
+    "confidence": "high"
+  },
+  {
+    "word": "well done",
+    "ipa": "",
+    "ipaUs": "/ˌwel ˈdʌn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/well-done",
+    "confidence": "high"
+  },
+  {
+    "word": "well-known",
+    "ipa": "/ˌwel ˈnəʊn/",
+    "ipaUs": "",
+    "source": "https://dictionary.cambridge.org/dictionary/english/well-known",
+    "confidence": "high"
+  },
+  {
+    "word": "wishful thinking",
+    "ipa": "",
+    "ipaUs": "/ˈwɪʃfəl ˈθɪŋkɪŋ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/wishful-thinking",
+    "confidence": "high"
+  },
+  {
+    "word": "Woman's Liberation",
+    "ipa": "/ˈwʊmənz lɪbəˈreɪʃn/",
+    "ipaUs": "/ˈwʊmənz lɪbəˈreɪʃən/",
+    "source": "https://www.oxfordlearnersdictionaries.com/definition/english/women-s-liberation",
+    "confidence": "medium"
+  },
+  {
+    "word": "word processor",
+    "ipa": "/ˈwɜːd ˌprəʊsesə/",
+    "ipaUs": "/ˈwɝd ˌprɑsesɚ/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/word-processor",
+    "confidence": "high"
+  },
+  {
+    "word": "working capital",
+    "ipa": "/ˈwɜːkɪŋ ˌkæpɪtəl/",
+    "ipaUs": "/ˈwɝkɪŋ ˌkæpɪtəl/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/working-capital",
+    "confidence": "high"
+  },
+  {
+    "word": "working class",
+    "ipa": "",
+    "ipaUs": "/ˌwɝkɪŋ ˈklæs/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/working-class",
+    "confidence": "high"
+  },
+  {
+    "word": "working group",
+    "ipa": "",
+    "ipaUs": "/ˈwɝkɪŋ ˌɡrup/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/working-group",
+    "confidence": "high"
+  },
+  {
+    "word": "working party",
+    "ipa": "",
+    "ipaUs": "/ˈwɝkɪŋ ˌpɑrti/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/working-party",
+    "confidence": "high"
+  },
+  {
+    "word": "world-wide",
+    "ipa": "/ˌwɜːldˈwaɪd/",
+    "ipaUs": "/ˈwɝldwaɪd/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/worldwide",
+    "confidence": "high"
+  },
+  {
+    "word": "wrapped up",
+    "ipa": "/ræpt ʌp/",
+    "ipaUs": "/ræpt ʌp/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/wrap-up",
+    "confidence": "medium"
+  },
+  {
+    "word": "wrought iron",
+    "ipa": "/ˌrɔːt ˈaɪən/",
+    "ipaUs": "/ˌrɑt ˈaɪɚn/",
+    "source": "https://dictionary.cambridge.org/dictionary/english/wrought-iron",
+    "confidence": "medium"
+  }
+]

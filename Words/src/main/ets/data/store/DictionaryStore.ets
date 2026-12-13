@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { DictEntry, ItemKind, normWord } from '../../model/Models';
+import { DictEntry, ItemKind, SpecQueueItem, normWord } from '../../model/Models';
 import { DictionaryImportResult, cellValue, isHeaderRow, parseCsv, toCsv } from '../../logic/DictionaryCsv';
 import { editOriginOf, mergeDictionaryEntries } from '../../logic/DictionaryMerge';
 import { isQueued, queueWord, seedQueue, unqueueWord } from '../../logic/SpecQueue';
@@ -14,7 +14,15 @@ const BUNDLED_DICTIONARY_FILE = 'pep_dictionary.json';
 // 构建期「机翻待润色」清单：由 scripts/build-graded-dictionary.mjs 生成
 const MEANING_REVIEW_FILE = 'meaning_review.json';
 // 清单版本：重生成清单后改这里，App 才会重新并入
-const MEANING_SEED_VERSION: string = 'mr-2026-12-05';
+const MEANING_SEED_VERSION: string = 'mr-2026-12-13';
+// 系统词库改正过的旧错拼 → 正确拼写：启动时把用户数据里的引用一起搬过去
+const RENAMED_BUNDLED_WORDS: string[][] = [
+  ['black smith', 'blacksmith'],
+  ['main land', 'mainland'],
+  ['trade mark', 'trademark'],
+  ['main stream', 'mainstream'],
+  ['ground work', 'groundwork']
+];
 
 interface MeaningReviewRow {
   word: string;
@@ -385,9 +393,197 @@ export class DictionaryStore {
       reportError('dict', 'meaning-review', `${error}`);
       return;
     }
-    this.host.state.specQueue = seedQueue(this.host.state.specQueue, words, Date.now(), 'auto');
+    // 换用新清单时先清掉上一版自动并入的条目：这些词已在词库里修好，
+    // 不该继续挂在「待规范」里；用户手动排入的条目保留
+    const kept: SpecQueueItem[] = [];
+    for (const item of this.host.state.specQueue) {
+      if (item.source === 'auto') {
+        continue;
+      }
+      kept.push(item);
+    }
+    this.host.state.specQueue = seedQueue(kept, words, Date.now(), 'auto');
     this.host.state.specSeed = MEANING_SEED_VERSION;
     await this.host.persist();
+  }
+
+  // 系统词库改正过拼写后，把用户数据里指向旧错拼的记录同步到新拼写。
+  // 旧拼写仍在词库里（词库未升级）时不动，避免误改。
+  async syncRenamedBundledWords(): Promise<number> {
+    if (this.host.demo) {
+      return 0;
+    }
+    let moved = 0;
+    for (const pair of RENAMED_BUNDLED_WORDS) {
+      const oldKey = normWord(pair[0]);
+      const display = pair[1];
+      if (oldKey === normWord(display)) {
+        continue;
+      }
+      // 旧拼写仍作为内置词条存在，说明随包词库还没升级到新拼写，跳过
+      let stale = false;
+      for (const entry of this.host.state.dictionary) {
+        if (entry.builtin && normWord(entry.word) === oldKey) {
+          stale = true;
+          break;
+        }
+      }
+      if (stale) {
+        continue;
+      }
+      // 用户数据里已经没有任何指向旧拼写的记录时不必重建索引
+      if (!this.referencesWord(oldKey)) {
+        continue;
+      }
+      this.renameWordEverywhere(oldKey, display);
+      for (const item of this.host.state.specQueue) {
+        if (normWord(item.word) === oldKey) {
+          item.word = display;
+        }
+      }
+      this.host.state.frozenWords = this.rewriteWordList(this.host.state.frozenWords, oldKey, display);
+      this.host.state.cleanupDone = this.rewriteWordList(this.host.state.cleanupDone, oldKey, display);
+      this.host.state.ipaReviewed = this.rewriteWordList(this.host.state.ipaReviewed, oldKey, display);
+      for (const user of this.host.state.users) {
+        if (user.pinnedWords === undefined) {
+          continue;
+        }
+        user.pinnedWords = this.rewriteWordList(user.pinnedWords, oldKey, display);
+      }
+      for (const edit of this.host.state.dictionaryEdits) {
+        if (edit.origin !== undefined && normWord(edit.origin) === oldKey) {
+          edit.origin = display;
+        }
+        if (normWord(edit.word) === oldKey) {
+          edit.word = display;
+        }
+      }
+      moved += 1;
+    }
+    if (moved === 0) {
+      return 0;
+    }
+    this.mergeBundledDictionary();
+    await this.host.persist();
+    return moved;
+  }
+
+  private referencesWord(key: string): boolean {
+    for (const item of this.host.state.itemStates) {
+      if (item.wordKey === key) {
+        return true;
+      }
+    }
+    for (const score of this.host.state.typeScores) {
+      if (score.wordKey === key) {
+        return true;
+      }
+    }
+    for (const word of this.host.state.graduatedWords) {
+      if (word.wordKey === key) {
+        return true;
+      }
+    }
+    for (const library of this.host.state.libraries) {
+      for (const unit of library.units) {
+        for (const word of unit.words) {
+          if (normWord(word) === key) {
+            return true;
+          }
+        }
+      }
+    }
+    for (const item of this.host.state.specQueue) {
+      if (normWord(item.word) === key) {
+        return true;
+      }
+    }
+    for (const word of this.host.state.frozenWords) {
+      if (normWord(word) === key) {
+        return true;
+      }
+    }
+    for (const word of this.host.state.cleanupDone) {
+      if (normWord(word) === key) {
+        return true;
+      }
+    }
+    for (const word of this.host.state.ipaReviewed) {
+      if (normWord(word) === key) {
+        return true;
+      }
+    }
+    for (const user of this.host.state.users) {
+      if (user.pinnedWords === undefined) {
+        continue;
+      }
+      for (const word of user.pinnedWords) {
+        if (normWord(word) === key) {
+          return true;
+        }
+      }
+    }
+    for (const edit of this.host.state.dictionaryEdits) {
+      if ((edit.origin !== undefined && normWord(edit.origin) === key) || normWord(edit.word) === key) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private rewriteWordList(list: string[], oldKey: string, display: string): string[] {
+    const next: string[] = [];
+    for (const word of list) {
+      next.push(normWord(word) === oldKey ? display : word);
+    }
+    return next;
+  }
+
+  // 系统词库已内置修正后，早期启动补丁写出的副本就多余了：
+  // 内容与对应内置词条完全一致（含只差空格的新旧拼写）即删除，用户改过的不动。
+  async purgeRedundantEdits(): Promise<number> {
+    if (this.host.demo || this.host.state.dictionaryEdits.length === 0) {
+      return 0;
+    }
+    const exact = new Map<string, DictEntry>();
+    const compact = new Map<string, DictEntry>();
+    for (const entry of this.host.state.dictionary) {
+      if (!entry.builtin) {
+        continue;
+      }
+      const key = normWord(entry.word);
+      exact.set(key, entry);
+      compact.set(key.replace(/\s+/g, ''), entry);
+    }
+    const keep: DictEntry[] = [];
+    let removed = 0;
+    for (const edit of this.host.state.dictionaryEdits) {
+      const originKey = edit.origin !== undefined ? normWord(edit.origin) : '';
+      let target: DictEntry | undefined = undefined;
+      if (originKey.length > 0) {
+        target = exact.get(originKey);
+        if (target === undefined) {
+          target = compact.get(originKey.replace(/\s+/g, ''));
+        }
+      }
+      if (target !== undefined && this.sameEditContent(edit, target)) {
+        removed += 1;
+        continue;
+      }
+      keep.push(edit);
+    }
+    if (removed === 0) {
+      return 0;
+    }
+    this.host.state.dictionaryEdits = keep;
+    this.mergeBundledDictionary();
+    await this.host.persist();
+    return removed;
+  }
+
+  private sameEditContent(a: DictEntry, b: DictEntry): boolean {
+    return a.ipa === b.ipa && a.ipaUs === b.ipaUs && a.pos === b.pos &&
+      a.meaning === b.meaning && a.meaningCn === b.meaningCn && a.example === b.example;
   }
 
   // 学习卡上点「编辑此词条」但不直接搜词：排进「词条规范」等人工处理。

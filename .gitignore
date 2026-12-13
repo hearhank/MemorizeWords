@@ -19,4 +19,8 @@ dictionary_cleanup/cmudict.dict
 dictionary_cleanup/ecdict-head.csv
 dictionary_cleanup/youdao_audio/
 Words/src/main/resources/rawfile/ecdict.csv
+# 音标补丁覆盖系统词库前的自动备份（单份 6 MB 左右，不入库）
+tools/ipa-backup/
+# 批量改释义前的词库备份与改写预览
+tools/dict-backup/
 *.log

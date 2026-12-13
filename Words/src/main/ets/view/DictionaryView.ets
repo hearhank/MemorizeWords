@@ -283,9 +283,20 @@ export struct DictionaryView {
   }
 
   private allEntries(): DictEntry[] {
-    const list = this.store.state.dictionary.filter((e: DictEntry) => e.builtin);
-    const custom = this.store.state.dictionary.filter((e: DictEntry) => !e.builtin);
-    return custom.concat(list);
+    // state.dictionary 已按「随包顺序 + 用户自建追加」排好，编辑副本在原位替换。
+    // 这里只把用户自己新建的词提到最前；带 origin 的副本（含随包音标补丁）留在原位，
+    // 否则几千条补丁副本会整体挤到列表最前，打乱字母顺序。
+    const own: DictEntry[] = [];
+    const rest: DictEntry[] = [];
+    for (const entry of this.store.state.dictionary) {
+      const isCopy = !entry.builtin && entry.origin !== undefined && entry.origin.length > 0;
+      if (!entry.builtin && !isCopy) {
+        own.push(entry);
+      } else {
+        rest.push(entry);
+      }
+    }
+    return own.concat(rest);
   }
 
   // 释义为空或为中文的词条需要整理；已确认过的词不再出现

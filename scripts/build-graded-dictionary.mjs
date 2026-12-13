@@ -419,7 +419,8 @@ function meaningIssues(entry) {
   const target = plain(entry.word);
   if (flat.length === 0) reasons.push('empty');
   if (flat.length > 0 && flat === target) reasons.push('echo');
-  if (/\b(you|your|yours|we|our|us)\b/i.test(en)) reasons.push('pronoun');
+  // 先去掉括号内容再判人称代词，避免 "(US)" 被当成 us 误报
+  if (/\b(you|your|yours|we|our|ours|us)\b/i.test(en.replace(/\([^)]*\)/g, ' '))) reasons.push('pronoun');
   if (target.includes(' ') && flat.split(' ').filter(Boolean).length < 2) reasons.push('too-short');
   if (en.length > 100) reasons.push('too-long');
   return reasons;
