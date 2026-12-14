@@ -287,7 +287,8 @@ export function holdNewAndSpot(state: AppState, userId: string, now: number): bo
 // 新池生成按「剩余空位」决定还能不能加：
 //   1) 未毕业旧词先占容量（它们就是池子里已有的词）；
 //   2) 还有空位才引入今日新词（≤每天新词）→ 抽查（≤当天抽查额度）；
-//   3) 余下空位按「新词 : 抽查」比例分配，但两类都受当日上限约束，用完就不再加，池子宁可不排满。
+//   3) 余下空位按「新词 : 抽查」比例分配；某一侧候选不足时余额转给另一侧，
+//      两侧都取尽才留空（词库候选不够时池子装不满）。
 // 旧词已填满容量时不再加新词/抽查。
 export function ensureDailyPool(state: AppState, userId: string, day: string, now: number,
   disabledTypes: string[] = [], newCandidatesOverride?: string[]): DailyPool {
@@ -386,23 +387,36 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
     add(item.wordKey);
   }
 
-  // 2. 保底：先补当天新词，再补当天抽查词；未毕业词已经占满容量时两者都不加
+  // 2. 保底：先补当天新词，再补当天抽查词；未毕业词已经占满容量时两者都不加。
+  //    抽查候选不足时，保底余额让给新词：第一天没有抽查词，池子不能因此大量留空。
   if (picked.length < target) {
     addNewWords(newFloor, newFloor);
   }
   if (picked.length < target) {
-    addSpotWords(spotFloor, spotFloor);
+    const spotUsed = addSpotWords(spotFloor, spotFloor);
+    const spotShort = spotFloor - spotUsed;
+    if (spotShort > 0 && picked.length < target) {
+      addNewWords(spotShort, newPicked + spotShort);
+    }
   }
   // 3. 剩余空位按「抽查 : 新词」= 设置里的抽查占比 : (100 − 该占比) 分配（10%–90%，步 10）。
-  //    某一侧候选不足就留空，不再用另一侧填补。
+  //    任一侧候选不足，余额转给另一侧，不留空；两侧都取尽才留空。
   const remaining = target - picked.length;
   if (remaining > 0) {
     const percent = state.settings.refillSpotPercent === undefined
       ? 70 : Math.min(90, Math.max(10, state.settings.refillSpotPercent));
     const spotBudget = Math.round(remaining * percent / 100);
     const newBudget = remaining - spotBudget;
-    addNewWords(newBudget, newFloor + newBudget);
-    addSpotWords(spotBudget, spotFloor + spotBudget);
+    const newUsed = addNewWords(newBudget, newPicked + newBudget);
+    const spotUsed = addSpotWords(spotBudget, spotPicked + spotBudget);
+    if (spotBudget > spotUsed && picked.length < target) {
+      const carry = spotBudget - spotUsed;
+      addNewWords(carry, newPicked + carry);
+    }
+    if (newBudget > newUsed && picked.length < target) {
+      const carry = newBudget - newUsed;
+      addSpotWords(carry, spotPicked + carry);
+    }
   }
 
   // 池子严格不超过设置容量：抽查词不够覆盖轮数时，由每轮卡位外固定追加，

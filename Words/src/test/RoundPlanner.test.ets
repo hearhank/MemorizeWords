@@ -393,11 +393,25 @@ export default function queueTest() {
         }
       }
       const pool = ensureDailyPool(state, USER, DAY, NOW, [], candidates);
-      // 容量 120：6 保底 + ceil(114 × 0.3) = 34 → 40
-      expect(pool.words.length).assertEqual(40);
+      // 抽查没有候选，余额全部转给新词：候选只有 60 条，池子填到 60
+      expect(pool.words.length).assertEqual(60);
       expect(pool.words[0]).assertEqual('n0');
-      expect(pool.words.includes('n39')).assertTrue();
-      expect(pool.words.includes('n40')).assertFalse();
+      expect(pool.words.includes('n59')).assertTrue();
+    });
+
+    // 第一天：没有未毕业旧词也没有抽查词，余下空位全部由新词填满
+    it('first_day_pool_is_all_new_words', 0, () => {
+      const state = createEmptyState();
+      const candidates: string[] = [];
+      for (let i = 0; i < 200; i++) {
+        candidates.push(`n${i}`);
+        addEntry(state, `n${i}`);
+      }
+      const pool = ensureDailyPool(state, USER, DAY, NOW, [], candidates);
+      expect(pool.words.length).assertEqual(learningPoolSize(12, 10));
+      for (const key of pool.words) {
+        expect(key.startsWith('n')).assertTrue();
+      }
     });
 
     // 抽查同样有保底，剩余空位按滑块占比分：抽查 / 新词 = pct : (100 − pct)
