@@ -290,7 +290,7 @@ export struct CardView {
     this.lookupOk = false;
     this.lookupText = '';
     const settings = this.store.settings();
-    OnlineLookup.fetch(key, settings.lookupUrl, settings.lookupHosts).then((result) => {
+    OnlineLookup.fetch(key, settings.lookupSource, settings.lookupUrl, settings.lookupHosts).then((result) => {
       // 请求返回时可能已经切到别的卡
       if (this.cardKey !== key) {
         return;

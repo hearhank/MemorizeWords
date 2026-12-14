@@ -393,6 +393,7 @@ export function effectiveSettings(state: AppState, userId: string): Settings {
     pinDelete: base.pinDelete,
     pinReset: base.pinReset,
     pinDisabled: base.pinDisabled,
+    lookupSource: base.lookupSource,
     lookupUrl: base.lookupUrl,
     lookupHosts: base.lookupHosts,
     shadowEnabled: base.shadowEnabled !== false,

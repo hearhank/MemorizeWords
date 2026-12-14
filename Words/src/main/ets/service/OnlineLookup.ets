@@ -1,5 +1,9 @@
 import { http } from '@kit.NetworkKit';
-import { LOOKUP_MAX_BYTES, LookupResult, lookupUrlError, lookupUrlFor, parseYoudaoJson } from '../logic/DictionaryLookup';
+import {
+  CAMBRIDGE_LOOKUP_URL, DEFAULT_LOOKUP_URL, LOOKUP_MAX_BYTES, LOOKUP_MAX_BYTES_HTML,
+  LOOKUP_SOURCE_CAMBRIDGE, LOOKUP_SOURCE_YOUDAO, LookupResult, lookupSourceOf, lookupUrlError, lookupUrlFor,
+  parseCambridgeHtml, parseYoudaoJson
+} from '../logic/DictionaryLookup';
 import { ONLINE_LOOKUP_ENABLED } from '../common/FeatureFlags';
 
 // 在线查词总门面：能力判断与网络请求都只在这里做。
@@ -11,24 +15,35 @@ export class OnlineLookup {
   }
 
   // 查一个词：开关关闭、参数不合法或请求失败时返回 null（调用方只做展示分支）
-  // 仅允许 https + 白名单域名，响应体限制 512 KB
-  static async fetch(word: string, template: string, extraHosts: string = ''): Promise<LookupResult | null> {
+  // 来源决定 URL、解析器和响应上限；自定义来源仍按有道 JSON 解析
+  // 仅允许 https + 白名单域名，剑桥域名内置放行；响应体：JSON 512 KB，HTML 2 MB
+  static async fetch(word: string, source: string = LOOKUP_SOURCE_YOUDAO,
+    template: string = DEFAULT_LOOKUP_URL, extraHosts: string = ''): Promise<LookupResult | null> {
     if (!ONLINE_LOOKUP_ENABLED) {
       return null;
     }
     if (word.trim().length === 0) {
       return null;
     }
-    if (lookupUrlError(template, extraHosts).length > 0) {
-      return null;
+    const kind = lookupSourceOf(source);
+    let url = '';
+    let limit = LOOKUP_MAX_BYTES;
+    if (kind === LOOKUP_SOURCE_CAMBRIDGE) {
+      url = lookupUrlFor(CAMBRIDGE_LOOKUP_URL, word);
+      limit = LOOKUP_MAX_BYTES_HTML;
+    } else {
+      if (lookupUrlError(template, extraHosts).length > 0) {
+        return null;
+      }
+      url = lookupUrlFor(template, word);
     }
     const request = http.createHttp();
     try {
-      const response = await request.request(lookupUrlFor(template, word), {
+      const response = await request.request(url, {
         method: http.RequestMethod.GET,
         connectTimeout: 10000,
         readTimeout: 10000,
-        maxLimit: LOOKUP_MAX_BYTES,
+        maxLimit: limit,
         // 不跟随重定向，避免白名单站点 302 到任意域名
         maxRedirects: 0,
         header: { 'User-Agent': 'Mozilla/5.0' }
@@ -42,10 +57,10 @@ export class OnlineLookup {
       } else if (response.result !== undefined && response.result !== null) {
         text = JSON.stringify(response.result);
       }
-      if (text.length > LOOKUP_MAX_BYTES) {
+      if (text.length > limit) {
         return null;
       }
-      return parseYoudaoJson(text, word);
+      return kind === LOOKUP_SOURCE_CAMBRIDGE ? parseCambridgeHtml(text, word) : parseYoudaoJson(text, word);
     } catch (error) {
       return null;
     } finally {

@@ -1,8 +1,28 @@
 export const DEFAULT_LOOKUP_URL = 'https://dict.youdao.com/jsonapi?q={word}';
 // 在线查词只接受 https + 白名单域名，避免明文传输和任意地址探测
 export const DEFAULT_LOOKUP_HOST = 'dict.youdao.com';
+// 剑桥词典：页面是 HTML，音标带 strong / weak 标注
+export const CAMBRIDGE_LOOKUP_URL: string =
+  'https://dictionary.cambridge.org/zhs/%E8%AF%8D%E5%85%B8/%E8%8B%B1%E8%AF%AD/{word}';
+export const CAMBRIDGE_HOST: string = 'dictionary.cambridge.org';
 // 响应体上限 512 KB，超过即视为失败
 export const LOOKUP_MAX_BYTES: number = 512 * 1024;
+// 剑桥页面实测 450 KB ~ 1 MB，HTML 路径单独给更大的上限
+export const LOOKUP_MAX_BYTES_HTML: number = 2 * 1024 * 1024;
+export const LOOKUP_SOURCE_YOUDAO: string = 'youdao';
+export const LOOKUP_SOURCE_CAMBRIDGE: string = 'cambridge';
+export const LOOKUP_SOURCE_CUSTOM: string = 'custom';
+
+// 来源取值只认三种，非法或缺失一律按有道处理
+export function lookupSourceOf(value: string): string {
+  if (value === LOOKUP_SOURCE_CAMBRIDGE) {
+    return LOOKUP_SOURCE_CAMBRIDGE;
+  }
+  if (value === LOOKUP_SOURCE_CUSTOM) {
+    return LOOKUP_SOURCE_CUSTOM;
+  }
+  return LOOKUP_SOURCE_YOUDAO;
+}
 
 // 返回 '' 表示可用；scheme 表示非 https；chars 表示含反斜杠/空白/控制字符；host 表示域名不在白名单
 export function lookupUrlError(template: string, extraHosts: string): string {
@@ -39,7 +59,7 @@ export function lookupUrlError(template: string, extraHosts: string): string {
   if (host.length === 0) {
     return 'host';
   }
-  if (host === DEFAULT_LOOKUP_HOST) {
+  if (host === DEFAULT_LOOKUP_HOST || host === CAMBRIDGE_HOST) {
     return '';
   }
   const items: string[] = extraHosts.split(',');
@@ -206,5 +226,157 @@ export function parseYoudaoJson(text: string, fallbackWord: string): LookupResul
     meaning: firstEnglishDefinition(root.ee),
     meaningCn: lines.join('\n'),
     example: example
+  };
+}
+
+// ── 剑桥词典（HTML）──────────────────────────────────────────
+
+interface CambridgePhonetic {
+  label: string;
+  ipa: string;
+}
+
+// 按 region 切出每个 dpron-i 块，块尾到下一个 uk / us 块开头为止
+function regionChunks(html: string, region: string): string[] {
+  const marker = `class="${region} dpron-i`;
+  const chunks: string[] = [];
+  let from = 0;
+  while (from < html.length) {
+    const start = html.indexOf(marker, from);
+    if (start < 0) {
+      break;
+    }
+    let end = html.length;
+    const nextUk = html.indexOf('class="uk dpron-i', start + marker.length);
+    const nextUs = html.indexOf('class="us dpron-i', start + marker.length);
+    if (nextUk >= 0 && nextUk < end) {
+      end = nextUk;
+    }
+    if (nextUs >= 0 && nextUs < end) {
+      end = nextUs;
+    }
+    chunks.push(html.substring(start, end));
+    from = start + marker.length;
+  }
+  return chunks;
+}
+
+// 从 chunk 的 from 位置往后找第一个 class="ipa..." 的文本
+function ipaAfter(chunk: string, from: number): string {
+  const at = chunk.indexOf('class="ipa', from);
+  if (at < 0) {
+    return '';
+  }
+  const open = chunk.indexOf('>', at);
+  if (open < 0) {
+    return '';
+  }
+  const close = chunk.indexOf('<', open + 1);
+  if (close < 0) {
+    return '';
+  }
+  return chunk.substring(open + 1, close).trim();
+}
+
+// 收集块内每一组（strong / weak 标签，音标）
+function phoneticsIn(chunk: string): CambridgePhonetic[] {
+  const list: CambridgePhonetic[] = [];
+  let from = 0;
+  while (from < chunk.length) {
+    const lab = chunk.indexOf('class="lab dlab', from);
+    if (lab < 0) {
+      break;
+    }
+    const open = chunk.indexOf('>', lab);
+    const close = open >= 0 ? chunk.indexOf('<', open + 1) : -1;
+    if (open < 0 || close < 0) {
+      break;
+    }
+    const label = chunk.substring(open + 1, close).trim();
+    const ipa = ipaAfter(chunk, close);
+    if (ipa.length > 0) {
+      list.push({ label: label, ipa: ipa });
+    }
+    from = close + 1;
+  }
+  return list;
+}
+
+// 一个口音的音标：有 strong 就取 strong，否则取第一组；没有标签时取块内第一个音标
+function regionIpa(html: string, region: string): string {
+  let fallback = '';
+  for (const chunk of regionChunks(html, region)) {
+    const list = phoneticsIn(chunk);
+    if (list.length === 0) {
+      if (fallback.length === 0) {
+        fallback = ipaAfter(chunk, 0);
+      }
+      continue;
+    }
+    for (const item of list) {
+      if (item.label.toLowerCase() === 'strong') {
+        return item.ipa;
+      }
+    }
+    if (fallback.length === 0) {
+      fallback = list[0].ipa;
+    }
+  }
+  return fallback;
+}
+
+function stripTags(text: string): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const ch = text.charAt(i);
+    if (ch === '<') {
+      const close = text.indexOf('>', i);
+      if (close < 0) {
+        break;
+      }
+      i = close + 1;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+// 取 class 元素的文本；释义与例句节点内可能还有行内标签，先剥标签再压空白
+function classText(html: string, cls: string): string {
+  const at = html.indexOf(`class="${cls}`);
+  if (at < 0) {
+    return '';
+  }
+  const open = html.indexOf('>', at);
+  if (open < 0) {
+    return '';
+  }
+  const close = html.indexOf('</span>', open);
+  if (close < 0) {
+    return '';
+  }
+  return stripTags(html.substring(open + 1, close)).replace(/\s+/g, ' ').trim();
+}
+
+// 解析剑桥词条页：英美音标各自 strong 优先，词性 / 释义 / 例句只取第一条
+export function parseCambridgeHtml(html: string, fallbackWord: string): LookupResult | null {
+  const uk = regionIpa(html, 'uk');
+  const us = regionIpa(html, 'us');
+  if (uk.length === 0 && us.length === 0) {
+    return null;
+  }
+  const cleanUk = uk.replace(/\//g, '');
+  const cleanUs = us.replace(/\//g, '');
+  return {
+    word: fallbackWord.trim(),
+    ipa: cleanUk.length > 0 ? `/${cleanUk}/` : '',
+    ipaUs: cleanUs.length > 0 ? `/${cleanUs}/` : '',
+    pos: classText(html, 'pos dpos'),
+    meaning: classText(html, 'def ddef_d db'),
+    meaningCn: '',
+    example: classText(html, 'eg deg')
   };
 }

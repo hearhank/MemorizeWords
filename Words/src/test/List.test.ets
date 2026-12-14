@@ -46,6 +46,7 @@ import pinGateTest from './PinGate.test';
 import cardStackTest from './CardStack.test';
 import importNameTest from './ImportName.test';
 import ipaDisplayTest from './IpaDisplay.test';
+import lookupCambridgeTest from './LookupCambridge.test';
 import phonemeAlignTest from './PhonemeAlign.test';
 import specMarkTest from './SpecMark.test';
 import specQueueTest from './SpecQueue.test';
@@ -105,6 +106,7 @@ export default function testsuite() {
   cardStackTest();
   importNameTest();
   ipaDisplayTest();
+  lookupCambridgeTest();
   phonemeAlignTest();
   specMarkTest();
   specQueueTest();

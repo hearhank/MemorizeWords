@@ -1,5 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { DEFAULT_LOOKUP_URL } from '../logic/DictionaryLookup';
+import { DEFAULT_LOOKUP_URL, LOOKUP_SOURCE_CAMBRIDGE, LOOKUP_SOURCE_CUSTOM, lookupSourceOf }
+  from '../logic/DictionaryLookup';
 import { OnlineLookup } from '../service/OnlineLookup';
 import { AudioFacade } from '../service/AudioFacade';
 import { IpaEditorDialog } from './IpaEditorDialog';
@@ -225,7 +226,7 @@ export struct WordLookupDialog {
     this.found = false;
     this.status = '';
     const settings = this.store.settings();
-    const result = await OnlineLookup.fetch(word, settings.lookupUrl, settings.lookupHosts);
+    const result = await OnlineLookup.fetch(word, settings.lookupSource, settings.lookupUrl, settings.lookupHosts);
     this.busy = false;
     if (result === null) {
       this.status = this.t('No result. Check the lookup URL in Settings.',
@@ -786,9 +787,18 @@ export struct WordLookupDialog {
     .borderRadius(16)
   }
 
+  // 查词来源：内置来源显示名称，自定义来源显示地址
   private lookupSource(): string {
-    const url = this.store.settings().lookupUrl;
-    return url.length > 0 ? url : DEFAULT_LOOKUP_URL;
+    const settings = this.store.settings();
+    const kind = lookupSourceOf(settings.lookupSource);
+    if (kind === LOOKUP_SOURCE_CAMBRIDGE) {
+      return this.t('Cambridge', '剑桥');
+    }
+    if (kind === LOOKUP_SOURCE_CUSTOM) {
+      const url = settings.lookupUrl;
+      return url.length > 0 ? url : DEFAULT_LOOKUP_URL;
+    }
+    return this.t('Youdao', '有道');
   }
 
   // 一个字段的双栏对比行：标签 + 本地值 + 在线值 + 当前选中态切换。

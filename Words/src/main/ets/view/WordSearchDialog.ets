@@ -167,7 +167,7 @@ export struct WordSearchDialog {
     // 没有完全一致的词条且在线查词开着：本地结果先显示，再补一次在线查询
     this.searching = true;
     const settings = this.store.settings();
-    const result = await OnlineLookup.fetch(text, settings.lookupUrl, settings.lookupHosts);
+    const result = await OnlineLookup.fetch(text, settings.lookupSource, settings.lookupUrl, settings.lookupHosts);
     if (mine !== this.token) {
       return;
     }
@@ -215,7 +215,7 @@ export struct WordSearchDialog {
     const mine = this.token;
     this.searching = true;
     const settings = this.store.settings();
-    const result = await OnlineLookup.fetch(hit.word, settings.lookupUrl, settings.lookupHosts);
+    const result = await OnlineLookup.fetch(hit.word, settings.lookupSource, settings.lookupUrl, settings.lookupHosts);
     if (mine !== this.token) {
       return;
     }
