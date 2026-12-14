@@ -353,11 +353,12 @@ export default function phonemeTest() {
       expect(displayPhoneme('ɡ')).assertEqual('/ɡ/');
     });
 
-    // 英式短音 ɒ 与美式 ɑ 是同一个发音，归一阶段直接并掉，音标表里不留独立的 ɒ
-    it('british_short_o_merges_into_ɑː', 0, () => {
+    // 英式短音 ɒ 在识音阶段映射为 ɑː：音标表里不留独立的 ɒ，
+    // 但显示层（ipaSegments）会把英式文本保留为 ɒ，美式仍归为 ɑ
+    it('british_short_o_maps_to_ɑː', 0, () => {
       expect(ipaPhonemes('/hɒt/').join(' ')).assertEqual('h ɑː t');
       expect(ipaPhonemes('/dɒɡ/').join(' ')).assertEqual('d ɑː ɡ');
-      // ɒɪ 是 /ɔɪ/ 的写法，必须先于 ɒ→ɑː 归一，否则拆成 ɑː + ɪ
+      // ɒɪ 是 /ɔɪ/ 的写法，必须先于匹配映射，否则拆成 ɑː + ɪ
       expect(ipaPhonemes('/bɒɪ/').join(' ')).assertEqual('b ɔɪ');
       for (const info of PHONEMES) {
         expect(info.symbol === 'ɒ').assertFalse();

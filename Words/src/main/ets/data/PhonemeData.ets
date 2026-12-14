@@ -96,6 +96,11 @@ export const PHONEMES: PhonemeInfo[] = [
 
 const SORTED_SYMBOLS: string[] = PHONEMES.map((p: PhonemeInfo) => p.symbol).sort((a: string, b: string) => b.length - a.length);
 
+// 匹配用符号表：ɒ 只出现在英式字段，分词与识别都要能认出它；
+// 但它不进 PHONEMES——48 音标表里这个音位归在 ɑː，不能多出一张重复的音标卡。
+const MATCH_SYMBOLS: string[] = SORTED_SYMBOLS.concat(['ɒ'])
+  .sort((a: string, b: string) => b.length - a.length);
+
 // 发音技巧：口型与舌位 + 中国学习者最常见的错读。与 PHONEMES 一一对应
 const PHONEME_TIPS: string[][] = [
   ['ɪ', '嘴唇微张放松，比发 /iː/ 时开口略大、舌尖略低，声音短促轻快地从口腔前中部发出。\n易错：最常见误区是发成缩短版的“衣”(/iː/)；/ɪ/ 的音色更放松低沉，带一点接近“诶”的质感。', 'Short relaxed "i": the front of the tongue mid-high, no tension, never stretched into /iː/.'],
@@ -474,7 +479,7 @@ function isPhonemeSequence(text: string): boolean {
   let i = 0;
   while (i < text.length) {
     let matched = '';
-    for (const symbol of SORTED_SYMBOLS) {
+    for (const symbol of MATCH_SYMBOLS) {
       const chunk = text.substring(i, i + symbol.length);
       if (chunk.length === symbol.length && fluentChunk(chunk) === symbol) {
         matched = symbol;
@@ -497,8 +502,10 @@ function firstReading(ipa: string): string {
   return idx < 0 ? ipa : ipa.substring(0, idx);
 }
 
-// 词典里混用了美式和简写音标，统一成应用的音标写法，避免双字符音标被拆开
-function normalizeNotation(ipa: string): string {
+// 词典里混用了美式和简写音标，统一成应用的音标写法，避免双字符音标被拆开。
+// usField 标记串是否来自美式字段：美式把长音写成裸 i（he /hi/），
+// 英式把短音写成裸 i（-ing / -ed / happy 元音），两侧归一方向相反。
+function normalizeNotation(ipa: string, usField: boolean = false): string {
   return firstReading(unwrapOptionalSounds(ipa))
     // 双元音的简写 / 美式写法
     .replace(/oʊ/g, 'əʊ')
@@ -514,15 +521,16 @@ function normalizeNotation(ipa: string): string {
     .replace(/ɒɪ/g, 'ɔɪ')
     // 词典把 toy 的美式 /tɔɪ/ 写成 /tɔːɪ/，不归一会拆成 ɔː + ɪ
     .replace(/ɔːɪ/g, 'ɔɪ')
-    // KK 只有一个 /ɑ/，英式的 ɒ 全部归到 ɑː
-    .replace(/ɒ/g, 'ɑː')
-    .replace(/iə/g, 'ɪə')
+    // 英式的 ɒ 保留原符号，不再并进 ɑː：前端要能显示 hot /hɒt/。
+    // 词库与音标索引仍按 ɑː 归组，由 ipaPhonemes / ipaSegments 把 ɒ 映射回 ɑː。
+    .replace(/iə/g, 'iːə')
     // uə 是 u + ə（actual /ˈæktʃuəl/、annual /ˈænjuəl/），卷舌双元音在本词典一律写作 ʊə，
     // 合并会凭空造出 ʊr：actual 就会显示成 /ˈæktʃʊrl/
     // 词典里大量 -ing / -ed / -ly 与词尾 happy 元音把 /ɪ/ 写成裸 i；
     // 不归一会在分词时被当成未知字符丢掉，导致该词匹配不到任何音标。
+    // 美式字段反过来：裸 i 是长音的简写（he /hi/、see /si/），归一为 iː。
     // 守卫要同时排除 : 与 ː：normalizeNotation 跑在冒号转长音符之前。
-    .replace(/i(?![:ː])/g, 'ɪ')
+    .replace(/i(?![:ː])/g, usField ? 'iː' : 'ɪ')
     // 其他元音 / 卷舌写法
     .replace(/əː/g, 'ɜː')
     .replace(/aː/g, 'ɑː')
@@ -668,7 +676,7 @@ export function ipaPhonemes(ipa: string): string[] {
   let i = 0;
   while (i < text.length) {
     let matched = '';
-    for (const symbol of SORTED_SYMBOLS) {
+    for (const symbol of MATCH_SYMBOLS) {
       if (text.startsWith(symbol, i)) {
         matched = symbol;
         break;
@@ -677,7 +685,8 @@ export function ipaPhonemes(ipa: string): string[] {
     if (matched.length === 0) {
       i += 1;
     } else {
-      result.push(matched);
+      // 内部音位仍把 ɒ 归为 ɑː，音标索引与例词匹配维持原口径
+      result.push(matched === 'ɒ' ? 'ɑː' : matched);
       i += matched.length;
     }
   }
@@ -699,7 +708,7 @@ export function ipaHasUnrecognized(ipa: string): boolean {
   let i = 0;
   while (i < text.length) {
     let matched = '';
-    for (const symbol of SORTED_SYMBOLS) {
+    for (const symbol of MATCH_SYMBOLS) {
       if (text.startsWith(symbol, i)) {
         matched = symbol;
         break;
@@ -728,13 +737,13 @@ function fluentChunk(chunk: string): string {
 }
 
 export function ipaSegments(ipa: string, usStyle: boolean = true): IpaSegment[] {
-  // 先统一音标写法，保证界面显示的也是应用使用的音标符号
-  const text = normalizeNotation(ipa);
+  // usStyle 同时表示「这是美式字段」：字形用 KK 写法，裸 i 也按长音归一
+  const text = normalizeNotation(ipa, usStyle);
   const segments: IpaSegment[] = [];
   let i = 0;
   while (i < text.length) {
     let matched = '';
-    for (const symbol of SORTED_SYMBOLS) {
+    for (const symbol of MATCH_SYMBOLS) {
       const chunk = text.substring(i, i + symbol.length);
       if (chunk.length === symbol.length && fluentChunk(chunk) === symbol) {
         matched = symbol;
@@ -742,9 +751,14 @@ export function ipaSegments(ipa: string, usStyle: boolean = true): IpaSegment[] 
       }
     }
     if (matched.length > 0) {
-      // text 只决定字形：美式套 KK（əʊ→oʊ、ɒ→ɑ、eə→ɛr、ɜː→ɝ），英式保留原符号。
-      // symbol 始终是内部英式音素，着色与跳转都按它走，不受 usStyle 影响
-      segments.push({ text: usStyle ? symbolUsOf(matched) : matched, symbol: matched });
+      if (matched === 'ɒ') {
+        // 英式保留 ɒ，美式并入 ɑ；symbol 仍归 ɑː，着色与音标卡跳转不受影响
+        segments.push({ text: usStyle ? 'ɑ' : 'ɒ', symbol: 'ɑː' });
+      } else {
+        // text 只决定字形：美式套 KK（əʊ→oʊ、eə→ɛr、ɜː→ɝ），英式保留原符号。
+        // symbol 始终是内部音标，着色与跳转都按它走，不受 usStyle 影响
+        segments.push({ text: usStyle ? symbolUsOf(matched) : matched, symbol: matched });
+      }
       i += matched.length;
     } else {
       const ch = text.charAt(i);
