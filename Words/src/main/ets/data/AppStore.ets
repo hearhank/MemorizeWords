@@ -783,7 +783,6 @@ export class AppStore implements StoreHost, ReminderContext {
 
   async resetAllData(): Promise<void> {
     await this.userStore.resetAllData();
-    this.state.mergedWords = [];
     this.refreshReminder();
   }
 
@@ -1178,9 +1177,9 @@ export class AppStore implements StoreHost, ReminderContext {
     return this.libraryStore.applyImport(report);
   }
 
-  // 分区备份导入：按域覆盖本地数据，可选把用户词库并进系统词库
-  async applyBundle(bundle: ImportedBundle, domains: string[], mergeToSystem: boolean): Promise<boolean> {
-    return this.backupStore.applyBundle(bundle, domains, mergeToSystem);
+  // 分区备份导入：按域覆盖本地数据
+  async applyBundle(bundle: ImportedBundle, domains: string[]): Promise<boolean> {
+    return this.backupStore.applyBundle(bundle, domains);
   }
 
   // 整库重建：恢复备份或整体替换状态后，重置快照并一次写回

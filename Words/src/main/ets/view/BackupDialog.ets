@@ -17,12 +17,10 @@ export struct BackupDialog {
   domains: string[] = [];
   userWordCount: number = 0;
   userCount: number = 0;
-  onConfirm: (domains: string[], mergeToSystem: boolean) => void = () => {};
+  onConfirm: (domains: string[]) => void = () => {};
   onClosed: () => void = () => {};
 
   @State selected: Record<string, boolean> = {};
-  // 导入专有：把用户词库并进系统词库，导入后只剩一份词典
-  @State mergeToSystem: boolean = false;
 
   aboutToAppear(): void {
     const next: Record<string, boolean> = {};
@@ -161,31 +159,6 @@ export struct BackupDialog {
         this.domainRow(domain)
       }, (domain: string) => domain)
 
-      if (this.isImport()) {
-        Row({ space: 10 }) {
-          Column({ space: 3 }) {
-            Text(this.t('Merge into the system dictionary', '合并到系统词库'))
-              .fontSize(14)
-              .fontColor(Palette.ink)
-            Text(this.t('Folds your edits into the system entries so only one copy of each word remains.',
-              '把你的编辑并进系统词条，导入后每个词只剩一份。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .lineHeight(15)
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-          Toggle({ type: ToggleType.Switch, isOn: this.mergeToSystem })
-            .onChange((isOn: boolean) => {
-              this.mergeToSystem = isOn;
-            })
-        }
-        .width('100%')
-        .padding(12)
-        .backgroundColor(Palette.surface)
-        .borderRadius(12)
-      }
-
       AppButton({
         label: this.isImport()
           ? this.t('Import selected', '导入所选')
@@ -193,7 +166,7 @@ export struct BackupDialog {
         isEnabled: this.chosen().length > 0,
         onTap: () => {
           if (this.chosen().length > 0) {
-            this.onConfirm(this.chosen(), this.mergeToSystem);
+            this.onConfirm(this.chosen());
           }
         }
       })

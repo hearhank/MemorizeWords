@@ -7,7 +7,7 @@ import {
   DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS,
   SettingsBundle, UserBundle, UserWordsBundle, UsersBundle, applySettings, applyUserBundle, applyUsers,
   applyUserWords, buildManifest, cleanUserFileName, domainForFile, domainsFromFiles, isUserFilePath,
-  mergeUserWordsIntoSystem, parseManifest, sliceSettings, sliceUser, sliceUserWords, userNameOfFile
+  parseManifest, sliceSettings, sliceUser, sliceUserWords, userNameOfFile
 } from '../main/ets/logic/BackupBundle';
 
 function entry(word: string, builtin: boolean, meaningCn: string = ''): DictEntry {
@@ -77,7 +77,7 @@ export default function backupBundleTest() {
       const bundle: UserWordsBundle = {
         version: 1, exportedAt: 0, entries: [entry('whale', false)],
         edits: [entry('cat', false)], cleanupDone: ['cat'], ipaReviewed: [], calibrateSkipped: [],
-        mergedWords: ['dog'], frozenWords: [], specQueue: [], specSeed: 's2'
+        frozenWords: [], specQueue: [], specSeed: 's2'
       };
       applyUserWords(state, bundle);
       const words: string[] = state.dictionary.map((e: DictEntry) => e.word);
@@ -87,29 +87,6 @@ export default function backupBundleTest() {
       expect(words.includes('zebra')).assertFalse();
       expect(state.dictionaryEdits.length).assertEqual(1);
       expect(state.specSeed).assertEqual('s2');
-      expect(state.mergedWords.length).assertEqual(1);
-      expect(state.mergedWords.includes('dog')).assertTrue();
-    });
-
-    it('merge_folds_edits_into_system_entries', 0, () => {
-      const state = baseState();
-      const edit: DictEntry = {
-        word: 'cat', ipa: '/kæt/', ipaUs: '/kæt/', pos: 'n.', meaning: 'fixed', meaningCn: '猫科',
-        example: '', builtin: false, origin: 'cat'
-      };
-      state.dictionaryEdits = [edit];
-      mergeUserWordsIntoSystem(state);
-      const cat = state.dictionary.find((e: DictEntry) => e.word === 'cat');
-      expect(cat === undefined).assertFalse();
-      expect(cat?.meaningCn).assertEqual('猫科');
-      expect(cat?.builtin).assertTrue();
-      // 副本留在覆盖层：内置词条不入库，清掉就会在下次启动时被随包数据覆盖回去
-      expect(state.dictionaryEdits.length).assertEqual(1);
-      expect(state.mergedWords.includes('cat')).assertTrue();
-      expect(state.mergedWords.includes('zebra')).assertTrue();
-      expect(state.mergedWords.length).assertEqual(2);
-      const zebra = state.dictionary.find((e: DictEntry) => e.word === 'zebra');
-      expect(zebra?.builtin).assertFalse();
     });
 
     // 系统词库不再进备份，只剩三个域

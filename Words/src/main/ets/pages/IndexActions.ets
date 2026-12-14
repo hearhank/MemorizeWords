@@ -183,9 +183,9 @@ export class IndexActions {
     }
   }
 
-  // 导入第二步：按勾选的域覆盖本地，可选把用户词库并进系统词库
+  // 导入第二步：按勾选的域覆盖本地
   async applyBackup(context: common.UIAbilityContext, archive: BundleArchive,
-    domains: string[], mergeToSystem: boolean): Promise<ActionOutcome> {
+    domains: string[]): Promise<ActionOutcome> {
     const outcome = new ActionOutcome();
     if (domains.length === 0) {
       return outcome;
@@ -197,7 +197,7 @@ export class IndexActions {
         usersText: archive.usersText,
         settingsText: archive.settingsText
       };
-      const ok = await this.store.applyBundle(bundle, domains, mergeToSystem);
+      const ok = await this.store.applyBundle(bundle, domains);
       outcome.message = ok
         ? this.t('Backup imported', '备份已导入')
         : this.t('Could not import this backup', '无法导入这个备份');

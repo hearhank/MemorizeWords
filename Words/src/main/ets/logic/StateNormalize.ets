@@ -33,9 +33,6 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.calibrateSkipped) {
     state.calibrateSkipped = [];
   }
-  if (!state.mergedWords) {
-    state.mergedWords = [];
-  }
   if (!state.frozenWords) {
     state.frozenWords = [];
   }
@@ -151,6 +148,9 @@ export function normalizeState(raw: AppState): AppState {
     }
     if (state.settings.pinDisabled === undefined) {
       state.settings.pinDisabled = false;
+    }
+    if (!state.settings.lookupSource) {
+      state.settings.lookupSource = 'youdao';
     }
     if (!state.settings.lookupUrl) {
       state.settings.lookupUrl = 'https://dict.youdao.com/jsonapi?q={word}';

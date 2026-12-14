@@ -3,7 +3,7 @@ import { seedDictionary } from '../../data/SeedData';
 import {
   DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS,
   SettingsBundle, UserBundle, UserWordsBundle, UsersBundle,
-  applySettings, applyUserBundle, applyUsers, applyUserWords, mergeUserWordsIntoSystem
+  applySettings, applyUserBundle, applyUsers, applyUserWords
 } from '../../logic/BackupBundle';
 import { StoreHost } from './StoreHost';
 
@@ -22,7 +22,7 @@ export interface ImportedBundle {
   settingsText: string;
 }
 
-// 分区备份的应用层：按域覆盖本地数据，可选把用户词库并进系统词库
+// 分区备份的应用层：按域覆盖本地数据
 export class BackupStore {
   private host: StoreHost;
 
@@ -30,7 +30,7 @@ export class BackupStore {
     this.host = host;
   }
 
-  async applyBundle(bundle: ImportedBundle, domains: string[], mergeToSystem: boolean): Promise<boolean> {
+  async applyBundle(bundle: ImportedBundle, domains: string[]): Promise<boolean> {
     const state = this.host.state;
     try {
       if (domains.includes(DOMAIN_USERWORDS) && bundle.userWordsText.length > 0) {
@@ -51,9 +51,6 @@ export class BackupStore {
       }
     } catch (error) {
       return false;
-    }
-    if (mergeToSystem) {
-      mergeUserWordsIntoSystem(state);
     }
     if (state.dictionary.length === 0) {
       state.dictionary = seedDictionary();

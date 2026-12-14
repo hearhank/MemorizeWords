@@ -1,7 +1,7 @@
 import {
   AppMessage, AppState, ConsolidationChain, Cursor, DayScore, DayState, DictEntry, GraduatedWord,
   ItemState, Library, PhonemeState, RoundLog, Settings, SpecQueueItem, TypeScore, UserProfile,
-  copySettings, normWord
+  copySettings
 } from '../model/Models';
 
 // 分区备份：zip 里只有「用户词库 / 用户信息 / 通用配置」三部分。
@@ -40,8 +40,6 @@ export interface UserWordsBundle {
   cleanupDone: string[];
   ipaReviewed: string[];
   calibrateSkipped: string[];
-  // 合并进系统词库的词：导入后这些词不必再校准
-  mergedWords: string[];
   frozenWords: string[];
   specQueue: SpecQueueItem[];
   specSeed: string;
@@ -169,7 +167,6 @@ export function sliceUserWords(state: AppState, now: number): UserWordsBundle {
     cleanupDone: state.cleanupDone.slice(),
     ipaReviewed: state.ipaReviewed.slice(),
     calibrateSkipped: state.calibrateSkipped.slice(),
-    mergedWords: state.mergedWords.slice(),
     frozenWords: state.frozenWords.slice(),
     specQueue: state.specQueue.slice(),
     specSeed: state.specSeed
@@ -218,7 +215,6 @@ export function applyUserWords(state: AppState, bundle: UserWordsBundle): void {
   state.cleanupDone = bundle.cleanupDone.slice();
   state.ipaReviewed = bundle.ipaReviewed.slice();
   state.calibrateSkipped = bundle.calibrateSkipped.slice();
-  state.mergedWords = bundle.mergedWords === undefined ? [] : bundle.mergedWords.slice();
   state.frozenWords = bundle.frozenWords.slice();
   state.specQueue = bundle.specQueue.slice();
   state.specSeed = bundle.specSeed;
@@ -374,57 +370,4 @@ function removeUserData(state: AppState, id: string): void {
   state.consolidation = state.consolidation.filter((row: ConsolidationChain) => row.userId !== id);
   state.roundLogs = state.roundLogs.filter((row: RoundLog) => row.userId !== id);
   state.cursors = state.cursors.filter((row: Cursor) => row.userId !== id);
-}
-
-// 合并：把用户词库的编辑固化到系统词条上，并记进 mergedWords（内容已确认，校准页不必再比对）。
-// 修改副本必须留在 dictionaryEdits 里：内置词条以随包 JSON 为准且不入库，
-// 副本是它唯一的持久化载体，清掉的话下次启动就被随包数据覆盖回去了。
-// 用户自建词条本来就入库，合并时只需要打标记。
-export function mergeUserWordsIntoSystem(state: AppState): void {
-  if (state.mergedWords === undefined) {
-    state.mergedWords = [];
-  }
-  const byOrigin = new Map<string, DictEntry>();
-  for (const edit of state.dictionaryEdits) {
-    const key = normWord(edit.origin === undefined ? edit.word : edit.origin);
-    if (key.length > 0) {
-      byOrigin.set(key, edit);
-    }
-  }
-  const next: DictEntry[] = [];
-  for (const entry of state.dictionary) {
-    const key = normWord(entry.word);
-    const override = entry.builtin ? byOrigin.get(key) : undefined;
-    if (override === undefined) {
-      next.push(entry);
-      // 用户自建词条也属于用户词库：合并后同样不必校准
-      if (!entry.builtin) {
-        markMerged(state, key);
-      }
-      continue;
-    }
-    next.push({
-      word: entry.word,
-      ipa: override.ipa,
-      ipaUs: override.ipaUs,
-      pos: override.pos,
-      meaning: override.meaning,
-      meaningCn: override.meaningCn,
-      example: override.example,
-      builtin: true,
-      level: entry.level
-    });
-    markMerged(state, key);
-    byOrigin.delete(key);
-  }
-  state.dictionary = next;
-}
-
-function markMerged(state: AppState, key: string): void {
-  if (key.length === 0) {
-    return;
-  }
-  if (!state.mergedWords.some((w: string) => normWord(w) === key)) {
-    state.mergedWords.push(key);
-  }
 }

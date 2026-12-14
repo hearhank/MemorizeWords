@@ -49,8 +49,8 @@ export struct SettingsView {
   // 导入备份分两步：先选包勘察，再由弹窗决定覆盖哪些域
   onInspectBackup: (context: common.UIAbilityContext) => Promise<BackupPickResult> =
     async () => new BackupPickResult();
-  onApplyBackup: (context: common.UIAbilityContext, archive: BundleArchive, domains: string[],
-    mergeToSystem: boolean) => Promise<void> = async () => {};
+  onApplyBackup: (context: common.UIAbilityContext, archive: BundleArchive, domains: string[]) =>
+    Promise<void> = async () => {};
   onManageLibrary: (libraryId: string) => void = () => {};
   onExportBackup: (domains: string[]) => void = () => {};
   onOpenDictionary: () => void = () => {};
@@ -941,9 +941,9 @@ export struct SettingsView {
         domains: archive.domains,
         userWordCount: archive.userWordCount,
         userCount: archive.userCount,
-        onConfirm: (chosen: string[], mergeToSystem: boolean) => {
+        onConfirm: (chosen: string[]) => {
           this.importDialog?.close();
-          this.onApplyBackup(context, archive, chosen, mergeToSystem).then(() => {
+          this.onApplyBackup(context, archive, chosen).then(() => {
             this.refreshLists();
           });
         },

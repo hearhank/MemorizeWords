@@ -435,6 +435,8 @@ export interface Settings {
   pinReset: boolean;
   // 总开关：开启后所有 PIN 门禁一律放行（家长自己用时免输密码）
   pinDisabled: boolean;
+  // 在线查词来源：youdao（有道）/ cambridge（剑桥）/ custom（自定义地址）
+  lookupSource: string;
   // 在线查词地址模板，用 {word} 作为单词占位符
   lookupUrl: string;
   // 用户显式登记的自建查词域名，逗号分隔；内置有道域名始终允许
@@ -479,8 +481,6 @@ export interface AppState {
   ipaReviewed: string[];
   // 校准页里跳过的词：用户选择"跳过"后从待校准列表里移除，可在「已跳过」过滤里找回
   calibrateSkipped: string[];
-  // 从备份合并进系统词库的词：内容用户已确认过，校准页不再要求逐条比对
-  mergedWords: string[];
   // 音标无法修正、暂停参与抽卡的词：学习卡上显示「·冻结」
   frozenWords: string[];
   // 手动排进「词条规范」的词，按加入时间倒序展示，处理完移除
@@ -659,6 +659,7 @@ export function defaultSettings(): Settings {
     pinDelete: true,
     pinReset: true,
     pinDisabled: false,
+    lookupSource: 'youdao',
     lookupUrl: 'https://dict.youdao.com/jsonapi?q={word}',
     lookupHosts: '',
     shadowEnabled: true,
@@ -691,6 +692,7 @@ export function copySettings(source: Settings): Settings {
     pinDelete: source.pinDelete,
     pinReset: source.pinReset,
     pinDisabled: source.pinDisabled,
+    lookupSource: source.lookupSource === undefined ? 'youdao' : source.lookupSource,
     lookupUrl: source.lookupUrl,
     lookupHosts: source.lookupHosts,
     shadowEnabled: source.shadowEnabled !== false,
@@ -708,7 +710,6 @@ export function createEmptyState(): AppState {
     cleanupDone: [],
     ipaReviewed: [],
     calibrateSkipped: [],
-    mergedWords: [],
     frozenWords: [],
     specQueue: [],
     specSeed: '',

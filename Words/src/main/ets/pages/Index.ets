@@ -913,9 +913,9 @@ struct Index {
     return await this.actions.inspectBackup(context);
   }
 
-  private async applyBackup(archive: BundleArchive, domains: string[], mergeToSystem: boolean): Promise<void> {
+  private async applyBackup(archive: BundleArchive, domains: string[]): Promise<void> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.applyOutcome(await this.actions.applyBackup(context, archive, domains, mergeToSystem));
+    this.applyOutcome(await this.actions.applyBackup(context, archive, domains));
   }
 
   build() {
@@ -1191,8 +1191,8 @@ struct Index {
           onImportWords: () => this.importWords(''),
           onPasteImportWords: (text: string) => this.importPastedWords(text, ''),
           onInspectBackup: () => this.inspectBackup(),
-          onApplyBackup: (context: common.UIAbilityContext, archive: BundleArchive, domains: string[],
-            mergeToSystem: boolean) => this.applyBackup(archive, domains, mergeToSystem),
+          onApplyBackup: (context: common.UIAbilityContext, archive: BundleArchive, domains: string[]) =>
+            this.applyBackup(archive, domains),
           onManageLibrary: (libraryId: string) => {
             this.routeLibraryId = libraryId;
             this.nav.enter(ROUTE_LIBRARY_MANAGE, ROUTE_SETTINGS);
