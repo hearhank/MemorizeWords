@@ -1,8 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpaByAccent, displayPhoneme, phonemeFontSize,
-  phonemeHasUsNote, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
-import { PhonemeNote } from './PhonemeNote';
-import { DictEntry, ItemKind, SessionCard, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
+  phonemeSymbolFor, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
+import { DictEntry, ItemKind, SessionCard, accentOf, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { PHONEME_SOUND_TYPE } from '../logic/Score';
@@ -145,6 +144,11 @@ export struct SoundPracticeView {
       return this.symbol;
     }
     return this.symbols[this.questionIndex % this.symbols.length];
+  }
+
+  // 音标题只显示设置口音的那一个符号
+  private shownAccent(): string {
+    return accentOf(this.store.settings().ipaAccent);
   }
 
   // 只播放音标录音；没有录音的音标不可播放
@@ -434,14 +438,14 @@ export struct SoundPracticeView {
       Scroll() {
         Column({ space: 14 }) {
           Column({ space: 2 }) {
-            Text(displayPhoneme(this.currentSymbol()))
-              .fontSize(phonemeFontSize(this.currentSymbol(), 64))
-              .fontWeight(FontWeight.Bold)
-              .fontColor(this.detailColor())
-              .textAlign(TextAlign.Center)
-              .width('100%')
-            if (phonemeHasUsNote(this.currentSymbol())) {
-              PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 26, ipaColor: this.detailColor() })
+            // 只印设置口音对应的那个符号；该音在这套口音里不存在时不显示
+            if (phonemeSymbolFor(this.currentSymbol(), this.shownAccent()).length > 0) {
+              Text(displayPhoneme(phonemeSymbolFor(this.currentSymbol(), this.shownAccent())))
+                .fontSize(phonemeFontSize(phonemeSymbolFor(this.currentSymbol(), this.shownAccent()), 64))
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.detailColor())
+                .textAlign(TextAlign.Center)
+                .width('100%')
             }
           }
           .width('100%')
@@ -568,21 +572,20 @@ export struct SoundPracticeView {
         Column({ space: 8 }) {
           Row({ space: 10 }) {
             Column({ space: 2 }) {
-              Text(displayPhoneme(this.currentSymbol()))
-                .fontSize(phonemeFontSize(this.currentSymbol(), 48))
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.detailColor())
-                .decoration({
-                  type: this.answered ? TextDecorationType.Underline : TextDecorationType.None,
-                  color: this.detailColor()
-                })
-                .onClick(() => {
-                  if (this.answered) {
-                    this.showDetail = true;
-                  }
-                })
-              if (phonemeHasUsNote(this.currentSymbol())) {
-                PhonemeNote({ symbol: this.currentSymbol(), ipaSize: 20, ipaColor: this.detailColor() })
+              if (phonemeSymbolFor(this.currentSymbol(), this.shownAccent()).length > 0) {
+                Text(displayPhoneme(phonemeSymbolFor(this.currentSymbol(), this.shownAccent())))
+                  .fontSize(phonemeFontSize(phonemeSymbolFor(this.currentSymbol(), this.shownAccent()), 48))
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.detailColor())
+                  .decoration({
+                    type: this.answered ? TextDecorationType.Underline : TextDecorationType.None,
+                    color: this.detailColor()
+                  })
+                  .onClick(() => {
+                    if (this.answered) {
+                      this.showDetail = true;
+                    }
+                  })
               }
             }
             SpeakerButton({

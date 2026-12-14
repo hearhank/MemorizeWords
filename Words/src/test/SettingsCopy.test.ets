@@ -7,10 +7,10 @@ export default function settingsCopyTest() {
       const source: Settings = defaultSettings();
       const copy: Settings = copySettings(source);
       copy.wordsPerSession = 99;
-      copy.uiLanguage = 'zh';
+      copy.uiLanguage = 'en';
       // 改副本不得影响原对象：否则 settings() 又会把活引用泄漏出去
       expect(source.wordsPerSession).assertEqual(12);
-      expect(source.uiLanguage).assertEqual('en');
+      expect(source.uiLanguage).assertEqual('zh');
     });
 
     it('copy_carries_every_field', 0, () => {

@@ -16,9 +16,8 @@ import {
   phonemeBgFor,
   phonemeSampleWord,
   phonemeTip,
-  phonemeNoteText,
-  phonemeUsOnly,
-  phonemeUsText
+  phonemeSymbolFor,
+  phonemeUsOnly
 } from '../main/ets/data/PhonemeData';
 
 import { DictEntry, ipaFor } from '../main/ets/model/Models';
@@ -365,27 +364,23 @@ export default function phonemeTest() {
       }
     });
 
-    // 小字备注：先美式写法，后面跟 US；美式专用音（ɚ）只标 US
-    it('notes_the_american_symbol_only_when_it_differs', 0, () => {
-      expect(phonemeNoteText('iː')).assertEqual('/i/ US');
-      expect(phonemeNoteText('e')).assertEqual('/ɛ/ US');
-      expect(phonemeNoteText('ɑː')).assertEqual('/ɑ/ US');
-      expect(phonemeNoteText('əʊ')).assertEqual('/oʊ/ US');
-      expect(phonemeNoteText('eə')).assertEqual('/ɛr/ US');
-      expect(phonemeNoteText('ʊə')).assertEqual('/ʊr/ US');
-      expect(phonemeNoteText('ɜː')).assertEqual('/ɝ/ US');
-      // 写法相同的音不备注
-      expect(phonemeNoteText('p')).assertEqual('');
-      expect(phonemeNoteText('ʌ')).assertEqual('');
-      expect(phonemeNoteText('tr')).assertEqual('');
-      // ɚ 只在美式里存在
-      expect(phonemeNoteText('ɚ')).assertEqual('US');
+    // 卡片上只印一个音标：按设置口音取写法，所选口音里没有这个音时为空
+    it('prints_one_symbol_per_accent', 0, () => {
+      expect(phonemeSymbolFor('iː', 'uk')).assertEqual('iː');
+      expect(phonemeSymbolFor('iː', 'us')).assertEqual('i');
+      expect(phonemeSymbolFor('ɑː', 'uk')).assertEqual('ɑː');
+      expect(phonemeSymbolFor('ɑː', 'us')).assertEqual('ɑ');
+      expect(phonemeSymbolFor('əʊ', 'us')).assertEqual('oʊ');
+      expect(phonemeSymbolFor('eə', 'us')).assertEqual('ɛr');
+      expect(phonemeSymbolFor('ɜː', 'us')).assertEqual('ɝ');
+      // 写法相同时两套口音都返回原符号
+      expect(phonemeSymbolFor('p', 'uk')).assertEqual('p');
+      expect(phonemeSymbolFor('p', 'us')).assertEqual('p');
+      // ɚ 只在美式里存在：英式下不显示
+      expect(phonemeSymbolFor('ɚ', 'us')).assertEqual('ɚ');
+      expect(phonemeSymbolFor('ɚ', 'uk')).assertEqual('');
       expect(phonemeUsOnly('ɚ')).assertTrue();
       expect(phonemeUsOnly('ə')).assertFalse();
-      // 底层的写法串：与主符号相同则空串
-      expect(phonemeUsText('iː')).assertEqual('/i/');
-      expect(phonemeUsText('p')).assertEqual('');
-      expect(phonemeUsText('ɚ')).assertEqual('');
     });
 
     it('every_phoneme_has_type_and_spellings', 0, () => {

@@ -1,8 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry } from '../data/AlphabetData';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeHasUsNote,
-  phonemeSampleWord, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
-import { PhonemeNote } from './PhonemeNote';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
+  phonemeSymbolFor, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, accentOf, accentTagOf,
   cardShowsChinese, hasIpaFor, ipaReadings, ipaAccentOf, meaningFor, normWord, todayKey } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
@@ -811,15 +810,11 @@ export struct CardView {
       }
       .width('100%')
 
-      // 同时给出英式与美式：两行音标各带自己的播放按钮，缺的那一套整行不显示
-      if (this.isWord() && (this.hasAccentIpa('uk') || this.hasAccentIpa('us'))) {
+      // 只显示设置里选定的那一种口音的音标；另一种不显示。
+      // 该口音没有音标（例如美式缺 ipaUs）时整块不渲染，也不退回另一种口音
+      if (this.isWord() && this.hasAccentIpa(this.shownAccent())) {
         Column({ space: 2 }) {
-          if (this.hasAccentIpa('uk')) {
-            this.ipaRow('uk')
-          }
-          if (this.hasAccentIpa('us')) {
-            this.ipaRow('us')
-          }
+          this.ipaRow(this.shownAccent())
         }
         .width('100%')
       }
@@ -1032,13 +1027,13 @@ export struct CardView {
       Stack({ alignContent: Alignment.TopEnd }) {
         Row({ space: 8 }) {
           Column({ space: 2 }) {
-            Text(displayPhoneme(this.cardKey))
-              .fontSize(phonemeFontSize(this.cardKey, 64))
-              .fontWeight(FontWeight.Bold)
-              .fontColor(this.typeColor())
-              .onClick(() => this.listenSound())
-            if (phonemeHasUsNote(this.cardKey)) {
-              PhonemeNote({ symbol: this.cardKey, ipaSize: 26, ipaColor: this.typeColor() })
+            // 只印设置口音对应的那个符号；该音在这套口音里不存在时不显示
+            if (phonemeSymbolFor(this.cardKey, this.shownAccent()).length > 0) {
+              Text(displayPhoneme(phonemeSymbolFor(this.cardKey, this.shownAccent())))
+                .fontSize(phonemeFontSize(phonemeSymbolFor(this.cardKey, this.shownAccent()), 64))
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.typeColor())
+                .onClick(() => this.listenSound())
             }
           }
         }
@@ -1250,6 +1245,11 @@ export struct CardView {
     if (total > 1) {
       this.ipaReading = (this.ipaReading + 1) % total;
     }
+  }
+
+  // 卡片只显示一种音标：跟随设置里的口音
+  private shownAccent(): string {
+    return accentOf(this.store.settings().ipaAccent);
   }
 
   // 指定口音的全部读音：该口音没有音标时返回空数组

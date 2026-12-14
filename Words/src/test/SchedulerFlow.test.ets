@@ -57,7 +57,7 @@ export default function schedulerFlowTest() {
       const state = createEmptyState();
       const defaults = dailySettings(state, 'nobody');
       expect(defaults.wordsPerSession).assertEqual(12);
-      expect(defaults.maxSessionsPerDay).assertEqual(10);
+      expect(defaults.maxSessionsPerDay).assertEqual(24);
       expect(defaults.newWordsPerDay).assertEqual(6);
       expect(defaults.phonemeEnabled).assertTrue();
       expect(defaults.phonemesPerDay).assertEqual(3);

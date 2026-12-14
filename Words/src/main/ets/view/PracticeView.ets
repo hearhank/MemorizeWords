@@ -2,8 +2,7 @@ import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayIpaByAccent, displayPhoneme, ipaSegments, phonemeColorFor,
-  phonemeFontSize, phonemeHasUsNote, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
-import { PhonemeNote } from './PhonemeNote';
+  phonemeFontSize, phonemeSymbolFor, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
 import { DayTypeVolume, poolTypeVolumes, graduatedOf, graduationScoreOf, itemStateOf,
@@ -290,6 +289,11 @@ export struct PracticeView {
     }
     const accent = this.store.settings().ipaAccent;
     return displayIpaByAccent(ipaFor(entry, accent), ipaAccentOf(entry, accent));
+  }
+
+  // 音标题只显示设置口音的那一个符号
+  private shownAccent(): string {
+    return accentOf(this.store.settings().ipaAccent);
   }
 
   aboutToDisappear(): void {
@@ -1177,19 +1181,19 @@ export struct PracticeView {
             } else if (this.qKind === 'phoneme') {
               Row({ space: 12 }) {
                 Column({ space: 2 }) {
-                  Text(displayPhoneme(this.qKey))
-                    .fontSize(phonemeFontSize(this.qKey, 48))
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(phonemeTypeColorFor(this.qKey))
-                    .textAlign(TextAlign.Center)
-                    .onClick(() => {
-                      // 标题就是音标：答完后直接点它进例词卡
-                      if (this.qAnswered) {
-                        this.openPhonemeCard();
-                      }
-                    })
-                  if (phonemeHasUsNote(this.qKey)) {
-                    PhonemeNote({ symbol: this.qKey, ipaSize: 20, ipaColor: phonemeTypeColorFor(this.qKey) })
+                  // 只印设置口音对应的那个符号；该音在这套口音里不存在时不显示
+                  if (phonemeSymbolFor(this.qKey, this.shownAccent()).length > 0) {
+                    Text(displayPhoneme(phonemeSymbolFor(this.qKey, this.shownAccent())))
+                      .fontSize(phonemeFontSize(phonemeSymbolFor(this.qKey, this.shownAccent()), 48))
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(phonemeTypeColorFor(this.qKey))
+                      .textAlign(TextAlign.Center)
+                      .onClick(() => {
+                        // 标题就是音标：答完后直接点它进例词卡
+                        if (this.qAnswered) {
+                          this.openPhonemeCard();
+                        }
+                      })
                   }
                 }
                 .padding({ left: 20, right: 20, top: 6, bottom: 6 })

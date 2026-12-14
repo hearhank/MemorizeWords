@@ -82,6 +82,7 @@ import {
   pickRoundType,
   typeScoreOf,
   typeScoresOf,
+  typeOrder,
   withShadowDisabled
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
@@ -342,7 +343,9 @@ export class LearningStore {
 
   // 按冻结题型生成题目；素材不足触发降级时累计 fallback_count。
   // 降级只在已启用题型内进行，全都凑不出素材时返回一张说明卡
-  private wordQuestionFor(userId: string, key: string, target: string): QuizQuestion | null {
+  // prefer 是本轮已经出过的题型统计：目标题型凑不出素材时优先换成用得最少的那个
+  private wordQuestionFor(userId: string, key: string, target: string,
+    prefer: string[] = []): QuizQuestion | null {
     const entry = findEntry(this.host.state, key);
     if (!entry) {
       return null;
@@ -351,7 +354,7 @@ export class LearningStore {
       return this.unavailableQuestion(entry);
     }
     const allowed = enabledTypes(this.disabledTypes());
-    const question = buildWordQuestionOfType(this.host.state, entry, target, allowed);
+    const question = buildWordQuestionOfType(this.host.state, entry, target, allowed, prefer);
     if (question === null) {
       return this.unavailableQuestion(entry);
     }
@@ -363,6 +366,21 @@ export class LearningStore {
       }
     }
     return question;
+  }
+
+  // 整轮降级顺序：本轮出现次数少的题型排前面，次数相同按固定题型顺序。
+  // 素材不足的卡会按这个顺序换题型，不会全部堆到同一个题型上。
+  private fallbackOrder(used: Map<string, number>): string[] {
+    const order = enabledTypes(this.disabledTypes());
+    order.sort((a: string, b: string): number => {
+      const left = used.get(a) || 0;
+      const right = used.get(b) || 0;
+      if (left !== right) {
+        return left - right;
+      }
+      return typeOrder(a) - typeOrder(b);
+    });
+    return order;
   }
 
   // 已启用题型全部凑不出素材：给一张说明卡，让用户知道这个词这轮出不了题
@@ -563,6 +581,8 @@ export class LearningStore {
       return false;
     }
     const questions: QuizQuestion[] = [];
+    // 恢复时题型已冻结，只有素材不足的卡会降级：按本轮已重建的题型统计决定降到哪一个
+    const used: Map<string, number> = new Map<string, number>();
     for (const seed of content.items) {
       if (seed.kind === ItemKind.PHONEME) {
         const seedType = seed.type !== undefined && PHONEME_QUIZ_TYPES.includes(seed.type)
@@ -575,9 +595,10 @@ export class LearningStore {
       }
       const frozen = seed.type === undefined ? '' : seed.type;
       const target = frozen.length > 0 ? frozen : this.typeFor(userId, seed.key);
-      const question = this.wordQuestionFor(userId, seed.key, target);
+      const question = this.wordQuestionFor(userId, seed.key, target, this.fallbackOrder(used));
       if (question) {
         questions.push(question);
+        used.set(question.type, (used.get(question.type) || 0) + 1);
       }
     }
     // 词条缺失导致内容无法完整重建时，放弃恢复，交给入口重新出题
@@ -673,6 +694,7 @@ export class LearningStore {
     const questions: QuizQuestion[] = [];
     const frozenTypes = seed.wordTypes;
     const types = this.practiceTypes(userId, seed.words);
+    const used: Map<string, number> = new Map<string, number>();
     for (let i = 0; i < seed.words.length; i++) {
       const frozen = frozenTypes !== undefined && frozenTypes.length === seed.words.length
         ? frozenTypes[i]
@@ -681,9 +703,10 @@ export class LearningStore {
       const target = usable
         ? frozen
         : (i < types.length ? types[i] : this.typeFor(userId, seed.words[i]));
-      const question = this.wordQuestionFor(userId, seed.words[i], target);
+      const question = this.wordQuestionFor(userId, seed.words[i], target, this.fallbackOrder(used));
       if (question) {
         questions.push(question);
+        used.set(question.type, (used.get(question.type) || 0) + 1);
       }
     }
     for (const question of this.phonemeQuestionsOf(userId, seed.sounds)) {
@@ -1088,11 +1111,13 @@ export class LearningStore {
     }
     const questions: QuizQuestion[] = [];
     const types = this.practiceTypes(userId, words);
+    const used: Map<string, number> = new Map<string, number>();
     for (let i = 0; i < words.length; i++) {
       const target = i < types.length ? types[i] : this.typeFor(userId, words[i]);
-      const question = this.wordQuestionFor(userId, words[i], target);
+      const question = this.wordQuestionFor(userId, words[i], target, this.fallbackOrder(used));
       if (question) {
         questions.push(question);
+        used.set(question.type, (used.get(question.type) || 0) + 1);
       }
     }
     for (const question of this.phonemeQuestionsOf(userId, sounds)) {
@@ -1127,11 +1152,13 @@ export class LearningStore {
     }
     const questions: QuizQuestion[] = [];
     const types = this.practiceTypes(userId, recent);
+    const used: Map<string, number> = new Map<string, number>();
     for (let i = 0; i < recent.length; i++) {
       const target = i < types.length ? types[i] : this.typeFor(userId, recent[i]);
-      const question = this.wordQuestionFor(userId, recent[i], target);
+      const question = this.wordQuestionFor(userId, recent[i], target, this.fallbackOrder(used));
       if (question) {
         questions.push(question);
+        used.set(question.type, (used.get(question.type) || 0) + 1);
       }
     }
     this.dedupeShadowQuestions(userId, questions);

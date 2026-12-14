@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { DictEntry, ItemKind, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
-import { canPlayPhoneme, displayIpa, displayIpaByAccent, displayPhoneme, phonemeNoteText, phonemeSampleWord } from '../data/PhonemeData';
+import { canPlayPhoneme, displayIpa, displayIpaByAccent, displayPhoneme, phonemeSampleWord,
+  phonemeSymbolFor } from '../data/PhonemeData';
 import { findEntry } from '../logic/Scheduler';
 import { SHADOW_EXCELLENT, SHADOW_FAIR, SHADOW_GOOD, SHADOW_POOR, shadowDelta } from '../logic/Score';
 import { AudioFacade } from '../service/AudioFacade';
@@ -93,7 +94,9 @@ export struct ShadowCardView {
 
   private ipaText(): string {
     if (this.kind === ItemKind.PHONEME) {
-      return phonemeNoteText(this.itemKey);
+      // 只印设置口音对应的那个符号；该音在这套口音里不存在时不显示
+      const symbol = phonemeSymbolFor(this.itemKey, this.store.settings().ipaAccent);
+      return symbol.length > 0 ? displayPhoneme(symbol) : '';
     }
     const entry: DictEntry | undefined = findEntry(this.store.state, normWord(this.itemKey));
     if (entry !== undefined) {

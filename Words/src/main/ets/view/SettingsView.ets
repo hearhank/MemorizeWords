@@ -69,7 +69,7 @@ export struct SettingsView {
   @State libraryMergingId: string = '';
   @State lang: string = 'en';
   @State wordsPerSession: number = 12;
-  @State roundsPerDay: number = 10;
+  @State roundsPerDay: number = 24;
   @State newWordsPerDay: number = 6;
   @State phonemeEnabled: boolean = true;
   @State phonemesPerDay: number = 3;
@@ -105,6 +105,8 @@ export struct SettingsView {
   @State packPickerOpen: boolean = false;
   @State activeUserId: string = '';
   @State reminderEnabled: boolean = false;
+  // 系统通知开关的真实状态：提醒开着但它为 false 时，提醒发不出去，要引导用户去系统设置放行
+  @State notificationsAllowed: boolean = true;
   @State reminderHour: number = 19;
   @State reminderMinute: number = 0;
   @State pinSettings: boolean = true;
@@ -152,6 +154,23 @@ export struct SettingsView {
     this.ipaAccent = accentOf(settings.ipaAccent);
     this.refreshLists();
     this.loadVoices();
+    this.refreshNotificationAllowed();
+  }
+
+  private refreshNotificationAllowed(): void {
+    this.store.notificationEnabled().then((allowed: boolean) => {
+      this.notificationsAllowed = allowed;
+    }).catch((): void => {});
+  }
+
+  // 打开本应用的通知设置页：用户在系统页里放行后，回到这里补排一次提醒
+  private async openNotificationSettings(): Promise<void> {
+    const allowed = await this.store.openNotificationSettings();
+    this.notificationsAllowed = allowed;
+    if (allowed) {
+      this.store.refreshReminder();
+      this.onToast(this.t('Notifications enabled', '通知已开启'));
+    }
   }
 
   // 系统返回键在二级页时只回到设置列表，不直接退出设置
@@ -418,10 +437,21 @@ export struct SettingsView {
     next.reminderEnabled = enabled;
     next.reminderHour = this.reminderHour;
     next.reminderMinute = this.reminderMinute;
+    if (enabled) {
+      // 打开提醒会先向系统申请授权；被拒时系统不再弹框，只能引导去通知设置页
+      this.enableReminderWithPermission(next);
+      return;
+    }
     this.saveSettings(next);
-    this.onToast(enabled
+    this.onToast(this.t('Phone notifications are off; in-app prompts stay', '手机通知已关闭，应用内提示保留'));
+  }
+
+  private async enableReminderWithPermission(next: Settings): Promise<void> {
+    await this.saveSettings(next);
+    this.notificationsAllowed = await this.store.notificationEnabled();
+    this.onToast(this.notificationsAllowed
       ? this.t('Phone notifications are on', '手机通知已开启')
-      : this.t('Phone notifications are off; in-app prompts stay', '手机通知已关闭，应用内提示保留'));
+      : this.t('System notifications are blocked; allow them below', '系统通知未放行，请在下方「去开启」中允许'));
   }
 
   private shiftReminder(delta: number): void {
@@ -1608,6 +1638,29 @@ export struct SettingsView {
                 this.reminderTimeButton('+1h', 60)
               }
               .width('100%')
+            }
+            if (this.reminderEnabled && !this.notificationsAllowed) {
+              Row({ space: 10 }) {
+                Text(this.t('System notifications are blocked, so reminders cannot reach you.',
+                  '系统通知被关闭了，提醒发不出去。'))
+                  .fontSize(11)
+                  .fontColor(Palette.warning)
+                  .layoutWeight(1)
+                Text(this.t('Allow', '去开启'))
+                  .fontSize(12)
+                  .fontColor(Palette.primary)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .backgroundColor(Palette.primarySoft)
+                  .borderRadius(8)
+                  .onClick(() => {
+                    this.openNotificationSettings().catch((): void => {});
+                  })
+              }
+              .width('100%')
+              .padding(10)
+              .backgroundColor(Palette.warningSoft)
+              .borderRadius(10)
+              .alignItems(VerticalAlign.Center)
             }
             Text(this.t('If today\'s rounds are already finished, the reminder skips today. This switch only controls phone notifications: with it off, no daily or consolidation notifications appear, while in-app banners and the message center still remind you.',
               '如果今天的轮次已经完成，提醒会跳过当天。这个开关只管手机通知：关闭后每日提醒与短时巩固都不再弹出系统通知，应用内的消息条与消息中心仍会照常提示。'))

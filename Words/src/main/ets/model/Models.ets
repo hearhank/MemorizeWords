@@ -638,18 +638,18 @@ export const REASON_NO_LEARNED = 'no-learned';
 export function defaultSettings(): Settings {
   return {
     wordsPerSession: 12,
-    maxSessionsPerDay: 10,
+    maxSessionsPerDay: 24,
     consolidationMode: 'full',
     consolidationSize: 6,
-    uiLanguage: 'en',
+    uiLanguage: 'zh',
     studyMode: 'mixed',
     ipaAccent: 'us',
-    showMeaningCn: false,
+    showMeaningCn: true,
     cardFollowUiLanguage: true,
     studyIpaExpanded: false,
     poolMultiplier: 10,
     nearingProgress: 80,
-    refillSpotPercent: 70,
+    refillSpotPercent: 60,
     autoSpeakOnCard: true,
     reminderEnabled: false,
     reminderHour: 19,
@@ -662,8 +662,8 @@ export function defaultSettings(): Settings {
     lookupSource: 'youdao',
     lookupUrl: 'https://dict.youdao.com/jsonapi?q={word}',
     lookupHosts: '',
-    shadowEnabled: true,
-    editEntrySearch: false
+    shadowEnabled: false,
+    editEntrySearch: true
   };
 }
 

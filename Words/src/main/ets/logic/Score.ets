@@ -25,8 +25,8 @@ export const UNAVAILABLE_TYPE: string = 'unavailable';
 export const SCORE_MAX: number = 100;
 export const SCORE_MIN: number = -100;
 // 选择题（听音选义 / 看义选词 / 听音选词）与按音标填词的分值不同
-const CHOICE_POINTS: number = 40;
-const FILL_POINTS: number = 60;
+const CHOICE_POINTS: number = 20;
+const FILL_POINTS: number = 30;
 
 // 用户可调的分值范围：单次作答最多 99 分，所以满分 100 至少要答对两次
 export const QUIZ_POINTS_MIN: number = 1;
@@ -152,7 +152,7 @@ export function nearingProgressOf(settings: Settings): number {
   return Math.floor(value);
 }
 
-// 将毕业：再答对一个 40 分选择题就能满 100。分数台阶是 20 的倍数，
+// 将毕业：距满分只差一题的分值。分数台阶是题分值的倍数，
 // 用百分比阈值会卡在永远触发不了的值上
 // ⚠️ 无引用（pre-dead）：目前没有任何界面读它，保留备查，接入前不要当现行口径
 // 引用。首页没有「将毕业」提示，文档与 ADR 0010 的描述以本条为准。

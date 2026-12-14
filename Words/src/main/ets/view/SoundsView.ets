@@ -1,8 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
 import { accentTagOf } from '../model/Models';
-import { PHONEMES, PHONEME_GROUPS, PHONEME_US_BADGE, PhonemeInfo, displayIpaByAccent, displayPhoneme, phonemeGroupBg,
-  phonemeGroupColor, phonemeUsOnly } from '../data/PhonemeData';
+import { PHONEME_GROUPS, PhonemeTile, displayIpaByAccent, displayPhoneme, phonemeGroupBg,
+  phonemeGroupColor, phonemeTilesForAccent } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
 import { isChinese, tr } from '../common/I18n';
@@ -14,10 +14,25 @@ const TILE_GAP: number = 8;
 @Component
 export struct SoundsView {
   store: AppStore = AppStore.get();
-  @StorageProp('stateRev') revision: number = 0;
+  @StorageProp('stateRev') @Watch('onRevisionChanged') revision: number = 0;
+  // 口音必须落在 @State 上：只读 store.settings() 不会触发重绘，
+  // 设置页改完口音返回本页时，音标格会停在旧写法
+  @State accentValue: string = 'us';
   onOpenSound: (symbol: string) => void = () => {};
   onOpenLetter: (letter: string) => void = () => {};
   onOpenGuide: () => void = () => {};
+
+  aboutToAppear(): void {
+    this.accentValue = this.store.settings().ipaAccent;
+  }
+
+  // 设置写入后 stateRev 自增：在这里把口音同步成 @State，整块音标格按新口音重算
+  private onRevisionChanged(): void {
+    const next = this.store.settings().ipaAccent;
+    if (next !== this.accentValue) {
+      this.accentValue = next;
+    }
+  }
 
   private t(en: string, zh: string): string {
     return tr(this.store, en, zh);
@@ -57,22 +72,31 @@ export struct SoundsView {
     return '半元音';
   }
 
+  // 音标格跟着设置里的口音走：英式一套写法，美式一套写法，进度共用同一个 key
+  private accent(): string {
+    return this.accentValue;
+  }
+
+  private tiles(): PhonemeTile[] {
+    return phonemeTilesForAccent(this.accent());
+  }
+
   private masteredCount(): number {
     const user = this.store.activeUser();
     if (!user) {
       return 0;
     }
     let count = 0;
-    for (const info of PHONEMES) {
-      if (this.store.phonemeScore(user.id, info.symbol) >= PHONEME_MAX_SCORE) {
+    for (const tile of this.tiles()) {
+      if (this.store.phonemeScore(user.id, tile.key) >= PHONEME_MAX_SCORE) {
         count += 1;
       }
     }
     return count;
   }
 
-  private groupItems(group: string): PhonemeInfo[] {
-    return PHONEMES.filter((p: PhonemeInfo) => p.group === group);
+  private groupItems(group: string): PhonemeTile[] {
+    return this.tiles().filter((tile: PhonemeTile) => tile.info.group === group);
   }
 
   // Grid 在 Scroll 里必须给定高度，否则不会撑开；行数按四列向上取整
@@ -111,84 +135,79 @@ export struct SoundsView {
   build() {
     Scroll() {
       Column({ space: 16 }) {
-        Column({ space: 6 }) {
-          Text(this.t('Sounds', '音标'))
-            .fontSize(26)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.ink)
-          Text(this.t(`All ${PHONEMES.length} IPA sounds are open to every user. Tap one to listen and practise.`,
-            `${PHONEMES.length} 个国际音标对所有用户开放。点击任意音标即可学习与练习。`))
+        Column({ space: 10 }) {
+          Row({ space: 8 }) {
+            Text(this.t('Sounds', '音标'))
+              .fontSize(26)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Palette.ink)
+            Blank()
+            // 整块音标格共用一个口音：英式印英式写法，美式印美式写法
+            Text(accentTagOf(this.accent()))
+              .fontSize(10)
+              .fontColor(Palette.sub)
+          }
+          .width('100%')
+          // 描述只留一句：数量与掌握情况交给下面的进度条
+          Text(this.t('Tap a sound to listen and practise.', '点击任意音标即可听音与练习。'))
             .fontSize(13)
             .fontColor(Palette.sub)
             .lineHeight(19)
-          Text(this.t(`${this.masteredCount()} of ${PHONEMES.length} sounds mastered`,
-            `已掌握 ${this.masteredCount()} / ${PHONEMES.length} 个音标`))
-            .fontSize(12)
-            .fontColor(Palette.primary)
-            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          Row({ space: 10 }) {
+            // 掌握进度：已掌握项数 / 当前口音的项数，替代原来的「已掌握 0 / 48」文字
+            Progress({ value: this.masteredCount(), total: this.tiles().length, type: ProgressType.Linear })
+              .color(Palette.primary)
+              .backgroundColor(Palette.primarySoft)
+              .style({ strokeWidth: 6 })
+              .layoutWeight(1)
+            Row({ space: 4 }) {
+              Text(this.t('Similar sounds', '相似音对比'))
+                .fontSize(13)
+                .fontColor(Palette.primary)
+              Text('\u203a')
+                .fontSize(13)
+                .fontColor(Palette.primary)
+            }
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
+            .onClick(() => this.onOpenGuide())
+          }
+          .width('100%')
         }
         .alignItems(HorizontalAlign.Start)
         .width('100%')
         .padding({ top: 8 })
-
-        Row({ space: 6 }) {
-          Text(this.t('Minimal pairs & FAQ', '易混音对比与常见问题'))
-            .fontSize(13)
-            .fontColor(Palette.primary)
-          Text('\u203a')
-            .fontSize(13)
-            .fontColor(Palette.primary)
-        }
-        .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-        .backgroundColor(Palette.primarySoft)
-        .borderRadius(10)
-        .alignSelf(ItemAlign.Start)
-        .onClick(() => this.onOpenGuide())
 
         ForEach(PHONEME_GROUPS, (group: string) => {
           Column({ space: 10 }) {
             SectionTitle({ title: this.groupLabel(group) })
             // 四列等宽、行列间距相同，左右边距由页面 padding 对称给出
             Grid() {
-              ForEach(this.groupItems(group), (info: PhonemeInfo) => {
+              ForEach(this.groupItems(group), (tile: PhonemeTile) => {
                 GridItem() {
                   Column({ space: 2 }) {
-                    Row({ space: 3 }) {
-                      Text(displayPhoneme(info.symbol))
-                        .fontSize(20)
-                        .fontWeight(FontWeight.Bold)
-                        .fontColor(this.groupColor(info.group))
-                        .textAlign(TextAlign.Center)
-                        .maxLines(2)
-                        .decoration({ type: TextDecorationType.Underline, color: this.groupColor(info.group) })
-                      // 格子只显示音标本身；只有美式专用音（ɚ）保留 US 标注
-                      if (phonemeUsOnly(info.symbol)) {
-                        Text(PHONEME_US_BADGE)
-                          .fontSize(12)
-                          .fontColor(Palette.sub)
-                          .maxLines(1)
-                      }
-                    }
-                    .width('100%')
-                    .justifyContent(FlexAlign.Center)
-                    .alignItems(VerticalAlign.Bottom)
-                    .width('100%')
-                    .justifyContent(FlexAlign.Center)
-                    Text(this.statusText(info.symbol))
+                    // 格子只印音标本身：写法已按设置口音切换，不再需要美式小标
+                    Text(displayPhoneme(tile.symbol))
+                      .fontSize(20)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.groupColor(tile.info.group))
+                      .textAlign(TextAlign.Center)
+                      .maxLines(2)
+                      .decoration({ type: TextDecorationType.Underline, color: this.groupColor(tile.info.group) })
+                    Text(this.statusText(tile.key))
                       .fontSize(10)
-                      .fontColor(this.statusColor(info.symbol))
+                      .fontColor(this.statusColor(tile.key))
                   }
                   .width('100%')
                   .height(TILE_HEIGHT)
                   .justifyContent(FlexAlign.Center)
-                  .backgroundColor(this.groupBg(info.group))
+                  .backgroundColor(this.groupBg(tile.info.group))
                   .borderRadius(14)
-                  .border({ width: this.isMastered(info.symbol) ? 1.5 : 0, color: Palette.success })
-                  .onClick(() => this.onOpenSound(info.symbol))
+                  .border({ width: this.isMastered(tile.key) ? 1.5 : 0, color: Palette.success })
+                  .onClick(() => this.onOpenSound(tile.key))
                 }
-              }, (info: PhonemeInfo) => info.symbol)
+              }, (tile: PhonemeTile) => `${tile.key}|${tile.symbol}`)
             }
             .columnsTemplate('1fr 1fr 1fr 1fr')
             .columnsGap(TILE_GAP)
@@ -205,7 +224,7 @@ export struct SoundsView {
             SectionTitle({ title: this.t('Letters', '字母') })
             Blank()
             // 字母音标跟设置口音走，整块共用一个口音，在标题处标一次
-            Text(accentTagOf(this.store.settings().ipaAccent))
+            Text(accentTagOf(this.accent()))
               .fontSize(10)
               .fontColor(Palette.sub)
           }

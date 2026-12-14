@@ -3,7 +3,7 @@ import { seedDictionary } from '../../data/SeedData';
 import {
   DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS,
   SettingsBundle, UserBundle, UserWordsBundle, UsersBundle,
-  applySettings, applyUserBundle, applyUsers, applyUserWords
+  applyImportedSettings, applySettings, applyUserBundle, applyUsers, applyUserWords
 } from '../../logic/BackupBundle';
 import { StoreHost } from './StoreHost';
 
@@ -67,6 +67,26 @@ export class BackupStore {
     this.host.quiz = null;
     await this.host.rebuildDatabase();
     this.host.publishCard();
+    return true;
+  }
+
+  // 首次建档前的「导入配置」：只认备份里的 settings 域，别的域一律不碰。
+  // 解析失败与包里没有配置都返回 false，由调用方给一句提示。
+  async applySettingsOnly(settingsText: string): Promise<boolean> {
+    if (settingsText.length === 0) {
+      return false;
+    }
+    let bundle: SettingsBundle | null = null;
+    try {
+      bundle = JSON.parse(settingsText) as SettingsBundle;
+    } catch (error) {
+      return false;
+    }
+    if (bundle === null || bundle === undefined || bundle.settings === undefined) {
+      return false;
+    }
+    applyImportedSettings(this.host.state, bundle.settings);
+    await this.host.save();
     return true;
   }
 }

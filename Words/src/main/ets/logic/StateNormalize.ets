@@ -85,7 +85,7 @@ export function normalizeState(raw: AppState): AppState {
       state.settings.wordsPerSession = 12;
     }
     if (!state.settings.maxSessionsPerDay) {
-      state.settings.maxSessionsPerDay = 10;
+      state.settings.maxSessionsPerDay = 24;
     }
     // 旧存档没有这两个字段：默认整轮全量，抽查数量沿用旧默认 6
     if (!state.settings.consolidationMode) {

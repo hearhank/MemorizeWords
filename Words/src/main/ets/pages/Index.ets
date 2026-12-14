@@ -313,6 +313,18 @@ struct Index {
     this.consumeCardRoute();
     // 启动时按当前设置刷新提醒；当天任务已完成会跳过今天
     this.store.refreshReminder();
+    this.requestNotificationAfterLaunch();
+  }
+
+  // 首帧渲染完成后才申请通知授权：boot 里已经 await 过读盘，再留一段延迟确保首屏上屏。
+  // 不能放在 onWindowStageCreate / onPageShow 里直接调用，界面未就绪时 requestEnableNotification 会报 1600001
+  private requestNotificationAfterLaunch(): void {
+    if (this.store.activeUser() === undefined) {
+      return;
+    }
+    setTimeout(() => {
+      this.store.requestNotificationOnLaunch().catch((): void => {});
+    }, 1000);
   }
 
   private bump(): void {
@@ -360,6 +372,8 @@ struct Index {
     // 从引导页切到主界面：必须重建整页，否则外层 ForEach 复用旧节点会停在空白页
     this.pageGen += 1;
     this.bump();
+    // 首次建档也算「首次打开」：主界面渲染完成后再申请通知授权
+    this.requestNotificationAfterLaunch();
   }
 
   // 把当前用户的语速与音色同步给 TTS；切换用户后同样调用
@@ -918,6 +932,23 @@ struct Index {
     this.applyOutcome(await this.actions.applyBackup(context, archive, domains));
   }
 
+  // 建档页：导入备份。带回了用户就直接进主界面，不必再手动建档
+  private async importConfig(): Promise<void> {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const outcome = await this.actions.importConfig(context);
+    this.applyOutcome(outcome);
+    if (!outcome.changed || this.store.state.users.length === 0) {
+      return;
+    }
+    // 与首次建档同一条路径：语速音色先同步，再整页重建进主界面
+    this.syncTts();
+    this.nav.reset(ROUTE_MAIN, 1);
+    this.route = ROUTE_MAIN;
+    this.pageGen += 1;
+    this.bump();
+    this.requestNotificationAfterLaunch();
+  }
+
   build() {
     Column() {
       ForEach([`${this.themeKey}|${this.pageGen}`], (key: string) => {
@@ -1289,46 +1320,59 @@ struct Index {
 
   @Builder
   onboardingView() {
-    Column({ space: 16 }) {
-      Text('Memorize')
-        .fontSize(34)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Palette.ink)
-      Text(this.t('Learn English sounds and words with a memory curve.',
-        '用记忆曲线学习英语音标和单词。'))
-        .fontSize(14)
-        .fontColor(Palette.sub)
-        .textAlign(TextAlign.Center)
-      Text(this.t('Create a profile for the first user to begin.', '给第一个用户建档，开始学习。'))
+    Stack({ alignContent: Alignment.TopStart }) {
+      Column({ space: 16 }) {
+        Text('Memorize')
+          .fontSize(34)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.ink)
+        Text(this.t('Learn English sounds and words with a memory curve.',
+          '用记忆曲线学习英语音标和单词。'))
+          .fontSize(14)
+          .fontColor(Palette.sub)
+          .textAlign(TextAlign.Center)
+        Text(this.t('Create a profile for the first user to begin.', '给第一个用户建档，开始学习。'))
+          .fontSize(13)
+          .fontColor(Palette.sub)
+        TextInput({ placeholder: this.t('User name', '用户名字'), text: this.newUserName })
+          .constraintSize({ minHeight: 48 })
+          .borderRadius(12)
+          .backgroundColor(Palette.surface)
+          .padding({ left: 14, right: 14 })
+          .margin({ top: 8 })
+          .onChange((value: string) => {
+            this.newUserName = value;
+          })
+          .onSubmit(() => {
+            this.createFirstLearner();
+          })
+        AppButton({
+          label: this.t('Create user', '创建用户档案'),
+          onTap: () => {
+            this.createFirstLearner();
+          }
+        })
+        Text(this.t('A level 1 library with 10 units is added automatically.',
+          '会自动添加一个「第 1 级」词库（ 10 个单元）。'))
+          .fontSize(12)
+          .fontColor(Palette.sub)
+      }
+      .width('100%')
+      .height('100%')
+      .padding({ left: 28, right: 28, top: 48, bottom: 48 })
+      .justifyContent(FlexAlign.Center)
+      // 左上角：备份里带用户就整包恢复并直接进主界面，只带配置的老包仍要先建档
+      Text(this.t('Import data', '导入数据'))
         .fontSize(13)
-        .fontColor(Palette.sub)
-      TextInput({ placeholder: this.t('User name', '用户名字'), text: this.newUserName })
-        .constraintSize({ minHeight: 48 })
-        .borderRadius(12)
-        .backgroundColor(Palette.surface)
-        .padding({ left: 14, right: 14 })
-        .margin({ top: 8 })
-        .onChange((value: string) => {
-          this.newUserName = value;
-        })
-        .onSubmit(() => {
-          this.createFirstLearner();
-        })
-      AppButton({
-        label: this.t('Create user', '创建用户档案'),
-        onTap: () => {
-          this.createFirstLearner();
-        }
-      })
-      Text(this.t('A level 1 library with 10 units is added automatically.',
-        '会自动添加一个「第 1 级」词库（ 10 个单元）。'))
-        .fontSize(12)
-        .fontColor(Palette.sub)
+        .fontColor(Palette.primary)
+        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+        .backgroundColor(Palette.primarySoft)
+        .borderRadius(10)
+        .margin({ left: 24, top: 24 })
+        .onClick(() => this.importConfig())
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 28, right: 28, top: 48, bottom: 48 })
-    .justifyContent(FlexAlign.Center)
     .backgroundColor(Palette.bg)
     .transition(PAGE_FADE)
   }

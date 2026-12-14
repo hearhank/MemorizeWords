@@ -4,6 +4,7 @@ import { ImportedBundle } from '../data/store/BackupStore';
 import { CardTarget, PlanResult, REASON_ALL_DONE, REASON_DAY_DONE, REASON_NO_CARDS, REASON_NO_LEARNED, REASON_NO_LIBRARY, REASON_NO_USER, REASON_ROUNDS_DONE } from '../model/Models';
 import { FileService, SaveResult } from '../service/FileService';
 import { BackupArchive, BundleArchive } from '../service/BackupArchive';
+import { DOMAIN_SETTINGS, DOMAIN_USERS, DOMAIN_USERWORDS } from '../logic/BackupBundle';
 import { pastedLibraryName } from '../logic/ImportName';
 import { sliceFrom } from '../logic/Records';
 import { ROUTE_MAIN, ROUTE_PRACTICE, ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_WEAK_STUDY, ROUTE_DICTIONARY, ROUTE_SETTINGS } from '../logic/Routes';
@@ -206,6 +207,60 @@ export class IndexActions {
       return outcome;
     } catch (error) {
       outcome.message = this.t('Could not import the backup', '导入备份失败');
+      outcome.record = 'error';
+      return outcome;
+    } finally {
+      BackupArchive.clearCache(context);
+    }
+  }
+
+  // 建档页的「导入数据」：备份里带用户就整包恢复（用户、进度、配置），
+  // 没有用户的老包退化成「只导入通用配置」，之后仍要手动建档
+  async importConfig(context: common.UIAbilityContext): Promise<ActionOutcome> {
+    const outcome = new ActionOutcome();
+    try {
+      const uri = await FileService.pickArchive(context);
+      if (uri.length === 0) {
+        return outcome;
+      }
+      const archive = await BackupArchive.read(context, uri);
+      if (archive === null) {
+        outcome.message = this.t('This file is not a Memorize backup', '这不是 Memorize 的备份文件');
+        outcome.record = 'error';
+        return outcome;
+      }
+      if (archive.userFiles.length > 0 || archive.usersText.length > 0) {
+        const bundle: ImportedBundle = {
+          userWordsText: archive.userWordsText,
+          userFiles: archive.userFiles,
+          usersText: archive.usersText,
+          settingsText: archive.settingsText
+        };
+        const ok = await this.store.applyBundle(bundle,
+          [DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SETTINGS]);
+        outcome.message = ok
+          ? this.t('Backup imported', '备份已导入')
+          : this.t('Could not import this backup', '无法导入这个备份');
+        outcome.record = ok ? 'result' : 'error';
+        outcome.changed = ok;
+        return outcome;
+      }
+      if (archive.settingsText.length === 0) {
+        outcome.message = this.t('This backup has no app settings', '这个备份里没有通用配置');
+        outcome.record = 'error';
+        return outcome;
+      }
+      const ok = await this.store.applySettingsOnly(archive.settingsText);
+      outcome.message = ok
+        ? this.t('Settings imported. Now create the first profile.', '通用配置已导入，接着创建档案即可。')
+        : this.t('Could not import these settings', '无法导入这份配置');
+      if (!ok) {
+        outcome.record = 'error';
+      }
+      outcome.changed = ok;
+      return outcome;
+    } catch (error) {
+      outcome.message = this.t('Could not import this backup', '无法导入这个备份');
       outcome.record = 'error';
       return outcome;
     } finally {

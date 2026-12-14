@@ -591,14 +591,14 @@ export default function scoreTest() {
       expect(on.length).assertEqual(0);
     });
 
-    // 题型分值：默认选择 40 / 拼写 60，可由用户改到 1–99
-    it('quiz_points_default_to_choice_40_and_fill_60', 0, () => {
+    // 题型分值：默认选择 20 / 拼写 30，可由用户改到 1–99
+    it('quiz_points_default_to_choice_20_and_fill_30', 0, () => {
       const state = createEmptyState();
-      expect(quizPointsOf(state, 'audio')).assertEqual(40);
-      expect(quizPointsOf(state, 'meaning')).assertEqual(40);
-      expect(quizPointsOf(state, 'listen-word')).assertEqual(40);
-      expect(quizPointsOf(state, 'spelling')).assertEqual(60);
-      expect(quizPointsOf(state, 'listen-spell')).assertEqual(60);
+      expect(quizPointsOf(state, 'audio')).assertEqual(20);
+      expect(quizPointsOf(state, 'meaning')).assertEqual(20);
+      expect(quizPointsOf(state, 'listen-word')).assertEqual(20);
+      expect(quizPointsOf(state, 'spelling')).assertEqual(30);
+      expect(quizPointsOf(state, 'listen-spell')).assertEqual(30);
     });
 
     it('quiz_points_use_the_configured_value', 0, () => {
@@ -606,7 +606,7 @@ export default function scoreTest() {
       state.quizPoints['meaning'] = 25;
       expect(quizPointsOf(state, 'meaning')).assertEqual(25);
       // 未配置的题型仍用默认值
-      expect(quizPointsOf(state, 'audio')).assertEqual(40);
+      expect(quizPointsOf(state, 'audio')).assertEqual(20);
     });
 
     it('quiz_points_are_clamped_to_1_99', 0, () => {

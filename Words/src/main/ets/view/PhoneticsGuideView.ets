@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { GuideFaq, MINIMAL_PAIRS, MinimalPair, PAIR_WORD_IPA, PairIpa, PairWord, PHONETICS_FAQ } from '../data/PhoneticsGuide';
 import {
-  displayPhoneme, displayUkIpa, displayUsIpa, phonemeNoteText, phonemeTypeBgFor, phonemeTypeColorFor
+  displayPhoneme, displayUkIpa, displayUsIpa, phonemeSymbolFor, phonemeTypeBgFor, phonemeTypeColorFor
 } from '../data/PhonemeData';
 import { accentOf, accentTagOf, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
@@ -95,15 +95,12 @@ export struct PhoneticsGuideView {
   @Builder
   soundChip(symbol: string) {
     Column({ space: 2 }) {
-      Text(displayPhoneme(symbol))
-        .fontSize(22)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(phonemeTypeColorFor(symbol))
-      if (phonemeNoteText(symbol).length > 0) {
-        Text(phonemeNoteText(symbol))
-          .fontSize(10)
-          .fontColor(Palette.sub)
-          .opacity(0.75)
+      // 只印设置口音对应的那个符号；该音在这套口音里不存在时不显示
+      if (phonemeSymbolFor(symbol, this.store.settings().ipaAccent).length > 0) {
+        Text(displayPhoneme(phonemeSymbolFor(symbol, this.store.settings().ipaAccent)))
+          .fontSize(22)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(phonemeTypeColorFor(symbol))
       }
     }
     .width(72)

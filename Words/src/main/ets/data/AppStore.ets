@@ -101,12 +101,16 @@ export class AppStore implements StoreHost, ReminderContext {
   private savedStudyWords: string[] = [];
   private savedStudySounds: string[] = [];
   private demoPins: string[] = [];
-  context: common.Context | null = null;
+  // 只接受 UIAbilityContext：通知授权、通知设置页都要求这个类型，
+  // 声明成宽泛的 Context 会在调用点被迫强转，传错类型时才会在运行时报 1600001
+  context: common.UIAbilityContext | null = null;
   lastStudyWords: string[] = [];
   lastStudySounds: string[] = [];
   private initialized: boolean = false;
   // 音标索引只构建一次；词典变更后由下一次启动重建
   private phonemeIndexStarted: boolean = false;
+  // 启动时的通知授权只问一次，避免每次回前台都去碰系统接口
+  private launchPermissionAsked: boolean = false;
   // SQLite 持久化：内存 state 作为读缓存，flush 时只提交变化的行
   private db: AppDatabase = new AppDatabase();
   private dictionaryStore: DictionaryStore = new DictionaryStore(this);
@@ -118,7 +122,7 @@ export class AppStore implements StoreHost, ReminderContext {
   private backupStore: BackupStore = new BackupStore(this);
   private persistenceStore: PersistenceStore = new PersistenceStore(this, this.db);
 
-  async init(context: common.Context): Promise<void> {
+  async init(context: common.UIAbilityContext): Promise<void> {
     if (this.initialized) {
       return;
     }
@@ -518,11 +522,44 @@ export class AppStore implements StoreHost, ReminderContext {
       if (await notificationManager.isNotificationEnabled()) {
         return true;
       }
-      await notificationManager.requestEnableNotification(context as common.UIAbilityContext);
+      await notificationManager.requestEnableNotification(context);
       return await notificationManager.isNotificationEnabled();
     } catch (error) {
       return false;
     }
+  }
+
+  // 用户拒绝过授权时，requestEnableNotification 不会再弹框；
+  // 这里打开本应用的通知设置页让用户手动放行，返回后回报实际开关状态
+  async openNotificationSettings(): Promise<boolean> {
+    const context = this.context;
+    if (context === null) {
+      return false;
+    }
+    try {
+      await notificationManager.openNotificationSettings(context);
+    } catch (error) {
+      // 少数设备不支持这个半模态页（801）：不阻断流程，直接按当前实际状态返回
+    }
+    return await this.notificationEnabled();
+  }
+
+  // 启动后主动申请一次系统通知授权：只在界面渲染完成后由页面调用。
+  // 进程内只问一次；已开启则直接返回，不会重复弹窗。
+  async requestNotificationOnLaunch(): Promise<boolean> {
+    if (!this.initialized || this.demo || this.launchPermissionAsked) {
+      return false;
+    }
+    this.launchPermissionAsked = true;
+    if (await this.notificationEnabled()) {
+      return true;
+    }
+    const granted = await this.requestNotificationPermission();
+    // 授权到手后提醒才发得出去：按当前设置重排一次，否则开关亮着但没有通知
+    if (granted && this.state.settings.reminderEnabled) {
+      this.refreshReminder();
+    }
+    return granted;
   }
 
   async renameUser(userId: string, name: string): Promise<void> {
@@ -1180,6 +1217,11 @@ export class AppStore implements StoreHost, ReminderContext {
   // 分区备份导入：按域覆盖本地数据
   async applyBundle(bundle: ImportedBundle, domains: string[]): Promise<boolean> {
     return this.backupStore.applyBundle(bundle, domains);
+  }
+
+  // 首次建档前导入通用配置：只写 settings，不碰用户与进度
+  async applySettingsOnly(settingsText: string): Promise<boolean> {
+    return this.backupStore.applySettingsOnly(settingsText);
   }
 
   // 整库重建：恢复备份或整体替换状态后，重置快照并一次写回

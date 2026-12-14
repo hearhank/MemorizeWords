@@ -164,37 +164,76 @@ export function phonemeTip(symbol: string, zh: boolean): string {
   return '';
 }
 
+// 音标 Tab 的一项：key 是内部规范符号，掌握状态、录音与练习都按它取；
+// symbol 是按当前设置口音展示的写法，两套列表共用同一份进度
+export interface PhonemeTile {
+  key: string;
+  symbol: string;
+  info: PhonemeInfo;
+}
+
+// 编辑页键盘里单独成组的体系专有符号：英式 ɒ、美式 hw。
+// 它们在 48 音标表里没有独立音位，也就没有独立录音与进度，
+// 所以 key 指向对应的规范符号（ɒ→ɑː、hw→h），点开的是那张音标卡，听的是它的录音。
+const EXTRA_TILES: PhonemeTile[] = [
+  {
+    key: 'ɑː',
+    symbol: 'ɒ',
+    info: { symbol: 'ɒ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音',
+      spellings: ['o', 'a', 'ou'], description: 'as in hot', fallback: ['hot', 'dog', 'box'] }
+  },
+  {
+    key: 'h',
+    symbol: 'hw',
+    info: { symbol: 'hw', group: 'Glides', type: 'Glides', typeCn: '半元音',
+      spellings: ['wh'], description: 'as in when', fallback: ['when', 'white', 'why'] }
+  }
+];
+
+// 按设置里的音标口音给出整张音标表的展示写法：英式用 symbol、美式用 symbolUs。
+// 只在美式存在的音（ɚ）不进英式列表，否则英式里会多出一张没有对立写法的卡片；
+// ɒ 归英式、hw 归美式，与编辑页键盘的口音分组同一口径。
+export function phonemeTilesForAccent(accent: string): PhonemeTile[] {
+  const us = accent === 'us';
+  const tiles: PhonemeTile[] = [];
+  for (const info of PHONEMES) {
+    if (!us && phonemeUsOnly(info.symbol)) {
+      continue;
+    }
+    tiles.push({
+      key: info.symbol,
+      symbol: us ? symbolUsOf(info.symbol) : info.symbol,
+      info: info
+    });
+  }
+  for (const extra of EXTRA_TILES) {
+    // ɒ 只出现在英式，hw 只出现在美式
+    const wantUk = extra.symbol === 'ɒ';
+    if (wantUk !== us) {
+      tiles.push(extra);
+    }
+  }
+  return tiles;
+}
+
 export function displayPhoneme(symbol: string): string {
   return `/${symbol}/`;
 }
 
-// 美式写法；与主符号相同时返回空串
-export function phonemeUsText(symbol: string): string {
-  const us = symbolUsOf(symbol);
-  return us === symbol ? '' : `/${us}/`;
-}
-
-// 只在美式里存在的音，没有对立的国际写法可备注
+// 只在美式里存在的音
 const US_ONLY_SYMBOLS: string[] = ['ɚ'];
 
 export function phonemeUsOnly(symbol: string): boolean {
   return US_ONLY_SYMBOLS.includes(symbol);
 }
 
-// 音标卡与列表的小字：先给美式写法，后面跟 US 标记（与单词音标旁的口音标签一致）
-export const PHONEME_US_BADGE: string = 'US';
-
-export function phonemeNoteText(symbol: string): string {
-  const us = phonemeUsText(symbol);
-  if (us.length > 0) {
-    return `${us} ${PHONEME_US_BADGE}`;
+// 音标卡上只印一个音标：按设置口音取写法。
+// 该音在所选口音里不存在时返回空串（例如英式下的 ɚ），调用方整块不渲染。
+export function phonemeSymbolFor(symbol: string, accent: string): string {
+  if (accent === 'us') {
+    return symbolUsOf(symbol);
   }
-  return phonemeUsOnly(symbol) ? PHONEME_US_BADGE : '';
-}
-
-// 这个音要不要带 US 标注：有美式写法，或者本身就是美式专用音
-export function phonemeHasUsNote(symbol: string): boolean {
-  return phonemeUsText(symbol).length > 0 || phonemeUsOnly(symbol);
+  return phonemeUsOnly(symbol) ? '' : symbol;
 }
 
 // 把词典里的任意音标写法归一成内部音标，再按美式写法输出。

@@ -1,8 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ItemKind, accentOf, accentTagOf, hasIpaFor, ipaReadings, meaningMissing, normWord,
   recallSecondsOf, todayKey } from '../model/Models';
-import { canPlayPhoneme, phonemeHasUsNote, phonemeTypeColorFor } from '../data/PhonemeData';
-import { PhonemeNote } from './PhonemeNote';
+import { canPlayPhoneme, phonemeTypeColorFor } from '../data/PhonemeData';
 import { studyWordKindOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
@@ -105,6 +104,11 @@ export struct StudyView {
       return accent === 'uk' && this.cardIpa.length > 0;
     }
     return hasIpaFor(entry, accent);
+  }
+
+  // 卡片只显示一种音标：跟随设置里的口音
+  private shownAccent(): string {
+    return accentOf(this.store.settings().ipaAccent);
   }
 
   // 按设置口音取音标：单词切块着色与默认朗读都用这一套
@@ -710,9 +714,6 @@ export struct StudyView {
                         .constraintSize({ maxWidth: '100%' })
                         .decoration({ type: TextDecorationType.Underline, color: Palette.primary })
                         .onClick(() => this.onOpenPhoneme(this.cardKey))
-                      if (phonemeHasUsNote(this.cardKey)) {
-                        PhonemeNote({ symbol: this.cardKey, ipaSize: 18, ipaColor: Palette.sub })
-                      }
                     }
                   }
                 }
@@ -723,15 +724,11 @@ export struct StudyView {
               .width('100%')
 
               // 音标卡的标题本身就是音标，不再重复一行；固定占位保持高度一致
-              // 学习卡同时给出英式与美式：两行音标各带自己的播放按钮，缺的那套整行不显示
-              if (this.isWordCard && (this.hasAccentIpa('uk') || this.hasAccentIpa('us'))) {
+              // 只显示设置里选定的那一种口音的音标；另一种不显示，
+              // 该口音缺音标时保留占位，避免下方条目跳动
+              if (this.isWordCard && this.hasAccentIpa(this.shownAccent())) {
                 Column({ space: 2 }) {
-                  if (this.hasAccentIpa('uk')) {
-                    this.ipaRow('uk')
-                  }
-                  if (this.hasAccentIpa('us')) {
-                    this.ipaRow('us')
-                  }
+                  this.ipaRow(this.shownAccent())
                 }
                 .width('100%')
               } else {

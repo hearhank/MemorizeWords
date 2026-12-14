@@ -53,6 +53,9 @@ export class TtsService {
   private unavailable: boolean = false;
   private unavailableReported: boolean = false;
   private unavailableAt: number = 0;
+  // 最近一次建引擎失败的原因：只有彻底放弃时才写消息中心，
+  // 口音回退这类「失败一次但随即接上」的情况不该让用户以为没声音
+  private lastFailure: string = '';
   private autoTried: boolean = false;
   // 创建引擎/下载语音包期间暂停 watchdog：这段耗时由创建定时器与下载超时兜底
   private suspended: boolean = false;
@@ -169,7 +172,8 @@ export class TtsService {
     this.pending = [];
     this.releaseAll();
     if (engine !== null) {
-      this.stopEngine(engine);
+      // 换音色/口音时旧引擎不再复用：必须 shutdown 释放实例，只 stop 会一直占名额
+      this.discardEngine(engine);
     }
     this.ensure();
   }
@@ -306,6 +310,7 @@ export class TtsService {
     const params: textToSpeech.CreateEngineParams = {
       language: language,
       person: person,
+      // 1 = 离线模式。0 是「在线模式」，SDK 注明当前不支持，传 0 会让 createEngine 必定失败
       online: 1
     };
     const listener: textToSpeech.SpeakListener = {
@@ -367,7 +372,9 @@ export class TtsService {
         this.cancelCreateTimer();
         this.creating = false;
         hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
-        reportError('media', 'tts-engine', `${error.code} ${error.message}`);
+        // 先记下原因，等回退全部试完仍然没成功时由 abandon() 统一上报：
+        // 英式缺包 → 美式重试成功是正常路径，不该在消息中心留一条「音频播放失败」
+        this.lastFailure = `${error.code} ${error.message}`;
         // 英式音色不可用：用美式顶替重试，但保留用户选择的 requestedLanguage，
         // 下次 configure 仍会重试英式；同时把实际语言暴露出去给设置页提示
         if (this.effectiveLanguage() !== 'en-US') {
@@ -491,9 +498,9 @@ export class TtsService {
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'speak failed, rebuilding the engine');
       this.submitted.delete(requestId);
-      // 先停掉旧引擎，避免它仍在播的句子残留锁
+      // 先停掉并释放旧引擎，避免它仍在播的句子残留锁、也避免实例名额被占着
       this.engine = null;
-      this.stopEngine(engine);
+      this.discardEngine(engine);
       if (!this.unavailable) {
         this.ensure();
         this.enqueue(requestId, value);
@@ -553,6 +560,8 @@ export class TtsService {
     this.pending = [];
     this.releaseAll();
     markTtsUnavailable(true);
+    // 回退全部试完仍然没有引擎：这才是真正的「没声音」，写一条消息中心给用户看
+    reportError('media', 'tts-engine', this.lastFailure.length > 0 ? this.lastFailure : 'engine unavailable');
     this.scheduleRetry();
   }
 
@@ -604,7 +613,7 @@ export class TtsService {
     const engine = this.engine;
     if (gen !== undefined && gen === this.engineGen && engine !== null) {
       // 该请求确实卡在当前引擎上：停掉并丢弃旧引擎，下次朗读重新创建；其后请求各自等到自己的截止时间
-      this.stopEngine(engine);
+      this.discardEngine(engine);
       this.engine = null;
       this.submitted.clear();
     }
@@ -620,6 +629,7 @@ export class TtsService {
       }
       hilog.warn(DOMAIN, TAG, 'create engine timeout');
       this.creating = false;
+      this.lastFailure = `create timeout ${ENGINE_CREATE_TIMEOUT_MS}ms`;
       // 超时同样按口音回退，但不动 requestedLanguage
       if (this.effectiveLanguage() !== 'en-US') {
         this.createLanguage = 'en-US';
@@ -660,6 +670,13 @@ export class TtsService {
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'shutdown failed');
     }
+  }
+
+  // 丢弃引擎：stop 只停止朗读，实例仍然占着平台名额（全设备最多 3 个），
+  // 攒满后 createEngine 会直接失败，所以不再复用的引擎必须 shutdown
+  private discardEngine(engine: textToSpeech.TextToSpeechEngine): void {
+    this.stopEngine(engine);
+    this.shutdownEngine(engine);
   }
 
   private ownerOf(requestId: string): string {

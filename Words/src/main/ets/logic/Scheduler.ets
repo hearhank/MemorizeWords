@@ -1089,8 +1089,10 @@ export function unavailableQuestion(state: AppState, entry: DictEntry): QuizQues
 
 // 指定题型的单题生成：目标题型凑不出素材时只在 allowed 里换，全都凑不出返回 null。
 // allowed 为空表示不限（旧调用方与测试）
+// prefer 是调用方给的降级顺序（本轮用得少的题型排前面）：不传时沿用固定题型顺序，
+// 那样所有降级卡都会挤到同一个题型上，整轮看起来只有一种题。
 export function buildWordQuestionOfType(state: AppState, entry: DictEntry, type: string,
-  allowed: string[] = []): QuizQuestion | null {
+  allowed: string[] = [], prefer: string[] = []): QuizQuestion | null {
   const order: string[] = [];
   const add = (candidate: string): void => {
     if (candidate.length > 0 && !order.includes(candidate)) {
@@ -1098,6 +1100,11 @@ export function buildWordQuestionOfType(state: AppState, entry: DictEntry, type:
     }
   };
   add(type);
+  for (const candidate of prefer) {
+    if (allowed.length === 0 || allowed.includes(candidate)) {
+      add(candidate);
+    }
+  }
   for (const candidate of (allowed.length > 0 ? allowed : WORD_QUIZ_TYPES)) {
     add(candidate);
   }
@@ -1425,7 +1432,7 @@ export interface DailySettings {
 }
 
 export const DEFAULT_WORDS_PER_SESSION: number = 12;
-export const DEFAULT_SESSIONS_PER_DAY: number = 10;
+export const DEFAULT_SESSIONS_PER_DAY: number = 24;
 export const DEFAULT_NEW_WORDS_PER_DAY: number = 6;
 export const DEFAULT_PHONEMES_PER_DAY: number = 3;
 

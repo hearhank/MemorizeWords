@@ -308,6 +308,17 @@ export function applySettings(state: AppState, bundle: SettingsBundle): void {
   }
 }
 
+// 首次建档前的「导入配置」：只取通用配置。用户、进度、消息、里程碑与当前用户一律不动，
+// 否则会在还没建档时留下指向不存在用户的消息行。
+// reminderId 是导出那台设备上的系统提醒 id、pinDisabled 是家长控制状态，两者都不能跨设备搬：
+// 前者照搬会让「取消旧提醒」去动别人的 id，后者会让新设备上的 PIN 门禁默认失效。
+export function applyImportedSettings(state: AppState, settings: Settings): void {
+  const next: Settings = copySettings(settings);
+  next.reminderId = 0;
+  next.pinDisabled = false;
+  state.settings = next;
+}
+
 function copyUser(user: UserProfile, id: string): UserProfile {
   const copy: UserProfile = {
     id: id,
