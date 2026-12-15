@@ -62,7 +62,8 @@ export default function phonemeAlignTest() {
       expect(texts.join('')).assertEqual('bedroom');
     });
 
-    // 短语按空格逐词打散，词间保留一个空格块；音标分段对不上时不拆
+    // 短语按空格逐词打散，词间保留一个空格块；
+    // 音标被连读写成一段时整句对齐，但音标块不能跨词吃字母
     it('splits_phrases_word_by_word', 0, () => {
       const pieces: WordPiece[] = wordPieces('give up', '/ɡɪv ʌp/');
       expect(pieces.length > 0).assertTrue();
@@ -73,7 +74,15 @@ export default function phonemeAlignTest() {
         }
       }
       expect(hasSpace).assertTrue();
-      expect(wordPieces('give up', '/ɡɪv/').length).assertEqual(0);
+      const joined: WordPiece[] = wordPieces('give up', '/ɡɪvʌp/');
+      expect(joined.length > 0).assertTrue();
+      for (const piece of joined) {
+        // 空格只能是不发音的空隙，音标块不得含空格
+        if (piece.text === ' ') {
+          expect(piece.symbol.length).assertEqual(0);
+        }
+        expect(piece.text.includes(' ')).assertFalse();
+      }
       expect(wordPieces('', '/kæt/').length).assertEqual(0);
       expect(wordPieces('cat', '').length).assertEqual(0);
     });

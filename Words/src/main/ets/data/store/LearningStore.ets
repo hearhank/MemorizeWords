@@ -48,6 +48,7 @@ import {
   resolveChainDay,
   startConsolidationAfterRound,
   unavailableQuestion as unavailableQuestionOf,
+  unbuildableReason,
   userLibraries
 } from '../../logic/Scheduler';
 import {
@@ -57,6 +58,7 @@ import {
   PHONEME_QUIZ_TYPES,
   PHONEME_SHADOW_TYPE,
   PHONEME_SOUND_TYPE,
+  DayTypeVolume,
   countDailyPractice,
   countGraduatedPractice,
   enabledPhonemeTypes,
@@ -80,12 +82,14 @@ import {
   tallyAttempt,
   bumpTypeVolume,
   pickRoundType,
+  quizTypeVolumes as quizTypeVolumesOf,
   typeScoreOf,
   typeScoresOf,
   typeOrder,
   withShadowDisabled
 } from '../../logic/Score';
 import { buildRoundPlan, ensureDailyPool, ensureRoundRows, markRoundWords } from '../../logic/RoundPlanner';
+import { diagLog } from '../../service/Diagnostics';
 import {
   FIRST_GRADUATE_LEVEL,
   SPOT_INTERVAL_MS,
@@ -163,6 +167,11 @@ function shuffleAndSpace(items: QuizQuestion[]): QuizQuestion[] {
 
 // 词典井底取例词时的扫描上限：hasSymbol 要把整条音标串拆一遍，不能全量扫
 const EXAMPLE_SCAN_LIMIT: number = 60;
+
+// 题型降级日志：HiLog 与应用内「诊断与反馈」共用同一份记录，按 word/target/actual/reason 检索
+const TAG = 'MemorizeQuizType';
+// 题型分配日志：记的是「这一轮的题型是怎么挑出来的」，与降级日志分开，便于在诊断页区分两类事件
+const TAG_ASSIGN = 'MemorizeQuizAssign';
 
 // 学习与练习域：会话/题目状态机、快照恢复、结算
 // 作答瞬间「刚达到毕业分」的一次事件，交给练习页弹动画。
@@ -359,6 +368,11 @@ export class LearningStore {
       return this.unavailableQuestion(entry);
     }
     const score = typeScoreOf(this.host.state, userId, key, target);
+    if (question.type !== target) {
+      // 降级留痕：哪张卡、目标题型、实际题型、出不了题的原因
+      diagLog(TAG, `fallback word=${entry.word} target=${target} ` +
+        `actual=${question.type} reason=${unbuildableReason(this.host.state, entry, target)}`);
+    }
     if (score) {
       const changed = question.type === target ? resetFallback(score) : recordFallback(score);
       if (changed) {
@@ -366,6 +380,28 @@ export class LearningStore {
       }
     }
     return question;
+  }
+
+  // 题型分配留痕：一行一条巩固链，按冻结的目标题型聚合。
+  // 诊断页据此判断「这一轮为什么集中在一个题型」；真的凑不出素材才会另写 fallback 日志
+  private logChainAssignment(chain: ConsolidationChain): void {
+    const counts: Map<string, number> = new Map<string, number>();
+    let total = 0;
+    for (const item of chain.pack) {
+      if (item.kind !== ItemKind.WORD) {
+        continue;
+      }
+      counts.set(item.type, (counts.get(item.type) || 0) + 1);
+      total += 1;
+    }
+    if (total === 0) {
+      return;
+    }
+    let summary = '';
+    counts.forEach((count: number, type: string) => {
+      summary = summary.length > 0 ? `${summary} ${type}:${count}` : `${type}:${count}`;
+    });
+    diagLog(TAG_ASSIGN, `assign round=${chainRoundOf(chain)} words=${total} types=${summary}`);
   }
 
   // 整轮降级顺序：本轮出现次数少的题型排前面，次数相同按固定题型顺序。
@@ -1754,6 +1790,7 @@ export class LearningStore {
         this.quizPhonemeType(quiz));
       await this.dropOrphanReminders(quiz.userId, before);
       if (chain !== null) {
+        this.logChainAssignment(chain);
         this.scheduleChainReminder(chain, 1, chain.roundEndAt + FIRST_PROMPT_DELAY_MS);
       }
     }
@@ -2057,6 +2094,15 @@ export class LearningStore {
       }
     }
     return count;
+  }
+
+  // 小结点「本轮题型统计」：只数这一轮的题目，说明卡不算题
+  quizTypeVolumes(): DayTypeVolume[] {
+    const quiz = this.host.quiz;
+    if (!quiz) {
+      return [];
+    }
+    return quizTypeVolumesOf(quiz.items);
   }
 
   // 首次答错的卡片，用于小结里的需复习列表

@@ -1,4 +1,4 @@
-import { AppState, DayScore, GraduatedWord, ItemState, Settings, TypeScore } from '../model/Models';
+import { AppState, DayScore, GraduatedWord, ItemState, QuizItem, Settings, TypeScore } from '../model/Models';
 
 // 七个词题型及其固定顺序，分数并列时按此顺序取舍。
 // 音标辨词（sound）与音标跟读（sound-shadow）只用于音标卡，不进单词的题型与毕业判定
@@ -443,38 +443,42 @@ export function allTypesNA(scores: TypeScore[], disabled: string[]): boolean {
   return true;
 }
 
-// 出题题型：优先最低分的未通过题型；全部通过时取最低分；全部 N/A 时返回空串
+// 出题题型：在已启用且未 N/A 的题型里取「通过次数」最少的那个，并列时先比分数、再按固定顺序。
+// 与 pickRoundType 同口径：已通过（passDay 非空）的题型仍留在候选里，
+// 否则当天靠前的题型一旦通过就被永久排除，题型分布会一路后移到靠后的题型上。
+// 全部 N/A 时返回空串
 export function pickType(scores: TypeScore[], disabled: string[]): string {
   const enabled = enabledTypes(disabled);
-  let best = '';
-  let bestScore = SCORE_SENTINEL;
-  let bestOrder = WORD_QUIZ_TYPES.length;
-  let foundUnpassed = false;
-  for (const type of enabled) {
-    const score = scores.find((item: TypeScore) => item.type === type);
-    if (!score || isNA(score) || score.passDay !== '') {
-      continue;
-    }
-    const order = typeOrder(type);
-    if (!foundUnpassed || score.score < bestScore || (score.score === bestScore && order < bestOrder)) {
-      foundUnpassed = true;
-      best = type;
-      bestScore = score.score;
-      bestOrder = order;
-    }
-  }
-  if (foundUnpassed) {
-    return best;
-  }
+  const candidates: TypeScore[] = [];
   for (const type of enabled) {
     const score = scores.find((item: TypeScore) => item.type === type);
     if (!score || isNA(score)) {
       continue;
     }
-    const order = typeOrder(type);
-    if (best === '' || score.score < bestScore || (score.score === bestScore && order < bestOrder)) {
-      best = type;
-      bestScore = score.score;
+    candidates.push(score);
+  }
+  if (candidates.length === 0) {
+    return '';
+  }
+  let least = Number.MAX_SAFE_INTEGER;
+  for (const item of candidates) {
+    const count = Number.isFinite(item.passCount) ? item.passCount : 0;
+    if (count < least) {
+      least = count;
+    }
+  }
+  let best = '';
+  let bestScore = SCORE_SENTINEL;
+  let bestOrder = WORD_QUIZ_TYPES.length;
+  for (const item of candidates) {
+    const count = Number.isFinite(item.passCount) ? item.passCount : 0;
+    if (count !== least) {
+      continue;
+    }
+    const order = typeOrder(item.type);
+    if (best === '' || item.score < bestScore || (item.score === bestScore && order < bestOrder)) {
+      best = item.type;
+      bestScore = item.score;
       bestOrder = order;
     }
   }
@@ -723,6 +727,39 @@ export function poolTypeVolumes(state: AppState, userId: string, day: string): D
     }
     const prev = counts.get(score.type);
     counts.set(score.type, (prev === undefined ? 0 : prev) + count);
+  }
+  const out: DayTypeVolume[] = [];
+  counts.forEach((count: number, type: string) => {
+    out.push({ type: type, count: count });
+  });
+  // 多的在前，同量按题型固定顺序，保证同一份数据每次画出来一样
+  out.sort((a: DayTypeVolume, b: DayTypeVolume) => {
+    if (b.count !== a.count) {
+      return b.count - a.count;
+    }
+    return typeOrder(a.type) - typeOrder(b.type);
+  });
+  return out;
+}
+
+// 小结点「本轮题型统计」：只数刚结束这一轮的题目。
+// 同一考察项（单词/短语、音标）同一题型在一轮里只算一次：
+// 跟读重复被换成该词已用过的题型时，同一个词同型会出现两道题，不能重复计数。
+// 与 poolTypeVolumes 的池内跨轮累计区分开；说明卡不是题，不计数
+export function quizTypeVolumes(items: QuizItem[]): DayTypeVolume[] {
+  const counts: Map<string, number> = new Map<string, number>();
+  const seen: Set<string> = new Set<string>();
+  for (const item of items) {
+    const type = item.question.type;
+    if (type.length === 0 || type === UNAVAILABLE_TYPE) {
+      continue;
+    }
+    const id = `${item.question.kind}|${item.question.key}|${type}`;
+    if (seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    counts.set(type, (counts.get(type) || 0) + 1);
   }
   const out: DayTypeVolume[] = [];
   counts.forEach((count: number, type: string) => {

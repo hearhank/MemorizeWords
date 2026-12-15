@@ -1,5 +1,6 @@
 import { textToSpeech } from '@kit.CoreSpeechKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { diagLog } from './Diagnostics';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { reportError } from '../common/ErrorReporter';
 import { AUDIO_OWNER_TTS, markAudioBusy, markTtsUnavailable } from '../common/AudioState';
@@ -371,7 +372,7 @@ export class TtsService {
         }
         this.cancelCreateTimer();
         this.creating = false;
-        hilog.warn(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
+        diagLog(TAG, `createEngine failed ${error.code} ${error.message}`);
         // 先记下原因，等回退全部试完仍然没成功时由 abandon() 统一上报：
         // 英式缺包 → 美式重试成功是正常路径，不该在消息中心留一条「音频播放失败」
         this.lastFailure = `${error.code} ${error.message}`;
@@ -560,6 +561,7 @@ export class TtsService {
     this.pending = [];
     this.releaseAll();
     markTtsUnavailable(true);
+    diagLog(TAG, `tts unavailable: ${this.lastFailure.length > 0 ? this.lastFailure : 'engine unavailable'}`);
     // 回退全部试完仍然没有引擎：这才是真正的「没声音」，写一条消息中心给用户看
     reportError('media', 'tts-engine', this.lastFailure.length > 0 ? this.lastFailure : 'engine unavailable');
     this.scheduleRetry();

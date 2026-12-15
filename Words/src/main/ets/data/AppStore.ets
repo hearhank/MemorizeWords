@@ -73,7 +73,7 @@ import {
 import { PoolComposition, ProgressSpread, RealProgress, WordStatusCounts, pendingProgressSpread,
   poolCompositionOf, realProgressOf, statusCountsOf, weakCount } from '../logic/TodayPool';
 import { allPhonemesMastered, phonemePracticeCountToday, phonemeStateOf } from '../logic/PhonemePlan';
-import { graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday,
+import { DayTypeVolume, graduatedOf, graduatedPracticeCountToday, itemStateOf, practiceCountToday,
   effectiveDisabledTypes, PHONEME_SOUND_TYPE, quizPointsOf } from '../logic/Score';
 
 export type ImportReport = LibraryImportReport;
@@ -1117,6 +1117,11 @@ export class AppStore implements StoreHost, ReminderContext {
   // 小结准确率分母：出不了题的说明卡不计入
   quizScoredTotal(): number {
     return this.learningStore.quizScoredTotal();
+  }
+
+  // 小结点「本轮题型统计」：只数这一轮的题目
+  quizTypeVolumes(): DayTypeVolume[] {
+    return this.learningStore.quizTypeVolumes();
   }
 
   // 首次答错的卡片，用于小结里的需复习列表

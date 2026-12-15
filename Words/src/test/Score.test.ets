@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, DayState, GraduatedWord, ItemState, TypeScore, createEmptyState } from '../main/ets/model/Models';
+import { AppState, DayState, GraduatedWord, ItemKind, ItemState, QuizItem, TypeScore,
+  UNAVAILABLE_TYPE, createEmptyState } from '../main/ets/model/Models';
 import {
   RoundAttempts,
   WORD_QUIZ_TYPES,
@@ -34,6 +35,7 @@ import {
   typeScoresOf,
   pickRoundType,
   poolTypeVolumes,
+  quizTypeVolumes,
   resetPoolTypeProgress,
   bumpTypeVolume,
   parseTypeVolumes,
@@ -115,6 +117,24 @@ function passAllTypes(state: AppState, key: string, day: string, score: number =
   for (const type of WORD_QUIZ_TYPES) {
     addScore(state, key, type, score, day);
   }
+}
+
+// 一道练习题：本轮题型统计只关心 question.type
+function quizItemOf(type: string, key: string): QuizItem {
+  return {
+    question: {
+      kind: ItemKind.WORD,
+      type: type,
+      key: key,
+      prompt: key,
+      hint: '',
+      options: [],
+      correctIndex: 0
+    },
+    attempts: 0,
+    firstTry: -1,
+    resolved: false
+  };
 }
 
 function addGraduated(state: AppState, key: string, pendingRecheck: number): GraduatedWord {
@@ -337,6 +357,18 @@ export default function scoreTest() {
       expect(pickType(scores, [])).assertEqual('listen-spell');
     });
 
+    it('balances_by_pass_count_even_when_passed', 0, () => {
+      const state = createEmptyState();
+      // audio 已通过，但通过次数最少：仍应作为目标题型，否则题型会一路后移
+      const audio = addScore(state, 'cat', 'audio', 1, DAY);
+      audio.passCount = 1;
+      const meaning = addScore(state, 'cat', 'meaning', 8, DAY);
+      meaning.passCount = 8;
+      const spelling = addScore(state, 'cat', 'spelling', 8, DAY);
+      spelling.passCount = 8;
+      expect(pickType(state.typeScores, [])).assertEqual('audio');
+    });
+
     it('breaks_ties_by_fixed_type_order', 0, () => {
       const state = createEmptyState();
       addScore(state, 'cat', 'audio', 6, DAY);
@@ -536,6 +568,24 @@ export default function scoreTest() {
       expect(volumes.length).assertEqual(2);
       expect(volumes[0].type).assertEqual('audio');
       expect(volumes[0].count).assertEqual(5);
+      expect(volumes[1].type).assertEqual('meaning');
+      expect(volumes[1].count).assertEqual(1);
+    });
+
+    // 本轮题型统计：只数这一轮的题目，同一考察项同型只算一次，说明卡不计
+    it('quiz_type_volumes_count_current_round_only', 0, () => {
+      const items: QuizItem[] = [
+        quizItemOf('audio', 'cat'),
+        // 同一个词同型出现两次：只算一次
+        quizItemOf('audio', 'cat'),
+        quizItemOf('audio', 'dog'),
+        quizItemOf('meaning', 'fox'),
+        quizItemOf(UNAVAILABLE_TYPE, 'owl')
+      ];
+      const volumes = quizTypeVolumes(items);
+      expect(volumes.length).assertEqual(2);
+      expect(volumes[0].type).assertEqual('audio');
+      expect(volumes[0].count).assertEqual(2);
       expect(volumes[1].type).assertEqual('meaning');
       expect(volumes[1].count).assertEqual(1);
     });

@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { openNotificationSettings } from './../service/SystemSettings';
 import { AppStore, ImportReport } from './../data/AppStore';
-import { CardTarget, UserProfile, ItemKind, normWord, ttsLanguageForAccent, ttsPersonOf, ttsRateOf } from './../model/Models';
+import { CardTarget, UserProfile, ItemKind, QuizSession, normWord, ttsLanguageForAccent, ttsPersonOf, ttsRateOf } from './../model/Models';
 import { PHONEMES } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
 import { FileService, SaveResult } from './../service/FileService';
@@ -109,6 +109,7 @@ struct Index {
   // 其它字符串表示解锁后落到词条规范页并预填这个词
   @State pinThenSpec: string = '';
   private switchDialog: CustomDialogController | null = null;
+  private practiceExitDialog: CustomDialogController | null = null;
   private importDialog: CustomDialogController | null = null;
   // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
   private gateDialog: CustomDialogController | null = null;
@@ -741,7 +742,47 @@ struct Index {
     this.bump();
   }
 
-  private leavePractice(): void {    // 兜底结算：所有题已处理完但没走到小结页就直接退出时，也要计入今日轮次
+  // 轮次练习中途返回先确认：确认后再结算退出，避免误触丢掉这一轮
+  private leavePractice(): void {
+    if (this.roundInProgress()) {
+      this.askLeavePractice();
+      return;
+    }
+    this.exitPractice();
+  }
+
+  // 本轮还没做完、也不是小结页时才算「中途」
+  private roundInProgress(): boolean {
+    const quiz: QuizSession | null = this.store.quiz;
+    return quiz !== null && !quiz.noRound && quiz.index < quiz.items.length;
+  }
+
+  private askLeavePractice(): void {
+    const dialog = new CustomDialogController({
+      builder: ConfirmDialog({
+        title: this.t('Leave this round?', '退出本轮练习？'),
+        body: this.t('Answers you have given are kept, but this round ends early.',
+          '已经答过的题会保留，但这一轮会提前结束。'),
+        confirmLabel: this.t('Leave', '退出'),
+        cancelLabel: this.t('Keep practising', '继续练习'),
+        onConfirm: (): void => {
+          this.practiceExitDialog?.close();
+          this.exitPractice();
+        },
+        onClosed: (): void => {
+          this.practiceExitDialog?.close();
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.practiceExitDialog = dialog;
+    dialog.open();
+  }
+
+  private exitPractice(): void {
+    // 兜底结算：所有题已处理完但没走到小结页就直接退出时，也要计入今日轮次
     this.store.ensureRoundCompleted().catch((): void => {});
     const back = this.nav.backTo();
     if (back === ROUTE_UNIT || back === ROUTE_USER) {

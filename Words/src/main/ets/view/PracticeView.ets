@@ -5,7 +5,7 @@ import { IpaSegment, canPlayPhoneme, displayIpaByAccent, displayPhoneme, ipaSegm
   phonemeFontSize, phonemeSymbolFor, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { DayTypeVolume, poolTypeVolumes, graduatedOf, graduationScoreOf, itemStateOf,
+import { DayTypeVolume, graduatedOf, graduationScoreOf, itemStateOf,
   quizTypeLabelEn, quizTypeLabelZh, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
@@ -72,6 +72,8 @@ export struct PracticeView {
   @State qFirstTry: number = 0;
   @State qReviewed: number = 0;
   @State qNeedsReview: string[] = [];
+  // 小结点「本轮题型统计」：从会话题目算出来落成状态，store 不是可观测对象
+  @State qVolumes: DayTypeVolume[] = [];
   @State reviewing: boolean = false;
   @State quick: boolean = false;
   @State showResult: boolean = false;
@@ -318,6 +320,7 @@ export struct PracticeView {
       this.qEmpty = true;
       this.reviewing = false;
       this.todayCount = 0;
+      this.qVolumes = [];
       return;
     }
     this.qTotal = quiz.items.length;
@@ -325,6 +328,7 @@ export struct PracticeView {
     this.qIndex = Math.min(quiz.index + 1, this.qTotal);
     this.qFirstTry = this.store.quizFirstTryCorrect();
     this.qScored = this.store.quizScoredTotal();
+    this.qVolumes = this.store.quizTypeVolumes();
     const needs = this.store.quizNeedsReviewCards();
     this.qReviewed = needs.length;
     const labels: string[] = [];
@@ -1134,10 +1138,11 @@ export struct PracticeView {
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
           .fontColor(Palette.sub)
+        // 本轮没做完就关闭：交给页面统一确认，别把这一轮直接丢掉
         Text(this.t('  Close', '  关闭'))
           .fontSize(13)
           .fontColor(Palette.primary)
-          .onClick(() => this.finish())
+          .onClick(() => this.onExit())
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 4 })
@@ -1750,10 +1755,11 @@ export struct PracticeView {
         Text(`${this.qIndex} / ${this.qTotal}`)
           .fontSize(13)
           .fontColor(Palette.sub)
+        // 复习卡中途关闭同样走确认，避免误触中断本轮
         Text(this.t('  Close', '  关闭'))
           .fontSize(13)
           .fontColor(Palette.primary)
-          .onClick(() => this.finish())
+          .onClick(() => this.onExit())
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 4 })
@@ -2091,23 +2097,23 @@ export struct PracticeView {
     .height(42)
   }
 
-  // 今日累计：结算页只看「做了多少」，不看对错，避免强化正确率印象
-  private todayVolumes(): DayTypeVolume[] {
-    return poolTypeVolumes(this.store.state, this.store.state.activeUserId, todayKey());
+  // 本轮题型量：只统计刚结束这一轮，不叠加之前轮次，也不随池内累计变化
+  private roundVolumes(): DayTypeVolume[] {
+    return this.qVolumes;
   }
 
-  private todayVolumeTotal(): number {
+  private roundVolumeTotal(): number {
     let total = 0;
-    for (const item of this.todayVolumes()) {
+    for (const item of this.roundVolumes()) {
       total += item.count;
     }
     return total;
   }
 
-  // 条长按今日最高题型缩放；有量的题型至少留一点长度，短条也看得见
+  // 条长按本轮最高题型缩放；有量的题型至少留一点长度，短条也看得见
   private volumeRatio(count: number): number {
     let max = 0;
-    for (const item of this.todayVolumes()) {
+    for (const item of this.roundVolumes()) {
       if (item.count > max) {
         max = item.count;
       }
@@ -2123,16 +2129,16 @@ export struct PracticeView {
   }
 
   @Builder
-  todayVolumeChart() {
+  roundVolumeChart() {
     Column({ space: 8 }) {
-      if (this.todayVolumeTotal() > 0) {
+      if (this.roundVolumeTotal() > 0) {
         Row() {
-          Text(this.t('Done today', '今日完成'))
+          Text(this.t('This round by type', '本轮题型统计'))
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.ink)
           Blank()
-          Text(this.t(`${this.todayVolumeTotal()} items`, `${this.todayVolumeTotal()} 题`))
+          Text(this.t(`${this.roundVolumeTotal()} items`, `${this.roundVolumeTotal()} 题`))
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.primary)
@@ -2140,7 +2146,7 @@ export struct PracticeView {
         .width('100%')
       }
 
-      ForEach(this.todayVolumes(), (item: DayTypeVolume) => {
+      ForEach(this.roundVolumes(), (item: DayTypeVolume) => {
         Row({ space: 8 }) {
           Text(this.volumeLabel(item.type))
             .fontSize(12)
@@ -2191,8 +2197,8 @@ export struct PracticeView {
           : this.roundText())
         .fontSize(13)
         .fontColor(this.demo || this.quick ? Palette.sub : Palette.success)
-      if (!this.demo && this.todayVolumeTotal() > 0) {
-        this.todayVolumeChart()
+      if (!this.demo && this.qVolumes.length > 0) {
+        this.roundVolumeChart()
       }
       Text(this.qScored > 0
         ? this.t(`${this.qFirstTry} / ${this.qScored} correct on first try`,
@@ -2220,10 +2226,6 @@ export struct PracticeView {
           }, (label: string, index: number) => `${index}_${label}`)
         }
         .width('100%')
-      } else if (this.qScored > 0) {
-        Text(this.t('All correct on the first try', '首次全部答对'))
-          .fontSize(14)
-          .fontColor(Palette.success)
       }
       Blank()
       AppButton({

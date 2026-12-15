@@ -30,7 +30,7 @@ import { needsUsIpaReview } from '../data/IpaUsReview';
 import { dictionaryIndexFor } from './DictionaryIndex';
 import { wordsForSymbol, indexWordPool } from './PhonemeIndex';
 import { frozenKeys } from './SpecMark';
-import { wordPieces } from './PhonemeAlign';
+import { isWordChars, wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
   PHONEME_SHADOW_TYPE, PHONEME_SOUND_TYPE, UNAVAILABLE_TYPE, WORD_QUIZ_TYPES, WORD_SHADOW_TYPE } from './Score';
@@ -552,8 +552,8 @@ export function buildPhonemeFillPlan(word: string, ipa: string,
       fillable.push(i);
     }
   }
-  // 少于两个可填块出不了有意义的选择题，交给上层降级
-  if (fillable.length < 2) {
+  // 只有一个可填块也能出题：干扰项会补到 6 个，形同选择题但作答方式是拼词
+  if (fillable.length === 0) {
     return null;
   }
   // 可填块 ≤3 全填；更多时随机固定约 30%，并至少留一个空
@@ -573,7 +573,8 @@ export function buildPhonemeFillPlan(word: string, ipa: string,
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
     const isSpace = piece.text.trim().length === 0;
-    if (!piece.silent && !isSpace && !kept.has(i)) {
+    // 只挖有音标的块：撇号、句点这类不发音的符号保持原样，不能被当成待填的空
+    if (!piece.silent && !isSpace && piece.symbol.length > 0 && !kept.has(i)) {
       masked += '_';
       maskSymbols.push('');
       blanks.push({ text: piece.text, symbol: piece.symbol });
@@ -1087,6 +1088,37 @@ export function unavailableQuestion(state: AppState, entry: DictEntry): QuizQues
   };
 }
 
+// 目标题型为什么出不了题：只在真的降级时调用，供日志排查。
+// 返回值是稳定的短码，改文案时不影响既有的日志检索。
+export function unbuildableReason(state: AppState, entry: DictEntry, type: string): string {
+  if (type === 'spelling' || type === 'listen-spell') {
+    const ipa = ipaFor(entry, state.settings.ipaAccent);
+    if (ipa.trim().length === 0) {
+      return 'no-ipa';
+    }
+    // 词组：连读写法（音标只有一段）可以整句对齐，只有分成多段又对不上词数时才无法对齐
+    const words = entry.word.trim().split(/\s+/);
+    const readings = ipa.replace(/^\/+|\/+$/g, '').trim().split(/\s+/);
+    if (words.length > 1 && readings.length > 1 && words.length !== readings.length) {
+      return 'phrase-split';
+    }
+    // 词形里有字母、撇号、连字符、句点以外的字符（B.C. 里的点是允许的）
+    if (!isWordChars(entry.word.trim().toLowerCase())) {
+      return 'word-chars';
+    }
+    // 音标与拼写对不齐（未收录的音标符号、超长词）
+    return 'fill-plan';
+  }
+  if (type === 'audio' || type === 'form') {
+    const showCn = cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage);
+    return meaningMissing(meaningFor(entry, showCn)) ? 'no-meaning' : 'no-distractor';
+  }
+  if (type === 'meaning' || type === 'listen-word') {
+    return 'no-distractor';
+  }
+  return 'unknown';
+}
+
 // 指定题型的单题生成：目标题型凑不出素材时只在 allowed 里换，全都凑不出返回 null。
 // allowed 为空表示不限（旧调用方与测试）
 // prefer 是调用方给的降级顺序（本轮用得少的题型排前面）：不传时沿用固定题型顺序，
@@ -1395,7 +1427,9 @@ export function rebuildQuestion(state: AppState, userId: string, question: QuizQ
   if (!entry) {
     return question;
   }
-  const rebuilt = buildWordQuestionOfType(state, entry, question.type);
+  // 同一轮里答错重来必须还是同一题型：allowed 只给原题型，
+  // 否则素材凑不出时会换题型，甚至换到已关闭的题型上
+  const rebuilt = buildWordQuestionOfType(state, entry, question.type, [question.type]);
   return rebuilt === null ? question : rebuilt;
 }
 

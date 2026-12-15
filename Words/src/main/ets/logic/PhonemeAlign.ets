@@ -23,19 +23,32 @@ function isLowerLetters(text: string): boolean {
   return true;
 }
 
-// 允许撇号、连字符：它们不参与对齐，但不应阻止整词打散
-function isWordChars(text: string): boolean {
+// 不参与对齐、但要原样保留的字符：撇号、连字符、句点等缩写标点
+function isKeptMark(code: number): boolean {
+  return code === 39 || code === 45 || code === 46;
+}
+
+// 可参与对齐的字符；allowSpace 打开时接受词间空格（连读写法下整句一起对齐）
+function isAlignedText(text: string, allowSpace: boolean): boolean {
   if (text.length === 0) {
     return false;
   }
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
-    if ((code >= 97 && code <= 122) || code === 39 || code === 45) {
+    if ((code >= 97 && code <= 122) || isKeptMark(code)) {
+      continue;
+    }
+    if (allowSpace && code === 32) {
       continue;
     }
     return false;
   }
   return true;
+}
+
+// 允许撇号、连字符与句点：它们不发音，但不应阻止整词打散
+export function isWordChars(text: string): boolean {
+  return isAlignedText(text, false);
 }
 
 function isAsciiLetterText(text: string): boolean {
@@ -92,8 +105,8 @@ function allSilent(pieces: WordPiece[]): boolean {
 }
 
 // 把单词切成「音标 ↔ 字母块」，按音标顺序对齐；对不上的字母单独成块并标记不发音。
-// 多词短语按空格拆开逐词对齐，词间插入一个空格块；音标分段数量对不上或带标点的词
-// 返回空数组，调用方退回整词显示。
+// 多词短语按空格拆开逐词对齐，词间插入一个空格块；音标被连读写成一段时整句一起对齐，
+// 空格只作屏障——单个音标块不会跨词吃掉字母。其余分段数量对不上的情况返回空数组。
 // preSplit 是已按词素边界拆好的音素序列（phonemesForWord），用于把 bedroom 的 dr
 // 拆成 d + r；不传时按整条音标串最长匹配
 export function wordPieces(word: string, ipa: string, preSplit?: string[]): WordPiece[] {
@@ -101,27 +114,37 @@ export function wordPieces(word: string, ipa: string, preSplit?: string[]): Word
   const parts: string[] = source.split(/\s+/);
   if (parts.length > 1) {
     const ipaParts: string[] = ipa.split(/\s+/).filter((part: string) => part.length > 0);
-    if (ipaParts.length !== parts.length) {
+    if (ipaParts.length === parts.length) {
+      const merged: WordPiece[] = [];
+      for (let k = 0; k < parts.length; k++) {
+        const sub: WordPiece[] = wordPieces(parts[k], ipaParts[k]);
+        if (sub.length === 0) {
+          return [];
+        }
+        if (k > 0) {
+          merged.push({ text: ' ', symbol: '', silent: false });
+        }
+        for (const piece of sub) {
+          merged.push(piece);
+        }
+      }
+      return merged;
+    }
+    // 连读：音标只写成一段时整句一起对齐；分成两段以上又对不上词数，仍判无法对齐
+    if (ipaParts.length !== 1) {
       return [];
     }
-    const merged: WordPiece[] = [];
-    for (let k = 0; k < parts.length; k++) {
-      const sub: WordPiece[] = wordPieces(parts[k], ipaParts[k]);
-      if (sub.length === 0) {
-        return [];
-      }
-      if (k > 0) {
-        merged.push({ text: ' ', symbol: '', silent: false });
-      }
-      for (const piece of sub) {
-        merged.push(piece);
-      }
-    }
-    return merged;
+    return alignWord(source, ipaParts[0], preSplit, true);
   }
+  return alignWord(source, ipa, preSplit, false);
+}
+
+// 整词对齐的动规主体；allowSpace 为 true 时词间空格只能当作不发音的空隙
+function alignWord(source: string, ipa: string, preSplit: string[] | undefined,
+  allowSpace: boolean): WordPiece[] {
   const symbols: string[] = preSplit !== undefined && preSplit.length > 0 ? preSplit : ipaPhonemes(ipa);
   const lower: string = source.toLowerCase();
-  if (!isWordChars(lower) || symbols.length === 0 || symbols.length > MAX_SYMBOLS) {
+  if (!isAlignedText(lower, allowSpace) || symbols.length === 0 || symbols.length > MAX_SYMBOLS) {
     return [];
   }
   const letters: number = lower.length;

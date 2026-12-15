@@ -8,6 +8,7 @@ import {
   ItemKind,
   ItemState,
   Library,
+  QuizQuestion,
   Unit,
   DEFAULT_RECALL_SECONDS,
   MAX_TTS_RATE,
@@ -577,6 +578,27 @@ export default function schedulerTest() {
       expect(again.options.length).assertEqual(question.options.length);
     });
 
+    // 同一轮答错重来必须还是同一题型：目标题型凑不出素材时保留原题，不降级
+    it('retry_keeps_type_even_when_unbuildable', 0, () => {
+      const state = baseState();
+      const plain: DictEntry = {
+        word: 'zzz', ipa: '', ipaUs: '', pos: 'n.', meaning: 'nothing', meaningCn: '无',
+        example: '', builtin: true
+      };
+      state.dictionary.push(plain);
+      const question: QuizQuestion = {
+        kind: ItemKind.WORD,
+        type: 'listen-spell',
+        key: 'zzz',
+        prompt: 'Listen and spell the word',
+        hint: '',
+        options: ['zzz'],
+        correctIndex: 0
+      };
+      const again = rebuildQuestion(state, 'c1', question);
+      expect(again.type).assertEqual('listen-spell');
+    });
+
     it('recall_seconds_default_to_thirty', 0, () => {
       expect(recallSecondsOf(undefined)).assertEqual(DEFAULT_RECALL_SECONDS);
       const user: UserProfile = { id: 'c2', name: 'Kid', color: '#000000', createdAt: 0 };
@@ -640,8 +662,21 @@ export default function schedulerTest() {
         expect(cCount).assertEqual(1);
         expect(plan.options.length >= 6).assertTrue();
       }
-      // 单音标词不做分块
-      expect(buildPhonemeFillPlan('a', '/ə/')).assertEqual(null);
+      // 单音标词也能出题：一个空 + 五个干扰块，形同选择题但作答方式是拼词
+      const single = buildPhonemeFillPlan('a', '/ə/');
+      expect(single !== null).assertTrue();
+      if (single !== null) {
+        expect(single.maskedWord).assertEqual('_');
+        expect(single.options.includes('a')).assertTrue();
+        expect(single.options.length >= 6).assertTrue();
+      }
+      // 缩写里的句点当作不发音符号：整词仍可打散，句点保持可见、不参与挖空
+      const abbrev = buildPhonemeFillPlan('Mr.', '/ˈmɪstə/', () => 0.5, 0);
+      expect(abbrev !== null).assertTrue();
+      if (abbrev !== null) {
+        expect(abbrev.maskedWord.endsWith('.')).assertTrue();
+        expect(abbrev.maskedWord.includes('_')).assertTrue();
+      }
     });
 
     it('resolve_chain_day_prefers_quiz_day', 0, () => {

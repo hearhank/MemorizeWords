@@ -21,6 +21,7 @@ import { DemoCardInfo, DEMO_CARDS, DEMO_QUIZ_SHADOW, DEMO_QUIZ_SOUND_SHADOW, DEM
 import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
 import { AppButton, Chip, Palette, SectionTitle, Tag } from '../common/Ui';
+import { DiagnosticsView } from './DiagnosticsView';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { GateDialog } from './GateDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -406,6 +407,9 @@ export struct SettingsView {
     }
     if (this.section === 'cards') {
       return this.t('Cards', '卡片');
+    }
+    if (this.section === 'diagnostics') {
+      return this.t('Diagnostics & feedback', '诊断与反馈');
     }
     if (this.section === 'about') {
       return this.t('About', '关于');
@@ -1048,12 +1052,21 @@ export struct SettingsView {
               this.menuRow(this.t('Parent PIN', '家长密码'),
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
+              this.menuRow(this.t('Diagnostics & feedback', '诊断与反馈'),
+                this.t('Recent runtime records, copy to report', '最近运行记录，一键复制反馈'),
+                'diagnostics')
               this.menuRow(this.t('About', '关于'),
                 this.t('What this app does', '功能简介'),
                 'about')
             }
             .width('100%')
           }
+
+          // 诊断与反馈：独立组件，分页与复制都在内部处理
+          DiagnosticsView({
+            onToast: (message: string) => this.onToast(message)
+          })
+            .visibility(this.shown('diagnostics'))
 
           Text(this.t('These display and language options apply to every learner on this device.',
             '以下显示与语言选项对这台设备上的所有学习者生效。'))
