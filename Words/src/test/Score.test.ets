@@ -513,6 +513,43 @@ export default function scoreTest() {
       expect(pickRoundType([], [], new Map<string, number>())).assertEqual('');
     });
 
+    // 整轮 12 个全 0 新词：各启用题型应被均匀铺开，差不超过 1
+    it('round_types_balance_across_fresh_words', 0, () => {
+      const state = createEmptyState();
+      const disabled: string[] = [WORD_SHADOW_TYPE];
+      const used = new Map<string, number>();
+      for (let i = 0; i < 12; i++) {
+        const key = `w${i}`;
+        for (const type of WORD_QUIZ_TYPES) {
+          ensureTypeScore(state, USER, key, type);
+        }
+        const picked = pickRoundType(typeScoresOf(state, USER, key), disabled, used, () => 0.5);
+        used.set(picked, (used.get(picked) || 0) + 1);
+      }
+      let total = 0;
+      for (const type of WORD_QUIZ_TYPES) {
+        if (type === WORD_SHADOW_TYPE) {
+          expect(used.has(type)).assertFalse();
+          continue;
+        }
+        const count = used.get(type) || 0;
+        expect(count).assertEqual(2);
+        total += count;
+      }
+      expect(total).assertEqual(12);
+    });
+
+    // pickType 传入 random 时并列不再固定落到 audio；不传时保持原固定顺序
+    it('pick_type_random_tie_break_leaves_audio', 0, () => {
+      const state = createEmptyState();
+      addScore(state, 'cat', 'audio', 0);
+      addScore(state, 'cat', 'meaning', 0);
+      addScore(state, 'cat', 'spelling', 0);
+      const scores = typeScoresOf(state, USER, 'cat');
+      expect(pickType(scores, [], () => 0.99)).assertEqual('spelling');
+      expect(pickType(scores, [])).assertEqual('audio');
+    });
+
     // 结算页的今日题型完成量：只统计当天，多的在前，零量不出现
     it('day_type_volumes_counts_every_attempt_of_today', 0, () => {
       const state = createEmptyState();

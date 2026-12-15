@@ -32,7 +32,7 @@ import { wordsForSymbol, indexWordPool } from './PhonemeIndex';
 import { frozenKeys } from './SpecMark';
 import { isWordChars, wordPieces } from './PhonemeAlign';
 import { derivedEntryFor, resolveBaseForm } from './WordForms';
-import { enabledTypes, graduatedOf, itemStateOf, pickType, typeScoresOf,
+import { enabledTypes, graduatedOf, itemStateOf, pickRoundType, pickType, typeScoresOf,
   PHONEME_SHADOW_TYPE, PHONEME_SOUND_TYPE, UNAVAILABLE_TYPE, WORD_QUIZ_TYPES, WORD_SHADOW_TYPE } from './Score';
 import { spotCandidates } from './Graduation';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
@@ -1072,7 +1072,12 @@ export function buildWordQuestion(state: AppState, key: string, typeIndex: numbe
   const pool = allowed.length > 0 ? allowed : WORD_QUIZ_TYPES;
   const size = pool.length;
   const offset = ((typeIndex % size) + size) % size;
-  return buildWordQuestionOfType(state, entry, pool[offset], allowed);
+  // 降级顺序从当前位次往后轮转，避免素材不足的卡全部落到固定顺序第一个题型上
+  const prefer: string[] = [];
+  for (let step = 1; step < size; step++) {
+    prefer.push(pool[(offset + step) % size]);
+  }
+  return buildWordQuestionOfType(state, entry, pool[offset], allowed, prefer);
 }
 
 // 已启用题型全部凑不出素材时的说明卡：不计分、不计练习次数、不进巩固链
@@ -1641,11 +1646,7 @@ export function startConsolidationAfterRound(
   const newKeys: string[] = [];
   for (const card of cards) {
     if (card.kind === ItemKind.WORD) {
-      let type = questionTypeFor(state, userId, card.key, disabledTypes);
-      if (type === '') {
-        type = 'meaning';
-      }
-      candidates.push({ kind: ItemKind.WORD, key: card.key, type: type });
+      candidates.push({ kind: ItemKind.WORD, key: card.key, type: '' });
       const item = itemStateOf(state, userId, card.key);
       if (item && item.createdDay === day) {
         newKeys.push(card.key);
@@ -1654,7 +1655,7 @@ export function startConsolidationAfterRound(
       candidates.push({ kind: ItemKind.PHONEME, key: card.key, type: phonemeType });
     }
   }
-  return startConsolidation(
+  const chain = startConsolidation(
     state,
     userId,
     day,
@@ -1666,6 +1667,23 @@ export function startConsolidationAfterRound(
     singleRoundDay,
     random
   );
+  if (chain !== null) {
+    // 抽样后的实际包内做整链均衡；已有链的题型是冻结值，不重新分配
+    const used: Map<string, number> = new Map<string, number>();
+    for (const item of chain.pack) {
+      if (item.kind !== ItemKind.WORD || item.type.length > 0) {
+        continue;
+      }
+      let type = pickRoundType(typeScoresOf(state, userId, item.key), disabledTypes, used,
+        random === undefined ? Math.random : random);
+      if (type === '') {
+        type = 'meaning';
+      }
+      item.type = type;
+      used.set(type, (used.get(type) || 0) + 1);
+    }
+  }
+  return chain;
 }
 
 // ─────────────────────────────────────────────────────────────

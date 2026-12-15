@@ -10,8 +10,8 @@ import {
   startConsolidationAfterRound
 } from '../main/ets/logic/Scheduler';
 import { buildRoundPlan, ensureDailyPool } from '../main/ets/logic/RoundPlanner';
-import { SCORE_MAX, WORD_QUIZ_TYPES, ensureTypeScore, graduatedOf, itemStateOf, materializeWord,
-  recordRoundOutcome, tallyAttempt } from '../main/ets/logic/Score';
+import { SCORE_MAX, WORD_QUIZ_TYPES, WORD_SHADOW_TYPE, ensureTypeScore, graduatedOf, itemStateOf,
+  materializeWord, recordRoundOutcome, tallyAttempt } from '../main/ets/logic/Score';
 import { ensureGraduated, settleAndGraduate } from '../main/ets/logic/Graduation';
 import { CONSOLIDATION_SAMPLE, chainsOf, completeFirst, completeSecond } from '../main/ets/logic/Consolidation';
 import { claimRoundCount } from '../main/ets/logic/Scheduler';
@@ -224,6 +224,52 @@ export default function schedulerFlowTest() {
           }
         }
         expect(frozen).assertEqual('meaning');
+      }
+    });
+
+    // 新词巩固链也要整链均衡：不能全部冻结成固定顺序第一个的 audio
+    it('consolidation_types_balance_across_fresh_words', 0, () => {
+      const state = createEmptyState();
+      addUser(state);
+      const now = Date.now();
+      const day = dayKeyOf(now);
+      const cards: CardTarget[] = [];
+      for (let i = 0; i < 12; i++) {
+        const key = `w${i}`;
+        addEntry(state, key);
+        materializeWord(state, USER, key, day);
+        cards.push({ kind: ItemKind.WORD, key: key });
+      }
+      const disabled: string[] = [WORD_SHADOW_TYPE];
+      const chain = startConsolidationAfterRound(state, USER, 1, now, cards, false, disabled,
+        () => 0.5, day);
+      expect(chain === null).assertFalse();
+      const counts = new Map<string, number>();
+      const frozen: string[] = [];
+      if (chain) {
+        for (const item of chain.pack) {
+          frozen.push(item.type);
+          if (item.kind === ItemKind.WORD) {
+            counts.set(item.type, (counts.get(item.type) || 0) + 1);
+          }
+        }
+        for (const type of WORD_QUIZ_TYPES) {
+          if (type === WORD_SHADOW_TYPE) {
+            expect(counts.has(type)).assertFalse();
+            continue;
+          }
+          expect(counts.get(type) || 0).assertEqual(2);
+        }
+      }
+      // 同一轮再次生成直接复用已有链，冻结题型不重摇
+      const again = startConsolidationAfterRound(state, USER, 1, now, cards, false, disabled,
+        () => 0.1, day);
+      expect(again === null).assertFalse();
+      if (again) {
+        expect(again.pack.length).assertEqual(frozen.length);
+        for (let i = 0; i < again.pack.length; i++) {
+          expect(again.pack[i].type).assertEqual(frozen[i]);
+        }
       }
     });
 

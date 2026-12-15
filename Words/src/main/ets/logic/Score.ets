@@ -443,11 +443,12 @@ export function allTypesNA(scores: TypeScore[], disabled: string[]): boolean {
   return true;
 }
 
-// 出题题型：在已启用且未 N/A 的题型里取「通过次数」最少的那个，并列时先比分数、再按固定顺序。
+// 出题题型：在已启用且非 N/A 的题型里取「通过次数」最少的那个，并列时先比分数、再按固定顺序。
 // 与 pickRoundType 同口径：已通过（passDay 非空）的题型仍留在候选里，
 // 否则当天靠前的题型一旦通过就被永久排除，题型分布会一路后移到靠后的题型上。
+// 传 random 时并列不再固定落到排在第一的题型，交给调用方随机挑；
 // 全部 N/A 时返回空串
-export function pickType(scores: TypeScore[], disabled: string[]): string {
+export function pickType(scores: TypeScore[], disabled: string[], random?: () => number): string {
   const enabled = enabledTypes(disabled);
   const candidates: TypeScore[] = [];
   for (const type of enabled) {
@@ -467,26 +468,44 @@ export function pickType(scores: TypeScore[], disabled: string[]): string {
       least = count;
     }
   }
-  let best = '';
   let bestScore = SCORE_SENTINEL;
-  let bestOrder = WORD_QUIZ_TYPES.length;
   for (const item of candidates) {
     const count = Number.isFinite(item.passCount) ? item.passCount : 0;
-    if (count !== least) {
-      continue;
-    }
-    const order = typeOrder(item.type);
-    if (best === '' || item.score < bestScore || (item.score === bestScore && order < bestOrder)) {
-      best = item.type;
+    if (count === least && item.score < bestScore) {
       bestScore = item.score;
-      bestOrder = order;
     }
   }
-  return best;
+  const tied: string[] = [];
+  for (const item of candidates) {
+    const count = Number.isFinite(item.passCount) ? item.passCount : 0;
+    if (count === least && item.score === bestScore) {
+      tied.push(item.type);
+    }
+  }
+  if (tied.length === 0) {
+    return '';
+  }
+  if (tied.length === 1) {
+    return tied[0];
+  }
+  if (random === undefined) {
+    let best = tied[0];
+    let bestOrder = typeOrder(best);
+    for (const type of tied) {
+      const order = typeOrder(type);
+      if (order < bestOrder) {
+        best = type;
+        bestOrder = order;
+      }
+    }
+    return best;
+  }
+  const index = Math.floor(random() * tied.length);
+  return tied[index >= 0 && index < tied.length ? index : 0];
 }
 
-// 新一轮的题型分配（单卡）：候选是本词可抽取且 passCount 最小的那组题型。
-// 组内只有一个就直接用；多个时先排除本轮已抽卡里出现最多的题型，再在剩下的里随机。
+// 新一轮的题型分配（单卡）：先取本词 passCount 最少的题型，再在其中取分数最低的；
+// 仍并列时只留本轮已抽卡里出现次数最少的那几种，最后随机。
 export function pickRoundType(scores: TypeScore[], disabled: string[], usedCounts: Map<string, number>,
   random: () => number = Math.random): string {
   const enabled = enabledTypes(disabled);
@@ -508,32 +527,43 @@ export function pickRoundType(scores: TypeScore[], disabled: string[], usedCount
       least = count;
     }
   }
-  const tied: string[] = [];
+  let bestScore = SCORE_SENTINEL;
   for (const item of candidates) {
     const count = Number.isFinite(item.passCount) ? item.passCount : 0;
-    if (count === least) {
-      tied.push(item.type);
+    if (count === least && item.score < bestScore) {
+      bestScore = item.score;
     }
+  }
+  const tied: TypeScore[] = [];
+  for (const item of candidates) {
+    const count = Number.isFinite(item.passCount) ? item.passCount : 0;
+    if (count === least && item.score === bestScore) {
+      tied.push(item);
+    }
+  }
+  if (tied.length === 0) {
+    return '';
   }
   if (tied.length === 1) {
-    return tied[0];
+    return tied[0].type;
   }
-  // 本轮已抽卡里出现最多的题型；并列时按题型固定顺序取靠前的那个，保证结果可复现
-  let top = '';
-  let topCount = 0;
-  usedCounts.forEach((count: number, type: string) => {
-    if (count > topCount || (count === topCount && top.length > 0 && typeOrder(type) < typeOrder(top))) {
-      top = type;
-      topCount = count;
-    }
-  });
-  const rest: string[] = [];
-  for (const type of tied) {
-    if (type !== top) {
-      rest.push(type);
+  // 本轮已抽卡里出现最少的题型；全部未出现时整组都可抽
+  let minUsed = Number.MAX_SAFE_INTEGER;
+  for (const item of tied) {
+    const count = usedCounts.get(item.type) || 0;
+    if (count < minUsed) {
+      minUsed = count;
     }
   }
-  const pool = rest.length > 0 ? rest : tied;
+  const pool: string[] = [];
+  for (const item of tied) {
+    if ((usedCounts.get(item.type) || 0) === minUsed) {
+      pool.push(item.type);
+    }
+  }
+  if (pool.length === 1) {
+    return pool[0];
+  }
   const index = Math.floor(random() * pool.length);
   return pool[index >= 0 && index < pool.length ? index : 0];
 }

@@ -43,7 +43,6 @@ import {
   newWordCandidates,
   nextRoundIndex,
   phonemeCard,
-  questionTypeFor,
   rebuildQuestion,
   resolveChainDay,
   startConsolidationAfterRound,
@@ -82,6 +81,7 @@ import {
   tallyAttempt,
   bumpTypeVolume,
   pickRoundType,
+  pickType,
   quizTypeVolumes as quizTypeVolumesOf,
   typeScoreOf,
   typeScoresOf,
@@ -331,7 +331,7 @@ export class LearningStore {
     return this.wordQuestionFor(userId, question.key, type);
   }
 
-  // 取最低分的未通过题型
+  // 取最低分的未通过题型；并列时随机，避免固定落到排在第一的题型上
   private typeFor(userId: string, key: string): string {
     const disabled = this.disabledTypes();
     // 补齐题型行：新增题型对旧词也可立即参与出题
@@ -341,7 +341,7 @@ export class LearningStore {
         this.host.markTypeScoresDirty();
       }
     }
-    const type = questionTypeFor(this.host.state, userId, key, disabled);
+    const type = pickType(typeScoresOf(this.host.state, userId, key), disabled, Math.random);
     if (type.length > 0) {
       return type;
     }
@@ -432,6 +432,12 @@ export class LearningStore {
     const used: Map<string, number> = new Map<string, number>();
     const result: string[] = [];
     for (const key of words) {
+      for (const type of WORD_QUIZ_TYPES) {
+        if (typeScoreOf(this.host.state, userId, key, type) === undefined) {
+          ensureTypeScore(this.host.state, userId, key, type);
+          this.host.markTypeScoresDirty();
+        }
+      }
       const type = pickRoundType(typeScoresOf(this.host.state, userId, key), this.disabledTypes(), used);
       result.push(type);
       if (type.length > 0) {
@@ -582,8 +588,9 @@ export class LearningStore {
         types.push(type);
       }
     } else {
-      for (const key of content.words) {
-        types.push(this.typeFor(userId, key));
+      // 旧快照没有冻结题型：按整轮均衡补分配，不能逐词按固定顺序落到同一个题型上
+      for (const type of this.practiceTypes(userId, content.words)) {
+        types.push(type);
       }
     }
     this.wordTypes = types;
@@ -2016,6 +2023,7 @@ export class LearningStore {
       return REASON_NO_CARDS;
     }
     const questions: QuizQuestion[] = [];
+    const used: Map<string, number> = new Map<string, number>();
     for (const item of chain.pack) {
       if (item.kind === ItemKind.PHONEME) {
         const type = item.type.length > 0 ? item.type : PHONEME_SOUND_TYPE;
@@ -2026,9 +2034,10 @@ export class LearningStore {
         continue;
       }
       const target = item.type.length > 0 ? item.type : 'meaning';
-      const question = this.wordQuestionFor(userId, item.key, target);
+      const question = this.wordQuestionFor(userId, item.key, target, this.fallbackOrder(used));
       if (question) {
         questions.push(question);
+        used.set(question.type, (used.get(question.type) || 0) + 1);
       }
     }
     this.dedupeShadowQuestions(userId, questions);

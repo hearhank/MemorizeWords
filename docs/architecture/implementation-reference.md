@@ -71,12 +71,12 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | 学习池 | 容量 `wordsPerSession × poolMultiplier`（默认 12×10=120），词与音标共用，只是上限；池 = 当天允许进入轮次的词的全集，当天不变 | `RoundPlanner.ets` `learningPoolSize` / `ensureDailyPool` |
 | 池填充顺序 | ① 未毕业词先占容量（按难度），**装满就挤掉新词与抽查**；② 新词保底 `newWordsPerDay`；③ 抽查保底 `dailySpotQuota = min(2×轮数, ceil(20%×卡位×轮数))`；④ 剩余空位按「新词:抽查」分配，优先方七成（`refillPreference`），新词总量 ≤ 剩余空位 50%；⑤ 一侧候选不足就留空，不挪用；⑥ 当天毕业词与缺词不进池 | `RoundPlanner.ets` `ensureDailyPool` |
 | 抽卡 | 补考（上一轮失败未毕业词，≤2，不占卡位）→ 第一轮新词 → 抽查（上限 `ceil(当日抽查词数 ÷ 半轮数)`，至少 1）→ 即将毕业 ≤2 → 负分词 ≤2 → 按当日练次升序 → 6.5 放宽练次到 5 → 6.6 池内未毕业词全进（不受配额与练次限制）→ 7.5 音标补位 → 7.6 池内抽查词填满 → 同轮重复（每词 ≤2 份）。**不再从池外取词**；池内排不出卡时返回 `REASON_DAY_DONE` | `RoundPlanner.ets` `buildRound` |
-| 题型 | 单词 6 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；整轮一次性分配（`Score.balancedTypes`）：先排本轮未出现过的题型 → 全部出现后按当日练次升序 → 平手随机 → 候选不止一个时避开上一题题型。素材不足只在已启用题型内降级，全都不可用给 `unavailable` 说明卡 | `Score.ets` `balancedTypes`、`LearningStore.practiceTypes` |
+| 题型 | 单词 7 个题型（含单词跟读）、音标 2 个题型（辨音 / 跟读）；整轮一次性分配（`Score.pickRoundType`）：本词 `passCount` 最少 → 分数最低 → 本轮已用次数最少 → 随机。素材不足只在已启用题型内降级（降级按本轮已用次数少的题型优先），全都不可用给 `unavailable` 说明卡 | `Score.ets` `pickRoundType`、`LearningStore.practiceTypes` |
 | 抽查 | 到期口径唯一：`spotDue`——首次毕业（等级 2）**次日起**可抽，当天毕业当天不抽；二次毕业起（等级 ≥ 3）距上次完成 0→100 循环满 7 天；等级 5 退役。满 100 → 等级 +1、**分数保留满格**、写入 `lastCheckAt` 并进入 7 天冷却；下次被抽进池时（`resetSpotCycleScores`）才清零。排序：等级 → 抽查次数 → 毕业时间 → 上次抽查时间 | `Graduation.ets` `spotDue` / `spotCandidates` / `settleGraduatedWord` / `resetSpotCycleScores` |
 | 补考 | 只针对未毕业词：取上一轮失败（`dayLastRoundFailed`）的词，每轮最多 2 个，第一轮没有补考，不占卡位。毕业词不再补考，答错只扣分 | `RoundPlanner.ets` `buildRound` |
-| 题型均衡 | 按当日该题型练次升序、同次数随机；一轮内本地递增 | `Score.ets:405-460` |
+| 题型均衡 | 单卡选型优先级：`passCount` 最少 → 分数最低 → 本轮已用次数最少 → 随机；学习轮、练习轮、巩固链与旧快照补分配共用 `pickRoundType` | `Score.ets` `pickRoundType`、`Scheduler.ets` `startConsolidationAfterRound`、`LearningStore.practiceTypes` |
 | 每词每日上限 | 3 次练习；尾局（未毕业词 ≤ 卡位）放宽到 5 次，否则剩下的词当天毕不了业 | `Score.ets:712-716` |
-| 巩固 | **每一轮普通练习结束都会建一条链（不是仅第一轮）**：轮结束 +5 分钟发首次提示；**首次巩固完成后再过 30 分钟发第二次提示**；题型冻结；链不过期，未完成就一直提醒（跨天也保留），开屏到点即出应用内消息；系统提醒上限 = 当日轮数 × 2，不写死常量 | `Consolidation.ets:15-20, 194-264`、`LearningStore.ets:1474-1523` |
+| 巩固 | **每一轮普通练习结束都会建一条链（不是仅第一轮）**：轮结束 +5 分钟发首次提示；**首次巩固完成后再过 30 分钟发第二次提示**；抽样后在包内整链均衡分配并冻结题型（不影响已有链）；链不过期，未完成就一直提醒（跨天也保留），开屏到点即出应用内消息；系统提醒上限 = 当日轮数 × 2，不写死常量 | `Consolidation.ets:15-20, 194-264`、`LearningStore.ets:1474-1523` |
 | 答错重练 | 当轮答错立即弹学习卡，随后把错题插回当轮剩余队列；同一题首次 + 最多再练 2 次（`MAX_ATTEMPTS_PER_ROUND=3`），重试沿用原题型并重洗选项；答错扣毕业分，负分即进入薄弱项 | `Score.ets:232-233`、`LearningStore.ets:1275-1290`、`Score.nextGraduationScore` |
 | 应用内消息 | 不按时间清除：只在解决时删（`removeWhenResolved`），另留 500 条保底 | `MessageCenter.pruneMessages`、`MESSAGE_KEEP_LIMIT` |
 | 一次性提醒 | 到点已过也发（换算成立即），不再因提前量不足静默丢弃；配额自愈只取消「已无链引用」的提醒（`staleReminderIds`） | `ReminderService.scheduleOnce / recoverQuota` |
