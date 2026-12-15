@@ -627,6 +627,8 @@ function normalizeNotation(ipa: string, usField: boolean = false): string {
     .replace(/aː/g, 'ɑː')
     // 美式字段常用裸 ɑ 表示 ɑː（grandpa /ˈgændpɑ/）
     .replace(/ɑ(?!ː)/g, 'ɑː')
+    // 美式系统把 ɔː 写成裸 ɔ（draw /drɔ/）；英式裸 ɔ 含义不明，保持原样交人工修订
+    .replace(/ɔ(?!ː|ɪ)/g, usField ? 'ɔː' : 'ɔ')
     .replace(/ɛː/g, 'eə')
     .replace(/ɔr/g, 'ɔːr')
     .replace(/ɑr/g, 'ɑːr')
@@ -703,7 +705,7 @@ function hasConcatenatedReadings(ipa: string, word: string): boolean {
 
 // 音素数量远超字母数量：要么拼了多份读音，要么是别人家词的音标（kruger /ˈstefənjsjəj.../）
 // 先用字符数做便宜的前置闸门，避免 6 万词每次过滤都跑一遍分词
-function hasOverlongTranscription(ipa: string, word: string): boolean {
+function hasOverlongTranscription(ipa: string, word: string, usField: boolean = false): boolean {
   if (word.length < 3) {
     return false;
   }
@@ -724,18 +726,21 @@ function hasOverlongTranscription(ipa: string, word: string): boolean {
   if (marks < word.length * 2) {
     return false;
   }
-  return ipaPhonemes(ipa).length >= word.length * 2.2;
+  return ipaPhonemes(ipa, usField).length >= word.length * 2.2;
 }
 
-export function ipaNeedsNotationReview(ipa: string, word: string = ''): boolean {
+export function ipaNeedsNotationReview(ipa: string, word: string = '', usField: boolean = false): boolean {
   if (ipa.trim().length === 0) {
     return false;
   }
   if (hasConcatenatedReadings(ipa, word)) {
     return true;
   }
-  if (hasOverlongTranscription(ipa, word)) {
+  if (hasOverlongTranscription(ipa, word, usField)) {
     return true;
+  }
+  if (usField) {
+    return false;
   }
   if (/ɔ(?!ː|ɪ)/.test(ipa)) {
     return true;
@@ -743,10 +748,10 @@ export function ipaNeedsNotationReview(ipa: string, word: string = ''): boolean 
   return /oʊ|ɝ|ɚ/.test(ipa);
 }
 
-function normalizeIpa(ipa: string): string {
+function normalizeIpa(ipa: string, usField: boolean = false): string {
   // 保留 ˈ ˌ 和空格：它们是音节 / 词与词之间的边界，不能让双字符音标跨过去匹配。
   // 例如 outside /ˌaʊtˈsaɪd/ 去掉重音后会变成 aʊtsaɪd，t + s 会被误判成 /ts/。
-  return normalizeNotation(ipa)
+  return normalizeNotation(ipa, usField)
     .replace(/\//g, '')
     .replace(/:/g, 'ː')
     .replace(/g/g, 'ɡ');
@@ -757,12 +762,13 @@ function normalizeIpa(ipa: string): string {
 const IPA_CACHE_LIMIT: number = 4000;
 const ipaTokenCache: Map<string, string[]> = new Map<string, string[]>();
 
-export function ipaPhonemes(ipa: string): string[] {
-  const cached = ipaTokenCache.get(ipa);
+export function ipaPhonemes(ipa: string, usField: boolean = false): string[] {
+  const cacheKey = `${usField ? 'us' : 'uk'}|${ipa}`;
+  const cached = ipaTokenCache.get(cacheKey);
   if (cached !== undefined) {
     return cached.slice();
   }
-  const text = normalizeIpa(ipa);
+  const text = normalizeIpa(ipa, usField);
   const result: string[] = [];
   let i = 0;
   while (i < text.length) {
@@ -783,18 +789,18 @@ export function ipaPhonemes(ipa: string): string[] {
   if (ipaTokenCache.size >= IPA_CACHE_LIMIT) {
     ipaTokenCache.clear();
   }
-  ipaTokenCache.set(ipa, result);
+  ipaTokenCache.set(cacheKey, result);
   return result.slice();
 }
 
-export function containsPhoneme(ipa: string, symbol: string): boolean {
-  return ipaPhonemes(ipa).includes(symbol);
+export function containsPhoneme(ipa: string, symbol: string, usField: boolean = false): boolean {
+  return ipaPhonemes(ipa, usField).includes(symbol);
 }
 
 // 词典美式字段偶尔把单词拼写直接当音标（grandpa 写作 /grandpa/）。
 // 归一后仍有未识别字符，说明这一栏不能用，调用方应回退到另一个音标字段
-export function ipaHasUnrecognized(ipa: string): boolean {
-  const text = normalizeIpa(ipa);
+export function ipaHasUnrecognized(ipa: string, usField: boolean = false): boolean {
+  const text = normalizeIpa(ipa, usField);
   let i = 0;
   while (i < text.length) {
     let matched = '';

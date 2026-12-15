@@ -824,7 +824,8 @@ export struct CardView {
           WordLine({
             word: this.wordTitle(),
             ipa: this.wordIpa(),
-            symbols: phonemesForWord(this.wordTitle(), this.wordIpa(), ipaSourceOf(this.store.state)),
+            symbols: phonemesForWord(this.wordTitle(), this.wordIpa(), ipaSourceOf(this.store.state),
+              this.wordIpaUsStyle()),
             expanded: this.ipaExpanded,
             lines: 2,
             onToggle: (expanded: boolean) => {
@@ -1304,6 +1305,11 @@ export struct CardView {
       return false;
     }
     return hasIpaFor(entry, accent);
+  }
+
+  private wordIpaUsStyle(): boolean {
+    const entry = this.entry();
+    return entry ? ipaAccentOf(entry, this.shownAccent()) === 'us' : false;
   }
 
   private accentIpa(accent: string): string {

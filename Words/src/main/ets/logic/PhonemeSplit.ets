@@ -120,8 +120,8 @@ function weakTailSplit(word: string, cluster: string, index: number, total: numb
 }
 
 // 分词后再按词素边界拆分被误合并的辅音簇；没有簇的词直接原样返回
-export function phonemesForWord(word: string, ipa: string, source: IpaSource): string[] {
-  const tokens = ipaPhonemes(ipa);
+export function phonemesForWord(word: string, ipa: string, source: IpaSource, usField: boolean = false): string[] {
+  const tokens = ipaPhonemes(ipa, usField);
   if (KEEP_CLUSTER.includes(word.toLowerCase())) {
     return tokens;
   }

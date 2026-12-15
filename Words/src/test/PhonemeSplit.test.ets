@@ -64,6 +64,11 @@ export default function phonemeSplitTest() {
       expect(has('whatsoever', '/hwɒtsəʊˈevə/', 'ts')).assertTrue();
     });
 
+    it('parses_american_bare_ɔ_ipa', 0, () => {
+      const tokens = phonemesForWord('draw', '/drɔ/', testSource(), true);
+      expect(tokens.includes('ɔː')).assertTrue();
+    });
+
     it('weak_tail_tery_has_no_tr', 0, () => {
       // battery = bat|ter|y，t 与 r 不在同一个音节首
       expect(has('battery', '/ˈbætri/', 'tr')).assertFalse();

@@ -47,7 +47,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `store/DictionaryStore` | 随包词典合并、词条增删改、CSV 导入导出 |
 | `store/BackupStore` / `UserStore` / `MessageStore` / `CardStore` / `PersistenceStore` | 备份、用户、消息与通知、桌面卡片、落盘 |
 | `AppDatabase` / `RowShape` / `TableDdl` / `DirtyFlags` / `StateFiles` | 19 张表的 DDL、行映射、脏域、JSON 降级存档 |
-| `PhonemeData` | 音标定义（符号/美式写法/例词/配色/音频映射）；内部分组按 julebu 48 表排 10 组，同时保留美式 ɚ 与英式 ɒ，按设置口音只展示对应 48 个音位（ɚ/ɒ 互不展示且各自独立卡片/进度/录音）；音标标签页与整表卡片流按当前口音过滤，其它页面跨口音出现 ɚ/ɒ 时仍显示自身符号并标 `US/UK`，例词按所属口音严格筛选（只取真含该音标的词，ɚ 在英式下也查美式例词）；IPA 分词前按分号截断多读音 |
+| `PhonemeData` | 音标定义（符号/美式写法/例词/配色/音频映射）；内部分组按 julebu 48 表排 10 组，同时保留美式 ɚ 与英式 ɒ，按设置口音只展示对应 48 个音位（ɚ/ɒ 互不展示且各自独立卡片/进度/录音）；音标标签页与整表卡片流按当前口音过滤，其它页面跨口音出现 ɚ/ɒ 时仍显示自身符号并标 `US/UK`，例词按所属口音严格筛选（只取真含该音标的词，ɚ 在英式下也查美式例词）；美式字段裸 ɔ 按 ɔː 归一识别（draw /drɔ/ 正常显示，不再误判为不可用/待规范）；IPA 分词前按分号截断多读音 |
 | `PhonemeTipData` / `PhonemeTipImages` | 由 `scripts/fetch-phoneme-tips.py` 生成的 ipachart.app 发音技巧表与口腔示意图映射；仅音标卡问号弹层通过 `phonemeCardTip` / `phonemeTipImage` 使用，未收录的 `tr/dr/ts/dz` 回退 `PHONEME_TIPS`，ɚ 有文案无图 |
 | `DictRow` / `SeedData` / `WordAudioFiles` / `MessageCenter` | 词典行签名、兜底词库、单词录音清单、消息纯函数 |
 

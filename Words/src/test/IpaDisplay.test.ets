@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { DictEntry, ipaAccentOf, ipaFor, ipaReadings } from '../main/ets/model/Models';
+import { DictEntry, hasIpaFor, ipaAccentOf, ipaFor, ipaReadings } from '../main/ets/model/Models';
 import { displayUsIpa, exampleMatchesUk, exampleMatchesUs } from '../main/ets/data/PhonemeData';
 
 function entryOf(ipa: string, ipaUs: string): DictEntry {
@@ -21,6 +21,16 @@ export default function ipaDisplayTest() {
     it('uses_american_ipa', 0, () => {
       expect(ipaFor(entryOf('/ˈbɒstən/', '/ˈbɔːstən/'), 'us')).assertEqual('/ˈbɔːstən/');
       expect(ipaFor(entryOf('/dɒɡ/', '/dɔːɡ/'), 'us')).assertEqual('/dɔːɡ/');
+    });
+
+    it('accepts_bare_american_ɔ_in_us_field', 0, () => {
+      const draw = entryOf('/drɔː/', '/drɔ/');
+      expect(hasIpaFor(draw, 'us')).assertTrue();
+      expect(ipaAccentOf(draw, 'us')).assertEqual('us');
+      expect(ipaFor(draw, 'us')).assertEqual('/drɔ/');
+      expect(hasIpaFor(draw, 'uk')).assertTrue();
+      expect(ipaFor(draw, 'uk')).assertEqual('/drɔː/');
+      expect(hasIpaFor(entryOf('/ˈgrænpɑː/', '/grandpa/'), 'us')).assertFalse();
     });
 
     // 在线查词会把多个读音用分号并列存进同一个字段（could /kʊd; kəd/）。

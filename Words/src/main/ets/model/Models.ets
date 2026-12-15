@@ -100,7 +100,7 @@ export function accentTagOf(accent: string): string {
 // 该口音是否有可用音标：美式要求 ipaUs 存在且整串可识别，英式看主字段
 export function hasIpaFor(entry: DictEntry, accent: string): boolean {
   if (accentOf(accent) === 'us') {
-    return entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs);
+    return entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs, true);
   }
   return entry.ipa.length > 0;
 }
@@ -108,7 +108,7 @@ export function hasIpaFor(entry: DictEntry, accent: string): boolean {
 // 实际在显示的那套音标：美式字段可用时用美式，否则退回英式。
 // 卡片上的「英 / 美」注脚必须跟这个函数同一个口径，否则会出现标了美式、发的是英式
 export function ipaAccentOf(entry: DictEntry, accent: string): string {
-  if (accent === 'us' && entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs)) {
+  if (accent === 'us' && entry.ipaUs.length > 0 && !ipaHasUnrecognized(entry.ipaUs, true)) {
     return 'us';
   }
   return 'uk';

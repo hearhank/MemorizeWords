@@ -5,6 +5,7 @@ import {
   canPlayPhoneme,
   containsPhoneme,
   displayPhoneme,
+  displayUsIpa,
   exampleAccentFor,
   ipaHasUnrecognized,
   ipaNeedsNotationReview,
@@ -44,6 +45,13 @@ export default function phonemeTest() {
       expect(ipaPhonemes('/ˈɡrændpɑ/').includes('ɑː')).assertTrue();
       expect(ipaHasUnrecognized('/grandpa/')).assertTrue();
       expect(ipaHasUnrecognized('/tɔːɪ/')).assertFalse();
+      // 美式字段的裸 ɔ 就是 ɔː（draw /drɔ/）；英式字段的裸 ɔ 保持待规范
+      expect(ipaHasUnrecognized('/drɔ/')).assertTrue();
+      expect(ipaHasUnrecognized('/drɔ/', true)).assertFalse();
+      expect(ipaHasUnrecognized('/drɔ/', false)).assertTrue();
+      expect(ipaPhonemes('/drɔ/', true).includes('ɔː')).assertTrue();
+      expect(ipaPhonemes('/drɔ/').includes('ɔː')).assertFalse();
+      expect(displayUsIpa('/drɔ/', '/drɔː/')).assertEqual('/drɔ/');
     });
 
     // 分号并列的多个读音只取第一份，不能被当成未识别字符
@@ -194,6 +202,9 @@ export default function phonemeTest() {
       expect(ipaNeedsNotationReview('/bɝd/')).assertTrue();
       expect(ipaNeedsNotationReview('/ˈbɚdi/')).assertTrue();
       expect(ipaNeedsNotationReview('')).assertFalse();
+      // 美式字段的裸 ɔ 是合法写法，不进待规范
+      expect(ipaNeedsNotationReview('/drɔ/', 'draw')).assertTrue();
+      expect(ipaNeedsNotationReview('/drɔ/', 'draw', true)).assertFalse();
     });
 
     // 源数据编码缺字：^ 是 ɡ、\\\\ 是 ɜː，能自动修就不该进人工队列

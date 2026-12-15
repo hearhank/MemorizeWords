@@ -1,5 +1,5 @@
 import { AppStore } from '../data/AppStore';
-import { ItemKind, accentOf, accentTagOf, hasIpaFor, ipaReadings, meaningMissing, normWord,
+import { ItemKind, accentOf, accentTagOf, hasIpaFor, ipaAccentOf, ipaReadings, meaningMissing, normWord,
   recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme, phonemeTypeColorFor } from '../data/PhonemeData';
 import { studyWordKindOf } from '../logic/Score';
@@ -114,6 +114,15 @@ export struct StudyView {
   // 按设置口音取音标：单词切块着色与默认朗读都用这一套
   private displayIpa(): string {
     return this.accentIpa(accentOf(this.store.settings().ipaAccent));
+  }
+
+  private shownIpaUsStyle(): boolean {
+    const entry = findEntry(this.store.state, normWord(this.cardWord.length > 0 ? this.cardWord : this.cardKey));
+    const shown = accentOf(this.store.settings().ipaAccent);
+    if (entry === undefined) {
+      return shown === 'us';
+    }
+    return ipaAccentOf(entry, shown) === 'us';
   }
 
   private cycleReading(accent: string): void {
@@ -695,7 +704,8 @@ export struct StudyView {
                     WordLine({
                       word: this.cardWord,
                       ipa: this.displayIpa(),
-                      symbols: phonemesForWord(this.cardWord, this.displayIpa(), ipaSourceOf(this.store.state)),
+                      symbols: phonemesForWord(this.cardWord, this.displayIpa(), ipaSourceOf(this.store.state),
+                        this.shownIpaUsStyle()),
                       expanded: this.expanded,
                       onToggle: (open: boolean) => {
                         this.expanded = open;

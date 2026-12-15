@@ -42,7 +42,7 @@ export function specStateOf(state: AppState, entry: DictEntry): string {
   const frozen = isWordFrozen(state, key);
   const reviewed = isIpaReviewed(state, key);
   const pending = ipaNeedsNotationReview(entry.ipa, entry.word) ||
-    ipaNeedsNotationReview(entry.ipaUs, entry.word) ||
+    ipaNeedsNotationReview(entry.ipaUs, entry.word, true) ||
     needsUsIpaReview(entry.word, entry.ipaUs);
   if (!pending && !reviewed && !frozen) {
     return SPEC_NONE;
