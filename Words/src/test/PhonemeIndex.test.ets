@@ -296,5 +296,24 @@ export default function phonemeIndexTest() {
       expect(wordsForSymbol(only, 'ɒ', 'uk').includes('dog')).assertTrue();
       clearPhonemeIndex();
     });
+
+    it('keeps_rhotic_schwa_examples_strictly_us', 0, () => {
+      const better: DictEntry = {
+        word: 'better', ipa: '/ˈbetə/', ipaUs: '/ˈbetər/', pos: 'adj.', meaning: 'better',
+        meaningCn: '', example: '', builtin: true
+      };
+      const prisoner: DictEntry = {
+        word: 'prisoner', ipa: '/ˈprɪznə/', ipaUs: '/ˈprɪzənɚ/', pos: 'n.', meaning: 'prisoner',
+        meaningCn: '', example: '', builtin: true
+      };
+      const entries: DictEntry[] = [better, prisoner];
+      installPhonemeIndex(entries, buildPhonemeIndex(entries));
+      const us = wordsForSymbol(entries, 'ɚ', 'us');
+      expect(us.includes('prisoner')).assertTrue();
+      expect(us.includes('better')).assertFalse();
+      // 英式字段里没有 ɚ，按英式查不到；ɚ 卡片由 exampleAccentFor 固定走美式
+      expect(wordsForSymbol(entries, 'ɚ', 'uk').length).assertEqual(0);
+      clearPhonemeIndex();
+    });
   });
 }

@@ -5,16 +5,20 @@ import {
   canPlayPhoneme,
   containsPhoneme,
   displayPhoneme,
+  exampleAccentFor,
   ipaHasUnrecognized,
   ipaNeedsNotationReview,
   ipaSegments,
   ipaPhonemes,
   phonemeAudioFile,
+  phonemeAccentOf,
+  phonemeAccentTag,
   phonemeColorFor,
   phonemeGroupBg,
   phonemeGroupColor,
   phonemeBgFor,
   phonemeSampleWord,
+  phonemeCardTip,
   phonemeTip,
   phonemeSymbolFor,
   phonemeTilesForAccent,
@@ -280,6 +284,25 @@ export default function phonemeTest() {
       expect(phonemeTip('not-a-symbol', true)).assertEqual('');
     });
 
+    it('uses_site_tips_for_sound_cards', 0, () => {
+      expect(phonemeCardTip('ə', true, 'uk').includes('放松')).assertTrue();
+      expect(phonemeCardTip('ə', true, 'us').includes('放松')).assertTrue();
+      expect(phonemeCardTip('ɜː', true, 'uk').includes('/ɜː/')).assertTrue();
+      expect(phonemeCardTip('ɜː', true, 'us').includes('/ɝː/')).assertTrue();
+      expect(phonemeCardTip('ɜː', false, 'us').includes('/ɝː/')).assertTrue();
+      expect(phonemeCardTip('əʊ', false, 'uk').includes('/əʊ/')).assertTrue();
+      expect(phonemeCardTip('əʊ', false, 'us').includes('/oʊ/')).assertTrue();
+      expect(phonemeCardTip('ɚ', true, 'us').includes('teacher')).assertTrue();
+      expect(phonemeCardTip('tr', true, 'uk')).assertEqual(phonemeTip('tr', true));
+      expect(phonemeCardTip('not-a-symbol', true, 'us')).assertEqual('');
+      for (const info of PHONEMES) {
+        expect(phonemeCardTip(info.symbol, true, 'uk').length > 10).assertTrue();
+        expect(phonemeCardTip(info.symbol, true, 'us').length > 10).assertTrue();
+        expect(phonemeCardTip(info.symbol, false, 'uk').length > 10).assertTrue();
+        expect(phonemeCardTip(info.symbol, false, 'us').length > 10).assertTrue();
+      }
+    });
+
     it('keeps_ipa_punctuation_in_segments', 0, () => {
       const segments = ipaSegments('/kæt/');
       expect(segments.length).assertLarger(0);
@@ -384,7 +407,7 @@ export default function phonemeTest() {
       expect(usSymbol).assertEqual('ɑː');
     });
 
-    // 卡片上只印一个音标：按设置口音取写法，所选口音里没有这个音时为空
+    // 卡片上只印一个音标：按设置口音取写法；专属音标跨口音出现时仍显示自身符号
     it('prints_one_symbol_per_accent', 0, () => {
       expect(phonemeSymbolFor('iː', 'uk')).assertEqual('iː');
       expect(phonemeSymbolFor('iː', 'us')).assertEqual('i');
@@ -396,16 +419,26 @@ export default function phonemeTest() {
       // 写法相同时两套口音都返回原符号
       expect(phonemeSymbolFor('p', 'uk')).assertEqual('p');
       expect(phonemeSymbolFor('p', 'us')).assertEqual('p');
-      // ɚ 只在美式里存在：英式下不显示
+      // ɚ 只在美式里存在：英式下仍显示自身符号并标 US
       expect(phonemeSymbolFor('ɚ', 'us')).assertEqual('ɚ');
-      expect(phonemeSymbolFor('ɚ', 'uk')).assertEqual('');
+      expect(phonemeSymbolFor('ɚ', 'uk')).assertEqual('ɚ');
+      expect(phonemeAccentOf('ɚ')).assertEqual('us');
+      expect(phonemeAccentTag('ɚ')).assertEqual('US');
+      expect(exampleAccentFor('ɚ', 'uk')).assertEqual('us');
       expect(phonemeUsOnly('ɚ')).assertTrue();
       expect(phonemeUsOnly('ə')).assertFalse();
-      // ɒ 只在英式里存在：美式下不显示
+      // ɒ 只在英式里存在：美式下仍显示自身符号并标 UK
       expect(phonemeSymbolFor('ɒ', 'uk')).assertEqual('ɒ');
-      expect(phonemeSymbolFor('ɒ', 'us')).assertEqual('');
+      expect(phonemeSymbolFor('ɒ', 'us')).assertEqual('ɒ');
+      expect(phonemeAccentOf('ɒ')).assertEqual('uk');
+      expect(phonemeAccentTag('ɒ')).assertEqual('UK');
+      expect(exampleAccentFor('ɒ', 'us')).assertEqual('uk');
       expect(phonemeUkOnly('ɒ')).assertTrue();
       expect(phonemeUkOnly('ɑː')).assertFalse();
+      expect(phonemeAccentOf('p')).assertEqual('');
+      expect(phonemeAccentTag('p')).assertEqual('');
+      expect(exampleAccentFor('p', 'uk')).assertEqual('uk');
+      expect(exampleAccentFor('p', 'us')).assertEqual('us');
       const ukKeys: string[] = [];
       for (const tile of phonemeTilesForAccent('uk')) {
         ukKeys.push(tile.key);

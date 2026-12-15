@@ -1,6 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { CardTarget, DayState, DictEntry, ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, normWord, todayKey } from '../model/Models';
-import { displayIpaByAccent, displayPhoneme, canPlayPhoneme, PHONEMES, PhonemeInfo } from '../data/PhonemeData';
+import { displayIpaByAccent, displayPhoneme, canPlayPhoneme, exampleAccentFor, exampleMatchesUk, exampleMatchesUs,
+  PHONEMES, PhonemeInfo } from '../data/PhonemeData';
+import { needsUsIpaReview } from '../data/IpaUsReview';
 import { dayEndOf, dayStartOf, findEntry } from '../logic/Scheduler';
 import { favoriteItems } from '../logic/Records';
 import { canPin } from '../logic/Pins';
@@ -374,13 +376,30 @@ export struct RecordsView {
     return `${ipa} ${accentTagOf(shown)}`;
   }
 
-  // 音标卡给两个例词，帮助区分相近音
+  // 音标卡给两个例词，帮助区分相近音；只取确实含该音标的词
   private phonemeExamples(key: string): string {
     const info: PhonemeInfo | undefined = PHONEMES.find((p: PhonemeInfo) => p.symbol === key);
     if (!info) {
       return '';
     }
-    return info.fallback.slice(0, 2).join(' · ');
+    const byUs = exampleAccentFor(key, this.store.settings().ipaAccent) === 'us';
+    const shown: string[] = [];
+    for (const word of info.fallback) {
+      const entry = this.entryOf(normWord(word));
+      if (entry === undefined) {
+        continue;
+      }
+      const hit = byUs
+        ? !needsUsIpaReview(entry.word, entry.ipaUs) && exampleMatchesUs(entry.ipa, entry.ipaUs, key)
+        : exampleMatchesUk(entry.ipa, key);
+      if (hit && !shown.includes(entry.word)) {
+        shown.push(entry.word);
+      }
+      if (shown.length >= 2) {
+        break;
+      }
+    }
+    return shown.join(' · ');
   }
 
   private canSpeak(item: CardTarget): boolean {

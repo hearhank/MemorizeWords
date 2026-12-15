@@ -47,7 +47,8 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `store/DictionaryStore` | 随包词典合并、词条增删改、CSV 导入导出 |
 | `store/BackupStore` / `UserStore` / `MessageStore` / `CardStore` / `PersistenceStore` | 备份、用户、消息与通知、桌面卡片、落盘 |
 | `AppDatabase` / `RowShape` / `TableDdl` / `DirtyFlags` / `StateFiles` | 19 张表的 DDL、行映射、脏域、JSON 降级存档 |
-| `PhonemeData` | 音标定义（符号/美式写法/例词/配色/音频映射）；内部分组按 julebu 48 表排 10 组，同时保留美式 ɚ 与英式 ɒ，按设置口音只展示对应 48 个音位（ɚ/ɒ 互不展示且各自独立卡片/进度/录音）；IPA 分词前按分号截断多读音 |
+| `PhonemeData` | 音标定义（符号/美式写法/例词/配色/音频映射）；内部分组按 julebu 48 表排 10 组，同时保留美式 ɚ 与英式 ɒ，按设置口音只展示对应 48 个音位（ɚ/ɒ 互不展示且各自独立卡片/进度/录音）；音标标签页与整表卡片流按当前口音过滤，其它页面跨口音出现 ɚ/ɒ 时仍显示自身符号并标 `US/UK`，例词按所属口音严格筛选（只取真含该音标的词，ɚ 在英式下也查美式例词）；IPA 分词前按分号截断多读音 |
+| `PhonemeTipData` / `PhonemeTipImages` | 由 `scripts/fetch-phoneme-tips.py` 生成的 ipachart.app 发音技巧表与口腔示意图映射；仅音标卡问号弹层通过 `phonemeCardTip` / `phonemeTipImage` 使用，未收录的 `tr/dr/ts/dz` 回退 `PHONEME_TIPS`，ɚ 有文案无图 |
 | `DictRow` / `SeedData` / `WordAudioFiles` / `MessageCenter` | 词典行签名、兜底词库、单词录音清单、消息纯函数 |
 
 ### 2.3 `view/`（35 个）
@@ -99,12 +100,15 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `meaning_review.json` | 机翻英文释义待润色清单（238 条 `{word, reason}`）；首次启动并入「词条规范」，标「机翻待润色」 | `DictionaryStore.ets:seedMeaningReview` |
 | `phoneme_index.json` | 音标 → 例词索引（38 KB，version 2）：英式 ∪ 美式双来源候选，48 个音标都有词 | `AppStore.ets:216-235`、`PhonemeIndex.parsePhonemeIndexAsset` |
 | `audio/phoneme-*.aac` | 48 个音标示范录音（47 段 julebu 静态单音 + `ɚ` 一段原 mp3） | `PhonemeData.phonemeAudioFile` |
+| `phoneme_tips/*.webp` | 44 张 ipachart.app 口腔截面示意图（328×246 白底 webp，站点无图的是 `ɚ`） | `data/PhonemeTipImages.ets`（音标卡问号弹层） |
 | `words/*.mp3` + `audio-words.json` | 单词真人录音清单 | `WordAudioFiles.ets` |
 | `wordart/*.png` | 289 张单词简笔画 | `common/WordArt.ets` |
 
 按音标取词**不用**随包静态索引：`logic/PhonemeIndex.wordsForSymbol(state.dictionary, symbol)` 基于合并后的有效词典（含用户修改副本与自建词）建索引并缓存，比构建期快照更准确。
 
 生成链路（均不联网，联网只在抓翻译时）：`scripts/build-graded-dictionary.mjs <ecdict.csv>` → `pep_dictionary.json` + `dictionary_cleanup/ipa_review.csv`；`scripts/gen-libraries.mjs` → `library_NN.json` + `library_packs.json`。英文释义的机器翻译缓存在 `dictionary_cleanup/zh_en_cache.json`，由 `scripts/fetch-english-meanings.mjs` 通过 MyMemory 补齐（新增只有中文释义的词条时才需要重跑）。
+
+发音技巧联网生成：`python scripts/fetch-phoneme-tips.py [--force] [--ip <address>]` 抓取 ipachart.app 中英文 45 个详情页（缺少 `tr/dr/ts/dz`，ɚ 无示意图），输出 `rawfile/phoneme_tips/*.webp` 与 `data/PhonemeTipData.ets`、`data/PhonemeTipImages.ets`；站点文案按英/美口音分层，问号弹层只影响音标例词卡，`SoundPracticeView` 详情仍走手写 `phonemeTip`。
 
 ### 4.2 数据库
 

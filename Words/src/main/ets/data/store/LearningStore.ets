@@ -25,7 +25,7 @@ import {
   normWord,
   todayKey
 } from '../../model/Models';
-import { PHONEMES, PhonemeInfo, displayIpaByAccent, exampleMatchesUk, exampleMatchesUs } from '../../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, displayIpaByAccent, exampleAccentFor, exampleMatchesUk, exampleMatchesUs } from '../../data/PhonemeData';
 import { needsUsIpaReview } from '../../data/IpaUsReview';
 import { weakWordKeys } from '../../logic/TodayPool';
 import { buildMixedQuiz } from '../../logic/Records';
@@ -2142,7 +2142,7 @@ export class LearningStore {
     if (!entry) {
       return undefined;
     }
-    return this.toExample(entry);
+    return this.toExample(entry, this.host.state.settings.ipaAccent);
   }
 
   clearQuiz(): void {
@@ -2260,7 +2260,8 @@ export class LearningStore {
   }
 
   phonemeExamples(userId: string, symbol: string): SessionCard[] {
-    const accent = this.host.state.settings.ipaAccent === 'uk' ? 'uk' : 'us';
+    const settingAccent = this.host.state.settings.ipaAccent === 'uk' ? 'uk' : 'us';
+    const accent = exampleAccentFor(symbol, settingAccent);
     // 索引就绪时直接取预建好的例词：比逐条扫词典快，词也更简单
     const indexed = indexExampleWords(this.host.state.dictionary, symbol, 5, accent);
     if (indexed.length > 0) {
@@ -2268,7 +2269,7 @@ export class LearningStore {
       for (const word of indexed) {
         const entry = findEntry(this.host.state, word);
         if (entry) {
-          cards.push(this.toExample(entry));
+          cards.push(this.toExample(entry, accent));
         }
       }
       if (cards.length > 0) {
@@ -2287,24 +2288,24 @@ export class LearningStore {
       }
     }
     const result: SessionCard[] = [];
+    const hasSymbol = (entry: DictEntry, byUs: boolean): boolean => {
+      if (!byUs) {
+        return exampleMatchesUk(entry.ipa, symbol);
+      }
+      // 美式音标已知有噪声的词不用，否则会显示成错误例词
+      if (needsUsIpaReview(entry.word, entry.ipaUs)) {
+        return false;
+      }
+      return exampleMatchesUs(entry.ipa, entry.ipaUs, symbol);
+    };
     // 例词查找两段式：先看美式字段里有没有这个符号（录音只有美式，要对应），
     // 美式一个都找不到时才退回英式字段确认音素身份
     const collect = (byUs: boolean): SessionCard[] => {
       const out: SessionCard[] = [];
-      const hasSymbol = (entry: DictEntry): boolean => {
-        if (!byUs) {
-          return exampleMatchesUk(entry.ipa, symbol);
-        }
-        // 美式音标已知有噪声的词不用，否则会显示成错误例词
-        if (needsUsIpaReview(entry.word, entry.ipaUs)) {
-          return false;
-        }
-        return exampleMatchesUs(entry.ipa, entry.ipaUs, symbol);
-      };
       for (const key of libraryKeys) {
         const entry = findEntry(this.host.state, key);
-        if (entry && hasSymbol(entry)) {
-          out.push(this.toExample(entry));
+        if (entry && hasSymbol(entry, byUs)) {
+          out.push(this.toExample(entry, accent));
         }
       }
       // 词典兜底要封顶：hasSymbol 要把整条音标串拆一遍，扫完 6 万词会卡死主线程
@@ -2317,7 +2318,7 @@ export class LearningStore {
         if (!isExampleWord(entry.word)) {
           continue;
         }
-        if (!hasSymbol(entry)) {
+        if (!hasSymbol(entry, byUs)) {
           continue;
         }
         let exists = false;
@@ -2327,7 +2328,7 @@ export class LearningStore {
           }
         }
         if (!exists) {
-          out.push(this.toExample(entry));
+          out.push(this.toExample(entry, accent));
         }
       }
       return out;
@@ -2343,19 +2344,20 @@ export class LearningStore {
     if (result.length < 3) {
       const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
       if (info) {
+        const byUs = accent === 'us';
         for (const word of info.fallback) {
           const entry = findEntry(this.host.state, word);
-          if (entry) {
-            result.push(this.toExample(entry));
-          } else {
-            result.push({
-              kind: ItemKind.WORD,
-              key: normWord(word),
-              word: word,
-              ipa: '',
-              pos: '',
-              meaning: ''
-            });
+          if (!entry || !hasSymbol(entry, byUs)) {
+            continue;
+          }
+          let exists = false;
+          for (const item of result) {
+            if (item.key === normWord(entry.word)) {
+              exists = true;
+            }
+          }
+          if (!exists) {
+            result.push(this.toExample(entry, accent));
           }
           if (result.length >= 5) {
             break;
@@ -2366,8 +2368,7 @@ export class LearningStore {
     return result.slice(0, 5);
   }
 
-  private toExample(entry: DictEntry): SessionCard {
-    const accent = this.host.state.settings.ipaAccent;
+  private toExample(entry: DictEntry, accent: string): SessionCard {
     return {
       kind: ItemKind.WORD,
       key: normWord(entry.word),

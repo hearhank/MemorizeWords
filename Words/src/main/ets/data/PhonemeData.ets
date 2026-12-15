@@ -1,3 +1,5 @@
+import { PHONEME_SITE_TIPS } from './PhonemeTipData';
+
 export interface PhonemeInfo {
   // 国际音标写法，也是卡片与列表的主展示
   symbol: string;
@@ -164,6 +166,20 @@ export function phonemeTip(symbol: string, zh: boolean): string {
   return '';
 }
 
+// 音标卡问号弹层：站点文案优先，未收录的音标回退手写技巧
+export function phonemeCardTip(symbol: string, zh: boolean, accent: string): string {
+  const us = accent !== 'uk';
+  for (const row of PHONEME_SITE_TIPS) {
+    if (row[0] === symbol) {
+      if (zh) {
+        return us ? row[2] : row[1];
+      }
+      return us ? row[4] : row[3];
+    }
+  }
+  return phonemeTip(symbol, zh);
+}
+
 // 音标 Tab 的一项：key 是内部规范符号，掌握状态、录音与练习都按它取；
 // symbol 是按当前设置口音展示的写法，两套列表共用同一份进度
 export interface PhonemeTile {
@@ -231,13 +247,44 @@ export function phonemeAvailableForAccent(symbol: string, accent: string): boole
   return !phonemeUsOnly(symbol);
 }
 
-// 音标卡上只印一个音标：按设置口音取写法。
-// 该音在所选口音里不存在时返回空串（例如英式下的 ɚ、美式下的 ɒ），调用方整块不渲染。
-export function phonemeSymbolFor(symbol: string, accent: string): string {
-  if (accent === 'us') {
-    return phonemeUkOnly(symbol) ? '' : symbolUsOf(symbol);
+export function phonemeAccentOf(symbol: string): string {
+  if (phonemeUsOnly(symbol)) {
+    return 'us';
   }
-  return phonemeUsOnly(symbol) ? '' : symbol;
+  if (phonemeUkOnly(symbol)) {
+    return 'uk';
+  }
+  return '';
+}
+
+export function phonemeAccentTag(symbol: string): string {
+  if (phonemeUsOnly(symbol)) {
+    return 'US';
+  }
+  if (phonemeUkOnly(symbol)) {
+    return 'UK';
+  }
+  return '';
+}
+
+// 跨口音出现的专属音标：例词查询与显示固定用它所属的口音
+export function exampleAccentFor(symbol: string, accent: string): string {
+  if (phonemeUsOnly(symbol)) {
+    return 'us';
+  }
+  if (phonemeUkOnly(symbol)) {
+    return 'uk';
+  }
+  return accent === 'uk' ? 'uk' : 'us';
+}
+
+// 音标卡上只印一个音标：按设置口音取写法；专属音标跨口音出现时仍显示自身符号。
+// 音标标签页的网格过滤走 phonemeTilesForAccent，不依赖本函数。
+export function phonemeSymbolFor(symbol: string, accent: string): string {
+  if (phonemeUsOnly(symbol) || phonemeUkOnly(symbol)) {
+    return symbol;
+  }
+  return accent === 'us' ? symbolUsOf(symbol) : symbol;
 }
 
 // 把词典里的任意音标写法归一成内部音标，再按美式写法输出。

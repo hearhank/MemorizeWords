@@ -1,7 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { AudioFacade } from '../service/AudioFacade';
 
-import { IpaSegment, canPlayPhoneme, displayIpaByAccent, displayPhoneme, ipaSegments, phonemeColorFor,
+import { IpaSegment, canPlayPhoneme, displayIpaByAccent, displayPhoneme, ipaSegments, phonemeAccentTag, phonemeColorFor,
   phonemeFontSize, phonemeSymbolFor, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
@@ -1199,6 +1199,12 @@ export struct PracticeView {
                           this.openPhonemeCard();
                         }
                       })
+                  }
+                  if (phonemeAccentTag(this.qKey).length > 0) {
+                    Text(phonemeAccentTag(this.qKey))
+                      .fontSize(10)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(Palette.sub)
                   }
                 }
                 .padding({ left: 20, right: 20, top: 6, bottom: 6 })

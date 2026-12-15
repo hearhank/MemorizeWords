@@ -1,7 +1,9 @@
 import { AppStore } from '../data/AppStore';
 import { letterEntry } from '../data/AlphabetData';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, phonemeFontSize, phonemeSampleWord,
-  phonemeSymbolFor, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, displayIpa, displayPhoneme, exampleAccentFor, phonemeAccentTag,
+  phonemeCardTip, phonemeFontSize, phonemeSampleWord, phonemeSymbolFor, phonemeTypeBgFor, phonemeTypeColorFor,
+  spellingChips } from '../data/PhonemeData';
+import { phonemeTipImage } from '../data/PhonemeTipImages';
 import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, Unit, accentOf, accentTagOf,
   cardShowsChinese, hasIpaFor, ipaReadings, ipaAccentOf, meaningFor, normWord, todayKey } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
@@ -184,13 +186,30 @@ export struct CardView {
     return AudioFacade.wordAudioSource(context, word, this.store.settings().ipaAccent);
   }
 
-  // 发音技巧：口腔舌位 + 易错，与练习浮层同一份数据
+  // 发音技巧：站点文案按口音选，缺站点数据的音标回退手写技巧
   private tipText(): string {
-    return phonemeTip(this.cardKey, isChinese(this.store));
+    return phonemeCardTip(this.cardKey, isChinese(this.store), this.store.settings().ipaAccent);
+  }
+
+  private tipImage(): Resource | undefined {
+    return phonemeTipImage(this.cardKey);
   }
 
   private soundPlayable(): boolean {
     return canPlayPhoneme(this.cardKey);
+  }
+
+  private soundAccentTag(): string {
+    return phonemeAccentTag(this.cardKey);
+  }
+
+  private exampleAccent(): string {
+    return exampleAccentFor(this.cardKey, this.store.settings().ipaAccent);
+  }
+
+  private exampleSource(word: string): string {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    return AudioFacade.wordAudioSource(context, word, this.exampleAccent());
   }
 
   aboutToAppear(): void {
@@ -601,11 +620,24 @@ export struct CardView {
         }
         .width('100%')
         Scroll() {
-          Text(this.tipText())
-            .fontSize(14)
-            .fontColor(Palette.ink)
-            .lineHeight(23)
-            .width('100%')
+          Column({ space: 12 }) {
+            if (this.tipImage() !== undefined) {
+              Image(this.tipImage() as Resource)
+                .width('100%')
+                .aspectRatio(328 / 246)
+                .objectFit(ImageFit.Contain)
+                .backgroundColor('#FFFFFF')
+                .borderRadius(10)
+                .draggable(false)
+            }
+            Text(this.tipText())
+              .fontSize(14)
+              .fontColor(Palette.ink)
+              .lineHeight(23)
+              .width('100%')
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
         }
         .edgeEffect(EdgeEffect.Spring)
         .constraintSize({ maxHeight: 420 })
@@ -1018,6 +1050,13 @@ export struct CardView {
           .padding({ left: 8, right: 8, top: 3, bottom: 3 })
           .backgroundColor(Palette.surface)
           .borderRadius(8)
+        if (this.soundAccentTag().length > 0) {
+          Tag({
+            label: this.soundAccentTag(),
+            bg: Palette.surface,
+            fg: this.soundAccentTag() === 'US' ? Palette.usAccent : Palette.ukAccent
+          })
+        }
         Tag({ label: this.statusText(), bg: Palette.surface, fg: this.statusColor() })
         Tag({ label: this.practiceLabel() })
         Blank()
@@ -1197,11 +1236,11 @@ export struct CardView {
       SpeakerButton({
         canPlay: !this.audioBusy,
         diameter: 32,
-        source: this.wordSource(example.word),
-        accent: accentOf(this.store.settings().ipaAccent),
-        playKey: AudioFacade.playKeyWord(example.word, this.store.settings().ipaAccent),
+        source: this.exampleSource(example.word),
+        accent: accentOf(this.exampleAccent()),
+        playKey: AudioFacade.playKeyWord(example.word, this.exampleAccent()),
         onTap: () => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
-          example.word, this.store.settings().ipaAccent, true)
+          example.word, this.exampleAccent(), true)
       })
     }
     .width('100%')

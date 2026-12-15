@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpaByAccent, displayPhoneme, exampleMatchesUs,
-  phonemeFontSize, phonemeSymbolFor, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpaByAccent, displayPhoneme, exampleAccentFor,
+  exampleMatchesUs, phonemeAccentTag, phonemeFontSize, phonemeSymbolFor, phonemeTip, phonemeTypeBgFor,
+  phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { DictEntry, ItemKind, SessionCard, accentOf, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
@@ -81,6 +82,10 @@ export struct SoundPracticeView {
   private detailDescription(): string {
     const info = this.detailInfo();
     return info ? info.description : '';
+  }
+
+  private exampleAccent(): string {
+    return exampleAccentFor(this.currentSymbol(), this.store.settings().ipaAccent);
   }
 
   private detailSpellings(): string[] {
@@ -354,7 +359,7 @@ export struct SoundPracticeView {
     if (entry === undefined) {
       return ipa;
     }
-    const accent = ipaAccentOf(entry, this.store.settings().ipaAccent);
+    const accent = ipaAccentOf(entry, this.exampleAccent());
     return `${ipa} ${accentTagOf(accent)}`;
   }
 
@@ -452,6 +457,14 @@ export struct SoundPracticeView {
                 .textAlign(TextAlign.Center)
                 .width('100%')
             }
+            if (phonemeAccentTag(this.currentSymbol()).length > 0) {
+              Text(phonemeAccentTag(this.currentSymbol()))
+                .fontSize(11)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Palette.sub)
+                .textAlign(TextAlign.Center)
+                .width('100%')
+            }
           }
           .width('100%')
 
@@ -543,7 +556,7 @@ export struct SoundPracticeView {
               .borderRadius(10)
               .width('100%')
               .onClick(() => AudioFacade.playWord(this.getUIContext().getHostContext() as common.Context,
-                card.word, this.store.settings().ipaAccent))
+                card.word, this.exampleAccent()))
             }, (card: SessionCard) => card.key)
           }
 
@@ -591,6 +604,12 @@ export struct SoundPracticeView {
                       this.showDetail = true;
                     }
                   })
+              }
+              if (phonemeAccentTag(this.currentSymbol()).length > 0) {
+                Text(phonemeAccentTag(this.currentSymbol()))
+                  .fontSize(10)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Palette.sub)
               }
             }
             SpeakerButton({

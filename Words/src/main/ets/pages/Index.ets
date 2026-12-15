@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { openNotificationSettings } from './../service/SystemSettings';
 import { AppStore, ImportReport } from './../data/AppStore';
 import { CardTarget, UserProfile, ItemKind, QuizSession, normWord, ttsLanguageForAccent, ttsPersonOf, ttsRateOf } from './../model/Models';
-import { PHONEMES } from './../data/PhonemeData';
+import { PHONEMES, phonemeAvailableForAccent } from './../data/PhonemeData';
 import { AudioFacade } from './../service/AudioFacade';
 import { FileService, SaveResult } from './../service/FileService';
 import { BundleArchive } from './../service/BackupArchive';
@@ -637,17 +637,21 @@ struct Index {
     this.bump();
   }
 
-  // 音标 Tab：整张音标表当卡组，从点到的那个音标开始左右滑
+  // 音标 Tab：当前口音的音标表当卡组，从点到的那个音标开始左右滑
   private openSoundChart(symbol: string): void {
+    const accent = this.store.settings().ipaAccent;
     const items: CardTarget[] = [];
     let index = 0;
     for (let i = 0; i < PHONEMES.length; i++) {
       const info = PHONEMES[i];
-      const target: CardTarget = { kind: ItemKind.PHONEME, key: info.symbol };
-      items.push(target);
-      if (info.symbol === symbol) {
-        index = i;
+      if (!phonemeAvailableForAccent(info.symbol, accent)) {
+        continue;
       }
+      const target: CardTarget = { kind: ItemKind.PHONEME, key: info.symbol };
+      if (info.symbol === symbol) {
+        index = items.length;
+      }
+      items.push(target);
     }
     this.openCardList(items, index);
   }
