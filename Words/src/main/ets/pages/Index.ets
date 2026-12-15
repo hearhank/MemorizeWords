@@ -1480,7 +1480,8 @@ struct Index {
               this.nav.enter(ROUTE_PHONETICS_GUIDE, ROUTE_MAIN, 0);
               this.route = ROUTE_PHONETICS_GUIDE;
               this.bump();
-            }
+            },
+            onChange: () => this.bump()
           })
         }
         .tabBar(this.t('Sounds', '音标'))

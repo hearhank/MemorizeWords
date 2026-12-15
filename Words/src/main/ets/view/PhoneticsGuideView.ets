@@ -70,8 +70,17 @@ export struct PhoneticsGuideView {
     return this.withTag(displayUkIpa(fallback.uk), 'uk');
   }
 
+  // 最小对立组用英式符号标注；美式界面下把英式专有音换成对应美式写法
+  private pairSymbol(symbol: string): string {
+    if (symbol === 'ɒ' && this.store.settings().ipaAccent !== 'uk') {
+      return 'ɑː';
+    }
+    return symbol;
+  }
+
   private playSymbol(symbol: string): void {
-    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, symbol);
+    const shown = this.pairSymbol(symbol);
+    AudioFacade.playPhoneme(this.getUIContext().getHostContext() as common.Context, shown);
   }
 
   private speakWord(word: string): void {
@@ -96,17 +105,17 @@ export struct PhoneticsGuideView {
   soundChip(symbol: string) {
     Column({ space: 2 }) {
       // 只印设置口音对应的那个符号；该音在这套口音里不存在时不显示
-      if (phonemeSymbolFor(symbol, this.store.settings().ipaAccent).length > 0) {
-        Text(displayPhoneme(phonemeSymbolFor(symbol, this.store.settings().ipaAccent)))
+      if (phonemeSymbolFor(this.pairSymbol(symbol), this.store.settings().ipaAccent).length > 0) {
+        Text(displayPhoneme(phonemeSymbolFor(this.pairSymbol(symbol), this.store.settings().ipaAccent)))
           .fontSize(22)
           .fontWeight(FontWeight.Bold)
-          .fontColor(phonemeTypeColorFor(symbol))
+          .fontColor(phonemeTypeColorFor(this.pairSymbol(symbol)))
       }
     }
     .width(72)
     .height(54)
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(phonemeTypeBgFor(symbol))
+    .backgroundColor(phonemeTypeBgFor(this.pairSymbol(symbol)))
     .borderRadius(12)
     .onClick(() => this.playSymbol(symbol))
   }

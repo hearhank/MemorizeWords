@@ -414,15 +414,18 @@ function spellingsFor(symbol: string): string[] {
   return [];
 }
 
-// 取某个音标的例词：随包候选 → 两段式精确校验 → 按配额裁剪，结果按音标缓存。
-// 先只收美式字段里真有这个符号的词；一个都没有时才退回英式字段。
+// 取某个音标的例词：随包候选 → 按口音精确校验 → 按配额裁剪，结果按口音+音标缓存。
+// 美式先收美式字段里真有这个符号的词，没有才退回英式；英式只认英式字段，
+// 否则 ɒ 与 ɑː 会互相串词（hot 的英式是 ɒ，不是 ɑː）。
 // 校验会排掉词典改过的词（词条被删、音标被修），所以附带的索引永远不会给出错误答案
-export function wordsForSymbol(entries: DictEntry[], symbol: string): string[] {
+export function wordsForSymbol(entries: DictEntry[], symbol: string, accent: string = 'us'): string[] {
   const source = phonemeIndexFor(entries);
   if (source === null) {
     return [];
   }
-  const cached = validatedBySymbol.get(symbol);
+  const accentKey = accent === 'uk' ? 'uk' : 'us';
+  const cacheKey = `${accentKey}|${symbol}`;
+  const cached = validatedBySymbol.get(cacheKey);
   if (cached !== undefined) {
     return cached.slice();
   }
@@ -473,8 +476,8 @@ export function wordsForSymbol(entries: DictEntry[], symbol: string): string[] {
     });
     return any;
   };
-  let buckets = collect(true);
-  if (!hasAny(buckets)) {
+  let buckets = accentKey === 'uk' ? collect(false) : collect(true);
+  if (accentKey !== 'uk' && !hasAny(buckets)) {
     buckets = collect(false);
   }
   if (!hasAny(buckets)) {
@@ -483,13 +486,14 @@ export function wordsForSymbol(entries: DictEntry[], symbol: string): string[] {
   const single: PhonemeIndex = new Map<string, Map<string, string[]>>();
   single.set(symbol, buckets);
   const flat = flatWordsForSymbol(finalizePhonemeIndex(single), symbol);
-  validatedBySymbol.set(symbol, flat);
+  validatedBySymbol.set(cacheKey, flat);
   return flat.slice();
 }
 
 // 音标详情页示例词：索引没就绪时返回空数组交给调用方降级
-export function indexExampleWords(entries: DictEntry[], symbol: string, count: number): string[] {
-  const words = wordsForSymbol(entries, symbol);
+export function indexExampleWords(entries: DictEntry[], symbol: string, count: number,
+  accent: string = 'us'): string[] {
+  const words = wordsForSymbol(entries, symbol, accent);
   if (words.length === 0) {
     return [];
   }

@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { ALPHABET, LetterInfo, letterIpa } from '../data/AlphabetData';
-import { accentTagOf } from '../model/Models';
+import { accentOf, accentTagOf, ttsLanguageForAccent, ttsPersonOf, ttsRateOf } from '../model/Models';
+import { AudioFacade } from '../service/AudioFacade';
 import { PHONEME_GROUPS, PhonemeTile, displayIpaByAccent, displayPhoneme, phonemeGroupBg,
   phonemeGroupColor, phonemeTilesForAccent } from '../data/PhonemeData';
 import { Palette, SectionTitle } from '../common/Ui';
@@ -21,6 +22,7 @@ export struct SoundsView {
   onOpenSound: (symbol: string) => void = () => {};
   onOpenLetter: (letter: string) => void = () => {};
   onOpenGuide: () => void = () => {};
+  onChange: () => void = () => {};
 
   aboutToAppear(): void {
     this.accentValue = this.store.settings().ipaAccent;
@@ -75,6 +77,50 @@ export struct SoundsView {
   // 音标格跟着设置里的口音走：英式一套写法，美式一套写法，进度共用同一个 key
   private accent(): string {
     return this.accentValue;
+  }
+
+  private accentColor(): string {
+    return this.accent() === 'uk' ? Palette.ukAccent : Palette.usAccent;
+  }
+
+  // 快速切换口音：与设置页同一口径，音标显示与 TTS 语言一起改
+  private switchAccent(): void {
+    const nextAccent = accentOf(this.accentValue) === 'uk' ? 'us' : 'uk';
+    this.accentValue = nextAccent;
+    const next = this.store.settings();
+    next.ipaAccent = nextAccent;
+    const user = this.store.activeUser();
+    if (user) {
+      AudioFacade.configure(ttsRateOf(user), ttsPersonOf(user), ttsLanguageForAccent(nextAccent));
+    }
+    this.store.updateSettings(next).then(() => {
+      this.onChange();
+    });
+  }
+
+  // 标题行右上角的 switchbox：轨道与圆点始终用口音色，不置灰
+  @Builder
+  accentSwitch() {
+    Stack({ alignContent: this.accent() === 'us' ? Alignment.End : Alignment.Start }) {
+      Row() {
+        Text(accentTagOf(this.accent()))
+          .fontSize(9)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.accentColor())
+      }
+      .width(24)
+      .height(24)
+      .borderRadius(12)
+      .backgroundColor(Palette.surface)
+      .justifyContent(FlexAlign.Center)
+      .alignItems(VerticalAlign.Center)
+    }
+    .width(52)
+    .height(28)
+    .padding(2)
+    .borderRadius(14)
+    .backgroundColor(this.accentColor())
+    .onClick(() => this.switchAccent())
   }
 
   private tiles(): PhonemeTile[] {
@@ -143,9 +189,7 @@ export struct SoundsView {
               .fontColor(Palette.ink)
             Blank()
             // 整块音标格共用一个口音：英式印英式写法，美式印美式写法
-            Text(accentTagOf(this.accent()))
-              .fontSize(10)
-              .fontColor(Palette.sub)
+            this.accentSwitch()
           }
           .width('100%')
           // 描述只留一句：数量与掌握情况交给下面的进度条

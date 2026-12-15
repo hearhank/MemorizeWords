@@ -87,6 +87,37 @@ export default function phonemePlanTest() {
       expect(allPhonemesMastered(state, USER)).assertFalse();
     });
 
+    // 英式学 ɒ 不学 ɚ；美式学 ɚ 不学 ɒ
+    it('picks_only_phonemes_available_in_current_accent', 0, () => {
+      const state = createEmptyState();
+      state.settings.ipaAccent = 'uk';
+      const uk = pickPhonemes(state, USER, PHONEMES.length, () => 0.5);
+      expect(uk.includes('ɒ')).assertTrue();
+      expect(uk.includes('ɚ')).assertFalse();
+      expect(uk.length).assertEqual(48);
+      state.settings.ipaAccent = 'us';
+      const us = pickPhonemes(state, USER, PHONEMES.length, () => 0.5);
+      expect(us.includes('ɒ')).assertFalse();
+      expect(us.includes('ɚ')).assertTrue();
+      expect(us.length).assertEqual(48);
+    });
+
+    // 掌握判定同样只算当前口音里的音位
+    it('all_mastered_respects_current_accent', 0, () => {
+      const state = createEmptyState();
+      state.settings.ipaAccent = 'uk';
+      for (const info of PHONEMES) {
+        if (info.symbol === 'ɚ') {
+          continue;
+        }
+        const current = ensurePhonemeState(state, USER, info.symbol);
+        current.score = PHONEME_MAX_SCORE;
+      }
+      expect(allPhonemesMastered(state, USER)).assertTrue();
+      state.settings.ipaAccent = 'us';
+      expect(allPhonemesMastered(state, USER)).assertFalse();
+    });
+
     it('show_count_increases_only_when_marked', 0, () => {
       const state = createEmptyState();
       markPhonemeShown(state, USER, ['æ', 'ɪ'], 100);

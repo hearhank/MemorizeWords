@@ -267,16 +267,33 @@ export default function phonemeIndexTest() {
         word: 'dog', ipa: '/dɒɡ/', ipaUs: '/dɔːɡ/', pos: 'n.', meaning: 'dog',
         meaningCn: '', example: '', builtin: true
       };
-      // hot 的类式 /hɑːt/ 看得到 ɑ，dog 的类式 /dɔːɡ/ 看不到，只能靠英式兕
-      const both: DictEntry[] = [hot, dog];
+      // hot 的美式 /hɑːt/ 看得到 ɑ，dog 的美式 /dɔːɡ/ 看不到
+      const car: DictEntry = {
+        word: 'car', ipa: '/kɑː/', ipaUs: '/kɑːr/', pos: 'n.', meaning: 'car',
+        meaningCn: '', example: '', builtin: true
+      };
+      const both: DictEntry[] = [hot, dog, car];
       installPhonemeIndex(both, buildPhonemeIndex(both));
-      const mixed = wordsForSymbol(both, 'ɑː');
+      const mixed = wordsForSymbol(both, 'ɑː', 'us');
       expect(mixed.includes('hot')).assertTrue();
       expect(mixed.includes('dog')).assertFalse();
-      // 只剩英式能命中的词时，兕底生效
+      expect(mixed.includes('car')).assertTrue();
+      // 英式下 ɒ 与 ɑː 分开：hot/dog 只进 ɒ 卡，car 只进 ɑː 卡
+      const ukShortO = wordsForSymbol(both, 'ɒ', 'uk');
+      const ukLongA = wordsForSymbol(both, 'ɑː', 'uk');
+      expect(ukShortO.includes('hot')).assertTrue();
+      expect(ukShortO.includes('dog')).assertTrue();
+      expect(ukShortO.includes('car')).assertFalse();
+      expect(ukLongA.includes('hot')).assertFalse();
+      expect(ukLongA.includes('dog')).assertFalse();
+      expect(ukLongA.includes('car')).assertTrue();
+      // 美式无 ɒ，默认/美式仍可回退英式拿到 ɒ 词
+      expect(wordsForSymbol(both, 'ɒ', 'us').includes('hot')).assertTrue();
+      // 只剩 dog 时，美式 ɑː 找不到、英式 ɑː 也不该命中 ɒ 词
       const only: DictEntry[] = [dog];
       installPhonemeIndex(only, buildPhonemeIndex(only));
-      expect(wordsForSymbol(only, 'ɑː').includes('dog')).assertTrue();
+      expect(wordsForSymbol(only, 'ɑː', 'us').includes('dog')).assertFalse();
+      expect(wordsForSymbol(only, 'ɒ', 'uk').includes('dog')).assertTrue();
       clearPhonemeIndex();
     });
   });

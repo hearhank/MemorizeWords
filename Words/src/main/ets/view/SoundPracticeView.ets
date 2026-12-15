@@ -1,6 +1,6 @@
 import { AppStore } from '../data/AppStore';
-import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpaByAccent, displayPhoneme, phonemeFontSize,
-  phonemeSymbolFor, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, canPlayPhoneme, containsPhoneme, displayIpaByAccent, displayPhoneme, exampleMatchesUs,
+  phonemeFontSize, phonemeSymbolFor, phonemeTip, phonemeTypeBgFor, phonemeTypeColorFor, spellingChips } from '../data/PhonemeData';
 import { DictEntry, ItemKind, SessionCard, accentOf, accentTagOf, ipaAccentOf, ipaFor, normWord } from '../model/Models';
 import { findEntry } from '../logic/Scheduler';
 import { PHONEME_MAX_SCORE } from '../logic/PhonemePlan';
@@ -128,10 +128,15 @@ export struct SoundPracticeView {
     return this.symbols.length > 0 ? this.symbols : [this.symbol];
   }
 
-  // 干扰项不再使用本轮练习的任何音标例词，避免消耗后续题目的正确词
-  private hasSessionPhoneme(ipa: string): boolean {
+  // 干扰项不再使用本轮练习的任何音标例词，避免消耗后续题目的正确词；
+  // 美式还要按美式字段排除，否则 hot 这类英式 ɒ / 美式 ɑː 的词会混进 ɑː 题的干扰项
+  private hasSessionPhoneme(entry: DictEntry): boolean {
+    const us = this.store.settings().ipaAccent !== 'uk';
     for (const symbol of this.sessionSymbols()) {
-      if (containsPhoneme(ipa, symbol)) {
+      if (containsPhoneme(entry.ipa, symbol)) {
+        return true;
+      }
+      if (us && exampleMatchesUs(entry.ipa, entry.ipaUs, symbol)) {
         return true;
       }
     }
@@ -169,7 +174,7 @@ export struct SoundPracticeView {
 
   private acceptDistractor(entry: DictEntry, correct: string, allowUsed: boolean,
     distractors: string[]): boolean {
-    if (this.hasSessionPhoneme(entry.ipa) || normWord(entry.word) === normWord(correct)) {
+    if (this.hasSessionPhoneme(entry) || normWord(entry.word) === normWord(correct)) {
       return false;
     }
     if (!allowUsed && this.isUsed(entry.word)) {

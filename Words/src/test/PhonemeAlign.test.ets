@@ -48,7 +48,7 @@ export default function phonemeAlignTest() {
 
     // x 一个字母发 /ks/，颜色跟第一个音标走
     it('maps_x_to_one_chunk', 0, () => {
-      expect(render('box', '/bɒks/')).assertEqual('b:b o:ɑː x:k');
+      expect(render('box', '/bɒks/')).assertEqual('b:b o:ɒ x:k');
     });
 
     // 传入按词素边界拆好的音素，bedroom 的 dr 拆成 d + r

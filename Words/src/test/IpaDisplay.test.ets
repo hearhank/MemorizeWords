@@ -101,9 +101,11 @@ export default function ipaDisplayTest() {
       expect(exampleMatchesUs('/bed/', '/bed/', 'ɛ')).assertTrue();
       expect(exampleMatchesUs('/ɡəʊ/', '/ɡoʊ/', 'o')).assertTrue();
       expect(exampleMatchesUs('/kæt/', '/kæt/', 'o')).assertFalse();
-      // ɒ 并入 /ɑ/
+      // 美式 /ɑː/ 由美式字段确认；英式 ɒ 是独立卡片
       expect(exampleMatchesUs('/hɒt/', '/hɑːt/', 'ɑː')).assertTrue();
       expect(exampleMatchesUs('/dɒg/', '/dɔːɡ/', 'ɑː')).assertFalse();
+      expect(exampleMatchesUs('/hɒt/', '/hɑːt/', 'ɒ')).assertFalse();
+      expect(exampleMatchesUk('/hɒt/', 'ɒ')).assertTrue();
       // eɪ 卡不收只有 /e/ 的词
       expect(exampleMatchesUs('/neɪm/', '/nem/', 'eɪ')).assertTrue();
       expect(exampleMatchesUs('/hed/', '/hed/', 'eɪ')).assertFalse();
@@ -111,10 +113,12 @@ export default function ipaDisplayTest() {
 
     // 第二步：美式一个都找不到时，退回英式字段确认音素身份
     it('falls_back_to_the_british_field', 0, () => {
-      // dog 的类式是 /dɔːɡ/，看不到 ɑ；英式 /dɒɡ/ 归一后就是 ɑː
+      // dog 的美式是 /dɔːɡ/，看不到 ɑ；英式 /dɒɡ/ 属于独立 ɒ 卡片
       expect(exampleMatchesUs('/dɒg/', '/dɔːɡ/', 'ɑː')).assertFalse();
-      expect(exampleMatchesUk('/dɒg/', 'ɑː')).assertTrue();
-      expect(exampleMatchesUk('/hɒt/', 'ɑː')).assertTrue();
+      expect(exampleMatchesUk('/dɒg/', 'ɑː')).assertFalse();
+      expect(exampleMatchesUk('/hɒt/', 'ɑː')).assertFalse();
+      expect(exampleMatchesUk('/dɒg/', 'ɒ')).assertTrue();
+      expect(exampleMatchesUk('/hɒt/', 'ɒ')).assertTrue();
       expect(exampleMatchesUk('/tʊə/', 'ʊə')).assertTrue();
       // ɚ 不在英式体系里，兜底也找不到
       expect(exampleMatchesUk('/ˈbetə/', 'ɚ')).assertFalse();

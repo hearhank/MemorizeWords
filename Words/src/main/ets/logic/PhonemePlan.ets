@@ -1,5 +1,5 @@
 import { AppState, DayState, PhonemeState } from '../model/Models';
-import { PHONEMES, PhonemeInfo } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, phonemeAvailableForAccent } from '../data/PhonemeData';
 import { isErrored } from './ErrorStats';
 
 // 音标分数上下限；音标不毕业，100 分视为掌握，负分视为薄弱
@@ -60,8 +60,12 @@ export function pickPhonemes(
     return [];
   }
   const rnd = random ? random : defaultRandom;
+  const accent = state.settings.ipaAccent;
   const picks: PhonemePick[] = [];
   for (const info of PHONEMES) {
+    if (!phonemeAvailableForAccent(info.symbol, accent)) {
+      continue;
+    }
     const current = phonemeStateOf(state, userId, info.symbol);
     picks.push({
       symbol: info.symbol,
@@ -258,7 +262,11 @@ export function applyPhonemeDelta(
 
 // 全部音标 5 分
 export function allPhonemesMastered(state: AppState, userId: string): boolean {
+  const accent = state.settings.ipaAccent;
   for (const info of PHONEMES) {
+    if (!phonemeAvailableForAccent(info.symbol, accent)) {
+      continue;
+    }
     const current = phonemeStateOf(state, userId, info.symbol);
     if (!current || current.score < PHONEME_MAX_SCORE) {
       return false;

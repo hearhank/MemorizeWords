@@ -17,6 +17,8 @@ import {
   phonemeSampleWord,
   phonemeTip,
   phonemeSymbolFor,
+  phonemeTilesForAccent,
+  phonemeUkOnly,
   phonemeUsOnly
 } from '../main/ets/data/PhonemeData';
 
@@ -302,17 +304,18 @@ export default function phonemeTest() {
       expect(phonemeBgFor('uː')).assertEqual('#FFF0E8');
     });
 
-    // 分组按 julebu 的 48 音标表：10 组、48 个（含我们额外保留的卷舌 ɚ）
+    // 分组按 julebu 的 48 音标表：10 组；同时保留英式 ɒ 与美式 ɚ，总数 49，
+    // 但每个口音的可见列表仍是 48 个音位
     it('matches_the_published_chart', 0, () => {
       expect(PHONEME_GROUPS.length).assertEqual(10);
-      expect(PHONEMES.length).assertEqual(48);
+      expect(PHONEMES.length).assertEqual(49);
       const counts: Map<string, number> = new Map<string, number>();
       for (const info of PHONEMES) {
         const current = counts.get(info.group);
         counts.set(info.group, current === undefined ? 1 : current + 1);
       }
       expect(counts.get('Long Vowels')).assertEqual(5);
-      expect(counts.get('Short Vowels')).assertEqual(7);
+      expect(counts.get('Short Vowels')).assertEqual(8);
       expect(counts.get('Closing Diphthongs')).assertEqual(5);
       expect(counts.get('Centring Diphthongs')).assertEqual(3);
       expect(counts.get('Plosives')).assertEqual(6);
@@ -332,7 +335,7 @@ export default function phonemeTest() {
         expect(inGroup).assertLarger(0);
         sounds += inGroup;
       }
-      expect(sounds).assertEqual(48);
+      expect(sounds).assertEqual(49);
       const shown: string[] = [];
       for (const info of PHONEMES) {
         expect(shown.includes(displayPhoneme(info.symbol))).assertFalse();
@@ -352,16 +355,33 @@ export default function phonemeTest() {
       expect(displayPhoneme('ɡ')).assertEqual('/ɡ/');
     });
 
-    // 英式短音 ɒ 在识音阶段映射为 ɑː：音标表里不留独立的 ɒ，
-    // 但显示层（ipaSegments）会把英式文本保留为 ɒ，美式仍归为 ɑ
-    it('british_short_o_maps_to_ɑː', 0, () => {
-      expect(ipaPhonemes('/hɒt/').join(' ')).assertEqual('h ɑː t');
-      expect(ipaPhonemes('/dɒɡ/').join(' ')).assertEqual('d ɑː ɡ');
-      // ɒɪ 是 /ɔɪ/ 的写法，必须先于匹配映射，否则拆成 ɑː + ɪ
+    // 英式短音 ɒ 是独立音位与独立卡片；美式文本里的 ɒ 才并入 ɑː
+    it('british_short_o_has_its_own_card', 0, () => {
+      expect(ipaPhonemes('/hɒt/').join(' ')).assertEqual('h ɒ t');
+      expect(ipaPhonemes('/dɒɡ/').join(' ')).assertEqual('d ɒ ɡ');
+      // ɒɪ 是 /ɔɪ/ 的写法，必须先归一，否则拆成 ɒ + ɪ
       expect(ipaPhonemes('/bɒɪ/').join(' ')).assertEqual('b ɔɪ');
+      let hasShortO = false;
       for (const info of PHONEMES) {
-        expect(info.symbol === 'ɒ').assertFalse();
+        if (info.symbol === 'ɒ') {
+          hasShortO = true;
+        }
       }
+      expect(hasShortO).assertTrue();
+      let ukSymbol = '';
+      for (const segment of ipaSegments('/hɒt/', false)) {
+        if (segment.text === 'ɒ') {
+          ukSymbol = segment.symbol;
+        }
+      }
+      let usSymbol = '';
+      for (const segment of ipaSegments('/hɒt/', true)) {
+        if (segment.text === 'ɑ') {
+          usSymbol = segment.symbol;
+        }
+      }
+      expect(ukSymbol).assertEqual('ɒ');
+      expect(usSymbol).assertEqual('ɑː');
     });
 
     // 卡片上只印一个音标：按设置口音取写法，所选口音里没有这个音时为空
@@ -381,6 +401,24 @@ export default function phonemeTest() {
       expect(phonemeSymbolFor('ɚ', 'uk')).assertEqual('');
       expect(phonemeUsOnly('ɚ')).assertTrue();
       expect(phonemeUsOnly('ə')).assertFalse();
+      // ɒ 只在英式里存在：美式下不显示
+      expect(phonemeSymbolFor('ɒ', 'uk')).assertEqual('ɒ');
+      expect(phonemeSymbolFor('ɒ', 'us')).assertEqual('');
+      expect(phonemeUkOnly('ɒ')).assertTrue();
+      expect(phonemeUkOnly('ɑː')).assertFalse();
+      const ukKeys: string[] = [];
+      for (const tile of phonemeTilesForAccent('uk')) {
+        ukKeys.push(tile.key);
+      }
+      const usKeys: string[] = [];
+      for (const tile of phonemeTilesForAccent('us')) {
+        usKeys.push(tile.key);
+      }
+      expect(ukKeys.includes('ɒ')).assertTrue();
+      expect(ukKeys.includes('ɚ')).assertFalse();
+      expect(usKeys.includes('ɒ')).assertFalse();
+      expect(usKeys.includes('ɚ')).assertTrue();
+      expect(ukKeys.length).assertEqual(48);
     });
 
     it('every_phoneme_has_type_and_spellings', 0, () => {
@@ -415,6 +453,8 @@ export default function phonemeTest() {
       expect(phonemeAudioFile('ʒ')).assertEqual('audio/phoneme-34-ʒ.aac');
       // ɚ 是美式专用音，julebu 那套没有，保留原 mp3
       expect(phonemeAudioFile('ɚ')).assertEqual('audio/phoneme-12-ɚ.mp3');
+      // ɒ 是英式专用音，独立录音，不复用 ɑː
+      expect(phonemeAudioFile('ɒ')).assertEqual('audio/phoneme-49-ɒ.mp3');
     });
 
     it('affricates_have_their_own_clip', 0, () => {
@@ -432,8 +472,8 @@ export default function phonemeTest() {
           withAudio += 1;
         }
       }
-      expect(withAudio).assertEqual(48);
-      expect(PHONEMES.length).assertEqual(48);
+      expect(withAudio).assertEqual(49);
+      expect(PHONEMES.length).assertEqual(49);
     });
 
     it('audio_paths_are_rawfile_based', 0, () => {
@@ -449,7 +489,7 @@ export default function phonemeTest() {
           files.push(file);
         }
       }
-      expect(files.length).assertEqual(48);
+      expect(files.length).assertEqual(49);
     });
 
     it('unknown_symbol_has_no_audio', 0, () => {

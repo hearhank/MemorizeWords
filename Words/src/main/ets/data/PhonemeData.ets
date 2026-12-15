@@ -18,7 +18,7 @@ export interface PhonemeInfo {
 
 // 分组顺序与 julebu.co 的 48 音标表一致：20 元音在前（长、短、合口、集中），
 // 28 辅音在后（爆破、摩擦、破擦、鼻、舌边、半元音）。
-// 国内教材的 48 表里没有卷舌 ɚ（它对应 ɒ 的位置），我们保留 ɚ 并归入短元音组末位。
+// 表里同时保留英式 ɒ 与美式 ɚ：按设置口音只展示其中一套，每套仍是 48 个音位。
 export const PHONEME_GROUPS: string[] = ['Long Vowels', 'Short Vowels', 'Closing Diphthongs',
   'Centring Diphthongs', 'Plosives', 'Fricatives', 'Affricates', 'Nasals', 'Lateral', 'Glides'];
 
@@ -26,7 +26,7 @@ export const PHONEMES: PhonemeInfo[] = [
   // ── 长单元音 5 ──
   { symbol: 'iː', symbolUs: 'i', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ee', 'ea', 'e', 'ie', 'ei', 'ey', 'y', 'eo', 'i'], displaySpellings: ['ee', 'ea', 'e', 'ie'], description: 'as in green', fallback: ['green', 'three', 'teacher'] },
   { symbol: 'ɜː', symbolUs: 'ɝ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['er', 'ir', 'ur', 'ear', 'or', 'our'], displaySpellings: ['ir', 'ur', 'er', 'ear', 'or'], description: 'as in bird', fallback: ['bird', 'girl', 'nurse'] },
-  { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], displaySpellings: ['ar', 'a', 'ear', 'au', 'o'], description: 'as in car', fallback: ['car', 'hot', 'father'] },
+  { symbol: 'ɑː', symbolUs: 'ɑ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['ar', 'a', 'o', 'al', 'au', 'ear', 'ou'], displaySpellings: ['ar', 'a', 'ear', 'au', 'o'], description: 'as in car', fallback: ['car', 'father', 'star'] },
   { symbol: 'ɔː', symbolUs: 'ɔ', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['or', 'aw', 'au', 'al', 'ar', 'o', 'oor', 'our', 'oar', 'ore', 'ough', 'a', 'oa'], displaySpellings: ['or', 'al', 'au', 'aw', 'oor'], description: 'as in horse', fallback: ['horse', 'door', 'tall'] },
   { symbol: 'uː', symbolUs: 'u', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], displaySpellings: ['oo', 'u', 'ue', 'ui', 'ou'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
 
@@ -36,6 +36,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'æ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a'], displaySpellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
   { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
   { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo', 'a'], displaySpellings: ['u', 'o', 'ou', 'oo', 'a'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
+  { symbol: 'ɒ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['o', 'a', 'ou'], displaySpellings: ['o', 'a', 'ou'], description: 'as in hot', fallback: ['hot', 'dog', 'box'] },
   { symbol: 'ʊ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['oo', 'u', 'o', 'ou'], displaySpellings: ['oo', 'u', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
   { symbol: 'ɚ', symbolUs: 'ɚ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '卷舌短元音', spellings: ['er', 'or', 'ar', 'ure', 'r'], description: 'as in better', fallback: ['better', 'teacher', 'water'] },
 
@@ -96,10 +97,8 @@ export const PHONEMES: PhonemeInfo[] = [
 
 const SORTED_SYMBOLS: string[] = PHONEMES.map((p: PhonemeInfo) => p.symbol).sort((a: string, b: string) => b.length - a.length);
 
-// 匹配用符号表：ɒ 只出现在英式字段，分词与识别都要能认出它；
-// 但它不进 PHONEMES——48 音标表里这个音位归在 ɑː，不能多出一张重复的音标卡。
-const MATCH_SYMBOLS: string[] = SORTED_SYMBOLS.concat(['ɒ'])
-  .sort((a: string, b: string) => b.length - a.length);
+// 匹配用符号表：ɒ 已是 PHONEMES 的独立音位，分词与识别直接按符号表匹配。
+const MATCH_SYMBOLS: string[] = SORTED_SYMBOLS.slice();
 
 // 发音技巧：口型与舌位 + 中国学习者最常见的错读。与 PHONEMES 一一对应
 const PHONEME_TIPS: string[][] = [
@@ -108,7 +107,8 @@ const PHONEME_TIPS: string[][] = [
   ['æ', '嘴张得很大，嘴角向两边用力拉开，上下齿间可容纳两指宽度，舌尖紧抵下齿龈发出扁平“哎”音。\n易错：嘴巴如果张不够大，就会混成 /e/；发这个音时能感觉到脸颊两侧轻微用劲。', 'Wide "a": drop the jaw and spread the lips; much more open than /e/.'],
   ['ɛ', '比 /e/ 口型再大一点的「哎」：舌位略低，下巴更开（bed、said）。美式里 /e/ 与 /ɛ/ 是同一个音的两种写法。', 'A slightly opener "e": lower tongue, more jaw; US uses /e/ and /ɛ/ for the same sound.'],
   ['ʌ', '口型半开放松，舌身平放中部偏后，短促有力地从口腔中后部吐出一个短“啊”音。\n易错：不要读得过重过长变成 /ɑː/，也不要混成嘴闭太小的“阿/额”。', 'Short central "u": relaxed lips, tongue in the middle, unrounded and brief.'],
-  ['ɑː', '张大嘴巴、下巴自然下垂，舌身放平并略向后缩，从喉部发出低沉浑厚的长“啊”音。\n易错：口腔后部要充分打开，不要把嘴张太窄而发得像“挨”或发得太短。\n英式把那批短 o 词记作 /ɒ/（hot），美式并入本音 /ɑː/，所以本表不单列 /ɒ/。', 'Open "ah": jaw down, tongue low and back, unrounded; US car, hot and father all use it. UK writes hot with /ɒ/, US merges it into this sound.'],
+  ['ɑː', '张大嘴巴、下巴自然下垂，舌身放平并略向后缩，从喉部发出低沉浑厚的长“啊”音。\n易错：口腔后部要充分打开，不要把嘴张太窄而发得像“挨”或发得太短。\n英式短 o 词（hot）是另一个短音 /ɒ/，不要把两个音混在一起。', 'Open "ah": jaw down, tongue low and back, unrounded; UK uses it for car and father. US also uses it for UK /ɒ/ words like hot.'],
+  ['ɒ', '/ɒ/ 是一个短音。稍微圆润嘴唇，舌头前部低并朝向嘴巴后部。', 'A short vowel: slightly round the lips, with the front of the tongue low and toward the back of the mouth.'],
   ['ʊ', '双唇微微收圆放松、不向前用力撅起，舌后部微抬，短促发声。\n易错：常有人误发成汉语“乌”或长音 /uː/；/ʊ/ 的嘴唇松得多、音也短得多。', 'Short "oo": loosely rounded lips, tongue back and high but slacker than /uː/.'],
   ['ə', '整个口腔和舌头完全放松，嘴唇微开不费力，极轻极短地吐出一个模糊中音。\n易错：这是英语出现频率最高的弱读元音，切忌用力或拉长成清晰的“鹅”。', 'The schwa: completely relaxed lips and tongue, light and short, only in unstressed syllables.'],
   ['ɚ', '卷舌的「尔」：舌身放松、舌尖轻轻卷起，只用在轻读音节（teacher、better）。', 'R-colored schwa: relaxed tongue with a light curl, only in unstressed syllables.'],
@@ -172,16 +172,10 @@ export interface PhonemeTile {
   info: PhonemeInfo;
 }
 
-// 编辑页键盘里单独成组的体系专有符号：英式 ɒ、美式 hw。
-// 它们在 48 音标表里没有独立音位，也就没有独立录音与进度，
-// 所以 key 指向对应的规范符号（ɒ→ɑː、hw→h），点开的是那张音标卡，听的是它的录音。
+// 编辑页键盘里单独成组的体系专有符号：美式 hw。
+// 它在 48 音标表里没有独立音位，也没有独立录音与进度，
+// 所以 key 指向对应的规范符号（hw→h），点开的是那张音标卡，听的是它的录音。
 const EXTRA_TILES: PhonemeTile[] = [
-  {
-    key: 'ɑː',
-    symbol: 'ɒ',
-    info: { symbol: 'ɒ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音',
-      spellings: ['o', 'a', 'ou'], description: 'as in hot', fallback: ['hot', 'dog', 'box'] }
-  },
   {
     key: 'h',
     symbol: 'hw',
@@ -191,13 +185,13 @@ const EXTRA_TILES: PhonemeTile[] = [
 ];
 
 // 按设置里的音标口音给出整张音标表的展示写法：英式用 symbol、美式用 symbolUs。
-// 只在美式存在的音（ɚ）不进英式列表，否则英式里会多出一张没有对立写法的卡片；
-// ɒ 归英式、hw 归美式，与编辑页键盘的口音分组同一口径。
+// 只跳对口音里不存在的音（英式无 ɚ、美式无 ɒ），每套都是 48 个音位；
+// hw 只在美式列表里作为额外符号。
 export function phonemeTilesForAccent(accent: string): PhonemeTile[] {
   const us = accent === 'us';
   const tiles: PhonemeTile[] = [];
   for (const info of PHONEMES) {
-    if (!us && phonemeUsOnly(info.symbol)) {
+    if (!phonemeAvailableForAccent(info.symbol, accent)) {
       continue;
     }
     tiles.push({
@@ -206,10 +200,8 @@ export function phonemeTilesForAccent(accent: string): PhonemeTile[] {
       info: info
     });
   }
-  for (const extra of EXTRA_TILES) {
-    // ɒ 只出现在英式，hw 只出现在美式
-    const wantUk = extra.symbol === 'ɒ';
-    if (wantUk !== us) {
+  if (us) {
+    for (const extra of EXTRA_TILES) {
       tiles.push(extra);
     }
   }
@@ -220,18 +212,30 @@ export function displayPhoneme(symbol: string): string {
   return `/${symbol}/`;
 }
 
-// 只在美式里存在的音
+// 只在单一体系里存在的音：ɚ 仅美式，ɒ 仅英式。
 const US_ONLY_SYMBOLS: string[] = ['ɚ'];
+const UK_ONLY_SYMBOLS: string[] = ['ɒ'];
 
 export function phonemeUsOnly(symbol: string): boolean {
   return US_ONLY_SYMBOLS.includes(symbol);
 }
 
+export function phonemeUkOnly(symbol: string): boolean {
+  return UK_ONLY_SYMBOLS.includes(symbol);
+}
+
+export function phonemeAvailableForAccent(symbol: string, accent: string): boolean {
+  if (accent === 'us') {
+    return !phonemeUkOnly(symbol);
+  }
+  return !phonemeUsOnly(symbol);
+}
+
 // 音标卡上只印一个音标：按设置口音取写法。
-// 该音在所选口音里不存在时返回空串（例如英式下的 ɚ），调用方整块不渲染。
+// 该音在所选口音里不存在时返回空串（例如英式下的 ɚ、美式下的 ɒ），调用方整块不渲染。
 export function phonemeSymbolFor(symbol: string, accent: string): string {
   if (accent === 'us') {
-    return symbolUsOf(symbol);
+    return phonemeUkOnly(symbol) ? '' : symbolUsOf(symbol);
   }
   return phonemeUsOnly(symbol) ? '' : symbol;
 }
@@ -397,7 +401,8 @@ const PHONEME_AUDIO: PhonemeAudioItem[] = [
   { symbol: 'ts', file: 'audio/phoneme-41-ts.aac' }, { symbol: 'dz', file: 'audio/phoneme-42-dz.aac' },
   { symbol: 'm', file: 'audio/phoneme-43-m.aac' }, { symbol: 'n', file: 'audio/phoneme-44-n.aac' },
   { symbol: 'ŋ', file: 'audio/phoneme-45-ŋ.aac' }, { symbol: 'l', file: 'audio/phoneme-46-l.aac' },
-  { symbol: 'j', file: 'audio/phoneme-47-j.aac' }, { symbol: 'w', file: 'audio/phoneme-48-w.aac' }
+  { symbol: 'j', file: 'audio/phoneme-47-j.aac' }, { symbol: 'w', file: 'audio/phoneme-48-w.aac' },
+  { symbol: 'ɒ', file: 'audio/phoneme-49-ɒ.mp3' }
 ];
 
 export function phonemeAudioFile(symbol: string): string {
@@ -560,8 +565,8 @@ function normalizeNotation(ipa: string, usField: boolean = false): string {
     .replace(/ɒɪ/g, 'ɔɪ')
     // 词典把 toy 的美式 /tɔɪ/ 写成 /tɔːɪ/，不归一会拆成 ɔː + ɪ
     .replace(/ɔːɪ/g, 'ɔɪ')
-    // 英式的 ɒ 保留原符号，不再并进 ɑː：前端要能显示 hot /hɒt/。
-    // 词库与音标索引仍按 ɑː 归组，由 ipaPhonemes / ipaSegments 把 ɒ 映射回 ɑː。
+    // 英式的 ɒ 是独立音位与独立卡片，全程保留原符号；美式字段不含 ɒ。
+    // 美式文本里的 ɒ 只在显示/出题时按口音映射到 ɑː。
     .replace(/iə/g, 'iːə')
     // uə 是 u + ə（actual /ˈæktʃuəl/、annual /ˈænjuəl/），卷舌双元音在本词典一律写作 ʊə，
     // 合并会凭空造出 ʊr：actual 就会显示成 /ˈæktʃʊrl/
@@ -724,8 +729,7 @@ export function ipaPhonemes(ipa: string): string[] {
     if (matched.length === 0) {
       i += 1;
     } else {
-      // 内部音位仍把 ɒ 归为 ɑː，音标索引与例词匹配维持原口径
-      result.push(matched === 'ɒ' ? 'ɑː' : matched);
+      result.push(matched);
       i += matched.length;
     }
   }
@@ -791,8 +795,8 @@ export function ipaSegments(ipa: string, usStyle: boolean = true): IpaSegment[] 
     }
     if (matched.length > 0) {
       if (matched === 'ɒ') {
-        // 英式保留 ɒ，美式并入 ɑ；symbol 仍归 ɑː，着色与音标卡跳转不受影响
-        segments.push({ text: usStyle ? 'ɑ' : 'ɒ', symbol: 'ɑː' });
+        // 英式 ɒ 是独立音位与独立卡片；美式文本并入 ɑː
+        segments.push({ text: usStyle ? 'ɑ' : 'ɒ', symbol: usStyle ? 'ɑː' : 'ɒ' });
       } else {
         // text 只决定字形：美式套 KK（əʊ→oʊ、eə→ɛr、ɜː→ɝ），英式保留原符号。
         // symbol 始终是内部音标，着色与跳转都按它走，不受 usStyle 影响

@@ -1186,7 +1186,7 @@ const DISTRACTOR_SCAN_LIMIT: number = 60;
 
 // 索引就绪时直接用预建好的例词，随机取一批避免每次出题都是同样那几个最简单的词
 function indexedSoundWords(state: AppState, symbol: string): string[] {
-  const words = wordsForSymbol(state.dictionary, symbol);
+  const words = wordsForSymbol(state.dictionary, symbol, state.settings.ipaAccent);
   if (words.length === 0) {
     return [];
   }
@@ -1209,8 +1209,9 @@ function indexedSoundWords(state: AppState, symbol: string): string[] {
 
 export function buildSoundQuestion(state: AppState, userId: string, symbol: string): QuizQuestion | null {
   const candidates: string[] = [];
-  // 正确答案的例词同样是两段式：先看美式字段里有没有这个符号，
-  // 美式一个都找不到时才退回英式字段。美式音标已知有噪声的词不当正确答案。
+  const accent = state.settings.ipaAccent === 'uk' ? 'uk' : 'us';
+  // 正确答案的例词按当前口音匹配：英式只认英式字段（ɒ 与 ɑː 互不串词），
+  // 美式先看美式字段，一个都找不到时才退回英式。美式音标已知有噪声的词不当正确答案。
   const hasSymbolUs = (entry: DictEntry): boolean =>
     !needsUsIpaReview(entry.word, entry.ipaUs) && exampleMatchesUs(entry.ipa, entry.ipaUs, symbol);
   const hasSymbolUk = (entry: DictEntry): boolean => exampleMatchesUk(entry.ipa, symbol);
@@ -1271,9 +1272,13 @@ export function buildSoundQuestion(state: AppState, userId: string, symbol: stri
       }
     }
   };
-  fill(hasSymbolUs);
-  if (candidates.length === 0) {
+  if (accent === 'uk') {
     fill(hasSymbolUk);
+  } else {
+    fill(hasSymbolUs);
+    if (candidates.length === 0) {
+      fill(hasSymbolUk);
+    }
   }
   if (candidates.length === 0) {
     const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);

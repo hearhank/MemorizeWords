@@ -32,7 +32,7 @@ export interface MinimalPair {
   words: PairWord[];
 }
 
-// 英式 ɒ 在应用里已并入 ɑː，所以 pot/port 这组按 ɑː vs ɔː 展示
+// 英式短圆唇 ɒ 与长圆唇 ɔː 对立，pot/port 等词正好是这组
 export const MINIMAL_PAIRS: MinimalPair[] = [
   {
     left: 'iː', right: 'ɪ',
@@ -65,9 +65,9 @@ export const MINIMAL_PAIRS: MinimalPair[] = [
     ]
   },
   {
-    left: 'ɑː', right: 'ɔː',
-    en: 'Open and short versus rounded and long.',
-    zh: 'ɑː 开口偏大、音短；ɔː 双唇收小收圆往前突，长度饱满。',
+    left: 'ɒ', right: 'ɔː',
+    en: 'UK short rounded o versus long rounded aw.',
+    zh: 'ɒ 英式短音、双唇微圆开口偏大；ɔː 双唇收小收圆往前突，长度饱满。',
     words: [
       { left: 'pot', right: 'port' },
       { left: 'shot', right: 'short' },

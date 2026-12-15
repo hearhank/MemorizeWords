@@ -47,7 +47,7 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 | `store/DictionaryStore` | 随包词典合并、词条增删改、CSV 导入导出 |
 | `store/BackupStore` / `UserStore` / `MessageStore` / `CardStore` / `PersistenceStore` | 备份、用户、消息与通知、桌面卡片、落盘 |
 | `AppDatabase` / `RowShape` / `TableDdl` / `DirtyFlags` / `StateFiles` | 19 张表的 DDL、行映射、脏域、JSON 降级存档 |
-| `PhonemeData` | 48 音标定义（符号/美式写法/例词/配色/音频映射）+ IPA 分词；分组按 julebu 48 表排 10 组，卷舌 ɚ 归入短元音（ADR 0013）；分词前按分号截断多读音，避免 `;` 被当成未识别字符 |
+| `PhonemeData` | 音标定义（符号/美式写法/例词/配色/音频映射）；内部分组按 julebu 48 表排 10 组，同时保留美式 ɚ 与英式 ɒ，按设置口音只展示对应 48 个音位（ɚ/ɒ 互不展示且各自独立卡片/进度/录音）；IPA 分词前按分号截断多读音 |
 | `DictRow` / `SeedData` / `WordAudioFiles` / `MessageCenter` | 词典行签名、兜底词库、单词录音清单、消息纯函数 |
 
 ### 2.3 `view/`（35 个）

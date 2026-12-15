@@ -25,7 +25,7 @@ import {
   normWord,
   todayKey
 } from '../../model/Models';
-import { PHONEMES, PhonemeInfo, displayUsIpa, exampleMatchesUk, exampleMatchesUs } from '../../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, displayIpaByAccent, exampleMatchesUk, exampleMatchesUs } from '../../data/PhonemeData';
 import { needsUsIpaReview } from '../../data/IpaUsReview';
 import { weakWordKeys } from '../../logic/TodayPool';
 import { buildMixedQuiz } from '../../logic/Records';
@@ -2260,8 +2260,9 @@ export class LearningStore {
   }
 
   phonemeExamples(userId: string, symbol: string): SessionCard[] {
+    const accent = this.host.state.settings.ipaAccent === 'uk' ? 'uk' : 'us';
     // 索引就绪时直接取预建好的例词：比逐条扫词典快，词也更简单
-    const indexed = indexExampleWords(this.host.state.dictionary, symbol, 5);
+    const indexed = indexExampleWords(this.host.state.dictionary, symbol, 5, accent);
     if (indexed.length > 0) {
       const cards: SessionCard[] = [];
       for (const word of indexed) {
@@ -2331,9 +2332,13 @@ export class LearningStore {
       }
       return out;
     };
-    result.push(...collect(true));
-    if (result.length === 0) {
+    if (accent === 'uk') {
       result.push(...collect(false));
+    } else {
+      result.push(...collect(true));
+      if (result.length === 0) {
+        result.push(...collect(false));
+      }
     }
     if (result.length < 3) {
       const info = PHONEMES.find((p: PhonemeInfo) => p.symbol === symbol);
@@ -2362,11 +2367,12 @@ export class LearningStore {
   }
 
   private toExample(entry: DictEntry): SessionCard {
+    const accent = this.host.state.settings.ipaAccent;
     return {
       kind: ItemKind.WORD,
       key: normWord(entry.word),
       word: entry.word,
-      ipa: displayUsIpa(entry.ipaUs, entry.ipa),
+      ipa: displayIpaByAccent(ipaFor(entry, accent), accent),
       pos: entry.pos,
       meaning: meaningFor(entry, cardShowsChinese(this.host.state.settings.showMeaningCn,
         this.host.state.settings.uiLanguage))
