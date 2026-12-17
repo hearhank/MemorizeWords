@@ -574,7 +574,7 @@ export struct SoundPracticeView {
         .padding({ left: 20, right: 20 })
         .width('100%')
       }
-      .edgeEffect(EdgeEffect.Spring)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .layoutWeight(1)
       .scrollBar(BarState.Off)
     }
@@ -683,7 +683,7 @@ export struct SoundPracticeView {
       .padding({ left: 20, right: 20, top: 8, bottom: 24 })
       .width('100%')
     }
-    .edgeEffect(EdgeEffect.Spring)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .layoutWeight(1)
     .scrollBar(BarState.Off)
   }

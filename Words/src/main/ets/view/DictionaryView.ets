@@ -1174,7 +1174,7 @@ export struct DictionaryView {
             }, (item: string) => item)
           }
         }
-        .edgeEffect(EdgeEffect.Spring)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
         .width('100%')
@@ -1417,7 +1417,7 @@ export struct DictionaryView {
           }
           .width('100%')
         }
-        .edgeEffect(EdgeEffect.Spring)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .width('100%')
         .constraintSize({ maxHeight: 216 })
         .scrollBar(BarState.Off)
@@ -1610,7 +1610,7 @@ export struct DictionaryView {
       .padding({ left: 20, right: 20, bottom: 24 })
       .width('100%')
     }
-    .edgeEffect(EdgeEffect.Spring)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .layoutWeight(1)
     .scrollBar(BarState.Off)
   }

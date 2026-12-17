@@ -215,7 +215,7 @@ export struct MessagesView {
         .padding({ left: 20, right: 20 })
         .width('100%')
       }
-      .edgeEffect(EdgeEffect.Spring)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .width('100%')
       .layoutWeight(1)
       .align(Alignment.TopStart)

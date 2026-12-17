@@ -3,6 +3,7 @@ import { WordPiece, wordPieces } from '../logic/PhonemeAlign';
 import { Palette } from '../common/Ui';
 
 // 单词标题：整词显示，点击后按音标切块着色，不发音的字母加删除线；再点收回
+@Preview
 @Component
 export struct WordLine {
   @Prop word: string = '';

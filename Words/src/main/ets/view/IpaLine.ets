@@ -2,6 +2,7 @@ import { IpaSegment, ipaSegments, phonemeTypeBgFor, phonemeTypeColorFor } from '
 import { Palette } from '../common/Ui';
 
 // 音标行：默认整行按音标着色，点击后拆成独立音标块，点块进入音标信息卡；点空白处收回
+@Preview
 @Component
 export struct IpaLine {
   @Prop ipa: string = '';

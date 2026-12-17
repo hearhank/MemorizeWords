@@ -1140,7 +1140,7 @@ export struct PracticeView {
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
-      .edgeEffect(EdgeEffect.Spring)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .layoutWeight(1)
       .scrollBar(BarState.Off)
 
@@ -1455,7 +1455,7 @@ export struct PracticeView {
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
-      .edgeEffect(EdgeEffect.Spring)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .layoutWeight(1)
       .scrollBar(BarState.Off)
     }
@@ -1524,7 +1524,7 @@ export struct PracticeView {
           .backgroundColor(this.optionBg(index))
           .borderRadius(14)
           .translate({ x: this.openOption === index ? -64 : 0 })
-          .animation({ duration: 150, curve: Curve.EaseOut })
+          .animation({ duration: 200, curve: Curve.EaseOut })
           .gesture(
             PanGesture({ direction: PanDirection.Horizontal, distance: 16 })
               .onActionEnd((event: GestureEvent) => {
@@ -1932,7 +1932,7 @@ export struct PracticeView {
         }
         .padding({ left: 20, right: 20, top: 10, bottom: 24 })
       }
-      .edgeEffect(EdgeEffect.Spring)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .layoutWeight(1)
       .scrollBar(BarState.Off)
     }
@@ -2068,14 +2068,14 @@ export struct PracticeView {
         // 彩带：只在圆环右侧，像是圆环从右往左滑过留下的痕迹，越远越淡
         Row() {
           this.gradRing()
-          Column()
-            .layoutWeight(1)
-            .height(GRAD_RING_SIZE)
-            .linearGradient({
-              direction: GradientDirection.Right,
-              colors: this.ribbonColors()
-            })
-            .borderRadius({ topRight: 22 })
+          // Column()
+          //   .layoutWeight(1)
+          //   .height(GRAD_RING_SIZE)
+          //   .linearGradient({
+          //     direction: GradientDirection.Right,
+          //     colors: this.ribbonColors()
+          //   })
+          //   .borderRadius({ topRight: 22 })
         }
         .width('100%')
         .height(GRAD_RING_SIZE)

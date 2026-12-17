@@ -2,6 +2,7 @@ import { Palette } from '../common/Ui';
 
 // 学习/练习卡上的词类型小标签：新 / 复 / 抽 / 补（New / Review / Spot / Recheck）。
 // kinds 取 studyWordKindsOf 的返回值；一般只有一个，抽查词当天练过不止一次时为「抽 + 复」两个。
+@Preview
 @Component
 export struct WordKindTag {
   @Prop kinds: string[] = [];

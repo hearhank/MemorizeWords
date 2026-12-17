@@ -2,6 +2,7 @@ import { Palette } from '../common/Ui';
 import { PRIVACY_SECTIONS, PrivacySection } from '../logic/PrivacyPolicy';
 
 // 隐私政策正文：启动门与「设置 → 隐私政策」页共用同一份渲染
+@Preview
 @Component
 export struct PrivacyPolicyContent {
   build() {

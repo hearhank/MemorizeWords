@@ -653,7 +653,7 @@ export struct WordLookupDialog {
           }
           .width('100%')
         }
-        .edgeEffect(EdgeEffect.Spring)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .constraintSize({ maxHeight: 480 })
         .scrollBar(BarState.Off)
         .width('100%')
@@ -776,7 +776,7 @@ export struct WordLookupDialog {
           }
           .width('100%')
         }
-        .edgeEffect(EdgeEffect.Spring)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .constraintSize({ maxHeight: 420 })
         .scrollBar(BarState.Off)
       }

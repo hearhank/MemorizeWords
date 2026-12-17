@@ -58,6 +58,8 @@ wordsability/WordsAbility            UIAbility：建窗 + 深链
 
 音标展示统一走 `IpaLine`：同一口音字段里用分号并列多个读音时，注脚显示 `US 1/2`，点击注脚循环切换，折叠与打散两种形态都生效。`CalibrateView` 的已校准/已跳过列表每页 20 条，进入列表不自动发音、不发起在线查询，左滑「重新校准」由 `@Builder` 提供。
 
+DevEco 预览约定：仅纯展示组件标注 `@Preview`（`ScoreRing`、`WordKindTag`、`IpaLine`、`WordLine`、`PrivacyPolicyContent`），`view/PreviewSamples.ets` 提供假数据预览包装；依赖 `AppStore`、SQLite、音频/通知 Kit 的页面不加 `@Preview`，避免 Previewer 无 AbilityContext 时白屏或报错。
+
 学习卡与词卡的「编辑此词条」由设置 `editEntrySearch` 决定：默认关闭时只把词排进 `state.specQueue`（meta 键 `spec_queue`），由「词条规范」页按加入时间倒序展示并标「手动待处理」，保存即出队；已在队列里的词链接置灰，再点一次刷新时间上浮到最前；打开时维持原来的 PIN 门 + 在线搜索弹窗。
 
 启动时还会把构建期机翻清单 `rawfile/meaning_review.json` 并入同一个队列（`source='auto'`，标「机翻待润色」）：`state.specSeed` 记住已并入的清单版本（meta 键 `spec_seed`），润色完出队后不会被重新塞回来；清单重生成后需要同步提高 `MEANING_SEED_VERSION`。

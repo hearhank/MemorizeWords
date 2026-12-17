@@ -2,6 +2,7 @@ import { Palette } from '../common/Ui';
 
 // 毕业分圆环：分数达到「即将毕业」阈值后挂在学习卡 / 练习卡右上角，
 // 中间数字就是离毕业还差多少。分数来自 graduationScoreOf（音标不毕业，不使用）。
+@Preview
 @Component
 export struct ScoreRing {
   // 必须是 @Prop：普通字段只在首次构建取值，答完题加分后圆环不会更新

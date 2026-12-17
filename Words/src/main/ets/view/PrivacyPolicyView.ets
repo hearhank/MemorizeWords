@@ -46,7 +46,7 @@ export struct PrivacyPolicyView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Auto)
-      .edgeEffect(EdgeEffect.Spring)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .align(Alignment.TopStart)
     }
     .width('100%')

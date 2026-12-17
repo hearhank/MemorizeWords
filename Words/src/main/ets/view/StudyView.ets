@@ -918,7 +918,7 @@ export struct StudyView {
           }
           .padding({ left: 20, right: 20, top: 10 })
         }
-        .edgeEffect(EdgeEffect.Spring)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       }

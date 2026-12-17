@@ -317,7 +317,7 @@ export struct SoundsView {
       .padding({ left: 20, right: 20 })
       .width('100%')
     }
-    .edgeEffect(EdgeEffect.Spring)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)

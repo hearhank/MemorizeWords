@@ -93,7 +93,8 @@ export struct PinView {
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.None)
+    // 内容不足一屏也要有回弹反馈：UX 检测要求滑到边界有动效
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .backgroundColor(Palette.bg)
   }
 }
