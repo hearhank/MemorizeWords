@@ -23,6 +23,8 @@ const ANSWER_FILL: string = 'fill';
 const ANSWER_SPELLING: string = 'spelling';
 // 毕业弹窗：停留 3 秒自动收起，图案每次从这组彩色 emoji 里随机取一个
 const GRAD_HINT_MS: number = 3000;
+// 顶部彩带与圆环同高，圆环正好压在彩带左端
+const GRAD_RING_SIZE: number = 42;
 const GRAD_EMBLEMS: string[] = ['🎉', '😄', '👍', '👏', '🎁', '🍎', '🚗', '✈️', '🚀'];
 
 @Component
@@ -41,6 +43,8 @@ export struct PracticeView {
   @State qUnavailable: boolean = false;
   @State unavailableMeaning: string = '';
   @State qScored: number = 0;
+  // 右上角毕业分圆环的数值（-1 = 不显示）：落成状态，答题扣分/加分后靠它立即刷新
+  @State qRingScore: number = -1;
   @State qPrompt: string = '';
   @State qHint: string = '';
   @State qKey: string = '';
@@ -322,6 +326,7 @@ export struct PracticeView {
       this.reviewing = false;
       this.todayCount = 0;
       this.qVolumes = [];
+      this.qRingScore = -1;
       return;
     }
     this.qTotal = quiz.items.length;
@@ -361,6 +366,7 @@ export struct PracticeView {
         this.speakReview();
       }
       this.lastReviewing = true;
+      this.qRingScore = this.computeRingScore();
       return;
     }
     this.reviewing = false;
@@ -371,6 +377,7 @@ export struct PracticeView {
       this.announceMilestones();
       this.qDone = true;
       this.qEmpty = false;
+      this.qRingScore = -1;
       return;
     }
     this.qDone = false;
@@ -400,6 +407,7 @@ export struct PracticeView {
     this.qShadowSkipped = quiz.items[quiz.index].skipped === true;
     this.syncFill();
     this.restoreAnsweredState(quiz.answered, quiz.picked, quiz.typed);
+    this.qRingScore = this.computeRingScore();
   }
 
   // 从卡片返回时本组件会重建：把作答快照、输入文字、已填字母按 store 恢复，
@@ -614,7 +622,7 @@ export struct PracticeView {
     }
     this.lockInput();
     this.snapshotAnswer(-1, this.assembledWord());
-    this.store.answerSpelling(this.assembledWord());
+    this.refreshRingAfterAnswer(this.store.answerSpelling(this.assembledWord()));
     this.sync();
     this.onChange();
     this.showAnswerLayer();
@@ -642,13 +650,22 @@ export struct PracticeView {
   }
 
   // 练习卡的毕业分圆环：单词题、且分数达到「即将毕业」阈值时才显示，-1 表示不显示。
-  // 每答一题 sync() 都会重算，答对加分后圆环立刻往前跳。
-  private ringScore(): number {
-    if (this.qKind !== 'word' || this.qUnavailable) {
+  // 计算结果落进 qRingScore：答题后靠 @State 变化重绘，不依赖父组件是否重建。
+  private computeRingScore(): number {
+    if (this.qKind !== 'word' || this.qUnavailable || this.qDone || this.qEmpty) {
       return -1;
     }
     const score = this.shadowScore();
     return score >= nearingProgressOf(this.store.settings()) ? score : -1;
+  }
+
+  // 答题落库是异步的：promise 结束后再刷一次圆环，避免右上角停在答题前的数字
+  private refreshRingAfterAnswer(pending: Promise<void>): void {
+    pending.then(() => {
+      this.qRingScore = this.computeRingScore();
+      this.qScored = this.store.quizScoredTotal();
+      this.onChange();
+    }).catch((): void => {});
   }
 
   private rateShadow(grade: string): void {
@@ -899,7 +916,7 @@ export struct PracticeView {
     }
     this.lockInput();
     this.snapshotAnswer(index, '');
-    this.store.answerChoice(index);
+    this.refreshRingAfterAnswer(this.store.answerChoice(index));
     this.sync();
     this.onChange();
     this.showAnswerLayer();
@@ -939,7 +956,7 @@ export struct PracticeView {
     }
     this.lockInput();
     this.snapshotAnswer(-1, this.typed);
-    this.store.answerSpelling(this.typed);
+    this.refreshRingAfterAnswer(this.store.answerSpelling(this.typed));
     this.sync();
     this.onChange();
     this.showAnswerLayer();
@@ -1180,9 +1197,9 @@ export struct PracticeView {
                 WordKindTag({ kinds: this.wordKinds(), zh: this.store.settings().uiLanguage === 'zh' })
               }
               // 分数过了「即将毕业」阈值：右上角挂圆环，答对加分后立刻往前跳
-              if (this.ringScore() >= 0) {
+              if (this.qRingScore >= 0) {
                 Blank()
-                ScoreRing({ score: this.ringScore() })
+                ScoreRing({ score: this.qRingScore })
               }
             }
             .width('100%')
@@ -2041,12 +2058,29 @@ export struct PracticeView {
     .onClick(() => {})
   }
 
-  // 毕业达标提示：遮罩 + 缩放弹入的卡片，左上角满格圆环，中央随机彩色图标与逐音素着色的音标。
+  // 毕业达标提示：遮罩 + 缩放弹入的卡片。卡片顶部一条与圆环等高的渐变色带（彩带），
+  // 满格圆环嵌在彩带左端，下面才是随机彩色图标与逐音素着色的音标。
   // 3 秒后自动收起，点遮罩空白处也立刻收起；点卡片本身不响应
   @Builder
   graduationHint() {
     Column() {
-      Stack({ alignContent: Alignment.TopStart }) {
+      Column() {
+        // 彩带：只在圆环右侧，像是圆环从右往左滑过留下的痕迹，越远越淡
+        Row() {
+          this.gradRing()
+          Column()
+            .layoutWeight(1)
+            .height(GRAD_RING_SIZE)
+            .linearGradient({
+              direction: GradientDirection.Right,
+              colors: this.ribbonColors()
+            })
+            .borderRadius({ topRight: 22 })
+        }
+        .width('100%')
+        .height(GRAD_RING_SIZE)
+        .padding({ left: 10 })
+
         Column({ space: 6 }) {
           Text(this.gradEmblem)
             .fontSize(38)
@@ -2073,20 +2107,16 @@ export struct PracticeView {
             .fontColor(Palette.sub)
             .textAlign(TextAlign.Center)
         }
-        .padding({ left: 26, right: 26, top: 32, bottom: 24 })
-        .constraintSize({ maxWidth: '78%' })
-        .backgroundColor(Palette.surface)
-        .borderRadius(22)
-        .shadow({ radius: 24, color: '#33000000', offsetY: 8 })
-        // 卡片本身不响应点击：只有遮罩空白处才关
-        .onClick(() => {})
-
-        // @Builder 返回 void，不能直接链式加属性，外套一层 Column 定位到左上角
-        Column() {
-          this.gradRing()
-        }
-        .margin({ left: 10, top: 10 })
+        .padding({ left: 26, right: 26, top: 14, bottom: 24 })
+        .width('100%')
+        .alignItems(HorizontalAlign.Center)
       }
+      .width('78%')
+      .backgroundColor(Palette.surface)
+      .borderRadius(22)
+      .shadow({ radius: 24, color: '#33000000', offsetY: 8 })
+      // 卡片本身不响应点击：只有遮罩空白处才关
+      .onClick(() => {})
     }
     .width('100%')
     .height('100%')
@@ -2100,23 +2130,31 @@ export struct PracticeView {
       .animation({ duration: 220, curve: Curve.EaseOut }))
   }
 
-  // 左上角满格圆环：毕业分已满 100
+  // 彩带渐变：只用一档色，从比圆环更浅的绿淡到卡片底色，远看就是拖尾
+  private ribbonColors(): Array<[ResourceColor, number]> {
+    const colors: Array<[ResourceColor, number]> = [];
+    colors.push([Palette.successSoft, 0.0]);
+    colors.push([Palette.surface, 1.0]);
+    return colors;
+  }
+
+  // 彩带左端的满格圆环：毕业分已满 100，中间只留数字
   @Builder
   gradRing() {
     Stack() {
       Progress({ value: 100, total: 100, type: ProgressType.Ring })
-        .width(42)
-        .height(42)
+        .width(GRAD_RING_SIZE)
+        .height(GRAD_RING_SIZE)
         .color(Palette.success)
-        .backgroundColor('#E6EAF3')
+        .backgroundColor(Palette.line)
         .style({ strokeWidth: 5 })
-      Text('100%')
-        .fontSize(10)
+      Text('100')
+        .fontSize(12)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.success)
     }
-    .width(42)
-    .height(42)
+    .width(GRAD_RING_SIZE)
+    .height(GRAD_RING_SIZE)
   }
 
   // 本轮题型量：只统计刚结束这一轮，不叠加之前轮次，也不随池内累计变化

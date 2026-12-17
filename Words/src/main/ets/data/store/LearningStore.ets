@@ -1363,10 +1363,19 @@ export class LearningStore {
   // 已在满分的词不会重复触发（见 crossedScoreMax）
   private noteGraduationHit(word: string, prev: number | undefined, next: number | undefined,
     consolidated: boolean): void {
-    if (!crossedScoreMax(prev, next)) {
+    if (crossedScoreMax(prev, next)) {
+      this.graduationHits.push({ word: word, consolidated: consolidated });
       return;
     }
-    this.graduationHits.push({ word: word, consolidated: consolidated });
+    // 巩固已经满 100 的毕业词时再答对也跨不了线：照样弹一次恭喜毕业，
+    // 只弹提示不动数据（分数、等级、冷却时间都不改）
+    if (consolidated) {
+      const before = prev === undefined ? 0 : prev;
+      const after = next === undefined ? 0 : next;
+      if (before >= SCORE_MAX && after >= SCORE_MAX) {
+        this.graduationHits.push({ word: word, consolidated: consolidated });
+      }
+    }
   }
 
   // 取走待展示的达标提示：练习页每答完一题调用一次

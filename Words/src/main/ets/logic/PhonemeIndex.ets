@@ -414,6 +414,30 @@ function spellingsFor(symbol: string): string[] {
   return [];
 }
 
+// 专用例词：PHONEMES.examples 里人工核对过的清单，只保留词库里还存在的词。
+// 词条被删或改名时这里会自然过滤掉，不会给出查不到释义的例词
+function curatedExamplesFor(entries: DictEntry[], symbol: string): string[] {
+  let examples: string[] | undefined = undefined;
+  for (const info of PHONEMES) {
+    if (info.symbol === symbol) {
+      examples = info.examples;
+      break;
+    }
+  }
+  if (examples === undefined || examples.length === 0) {
+    return [];
+  }
+  const dict = dictionaryIndexFor(entries);
+  const out: string[] = [];
+  for (const word of examples) {
+    if (out.indexOf(word) >= 0 || dict.find(word) === undefined) {
+      continue;
+    }
+    out.push(word);
+  }
+  return out;
+}
+
 // 取某个音标的例词：随包候选 → 按口音精确校验 → 按配额裁剪，结果按口音+音标缓存。
 // 美式先收美式字段里真有这个符号的词，没有才退回英式；英式只认英式字段，
 // 否则 ɒ 与 ɑː 会互相串词（hot 的英式是 ɒ，不是 ɑː）。
@@ -428,6 +452,13 @@ export function wordsForSymbol(entries: DictEntry[], symbol: string, accent: str
   const cached = validatedBySymbol.get(cacheKey);
   if (cached !== undefined) {
     return cached.slice();
+  }
+  // 专用例词优先：破擦音这类按拼写容易误判的音标直接走人工核对过的清单，
+  // 也顺手绕开「每拼写 × 配额」的总量上限（tr / dr / ts / dz 只有一个拼写，配额只有 6 个）
+  const curated = curatedExamplesFor(entries, symbol);
+  if (curated.length > 0) {
+    validatedBySymbol.set(cacheKey, curated);
+    return curated.slice();
   }
   const per = source.get(symbol);
   if (per === undefined) {

@@ -1,8 +1,10 @@
 import { media } from '@kit.MediaKit';
+import { audio } from '@kit.AudioKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AUDIO_OWNER_VOICE, markAudioBusy } from '../common/AudioState';
+import { acquireAudioFocus } from '../common/AudioFocus';
 import { reportError } from '../common/ErrorReporter';
 
 const DOMAIN = 0x0100;
@@ -34,22 +36,29 @@ export class VoicePlayer {
     const seq = this.seq;
     markAudioBusy(AUDIO_OWNER_VOICE, true);
     this.arm(seq);
-    media.createAVPlayer().then((player: media.AVPlayer) => {
-      if (seq !== this.seq) {
-        player.release();
-        return;
-      }
-      this.player = player;
-      this.bind(player, seq);
-      const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
-      const stat = fs.statSync(path);
-      this.fd = file.fd;
-      player.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
-    }).catch((error: BusinessError) => {
+    this.open(path, seq).catch((error: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'create failed %{public}d', error.code);
       reportError('media', 'voice-player-create', `${error.code}`);
       this.finish(seq);
     });
+  }
+
+  private async open(path: string, seq: number): Promise<void> {
+    await acquireAudioFocus();
+    if (seq !== this.seq) {
+      return;
+    }
+    const player = await media.createAVPlayer();
+    if (seq !== this.seq) {
+      await player.release();
+      return;
+    }
+    const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+    this.player = player;
+    this.fd = file.fd;
+    this.bind(player, seq);
+    const stat = fs.statSync(path);
+    player.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
   }
 
   stop(): void {
@@ -82,6 +91,11 @@ export class VoicePlayer {
           this.finish(seq);
         });
       } else if (state === 'prepared') {
+        try {
+          player.audioInterruptMode = audio.InterruptMode.SHARE_MODE;
+        } catch (error) {
+          hilog.warn(DOMAIN, TAG, 'set audioInterruptMode failed');
+        }
         player.play().catch((error: BusinessError) => {
           hilog.warn(DOMAIN, TAG, 'play failed %{public}d', error.code);
           this.finish(seq);

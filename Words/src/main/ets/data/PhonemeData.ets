@@ -16,6 +16,9 @@ export interface PhonemeInfo {
   displaySpellings?: string[];
   description: string;
   fallback: string[];
+  // 专用例词：人工逐条核对过词典音标的清单，只放宽「每拼写配额」，
+  // 用于破擦音这类容易按拼写误判的音标；运行时仍会按词库过滤掉已删词条
+  examples?: string[];
 }
 
 // 分组顺序与 julebu.co 的 48 音标表一致：20 元音在前（长、短、合口、集中），
@@ -76,12 +79,30 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'r', group: 'Fricatives', type: 'Fricatives', typeCn: '摩擦音', spellings: ['r', 'rr', 'wr', 'rh'], displaySpellings: ['r', 'rr', 'wr'], description: 'as in red', fallback: ['red', 'run', 'rain'] },
 
   // ── 破擦音 6 ──
-  { symbol: 'tʃ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ch', 'tch', 't'], displaySpellings: ['ch', 'tch', 'tu'], description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'] },
-  { symbol: 'dʒ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['j', 'g', 'ge', 'dge'], displaySpellings: ['j', 'g', 'ge', 'dge'], description: 'as in juice', fallback: ['juice', 'jump', 'orange'] },
-  { symbol: 'tr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['tr'], displaySpellings: ['tr'], description: 'as in tree', fallback: ['tree', 'train', 'try'] },
-  { symbol: 'dr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['dr'], displaySpellings: ['dr'], description: 'as in draw', fallback: ['draw', 'drink', 'dress'] },
-  { symbol: 'ts', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ts', 'tes'], displaySpellings: ['ts', 'tes'], description: 'as in cats', fallback: ['cats', 'hats', 'sits'] },
-  { symbol: 'dz', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ds'], displaySpellings: ['ds', 'des'], description: 'as in beds', fallback: ['beds', 'hands', 'birds'] },
+  // 破擦音靠拼写很难判断（ch/tch/t 都能发 /tʃ/，s 结尾要看是否词尾），下面的 examples
+  // 是逐条比过系统词库音标的专用例词：只收这个词库里真实存在、音标里确实有该音的词
+  { symbol: 'tʃ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ch', 'tch', 't'], displaySpellings: ['ch', 'tch', 'tu'], description: 'as in chair', fallback: ['chair', 'teacher', 'lunch'],
+    examples: ['each', 'inch', 'much', 'rich', 'such', 'beach', 'catch', 'chair', 'chalk', 'chant',
+      'cheap', 'cheat', 'check', 'cheer', 'chess', 'chest', 'child', 'coach', 'fetch', 'lunch',
+      'march', 'match', 'reach', 'teach'] },
+  { symbol: 'dʒ', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['j', 'g', 'ge', 'dge'], displaySpellings: ['j', 'g', 'ge', 'dge'], description: 'as in juice', fallback: ['juice', 'jump', 'orange'],
+    examples: ['age', 'gym', 'job', 'joy', 'edge', 'huge', 'join', 'joke', 'jump', 'just',
+      'page', 'enjoy', 'jeans', 'juice', 'large', 'magic', 'bridge', 'danger', 'energy', 'fridge',
+      'jacket', 'manage', 'object', 'orange'] },
+  { symbol: 'tr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['tr'], displaySpellings: ['tr'], description: 'as in tree', fallback: ['tree', 'train', 'try'],
+    examples: ['try', 'tree', 'trip', 'true', 'trade', 'train', 'truck', 'trust', 'truth', 'stream',
+      'street', 'strict', 'strong', 'travel', 'control', 'country', 'factory', 'history', 'strange', 'traffic',
+      'trouble', 'electric', 'industry', 'interest'] },
+  { symbol: 'dr', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['dr'], displaySpellings: ['dr'], description: 'as in draw', fallback: ['draw', 'drink', 'dress'],
+    examples: ['dry', 'draw', 'drop', 'drug', 'drum', 'dream', 'dress', 'drink', 'drive', 'drawer',
+      'driver', 'address', 'bedroom', 'hundred', 'drag', 'draft', 'drill', 'drown', 'drunk', 'drawing',
+      'laundry', 'boundary', 'withdraw', 'drip'] },
+  // /ts/、/dz/ 只收「词尾」读成破擦音的词：outset /ˈaʊtset/、footstep 这类 t+s 分属两段的不算
+  { symbol: 'ts', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ts', 'tes'], displaySpellings: ['ts', 'tes'], description: 'as in cats', fallback: ['cats', 'hats', 'sits'],
+    examples: ['its', 'pants', 'shorts', 'quartz', 'grants', 'grandparents', 'refreshments'] },
+  { symbol: 'dz', group: 'Affricates', type: 'Affricates', typeCn: '破擦音', spellings: ['ds'], displaySpellings: ['ds', 'des'], description: 'as in beds', fallback: ['beds', 'hands', 'birds'],
+    examples: ['goods', 'regards', 'towards', 'upwards', 'outwards', 'eastwards', 'westwards', 'crossroads',
+      'northwards', 'onwards', 'southwards', 'amends', 'besides'] },
 
   // ── 鼻音 3 ──
   { symbol: 'm', group: 'Nasals', type: 'Nasals', typeCn: '鼻音', spellings: ['m', 'mm', 'mb'], displaySpellings: ['m', 'mm', 'mb'], description: 'as in monkey', fallback: ['monkey', 'milk', 'mouth'] },

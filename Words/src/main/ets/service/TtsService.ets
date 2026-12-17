@@ -4,6 +4,7 @@ import { diagLog } from './Diagnostics';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { reportError } from '../common/ErrorReporter';
 import { AUDIO_OWNER_TTS, markAudioBusy, markTtsUnavailable } from '../common/AudioState';
+import { acquireAudioFocus } from '../common/AudioFocus';
 import { DeadlineQueue } from '../common/DeadlineQueue';
 import { clampTtsRate } from '../model/Models';
 import { TtsVoice } from '../logic/VoiceOrder';
@@ -494,6 +495,7 @@ export class TtsService {
       extraParams: extra
     };
     try {
+      acquireAudioFocus().catch((): void => {});
       this.submitted.set(requestId, this.engineGen);
       engine.speak(value, params);
     } catch (error) {

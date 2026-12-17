@@ -1,10 +1,12 @@
 import { media } from '@kit.MediaKit';
+import { audio } from '@kit.AudioKit';
 import { common } from '@kit.AbilityKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { phonemeAudioFile } from '../data/PhonemeData';
 import { AUDIO_OWNER_PHONEME, markAudioBusy } from '../common/AudioState';
+import { acquireAudioFocus } from '../common/AudioFocus';
 import { reportError } from '../common/ErrorReporter';
 
 const DOMAIN = 0x0100;
@@ -92,6 +94,10 @@ export class PhonemeAudio {
         // 等待释放期间已有更新的请求接手，本次直接放弃
         return;
       }
+      await acquireAudioFocus();
+      if (seq !== this.seq) {
+        return;
+      }
       player = await media.createAVPlayer();
       raw = await resMgr.getRawFd(file);
       if (seq !== this.seq) {
@@ -134,6 +140,11 @@ export class PhonemeAudio {
         });
       } else if (state === 'prepared') {
         // 倍速只能在 prepared 之后设置；不支持变速的文件按原速继续播，不打断
+        try {
+          player.audioInterruptMode = audio.InterruptMode.SHARE_MODE;
+        } catch (error) {
+          hilog.warn(DOMAIN, TAG, 'set audioInterruptMode failed');
+        }
         try {
           player.setPlaybackRate(session.rate);
         } catch (error) {

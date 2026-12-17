@@ -1,8 +1,10 @@
 import { media } from '@kit.MediaKit';
+import { audio } from '@kit.AudioKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AUDIO_OWNER_VOICE, markAudioBusy } from '../common/AudioState';
+import { acquireAudioFocus } from '../common/AudioFocus';
 import { reportError } from '../common/ErrorReporter';
 
 const DOMAIN = 0x0100;
@@ -74,6 +76,10 @@ export class WordAudioPlayer {
       if (seq !== this.seq) {
         return;
       }
+      await acquireAudioFocus();
+      if (seq !== this.seq) {
+        return;
+      }
       created = await media.createAVPlayer();
       if (seq !== this.seq) {
         await this.release(created, -1);
@@ -107,6 +113,11 @@ export class WordAudioPlayer {
         });
       } else if (state === 'prepared') {
         // 倍速只能在 prepared 之后设置；个别文件不支持变速时按原速继续播，不打断
+        try {
+          player.audioInterruptMode = audio.InterruptMode.SHARE_MODE;
+        } catch (error) {
+          hilog.warn(DOMAIN, TAG, 'set audioInterruptMode failed');
+        }
         try {
           player.setPlaybackRate(rate);
         } catch (error) {

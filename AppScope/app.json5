@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.chenhan.Memorize",
     "vendor": "example",
-    "versionCode": 1008,
-    "versionName": "0.2.4",
+    "versionCode": 1009,
+    "versionName": "0.2.5",
     "buildVersion": "1",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
