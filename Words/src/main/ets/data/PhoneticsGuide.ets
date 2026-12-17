@@ -131,12 +131,6 @@ export const PHONETICS_FAQ: GuideFaq[] = [
     answerZh: '48 个音标分 20 个元音和 28 个辅音。元音是 12 个单元音（5 长 7 短）加 8 个双元音；辅音按发音方式分爆破音、摩擦音、破擦音、鼻音、舌边音和半元音，大部分清浊成对。'
   },
   {
-    questionEn: 'What is the difference between the British (DJ) and American (KK) sets?',
-    questionZh: '英式音标（DJ）和词典里的美式音标（KK）有什么区别？',
-    answerEn: 'They describe the same sound system, only the symbols and a few vowel or r-coloring details differ. This app shows the American symbols and prints the British spelling in small text underneath when the two differ.',
-    answerZh: '两者是同一套语音体系，只是符号写法以及少数卷舌、元音细节不同。本应用显示美式符号，两者写法不同时在下方用小字标出英式写法。'
-  },
-  {
     questionEn: 'What order should a beginner learn in?',
     questionZh: '零基础按什么顺序练最快记住？',
     answerEn: 'Start with the voiced/voiceless plosive and fricative pairs, then the monophthongs focusing on length and jaw opening, then treat each diphthong as one sound gliding into another, and finish with the sounds Chinese does not have.',

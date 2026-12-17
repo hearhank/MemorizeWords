@@ -14,6 +14,7 @@ import {
   consolidationKindOf,
   consolidationDoneCount,
   consolidationPack,
+  consolidationStatsOf,
   firstPromptDue,
   markFirstStarted,
   markSecondStarted,
@@ -80,6 +81,20 @@ export default function consolidationTest() {
       expect(chainRoundOf(chainsOf(state, USER)[0])).assertEqual(2);
       expect(chainForRound(state, USER, DAY, 1) === first).assertTrue();
       expect(chainForRound(state, USER, DAY, 2) === second).assertTrue();
+    });
+
+    // 消息页顶部三数互斥：今天到点未做算待完成、跨天未做算过期、今天完成的计入完成
+    it('stats_split_done_expired_pending', 0, () => {
+      const state = createEmptyState();
+      const now = 10 * MIN;
+      start(state, 1, 0, 0, DAY);            // 今天、已到点
+      start(state, 2, now, 0, DAY);          // 今天、还没到点（再过 5 分钟才提示）
+      start(state, 1, 0, 0, '2025-12-31');   // 跨天未完成，仍可补做
+      state.countedRounds.push(`${USER}|${DAY}#1#consolidation#done`);
+      const stats = consolidationStatsOf(state, USER, DAY, now);
+      expect(stats.done).assertEqual(1);
+      expect(stats.pending).assertEqual(1);
+      expect(stats.expired).assertEqual(1);
     });
 
     it('same_round_reuses_existing_chain', 0, () => {

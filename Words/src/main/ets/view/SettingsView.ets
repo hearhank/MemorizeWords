@@ -14,6 +14,7 @@ import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MI
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
 import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
+import { PRIVACY_UPDATED, PRIVACY_VERSION } from '../logic/PrivacyPolicy';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { ALL_QUIZ_TYPES, WORD_QUIZ_TYPES, PHONEME_QUIZ_TYPES, PHONEME_SOUND_TYPE, isShadowType,
   clampNearingProgress, nearingProgressOf, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
@@ -57,6 +58,11 @@ export struct SettingsView {
   onOpenDictionary: () => void = () => {};
   onOpenDictionarySpec: () => void = () => {};
   onOpenCardDemo: (demoId: string) => void = () => {};
+  // 举报与投诉：跳转到独立全屏页（由 Index 处理导航）
+  onOpenReport: () => void = () => {};
+  // 隐私设置：查看政策全文、切换同意状态（同意 ⇄ 仅本地功能）
+  onOpenPrivacy: () => void = () => {};
+  onPrivacyChanged: () => void = () => {};
 
   @State newUserName: string = '';
   @State renamingId: string = '';
@@ -105,12 +111,10 @@ export struct SettingsView {
   @State libraryTick: number = 0;
   @State packPickerOpen: boolean = false;
   @State activeUserId: string = '';
-  @State reminderEnabled: boolean = false;
-  // 系统通知开关的真实状态：提醒开着但它为 false 时，提醒发不出去，要引导用户去系统设置放行
-  @State notificationsAllowed: boolean = true;
-  @State reminderHour: number = 19;
-  @State reminderMinute: number = 0;
   @State pinSettings: boolean = true;
+
+
+
   @State pinDelete: boolean = true;
   @State pinReset: boolean = true;
   // 总开关：打开后所有 PIN 门禁一律放行
@@ -144,9 +148,6 @@ export struct SettingsView {
     this.section = this.initialSection;
     const settings = this.store.settings();
     this.lang = settings.uiLanguage;
-    this.reminderEnabled = settings.reminderEnabled;
-    this.reminderHour = settings.reminderHour;
-    this.reminderMinute = settings.reminderMinute;
     this.pinSettings = settings.pinSettings;
     this.pinDelete = settings.pinDelete;
     this.pinReset = settings.pinReset;
@@ -155,23 +156,6 @@ export struct SettingsView {
     this.ipaAccent = accentOf(settings.ipaAccent);
     this.refreshLists();
     this.loadVoices();
-    this.refreshNotificationAllowed();
-  }
-
-  private refreshNotificationAllowed(): void {
-    this.store.notificationEnabled().then((allowed: boolean) => {
-      this.notificationsAllowed = allowed;
-    }).catch((): void => {});
-  }
-
-  // 打开本应用的通知设置页：用户在系统页里放行后，回到这里补排一次提醒
-  private async openNotificationSettings(): Promise<void> {
-    const allowed = await this.store.openNotificationSettings();
-    this.notificationsAllowed = allowed;
-    if (allowed) {
-      this.store.refreshReminder();
-      this.onToast(this.t('Notifications enabled', '通知已开启'));
-    }
   }
 
   // 系统返回键在二级页时只回到设置列表，不直接退出设置
@@ -322,6 +306,29 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
+  // 隐私设置的当前状态文案：已同意带政策版本；未同意说明只保留本地功能
+  private privacyStatus(): string {
+    if (this.store.privacyAccepted()) {
+      return this.t(`Agreed · policy v${PRIVACY_VERSION} · updated ${PRIVACY_UPDATED}`,
+        `已同意 · 政策 v${PRIVACY_VERSION} · 更新于 ${PRIVACY_UPDATED}`);
+    }
+    return this.t('Local-only mode · online lookup and audio download are off',
+      '仅本地功能 · 在线查词与发音下载已关闭');
+  }
+
+  // 切换隐私同意状态：同意后开启在线功能，撤回后立刻切回仅本地模式
+  private setPrivacyConsent(accepted: boolean): void {
+    if (accepted) {
+      this.store.acceptPrivacy();
+    } else {
+      this.store.declinePrivacy();
+    }
+    this.onPrivacyChanged();
+    this.onToast(accepted
+      ? this.t('Online lookup and audio download are on', '已开启在线查词与发音下载')
+      : this.t('Switched to local-only mode', '已切换为仅本地功能'));
+  }
+
   private consolidationEstimate(): string {
     if (this.consolidationMode === CONSOLIDATION_SAMPLE) {
       return this.t(`About ${this.consolidationSize} cards each time`,
@@ -384,11 +391,6 @@ export struct SettingsView {
     return this.section === section ? Visibility.Visible : Visibility.None;
   }
 
-  // 只有一个设置项的分类直接放在一级页，不再进入二级
-  private shownInline(): Visibility {
-    return this.section === '' ? Visibility.Visible : Visibility.None;
-  }
-
   private sectionTitle(): string {
     if (this.section === 'users') {
       return this.t('Users & libraries', '用户与词库');
@@ -407,6 +409,9 @@ export struct SettingsView {
     }
     if (this.section === 'cards') {
       return this.t('Cards', '卡片');
+    }
+    if (this.section === 'privacy') {
+      return this.t('Privacy', '隐私设置');
     }
     if (this.section === 'diagnostics') {
       return this.t('Diagnostics & feedback', '诊断与反馈');
@@ -427,45 +432,6 @@ export struct SettingsView {
   private async saveSettings(next: Settings): Promise<void> {
     await this.store.updateSettings(next);
     this.onChange();
-  }
-
-  private reminderTimeText(): string {
-    const hh = this.reminderHour < 10 ? `0${this.reminderHour}` : `${this.reminderHour}`;
-    const mm = this.reminderMinute < 10 ? `0${this.reminderMinute}` : `${this.reminderMinute}`;
-    return `${hh}:${mm}`;
-  }
-
-  private setReminderEnabled(enabled: boolean): void {
-    this.reminderEnabled = enabled;
-    const next = this.store.settings();
-    next.reminderEnabled = enabled;
-    next.reminderHour = this.reminderHour;
-    next.reminderMinute = this.reminderMinute;
-    if (enabled) {
-      // 打开提醒会先向系统申请授权；被拒时系统不再弹框，只能引导去通知设置页
-      this.enableReminderWithPermission(next);
-      return;
-    }
-    this.saveSettings(next);
-    this.onToast(this.t('Phone notifications are off; in-app prompts stay', '手机通知已关闭，应用内提示保留'));
-  }
-
-  private async enableReminderWithPermission(next: Settings): Promise<void> {
-    await this.saveSettings(next);
-    this.notificationsAllowed = await this.store.notificationEnabled();
-    this.onToast(this.notificationsAllowed
-      ? this.t('Phone notifications are on', '手机通知已开启')
-      : this.t('System notifications are blocked; allow them below', '系统通知未放行，请在下方「去开启」中允许'));
-  }
-
-  private shiftReminder(delta: number): void {
-    const total = (this.reminderHour * 60 + this.reminderMinute + delta + 1440) % 1440;
-    this.reminderHour = Math.floor(total / 60);
-    this.reminderMinute = total % 60;
-    const next = this.store.settings();
-    next.reminderHour = this.reminderHour;
-    next.reminderMinute = this.reminderMinute;
-    this.saveSettings(next);
   }
 
   private changePinScope(kind: string, value: boolean): void {
@@ -1027,6 +993,7 @@ export struct SettingsView {
         Column({ space: 16 }) {
           if (this.section === '') {
             Column({ space: 8 }) {
+              this.groupLabel(this.t('Learning', '学习'))
               this.menuRow(this.t('Users & libraries', '用户与词库'),
                 this.t(`${this.learnerList.length} learners · ${this.libraryList.length} libraries`,
                   `${this.learnerList.length} 位学习者 · ${this.libraryList.length} 个词库`),
@@ -1035,6 +1002,11 @@ export struct SettingsView {
                 this.t(`${this.wordsPerSession} words/round · ${this.roundsPerDay} rounds/day`,
                   `每轮 ${this.wordsPerSession} 词 · 每天 ${this.roundsPerDay} 轮`),
                 'study')
+              this.menuRow(this.t('Cards', '卡片'),
+                this.t('Learning, practice and other cards', '学习卡、练习卡与其它卡片'),
+                'cards')
+
+              this.groupLabel(this.t('Appearance & voice', '外观与朗读'))
               this.menuRow(this.t('Display & voice', '显示与发音'),
                 this.t('US IPA · Card display', '美式音标 · 卡片显示'),
                 'general')
@@ -1043,24 +1015,73 @@ export struct SettingsView {
                   this.t('Lookup URL and allowed domains', '查词地址与允许的域名'),
                   'lookup')
               }
+
+              this.groupLabel(this.t('Data & security', '数据与安全'))
               this.menuRow(this.t('Data & tools', '数据与工具'),
                 this.t('Backup, reset and entries', '备份、重置与词条管理'),
                 'data')
-              this.menuRow(this.t('Cards', '卡片'),
-                this.t('Learning, practice and other cards', '学习卡、练习卡与其它卡片'),
-                'cards')
               this.menuRow(this.t('Parent PIN', '家长密码'),
                 this.t('PIN and protection scope', '密码与保护范围'),
                 'pin')
+              this.menuRow(this.t('Privacy', '隐私设置'),
+                this.t('Policy, consent and withdrawal', '隐私政策、同意与撤回'),
+                'privacy')
+
+              this.groupLabel(this.t('Help', '帮助'))
               this.menuRow(this.t('Diagnostics & feedback', '诊断与反馈'),
                 this.t('Recent runtime records, copy to report', '最近运行记录，一键复制反馈'),
                 'diagnostics')
               this.menuRow(this.t('About', '关于'),
-                this.t('What this app does', '功能简介'),
+                this.t('What this app does, and how to report an issue', '功能简介、举报与投诉'),
                 'about')
             }
             .width('100%')
           }
+
+          // 隐私设置：政策全文 + 撤回同意
+          Column({ space: 10 }) {
+            SectionTitle({ title: this.t('Privacy', '隐私设置') })
+            Text(this.privacyStatus())
+              .fontSize(11)
+              .fontColor(Palette.sub)
+              .lineHeight(16)
+              .width('100%')
+            this.actionRow(this.t('Privacy policy', '隐私政策'),
+              this.t('How data is handled and your rights', '数据处理方式与您的权利'), 'policy')
+            if (this.store.privacyAccepted()) {
+              AppButton({
+                label: this.t('Withdraw consent', '撤回隐私同意'),
+                bg: Palette.dangerSoft,
+                fg: Palette.danger,
+                onTap: () => {
+                  this.setPrivacyConsent(false);
+                }
+              })
+              Text(this.t('Withdrawing switches to local-only mode: online lookup and audio download turn off, learning data stays on this device.',
+                '撤回后切换为仅本地功能：在线查词与发音下载关闭，学习数据仍保存在本机。'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .lineHeight(16)
+                .width('100%')
+            } else {
+              AppButton({
+                label: this.t('Agree and enable online features', '同意并开启在线功能'),
+                bg: Palette.primarySoft,
+                fg: Palette.primary,
+                onTap: () => {
+                  this.setPrivacyConsent(true);
+                }
+              })
+              Text(this.t('Agreeing enables online lookup and audio download. Learning data is still stored on this device only.',
+                '同意后启用在线查词与发音下载；学习数据仍只保存在本机。'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .lineHeight(16)
+                .width('100%')
+            }
+          }
+          .width('100%')
+          .visibility(this.shown('privacy'))
 
           // 诊断与反馈：独立组件，分页与复制都在内部处理
           DiagnosticsView({
@@ -1626,63 +1647,7 @@ export struct SettingsView {
           .width('100%')
           .visibility(this.shown('study'))
 
-          Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Daily reminder', '每日提醒') })
-            Row() {
-              Blank()
-              if (this.reminderEnabled) {
-                Text(this.reminderTimeText())
-                  .fontSize(13)
-                  .fontColor(Palette.primary)
-                  .margin({ right: 10 })
-              }
-              Toggle({ type: ToggleType.Switch, isOn: this.reminderEnabled })
-                .onChange((isOn: boolean) => {
-                  this.setReminderEnabled(isOn);
-                })
-            }
-            .width('100%')
-            .padding({ top: 4, bottom: 4 })
-            if (this.reminderEnabled) {
-              Row({ space: 8 }) {
-                this.reminderTimeButton('-1h', -60)
-                this.reminderTimeButton('-5m', -5)
-                this.reminderTimeButton('+5m', 5)
-                this.reminderTimeButton('+1h', 60)
-              }
-              .width('100%')
-            }
-            if (this.reminderEnabled && !this.notificationsAllowed) {
-              Row({ space: 10 }) {
-                Text(this.t('System notifications are blocked, so reminders cannot reach you.',
-                  '系统通知被关闭了，提醒发不出去。'))
-                  .fontSize(11)
-                  .fontColor(Palette.warning)
-                  .layoutWeight(1)
-                Text(this.t('Allow', '去开启'))
-                  .fontSize(12)
-                  .fontColor(Palette.primary)
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .backgroundColor(Palette.primarySoft)
-                  .borderRadius(8)
-                  .onClick(() => {
-                    this.openNotificationSettings().catch((): void => {});
-                  })
-              }
-              .width('100%')
-              .padding(10)
-              .backgroundColor(Palette.warningSoft)
-              .borderRadius(10)
-              .alignItems(VerticalAlign.Center)
-            }
-            Text(this.t('If today\'s rounds are already finished, the reminder skips today. This switch only controls phone notifications: with it off, no daily or consolidation notifications appear, while in-app banners and the message center still remind you.',
-              '如果今天的轮次已经完成，提醒会跳过当天。这个开关只管手机通知：关闭后每日提醒与短时巩固都不再弹出系统通知，应用内的消息条与消息中心仍会照常提示。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
-          }
-          .width('100%')
-          .visibility(this.shownInline())
+
 
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Pronunciation', '音标与发音') })
@@ -1812,31 +1777,6 @@ export struct SettingsView {
           .width('100%')
           .visibility(this.shown('general'))
 
-          Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Editing an entry', '编辑词条') })
-            Row() {
-              Column({ space: 3 }) {
-                Text(this.t('Open lookup when editing', '编辑时直接打开搜索'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('Off: the word is queued in normalize entries and you edit it there later.',
-                  '关闭：词会排进「词条规范」，之后由你在那里手动编辑。'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-                  .lineHeight(16)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.editEntrySearch })
-                .onChange((isOn: boolean) => {
-                  this.setEditEntrySearch(isOn);
-                })
-            }
-            .width('100%')
-          }
-          .width('100%')
-          .visibility(this.online ? this.shown('general') : Visibility.None)
-
           LookupSettingsSection({
             section: this.section,
             onToast: (message: string) => this.onToast(message),
@@ -1956,6 +1896,31 @@ export struct SettingsView {
             this.actionRow(this.t('Normalize entries', '词条规范'),
               this.t('Empty English meaning, non-standard IPA, or missing words',
                 '英文释义缺失、音标不规范或缺词'), 'spec')
+            // 编辑词条的配置跟着词典走：它决定点「编辑此词条」是直接开搜索还是排进词条规范
+            Row() {
+              Column({ space: 3 }) {
+                Text(this.t('Open lookup when editing', '编辑时直接打开搜索'))
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Palette.ink)
+                Text(this.t('Off: the word is queued in normalize entries and you edit it there later.',
+                  '关闭：词会排进「词条规范」，之后由你在那里手动编辑。'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .lineHeight(16)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.editEntrySearch })
+                .onChange((isOn: boolean) => {
+                  this.setEditEntrySearch(isOn);
+                })
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+            .backgroundColor(Palette.surface)
+            .borderRadius(12)
+            .visibility(this.online ? this.shown('data') : Visibility.None)
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -2009,6 +1974,7 @@ export struct SettingsView {
           SettingsAboutSection({
             section: this.section,
             onToast: (message: string) => this.onToast(message),
+            onOpenReport: () => this.onOpenReport(),
             t: (en: string, zhText: string) => this.t(en, zhText)
           })
         }
@@ -2249,6 +2215,10 @@ export struct SettingsView {
         this.onOpenDictionary();
         return;
       }
+      if (kind === 'policy') {
+        this.onOpenPrivacy();
+        return;
+      }
       this.onOpenDictionarySpec();
     })
   }
@@ -2281,6 +2251,16 @@ export struct SettingsView {
       this.section = key;
       this.onSectionChange(key);
     })
+  }
+
+  // 一级菜单的分组小标题：只做信息分组，不参与点击
+  @Builder
+  groupLabel(title: string) {
+    Text(title)
+      .fontSize(11)
+      .fontColor(Palette.sub)
+      .padding({ left: 4, top: 6, bottom: 2 })
+      .width('100%')
   }
 
   // 摘要文字直接读组件状态，确保修改设置后立即刷新
@@ -2340,19 +2320,6 @@ export struct SettingsView {
     .padding(14)
     .backgroundColor(Palette.surface)
     .borderRadius(14)
-  }
-
-  @Builder
-  reminderTimeButton(label: string, delta: number) {
-    Text(label)
-      .fontSize(12)
-      .fontColor(Palette.primary)
-      .textAlign(TextAlign.Center)
-      .layoutWeight(1)
-      .padding({ top: 8, bottom: 8 })
-      .backgroundColor(Palette.primarySoft)
-      .borderRadius(10)
-      .onClick(() => this.shiftReminder(delta))
   }
 
   private pinScopeValue(kind: string): boolean {

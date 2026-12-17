@@ -33,7 +33,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'uː', symbolUs: 'u', group: 'Long Vowels', type: 'Long Vowels', typeCn: '长单元音', spellings: ['oo', 'u', 'ue', 'ui', 'ew', 'ou', 'o', 'eu'], displaySpellings: ['oo', 'u', 'ue', 'ui', 'ou'], description: 'as in moon', fallback: ['moon', 'school', 'room'] },
 
   // ── 短单元音 7（末位是美式卷舌 ɚ）──
-  { symbol: 'ɪ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['i', 'y', 'e', 'u', 'o', 'ui'], displaySpellings: ['i', 'y', 'e', 'ey'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
+  { symbol: 'ɪ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['i', 'y', 'e', 'u', 'o', 'a', 'ui'], displaySpellings: ['i', 'y', 'e', 'ey'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
   { symbol: 'e', symbolUs: 'ɛ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['e', 'ea', 'a', 'ai'], displaySpellings: ['e', 'ea'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
   { symbol: 'æ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a'], displaySpellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
   { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
@@ -832,9 +832,54 @@ function fluentChunk(chunk: string): string {
   return chunk.replace(/g/g, 'ɡ').replace(/:/g, 'ː');
 }
 
-export function ipaSegments(ipa: string, usStyle: boolean = true): IpaSegment[] {
+// 按已分好的音素序列切分：重音、斜杠、空格等标记按原位保留。
+// 序列与原文对不上（字形归一差异）时返回空数组，调用方退回最长匹配
+function segmentsBySymbols(text: string, symbols: string[], usStyle: boolean): IpaSegment[] {
+  const segments: IpaSegment[] = [];
+  let i = 0;
+  let k = 0;
+  while (i < text.length) {
+    if (k < symbols.length) {
+      const token = symbols[k];
+      const chunk = text.substring(i, i + token.length);
+      if (chunk.length === token.length && fluentChunk(chunk) === token) {
+        if (token === 'ɒ') {
+          segments.push({ text: usStyle ? 'ɑ' : 'ɒ', symbol: usStyle ? 'ɑː' : 'ɒ' });
+        } else {
+          segments.push({ text: usStyle ? symbolUsOf(token) : token, symbol: token });
+        }
+        i += token.length;
+        k += 1;
+        continue;
+      }
+    }
+    // 不是下一个音素，就当标记字符（重音、斜杠、词间空格）原样保留
+    const ch = text.charAt(i);
+    const last: IpaSegment | undefined = segments.length > 0 ? segments[segments.length - 1] : undefined;
+    if (last !== undefined && last.symbol.length === 0) {
+      last.text += ch;
+    } else {
+      segments.push({ text: ch, symbol: '' });
+    }
+    i += 1;
+  }
+  if (k < symbols.length) {
+    return [];
+  }
+  return segments;
+}
+
+export function ipaSegments(ipa: string, usStyle: boolean = true, symbols: string[] = []): IpaSegment[] {
   // usStyle 同时表示「这是美式字段」：字形用 KK 写法，裸 i 也按长音归一
   const text = normalizeNotation(ipa, usStyle);
+  // 调用方已经按词素边界分好词（phonemesForWord）时优先照它的序列切，
+  // 避免 footstep 的 t|s 被最长匹配吃成破擦音 /ts/
+  if (symbols.length > 0) {
+    const bySymbols = segmentsBySymbols(text, symbols, usStyle);
+    if (bySymbols.length > 0) {
+      return bySymbols;
+    }
+  }
   const segments: IpaSegment[] = [];
   let i = 0;
   while (i < text.length) {

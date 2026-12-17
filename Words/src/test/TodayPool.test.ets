@@ -397,7 +397,8 @@ export default function todayPoolTest() {
       state.graduatedWords.push(spotNeg);
       const all = poolEntries(state, USER, [], DAY_START, DAY_END);
       expect(keys(filterEntries(all, POOL_GRADUATED)).sort().join(',')).assertEqual('spotfull');
-      expect(keys(filterEntries(all, POOL_OTHER)).sort().join(',')).assertEqual('half,spothalf');
+      // 未毕业包含负分项（薄弱是它的子集），按分数划分，不看毕业标记
+      expect(keys(filterEntries(all, POOL_OTHER)).sort().join(',')).assertEqual('half,spotneg,spothalf,weak');
       expect(keys(filterEntries(all, POOL_ERROR)).sort().join(',')).assertEqual('spotneg,weak');
     });
 
@@ -410,16 +411,17 @@ export default function todayPoolTest() {
       expect(keys(filterEntries(all, POOL_GRADUATED)).includes('aɪ')).assertFalse();
       expect(keys(filterEntries(all, POOL_OTHER)).includes('aɪ')).assertTrue();
       expect(keys(filterEntries(all, POOL_ERROR)).includes('ɔɪ')).assertTrue();
-      expect(keys(filterEntries(all, POOL_OTHER)).includes('ɔɪ')).assertFalse();
+      // 负分音标同时属于未毕业与薄弱
+      expect(keys(filterEntries(all, POOL_OTHER)).includes('ɔɪ')).assertTrue();
     });
 
-    // 今日毕业的分数在毕业时被清零，按分数会落到未毕业，必须单独归已毕业
-    it('today_graduate_is_graduated_even_with_zero_score', 0, () => {
+    // 毕业项按分数判定：当天毕业已把分数清零，未重新满 100 之前算未毕业
+    it('today_graduate_with_zero_score_counts_as_ungraduated', 0, () => {
       const state = createEmptyState();
       state.graduatedWords.push(graduated('bird', DAY_START + 50, 0, 0, 0));
       const all = poolEntries(state, USER, [], DAY_START, DAY_END);
-      expect(keys(filterEntries(all, POOL_GRADUATED)).includes('bird')).assertTrue();
-      expect(keys(filterEntries(all, POOL_OTHER)).includes('bird')).assertFalse();
+      expect(keys(filterEntries(all, POOL_GRADUATED)).includes('bird')).assertFalse();
+      expect(keys(filterEntries(all, POOL_OTHER)).includes('bird')).assertTrue();
       expect(keys(filterEntries(all, POOL_ERROR)).includes('bird')).assertFalse();
     });
 
@@ -451,20 +453,24 @@ export default function todayPoolTest() {
       expect(sorted[2].key).assertEqual('zero');
     });
 
-    it('other_filter_excludes_errors', 0, () => {
+    it('other_filter_excludes_only_full_score', 0, () => {
       const state = baseState();
+      const mastered = graduated('mastered', DAY_START + 600, 0, 0, 0);
+      mastered.graduationScore = 100;
+      state.graduatedWords.push(mastered);
       const other = filterEntries(poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END), POOL_OTHER);
-      // 非当天毕业、非薄弱：一个抽查词 + 音标
-      expect(other.length).assertEqual(2);
       for (const entry of other) {
         expect(entry.roundFail).assertEqual(0);
       }
       const list = keys(other);
-      // 薄弱项与当天毕业的词都不在「其它」里
-      expect(list.includes('apple')).assertFalse();
-      expect(list.includes('zebra')).assertFalse();
-      expect(list.includes('bird')).assertFalse();
+      // 未毕业含负分项与当天毕业（分数已清零）的词
+      expect(list.includes('apple')).assertTrue();
+      expect(list.includes('zebra')).assertTrue();
+      expect(list.includes('bird')).assertTrue();
       expect(list.includes('cat')).assertTrue();
+      expect(list.includes('aɪ')).assertTrue();
+      // 只有满 100 分才算毕业项
+      expect(list.includes('mastered')).assertFalse();
     });
 
     it('other_filter_survives_negative_error_count', 0, () => {
@@ -493,9 +499,9 @@ export default function todayPoolTest() {
       expect(weak.includes('advanced')).assertFalse();
       // 错得再多，分数不是负的也不算薄弱
       expect(weak.includes('clean')).assertFalse();
-      // 互斥完备：非薄弱项必须落到「其它」里
+      // 薄弱项同时也是未毕业项（子集关系）
       const other = keys(filterEntries(all, POOL_OTHER));
-      expect(other.includes('light')).assertFalse();
+      expect(other.includes('light')).assertTrue();
       expect(other.includes('advanced')).assertTrue();
       expect(other.includes('clean')).assertTrue();
     });
@@ -542,7 +548,13 @@ export default function todayPoolTest() {
 
     it('graduated_filter_sorts_by_graduation_desc', 0, () => {
       const state = baseState();
-      state.graduatedWords.push(graduated('moon', DAY_START + 400, 0, 0, 0));
+      const moon = graduated('moon', DAY_START + 400, 0, 0, 0);
+      moon.graduationScore = 100;
+      state.graduatedWords.push(moon);
+      const bird = state.graduatedWords.find((row: GraduatedWord) => row.wordKey === 'bird');
+      if (bird) {
+        bird.graduationScore = 100;
+      }
       const list = sortEntries(
         filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END), POOL_GRADUATED),
         POOL_GRADUATED, []);
@@ -551,29 +563,29 @@ export default function todayPoolTest() {
       expect(list[1].key).assertEqual('bird');
     });
 
-    it('excludes_graduates_at_the_boundary', 0, () => {
+    // 毕业项只认分数：当天毕业但分数已清零的词留在未毕业
+    it('graduate_needs_full_score', 0, () => {
       const state = baseState();
-      const list = keys(filterEntries(poolEntries(state, USER, [], DAY_START, DAY_END),
-        POOL_GRADUATED));
-      expect(list.includes('wolf')).assertFalse();
-      expect(list.includes('bird')).assertTrue();
+      const all = poolEntries(state, USER, [], DAY_START, DAY_END);
+      expect(keys(filterEntries(all, POOL_GRADUATED)).includes('bird')).assertFalse();
+      expect(keys(filterEntries(all, POOL_OTHER)).includes('bird')).assertTrue();
     });
 
-    it('filters_are_exclusive_and_complete', 0, () => {
+    it('filters_are_nested_by_score', 0, () => {
       const state = baseState();
       const all = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END);
       const grad = ids(filterEntries(all, POOL_GRADUATED));
       const error = ids(filterEntries(all, POOL_ERROR));
       const other = ids(filterEntries(all, POOL_OTHER));
+      // 已毕业与未毕业互斥；薄弱项必然落在未毕业里
       for (const id of grad) {
-        expect(error.includes(id)).assertFalse();
         expect(other.includes(id)).assertFalse();
       }
       for (const id of error) {
-        expect(other.includes(id)).assertFalse();
+        expect(other.includes(id)).assertTrue();
       }
-      const union = grad.concat(error).concat(other).sort();
-      expect(union.join(',')).assertEqual(ids(all).join(','));
+      const union = grad.concat(other).sort();
+      expect(union.join(',')).assertEqual(ids(all).sort().join(','));
     });
 
     // 搜索框只做本地子串过滤：大小写不敏感，空查询恒真
@@ -652,7 +664,7 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 三档互斥且穷尽：待学习 + 待复习 + 薄弱 = 全部未毕业词
+    // 薄弱项与待学习/待复习重叠：weak 既算薄弱，也按「今天没练」算待学习
     it('status_counts_split_ungraduated_words', 0, () => {
       const state = createEmptyState();
       const weak = item('weak', DAY_START, 0);
@@ -669,7 +681,8 @@ export default function todayPoolTest() {
       const counts = statusCountsOf(state, USER, dayKeyOf(DAY_START));
       expect(counts.weak).assertEqual(1);
       expect(counts.review).assertEqual(1);
-      expect(counts.todo).assertEqual(1);
+      // weak + todo：薄弱项不挤占待学习
+      expect(counts.todo).assertEqual(2);
     });
 
     it('spread_ignores_other_users', 0, () => {
@@ -699,7 +712,8 @@ export default function todayPoolTest() {
       state.itemStates.push(item('c', DAY_START + 10, 0, 0, -40));
       // d：池内还没引入 → 待学习
       const counts = statusCountsOf(state, USER, day);
-      expect(counts.todo).assertEqual(2);
+      // c 既算薄弱也算待学习：待学习 = 未毕业且今天没练
+      expect(counts.todo).assertEqual(3);
       expect(counts.review).assertEqual(1);
       expect(counts.weak).assertEqual(1);
     });
@@ -799,9 +813,8 @@ export default function todayPoolTest() {
       expect(spread.buckets[3]).assertEqual(1);
     });
 
-    // 池里的已毕业词（抽查中）只要没满 100 分就和未毕业词一起落档；
-    // 薄弱项与待复习互斥，三段之和 = 池内未毕业项数
-    it('status_counts_split_graduated_pool_words_by_score', 0, () => {
+    // 池内三档按分数划分：满 100 才算毕业项，抽查清零的词重新算未毕业
+    it('status_counts_classify_pool_words_by_score', 0, () => {
       const state = createEmptyState();
       const day = dayKeyOf(DAY_START);
       const dayState = getDayState(state, USER, day);
@@ -810,25 +823,29 @@ export default function todayPoolTest() {
       const answered = item('a', DAY_START + 10, 0);
       countDailyPractice(answered, day, 1);
       state.itemStates.push(answered);
-      // 已毕业但今天还没抽到：分数没满 100，仍算待学习
+      // 已毕业但今天还没抽到
       state.graduatedWords.push(graduated('done', DAY_START, 0, 0, 0));
-      // 已毕业且抽查分为负：算薄弱项（弱项练习也取得到它）
+      // 已毕业且抽查分为负
       const weak = graduated('weak', DAY_START, 0, 0, 0);
       weak.graduationScore = -40;
       state.graduatedWords.push(weak);
-      // 已毕业且今天抽过：算待复习
+      // 已毕业且今天抽过
       const checked = graduated('checked', DAY_START, 0, 0, 0);
       checked.dayPracticeDay = day;
       checked.dayPracticeCount = 1;
       state.graduatedWords.push(checked);
-      // 满 100 分：已掌握，不落任何一档
+      // 满 100 分：已掌握
       const mastered = graduated('mastered', DAY_START, 0, 0, 0);
       mastered.graduationScore = 100;
       state.graduatedWords.push(mastered);
       const counts = statusCountsOf(state, USER, day);
-      expect(counts.todo).assertEqual(1);
+      // a、checked 今天练过 → 待复习；done、weak 今天没练 → 待学习；
+      // weak 另计薄弱；mastered 满 100 属毕业项，不计入
+      expect(counts.todo).assertEqual(2);
       expect(counts.review).assertEqual(2);
       expect(counts.weak).assertEqual(1);
+      // 待学习 + 待复习 = 未毕业项数（4 项，mastered 除外）
+      expect(counts.todo + counts.review).assertEqual(4);
     });
 
     // 薄弱项计数与弱项练习取词必须同源：已毕业的负分词两边都要有

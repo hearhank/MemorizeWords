@@ -46,6 +46,11 @@ export default function phonemeAlignTest() {
       expect(render('Cambridge', '/ˈkeɪmbrɪdʒ/')).assertEqual('C:k a:eɪ m:m b:b r:r i:ɪ dge:dʒ');
     });
 
+    // image 的 a 就发 /ɪ/，不能被当成不发音；结尾 ge 是 /dʒ/
+    it('aligns_a_to_short_i', 0, () => {
+      expect(render('image', '/ˈɪmɪdʒ/')).assertEqual('i:ɪ m:m a:ɪ ge:dʒ');
+    });
+
     // x 一个字母发 /ks/，颜色跟第一个音标走
     it('maps_x_to_one_chunk', 0, () => {
       expect(render('box', '/bɒks/')).assertEqual('b:b o:ɒ x:k');

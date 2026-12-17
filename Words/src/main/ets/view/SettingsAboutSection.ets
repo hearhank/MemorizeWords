@@ -18,6 +18,7 @@ function readVersionText(): string {
 export struct SettingsAboutSection {
   @Prop section: string;
   onToast: (message: string) => void = () => {};
+  onOpenReport: () => void = () => {};
   t: (en: string, zh: string) => string = (en: string) => en;
   private version: string = readVersionText();
   // 在线查词是否可用：决定关于页是否提到联网查词
@@ -83,6 +84,29 @@ export struct SettingsAboutSection {
           this.aboutLine(this.t('Learning data stays on this device, and you can export a backup anytime.',
             '学习数据只存在本机，可随时导出备份。'))
         }
+
+        // 举报入口收进关于页：内容不当、隐私疑虑或词条错误都在这里提
+        Row() {
+          Column({ space: 2 }) {
+            Text(this.t('Report an issue', '举报与投诉'))
+              .fontSize(13)
+              .fontColor(Palette.ink)
+            Text(this.t('Inappropriate content, privacy concerns or a wrong entry',
+              '不当内容、隐私问题，或词条有错'))
+              .fontSize(11)
+              .fontColor(Palette.sub)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Text('›')
+            .fontSize(18)
+            .fontColor(Palette.sub)
+        }
+        .width('100%')
+        .padding({ top: 8 })
+        .onClick(() => {
+          this.onOpenReport();
+        })
       }
       .width('100%')
     }

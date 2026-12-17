@@ -5,6 +5,9 @@ import { Palette } from '../common/Ui';
 @Component
 export struct IpaLine {
   @Prop ipa: string = '';
+  // 已按词素边界分好的音素（phonemesForWord）。非空时按它切块，
+  // 避免 footstep 的 t|s 被最长匹配合并成破擦音 /ts/
+  @Prop symbols: string[] = [];
   // 「英 / 美」注脚：空串不显示。口径由调用方用 ipaAccentOf 算好再传
   @Prop accentLabel: string = '';
   // 字形体系：true 套 KK 美式写法，false 保留英式符号。必须与 accentLabel 同源
@@ -39,7 +42,7 @@ export struct IpaLine {
   }
 
   private segments(): IpaSegment[] {
-    return ipaSegments(this.ipa, this.usStyle);
+    return ipaSegments(this.ipa, this.usStyle, this.symbols);
   }
 
   // 固定高度 + 双向居中：不靠基线对齐，长短音标块才能齐平

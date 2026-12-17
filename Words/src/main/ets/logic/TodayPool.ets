@@ -1,8 +1,7 @@
 import { AppState, CardTarget, GraduatedWord, ItemKind, ItemState, PhonemeState, TypeScore } from '../model/Models';
 import { normWord } from '../model/Models';
 import { allRequiredPassed, graduationScoreOf, graduatedOf, graduatedPracticeCountToday, itemStateOf,
-  practiceCountToday, requiredTypes, roundScoreOf, SCORE_MAX, scoreProgressOf, wordStatusOf,
-  WORD_STATUS_REVIEW, WORD_STATUS_WEAK } from './Score';
+  practiceCountToday, requiredTypes, roundScoreOf, SCORE_MAX, scoreProgressOf } from './Score';
 import { PHONEME_MAX_SCORE, phonemePracticeCountToday, phonemeStateOf } from './PhonemePlan';
 import { dayKeyOf, getDayState, userLibraries } from './Scheduler';
 
@@ -104,6 +103,9 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
   const dayState = getDayState(state, userId, day);
   const poolWords = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
   const poolWordSet: Set<string> = new Set<string>(poolWords);
+  // 记录页口径 = 今日池内项：池子还没建（刚跨天/刚装好）时退回全部已引入词，页面不至于全空
+  const poolReady = dayState.poolReady === 1 && dayState.poolWords !== undefined;
+  const inPool = (key: string): boolean => !poolReady || poolWordSet.has(key);
 
   // 一次分组：池内上百条时避免逐条扫 typeScores 全表
   const scoresByKey: Map<string, TypeScore[]> = groupScoresByWord(state, userId);
@@ -118,9 +120,9 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
   };
 
   // 毕业词：今天刚毕业的记为「毕业」，其余仍在抽查循环里的记为「抽查」。
-  // 抽查词不会在当天重新毕业时就消失，只要还在今日池子里、或今天练过，就继续按抽查展示。
+  // 只收池内项：记录页总数 = 今日池，池外词不出现在这里。
   for (const word of state.graduatedWords) {
-    if (word.userId !== userId || word.graduated !== 1) {
+    if (word.userId !== userId || word.graduated !== 1 || !inPool(word.wordKey)) {
       continue;
     }
     const score = graduationScoreOf(word);
@@ -151,7 +153,9 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
     }
   }
 
-  for (const symbol of dayPhonemes) {
+  // 池子建好后以池内音标为准：当天音标集合可能比每日上限多，两边口径会打架
+  const phonemes = poolReady && dayState.poolPhonemes !== undefined ? dayState.poolPhonemes : dayPhonemes;
+  for (const symbol of phonemes) {
     if (symbol.length === 0) {
       continue;
     }
@@ -171,7 +175,7 @@ export function poolEntries(state: AppState, userId: string, dayPhonemes: string
   }
 
   for (const item of state.itemStates) {
-    if (item.userId !== userId) {
+    if (item.userId !== userId || !inPool(item.wordKey)) {
       continue;
     }
     const scores = scoresOfWord(scoresByKey, item.wordKey);
@@ -396,7 +400,7 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
     spread.buckets[scoreBucketIndex(score)] += 1;
     spread.total += 1;
   }
-  // 音标同样是池子容量的一部分，不进分布的话四档之和会对不上首页三档
+  // 音标同样是池子容量的一部分，且不毕业：全部分进四档，否则四档之和会对不上三档
   const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
   for (const symbol of phonemes) {
     if (symbol.length === 0) {
@@ -404,9 +408,6 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
     }
     const current = phonemeStateOf(state, userId, symbol);
     const score = current === undefined ? 0 : current.score;
-    if (score >= PHONEME_MAX_SCORE) {
-      continue;
-    }
     spread.buckets[scoreBucketIndex(score)] += 1;
     spread.total += 1;
   }
@@ -433,10 +434,14 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
       if (item.userId !== userId) {
         continue;
       }
-      const status = wordStatusOf(item, practiceCountToday(item, day) > 0);
-      if (status === WORD_STATUS_WEAK) {
+      const score = graduationScoreOf(item);
+      if (score >= SCORE_MAX) {
+        continue;
+      }
+      if (score < 0) {
         counts.weak += 1;
-      } else if (status === WORD_STATUS_REVIEW) {
+      }
+      if (practiceCountToday(item, day) > 0) {
         counts.review += 1;
       } else {
         counts.todo += 1;
@@ -444,55 +449,46 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
     return counts;
   }
-  // 三档是对「当日学习池」的划分，池内每个没满 100 分的项都要落到一档，三段之和 = 池内未毕业项数：
-  //   薄弱项 = 分数为负（不论今天练没练过）
-  //   待复习 = 今天练过、且不是薄弱项
-  //   待学习 = 今天没练、且不是薄弱项
-  // 满分 100 的词 / 满分音标视为已掌握，不落任何一档。
+  // 三档口径：未毕业 = 池内项 − 满 100 分的项（按分数判，不看毕业标记）。
+  //   待学习 = 未毕业 且 今天没练过
+  //   待复习 = 未毕业 且 今天练过至少 1 次
+  //   薄弱项 = 未毕业 且 分数为负，与待学习/待复习重叠，所以三数之和 ≥ 未毕业
+  // 抽查词分数会清零，未重新满 100 之前同样算未毕业。
   for (const key of pool) {
+    let score = 0;
+    let practiced = false;
     const graduated = graduatedOf(state, userId, key);
     if (graduated !== undefined && graduated.graduated === 1) {
-      // 抽查中的已毕业词：分数没满 100，仍在池子里练，按同一套规则落档
-      const score = graduationScoreOf(graduated);
-      if (score >= SCORE_MAX) {
-        continue;
+      score = graduationScoreOf(graduated);
+      practiced = graduatedPracticeCountToday(graduated, day) > 0;
+    } else {
+      const item = itemStateOf(state, userId, key);
+      if (item !== undefined) {
+        score = graduationScoreOf(item);
+        practiced = practiceCountToday(item, day) > 0;
       }
-      if (score < 0) {
-        counts.weak += 1;
-      } else if (graduatedPracticeCountToday(graduated, day) > 0) {
-        counts.review += 1;
-      } else {
-        counts.todo += 1;
-      }
+    }
+    if (score >= SCORE_MAX) {
       continue;
     }
-    const item = itemStateOf(state, userId, key);
-    if (item === undefined) {
-      counts.todo += 1;
-      continue;
-    }
-    const status = wordStatusOf(item, practiceCountToday(item, day) > 0);
-    if (status === WORD_STATUS_WEAK) {
+    if (score < 0) {
       counts.weak += 1;
-    } else if (status === WORD_STATUS_REVIEW) {
+    }
+    if (practiced) {
       counts.review += 1;
     } else {
       counts.todo += 1;
     }
   }
-  // 音标与词共用池子容量：负分=薄弱，今天没练=待学习，练过但未满分=待复习，满分视为已掌握不计
+  // 音标不毕业：始终算未毕业，负分同时算薄弱
   const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
   for (const symbol of phonemes) {
     if (symbol.length === 0) {
       continue;
     }
     const current = phonemeStateOf(state, userId, symbol);
-    if (current !== undefined && current.score >= PHONEME_MAX_SCORE) {
-      continue;
-    }
     if (current !== undefined && current.score < 0) {
       counts.weak += 1;
-      continue;
     }
     if (phonemePracticeCountToday(current, day) > 0) {
       counts.review += 1;
@@ -610,22 +606,22 @@ export function weakWordKeys(state: AppState, userId: string, disabled: string[]
   return keys;
 }
 
-// 三个子集互斥且完备：已毕业 ∪ 薄弱 ∪ 未毕业 = 全集
-// 单词只看分数：薄弱 < 0 ≤ 未毕业 ≤ 99 < 100 ≤ 已毕业。
-// 音标不毕业：负分为薄弱，其余（含满分掌握）一律算未毕业。
-// 今日毕业的分数在毕业时就被清零（Graduation.syncGraduation），纯按分数会落到未毕业，所以单独收进来。
+// 三个子集按分数划分，不看毕业标记：
+//   已毕业 = 词且分数 ≥ 100（音标不毕业，不参与）
+//   未毕业 = 池内项 − 已毕业（含负分项，薄弱是它的子集）
+//   薄弱   = 未毕业且分数 < 0
 export function filterEntries(list: PoolEntry[], mode: string): PoolEntry[] {
   if (mode === POOL_GRADUATED) {
     return list.filter((entry: PoolEntry) => entry.kind !== ItemKind.PHONEME &&
-      (entry.source === POOL_SOURCE_GRAD_TODAY || entry.score >= SCORE_MAX));
+      entry.score >= SCORE_MAX);
   }
   if (mode === POOL_ERROR) {
-    return list.filter((entry: PoolEntry) =>
-      entry.source !== POOL_SOURCE_GRAD_TODAY && entry.score < 0);
+    return list.filter((entry: PoolEntry) => entry.score < 0);
   }
   if (mode === POOL_OTHER) {
-    return list.filter((entry: PoolEntry) => entry.source !== POOL_SOURCE_GRAD_TODAY &&
-      entry.score >= 0 && (entry.kind === ItemKind.PHONEME || entry.score < SCORE_MAX));
+    // 音标没有毕业一说，始终留在未毕业里
+    return list.filter((entry: PoolEntry) => entry.kind === ItemKind.PHONEME ||
+      entry.score < SCORE_MAX);
   }
   return list.slice();
 }

@@ -510,15 +510,20 @@ export default function schedulerFlowTest() {
       }
       expect(itemStateOf(state, USER, word) === undefined).assertTrue();
 
-      // 4. 毕业即进入抽查循环：分数归零，满 100 重新毕业
+      // 4. 毕业保留满格分数：毕业当天的结算不会被当成完成一轮抽查（防重）
       const spotRow = graduatedOf(state, USER, word);
       expect(spotRow === undefined).assertFalse();
       if (spotRow) {
-        expect(spotRow.graduationScore).assertEqual(0);
-        spotRow.graduationScore = SCORE_MAX;
+        expect(spotRow.graduationScore).assertEqual(SCORE_MAX);
         settleAndGraduate(state, USER, day, now + 1000, []);
+        expect(spotRow.graduateCount).assertEqual(2);
+        // 被抽进学习池：分数清零，开始新一轮 0 → 100
+        spotRow.graduationScore = 0;
+        spotRow.lastCheckAt = 0;
+        // 新一轮答满 100 → 再毕业，等级 +1，分数仍保留满格
+        spotRow.graduationScore = SCORE_MAX;
+        settleAndGraduate(state, USER, day, now + 2000, []);
         expect(spotRow.graduateCount).assertEqual(3);
-        // 分数不清零：保留满格，等下次被抽进学习池再重置
         expect(spotRow.graduationScore).assertEqual(SCORE_MAX);
       }
 

@@ -24,6 +24,10 @@ import { PinView } from './../view/PinView';
 import { LibraryDetailView } from './../view/LibraryDetailView';
 import { LibraryManageView } from './../view/LibraryManageView';
 import { ReportView } from './../view/ReportView';
+import { ReportIssueView } from './../view/ReportIssueView';
+import { PrivacyGateView } from './../view/PrivacyGateView';
+import { PrivacyPolicyView } from './../view/PrivacyPolicyView';
+import { setBasicOnly } from './../logic/RuntimeMode';
 import { RoundWordsView } from './../view/RoundWordsView';
 import { UnitDetailView } from './../view/UnitDetailView';
 import { DictionaryView } from './../view/DictionaryView';
@@ -40,7 +44,7 @@ import {
   CARD_LINK_CHART, CARD_LINK_CONFIG, CARD_LINK_SETTINGS, CARD_LINK_STUDY, CARD_LINK_WORD,
   ROUTE_BOOT, ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
-  ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
+  ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_REPORT_ISSUE, ROUTE_PRIVACY, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
   ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
   ROUTE_PHONETICS_GUIDE
 } from './../logic/Routes';
@@ -84,6 +88,10 @@ const BACKUP_ALL_DOMAINS: string[] = [DOMAIN_USERWORDS, DOMAIN_USERS, DOMAIN_SET
 struct Index {
   private store: AppStore = AppStore.get();
   @State ready: boolean = false;
+  // 未同意隐私政策时进入「仅本地功能」模式：在线查词与在线发音关闭
+  @State basicOnly: boolean = false;
+  // 启动时是否需要展示同意门（从未选择过，或政策版本升级）
+  @State privacyPrompt: boolean = false;
   @State tab: number = 1;
   @State route: string = ROUTE_BOOT;
   @State routeSymbol: string = '';
@@ -110,6 +118,7 @@ struct Index {
   @State pinThenSpec: string = '';
   private switchDialog: CustomDialogController | null = null;
   private practiceExitDialog: CustomDialogController | null = null;
+  private studyExitDialog: CustomDialogController | null = null;
   private importDialog: CustomDialogController | null = null;
   // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
   private gateDialog: CustomDialogController | null = null;
@@ -150,6 +159,10 @@ struct Index {
 
   // 返回规则集中在 logic/NavState.resolveBack，这里只负责执行副作用
   onBackPress(): boolean {
+    // 同意门未选择时吞掉返回键：必须先选同意或仅本地功能
+    if (this.ready && this.privacyPrompt) {
+      return true;
+    }
     let command = resolveBack(this.nav.route(), this.nav.backTo(),
       { cardDepth: this.cardStack.length, sectionOpen: this.settingsSection.length > 0 });
     // 主界面内部（三个标签）的返回另行处理：先回 Today，再双击退出
@@ -307,6 +320,9 @@ struct Index {
       this.toast(this.t('Failed to load local data', '本地数据加载失败'));
     }
     this.ready = true;
+    this.basicOnly = !this.store.privacyAccepted();
+    this.privacyPrompt = this.store.privacyNeedsPrompt();
+    setBasicOnly(this.basicOnly);
     this.nav.reset(this.store.state.users.length > 0 ? ROUTE_MAIN : ROUTE_ONBOARDING, 1);
     this.route = this.nav.route();
     this.bump();
@@ -628,6 +644,46 @@ struct Index {
     this.bump();
   }
 
+  // 举报与投诉：从设置页进入的全屏页
+  private openReportIssue(): void {
+    this.nav.enter(ROUTE_REPORT_ISSUE, ROUTE_SETTINGS);
+    this.route = ROUTE_REPORT_ISSUE;
+    this.bump();
+  }
+
+  // 隐私政策全文：从设置的隐私分区进入
+  private openPrivacyPolicy(): void {
+    this.nav.enter(ROUTE_PRIVACY, ROUTE_SETTINGS);
+    this.route = ROUTE_PRIVACY;
+    this.bump();
+  }
+
+  private acceptPrivacy(): void {
+    this.store.acceptPrivacy();
+    this.privacyPrompt = false;
+    this.applyPrivacyMode(false);
+  }
+
+  // 不同意：保留本地基本功能，只关掉需要联网的在线查词与在线发音
+  private useBasicMode(): void {
+    this.store.declinePrivacy();
+    this.privacyPrompt = false;
+    this.applyPrivacyMode(true);
+  }
+
+  // 设置里同意/撤回后重新同步运行模式
+  private syncPrivacyMode(): void {
+    this.applyPrivacyMode(!this.store.privacyAccepted());
+  }
+
+  private applyPrivacyMode(basic: boolean): void {
+    this.basicOnly = basic;
+    setBasicOnly(basic);
+    // 各视图在构造时缓存了在线能力，重建整页让它立即生效
+    this.pageGen += 1;
+    this.bump();
+  }
+
   private startCard(kind: ItemKind, key: string, returnRoute: string): void {
     const next: CardStackState = singleCardStack(kind, key);
     this.cardStack = next.items;
@@ -693,6 +749,44 @@ struct Index {
   }
 
   private leaveStudy(): void {
+    if (this.studyInProgress()) {
+      this.askLeaveStudy();
+      return;
+    }
+    this.exitStudy();
+  }
+
+  // 卡还没看完、也没进闭眼回想才算「中途」；学完进练习后不再拦
+  private studyInProgress(): boolean {
+    const session = this.store.session;
+    return session !== null && session.mode !== 'demo' && session.index < session.cards.length;
+  }
+
+  private askLeaveStudy(): void {
+    const dialog = new CustomDialogController({
+      builder: ConfirmDialog({
+        title: this.t('Leave this study?', '退出本次学习？'),
+        body: this.t('Your place is kept. Come back and continue from the same card.',
+          '进度会保留，下次进入可以从这张卡继续。'),
+        confirmLabel: this.t('Leave', '退出'),
+        cancelLabel: this.t('Keep studying', '继续学习'),
+        onConfirm: (): void => {
+          this.studyExitDialog?.close();
+          this.exitStudy();
+        },
+        onClosed: (): void => {
+          this.studyExitDialog?.close();
+        }
+      }),
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      customStyle: true
+    });
+    this.studyExitDialog = dialog;
+    dialog.open();
+  }
+
+  private exitStudy(): void {
     if (this.nav.backTo() === ROUTE_UNIT) {
       this.popOr(ROUTE_UNIT);
       return;
@@ -1007,6 +1101,15 @@ struct Index {
   @Builder
   pageView() {
     Stack() {
+      // 未选择隐私政策：整屏同意门盖在最上层；选「仅本地功能」后自动进入基本模式
+      if (this.ready && this.privacyPrompt) {
+        PrivacyGateView({
+          zh: this.uiLang === 'zh',
+          onAccept: () => this.acceptPrivacy(),
+          onUseBasic: () => this.useBasicMode()
+        })
+          .zIndex(1000)
+      }
       if (!this.ready) {
         Column() {
           Text('Memorize')
@@ -1056,11 +1159,9 @@ struct Index {
             this.route = ROUTE_USER_LIBRARIES;
             this.bump();
           },
-          // 备份没有独立页面：进设置的数据与工具分区（返回按设置页自己的规则回主界面）
-          onOpenBackup: () => this.openSettings('data'),
-          // 词条规范：与设置 › 数据 › 词条规范同一道 PIN 门，解锁后直接落到词条规范页
-          onOpenSpec: () => this.openSpecFromUser(),
+          // 备份与词条规范统一走设置；我的页只保留最近词条点击时的跳转
           onOpenSpecWord: (word: string) => this.openSpecFromUser(word),
+          onToast: (message: string) => this.toast(message),
           onChange: () => this.bump()
         })
           .transition(PAGE_FADE)
@@ -1202,6 +1303,19 @@ struct Index {
           onOpenWord: (word: string) => this.startCard(ItemKind.WORD, normWord(word), ROUTE_REPORT)
         })
           .transition(PAGE_FADE)
+      } else if (this.route === ROUTE_REPORT_ISSUE) {
+        ReportIssueView({
+          onBack: () => this.back(),
+          onToast: (message: string) => this.toast(message),
+          t: (en: string, zh: string) => this.t(en, zh)
+        })
+          .transition(PAGE_FADE)
+      } else if (this.route === ROUTE_PRIVACY) {
+        PrivacyPolicyView({
+          zh: this.uiLang === 'zh',
+          onBack: () => this.back()
+        })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_LIBRARY_MANAGE) {
         LibraryManageView({
           libraryId: this.routeLibraryId,
@@ -1284,7 +1398,10 @@ struct Index {
           onOpenDictionarySpec: () => {
             this.openDictionary(true, this.t('Normalize entries', '词条规范'), ROUTE_SETTINGS);
           },
-          onOpenCardDemo: (demoId: string) => this.startCardDemo(demoId)
+          onOpenCardDemo: (demoId: string) => this.startCardDemo(demoId),
+          onOpenReport: () => this.openReportIssue(),
+          onOpenPrivacy: () => this.openPrivacyPolicy(),
+          onPrivacyChanged: () => this.syncPrivacyMode()
         })
           .transition(PAGE_FADE)
       } else if (this.route === ROUTE_MESSAGES) {

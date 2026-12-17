@@ -445,6 +445,8 @@ export interface Settings {
   shadowEnabled?: boolean;
   // 点「编辑此词条」是否直接开搜索弹窗；关着时只把词放进词条规范队列，默认关闭
   editEntrySearch?: boolean;
+  // 已同意的隐私政策版本；缺省或小于当前版本时，启动会先弹同意门
+  privacyConsentVersion?: number;
 }
 
 // 手动加进「词条规范」的待办：学习卡上点「编辑此词条」时排队，用户在规范页自己处理
@@ -697,7 +699,8 @@ export function copySettings(source: Settings): Settings {
     lookupHosts: source.lookupHosts,
     shadowEnabled: source.shadowEnabled !== false,
     editEntrySearch: source.editEntrySearch === true,
-    nearingProgress: source.nearingProgress
+    nearingProgress: source.nearingProgress,
+    privacyConsentVersion: source.privacyConsentVersion
   };
 }
 

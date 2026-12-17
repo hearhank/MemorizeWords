@@ -16,6 +16,8 @@ class StubIpaSource implements IpaSource {
     if (word === 'what') return '/wɒt/';
     if (word === 'so') return '/səʊ/';
     if (word === 'ever') return '/ˈevə/';
+    if (word === 'foot') return '/fʊt/';
+    if (word === 'step') return '/step/';
     return '';
   }
 }
@@ -35,6 +37,13 @@ export default function phonemeSplitTest() {
       expect(has('bedroom', '/ˈbedruːm/', 'dr')).assertFalse();
       expect(has('bedroom', '/ˈbedruːm/', 'd')).assertTrue();
       expect(has('bedroom', '/ˈbedruːm/', 'r')).assertTrue();
+    });
+
+    // foot|step 的 t 与 s 属不同词素，不能被最长匹配吃成破擦音 /ts/
+    it('compound_boundary_splits_ts', 0, () => {
+      expect(has('footstep', '/ˈfʊtstep/', 'ts')).assertFalse();
+      expect(has('footstep', '/ˈfʊtstep/', 't')).assertTrue();
+      expect(has('footstep', '/ˈfʊtstep/', 's')).assertTrue();
     });
 
     it('compound_with_consonant_between_splits_dr', 0, () => {

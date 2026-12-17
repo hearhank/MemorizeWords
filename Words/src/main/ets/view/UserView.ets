@@ -4,6 +4,7 @@ import { Library, MAX_TTS_RATE, MIN_TTS_RATE, UserProfile, DictEntry, recallSeco
 import { AudioFacade } from '../service/AudioFacade';
 import { Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
+import { ReminderCard } from './ReminderCard';
 
 const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
 // 用户信息页只展示最近几条用户自己加的词条，没有就不显示整块列表
@@ -17,12 +18,9 @@ export struct UserView {
   onSwitch: (userId: string) => void = () => {};
   onOpenFavorites: () => void = () => {};
   onOpenLibraries: () => void = () => {};
-  // 备份在设置 › 数据与工具 里，这里只做跳转
-  onOpenBackup: () => void = () => {};
-  // 词条规范在设置 › 数据与工具 › 词条规范里，这里只做跳转
-  onOpenSpec: () => void = () => {};
   // 点击某个具体词条：跳到词条规范页并预填该词
   onOpenSpecWord: (word: string) => void = () => {};
+  onToast: (message: string) => void = () => {};
   onChange: () => void = () => {};
   @State recallValue: number = 30;
   // 朗读：速度 + 音色（音色选择已移到设置 › 显示与发音）
@@ -142,20 +140,6 @@ export struct UserView {
   private poolSpotCount(): number {
     const user = this.user();
     return user ? this.store.poolComposition(user.id).spotWords : 0;
-  }
-
-  private two(value: number): string {
-    return value < 10 ? `0${value}` : `${value}`;
-  }
-
-  // 右侧提示用日期而不是「已备份/未备份」：多久没备份才是真正要看的信息
-  private backupHint(): string {
-    const at = this.store.state.lastBackupAt;
-    if (at <= 0) {
-      return this.t('Never backed up', '未备份');
-    }
-    const date = new Date(at);
-    return `${date.getFullYear()}-${this.two(date.getMonth() + 1)}-${this.two(date.getDate())}`;
   }
 
   private recallSeconds(): number {
@@ -345,43 +329,14 @@ export struct UserView {
             .backgroundColor(Palette.surface)
             .borderRadius(14)
             .onClick(() => this.onOpenLibraries())
-
-            Row() {
-              Text(this.t('Data & backup', '数据与备份'))
-                .fontSize(15)
-                .fontColor(Palette.ink)
-              Blank()
-              Text(this.backupHint())
-                .fontSize(12)
-                .fontColor(Palette.sub)
-              Text('›')
-                .fontSize(18)
-                .fontColor(Palette.sub)
-                .padding({ left: 6 })
-            }
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
-            .onClick(() => this.onOpenBackup())
-
-            Row() {
-              Text(this.t('Normalize entries', '词条规范'))
-                .fontSize(15)
-                .fontColor(Palette.ink)
-              Blank()
-              Text('›')
-                .fontSize(18)
-                .fontColor(Palette.sub)
-                .padding({ left: 6 })
-            }
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
-            .onClick(() => this.onOpenSpec())
           }
           .width('100%')
+
+          // 每日提醒：从设置搬到我的页，与朗读速度同属个人偏好
+          ReminderCard({
+            onToast: (message: string) => this.onToast(message),
+            onChange: () => this.onChange()
+          })
 
           // 用户自己加的词条：没有就不显示这一块
           if (this.recentUserWords().length > 0) {

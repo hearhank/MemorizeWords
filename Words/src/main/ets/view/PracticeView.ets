@@ -5,13 +5,14 @@ import { IpaSegment, canPlayPhoneme, displayIpaByAccent, displayPhoneme, ipaSegm
   phonemeFontSize, phonemeSymbolFor, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { DayTypeVolume, graduatedOf, graduationScoreOf, itemStateOf,
+import { DayTypeVolume, graduatedOf, graduationScoreOf, itemStateOf, nearingProgressOf,
   quizTypeLabelEn, quizTypeLabelZh, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
 import { AppButton, Palette, SpeakerButton } from '../common/Ui';
 import { cardTr } from '../common/I18n';
 import { ShadowCardView } from './ShadowCardView';
+import { ScoreRing } from './ScoreRing';
 import { firstMeaning, splitMeanings } from '../logic/MeaningList';
 import { MeaningDialog } from './MeaningDialog';
 import { WordKindTag } from './WordKindTag';
@@ -640,6 +641,16 @@ export struct PracticeView {
     return row === undefined ? 0 : graduationScoreOf(row);
   }
 
+  // 练习卡的毕业分圆环：单词题、且分数达到「即将毕业」阈值时才显示，-1 表示不显示。
+  // 每答一题 sync() 都会重算，答对加分后圆环立刻往前跳。
+  private ringScore(): number {
+    if (this.qKind !== 'word' || this.qUnavailable) {
+      return -1;
+    }
+    const score = this.shadowScore();
+    return score >= nearingProgressOf(this.store.settings()) ? score : -1;
+  }
+
   private rateShadow(grade: string): void {
     this.store.answerShadow(grade).then(() => {
       this.sync();
@@ -1167,6 +1178,11 @@ export struct PracticeView {
                 .borderRadius(6)
               if (this.wordKinds().length > 0) {
                 WordKindTag({ kinds: this.wordKinds(), zh: this.store.settings().uiLanguage === 'zh' })
+              }
+              // 分数过了「即将毕业」阈值：右上角挂圆环，答对加分后立刻往前跳
+              if (this.ringScore() >= 0) {
+                Blank()
+                ScoreRing({ score: this.ringScore() })
               }
             }
             .width('100%')

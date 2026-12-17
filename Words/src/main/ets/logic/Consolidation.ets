@@ -332,3 +332,35 @@ export function consolidationDoneCount(state: AppState, userId: string, day: str
   }
   return count;
 }
+
+// 消息页顶部三数，互不重叠：
+//   完成 = 今天完成的巩固次数（计数据键按链所属日期归档）
+//   待完成 = 今天的链已到点、还没做
+//   过期 = 日期早于今天且仍未完成的链（跨天视为错过窗口，仍可补做）
+export interface ConsolidationStats {
+  done: number;
+  expired: number;
+  pending: number;
+}
+
+export function consolidationStatsOf(state: AppState, userId: string, day: string,
+  now: number): ConsolidationStats {
+  const stats: ConsolidationStats = {
+    done: consolidationDoneCount(state, userId, day),
+    expired: 0,
+    pending: 0
+  };
+  for (const chain of chainsOf(state, userId)) {
+    if (!chainActionable(chain)) {
+      continue;
+    }
+    if (chain.day !== day) {
+      stats.expired += 1;
+      continue;
+    }
+    if (promptStateOf(chain, now) !== PROMPT_NONE) {
+      stats.pending += 1;
+    }
+  }
+  return stats;
+}

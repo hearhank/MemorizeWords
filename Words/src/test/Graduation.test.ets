@@ -6,6 +6,7 @@ import { SCORE_MAX, SCORE_MIN, WORD_QUIZ_TYPES, countDailyPractice, ensureTypeSc
 import {
   DEGRADE_IDLE_DAYS,
   DEGRADE_MAX_LEARN_DAYS,
+  FIRST_GRADUATE_LEVEL,
   SPOT_INTERVAL_MS,
   SPOT_RETIRE_LEVEL,
   checksToday,
@@ -99,15 +100,16 @@ function mustGraduated(state: AppState, key: string): GraduatedWord {
 
 export default function graduationTest() {
   describe('Graduation', () => {
-    it('fresh_graduate_starts_spot_cycle_at_zero', 0, () => {
+    it('fresh_graduate_keeps_full_score', 0, () => {
       const state = createEmptyState();
       addItem(state, 'cat', STUDY_DAYS);
       passAllTypes(state, 'cat', DAY);
       expect(syncGraduation(state, USER, 'cat', [], 1000)).assertTrue();
       const row = mustGraduated(state, 'cat');
-      expect(row.graduationScore).assertEqual(0);
+      // 毕业保留满分：记录页「已毕业」按分数判定，清零要等进池时再做
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
       expect(row.checkCount).assertEqual(0);
-      expect(row.lastCheckAt).assertEqual(0);
+      expect(row.lastCheckAt).assertEqual(1000);
     });
 
     it('graduates_as_soon_as_types_pass', 0, () => {
@@ -343,8 +345,8 @@ export default function graduationTest() {
       item.graduationScore = nextGraduationScore(item.graduationScore, 'listen-word', true);
       expect(item.graduationScore).assertEqual(SCORE_MAX);
       expect(syncGraduation(state, USER, 'cat', [], 1000)).assertTrue();
-      // 毕业即进入抽查循环：分数归零
-      expect(mustGraduated(state, 'cat').graduationScore).assertEqual(0);
+      // 毕业保留满分，进池时才清零
+      expect(mustGraduated(state, 'cat').graduationScore).assertEqual(SCORE_MAX);
     });
 
     // 一次填词（60）+ 一次选择（40）正好 100
@@ -500,12 +502,14 @@ export default function graduationTest() {
       expect(spotCandidates(state, USER, now + DAY_MS).length).assertEqual(1);
     });
 
+    // 已完成过一轮抽查的词：距上次完成满 7 天才再抽
     it('spot_needs_seven_days_since_last_check', 0, () => {
       const state = createEmptyState();
       const now = 30 * DAY_MS;
-      addGraduated(state, 'cat', 1, now - 20 * DAY_MS, now - 6 * DAY_MS);
+      const row = addGraduated(state, 'cat', 1, now - 20 * DAY_MS, now - 6 * DAY_MS);
+      row.checkCount = 1;
       expect(spotCandidates(state, USER, now).length).assertEqual(0);
-      mustGraduated(state, 'cat').lastCheckAt = now - 7 * DAY_MS;
+      row.lastCheckAt = now - 7 * DAY_MS;
       expect(spotCandidates(state, USER, now).length).assertEqual(1);
     });
 
@@ -540,18 +544,45 @@ export default function graduationTest() {
     // 满 100 保留满格，等下次被抽进学习池才清零；冷却期内的词不清
     it('resets_full_score_only_when_entering_pool', 0, () => {
       const state = createEmptyState();
-      const row = addGraduated(state, 'cat', 1, 1000);
+      const now = 30 * DAY_MS;
+      const row = addGraduated(state, 'cat', 1, now - DAY_MS);
       row.graduationScore = SCORE_MAX;
       // 不在池子里：不动分数
-      expect(resetSpotCycleScores(state, USER, ['dog'], 5000)).assertFalse();
+      expect(resetSpotCycleScores(state, USER, ['dog'], now)).assertFalse();
       expect(row.graduationScore).assertEqual(SCORE_MAX);
-      // 在冷却期内（lastCheckAt 刚写过）：即使进池也不清
-      row.lastCheckAt = 5000;
-      expect(resetSpotCycleScores(state, USER, ['cat'], 5000 + 1000)).assertFalse();
+      // 冷却期只约束「完成过抽查循环」的词；首轮毕业的满格词进池就该清零
+      row.checkCount = 1;
+      row.lastCheckAt = now;
+      expect(resetSpotCycleScores(state, USER, ['cat'], now + 1000)).assertFalse();
       expect(row.graduationScore).assertEqual(SCORE_MAX);
       // 冷却结束、被抽进池：清零，开始新一轮
-      expect(resetSpotCycleScores(state, USER, ['cat'], 5000 + SPOT_INTERVAL_MS)).assertTrue();
+      expect(resetSpotCycleScores(state, USER, ['cat'], now + SPOT_INTERVAL_MS)).assertTrue();
       expect(row.graduationScore).assertEqual(0);
+      expect(row.lastCheckAt).assertEqual(0);
+    });
+
+    // 每轮开场都会重跑进池清零：当天刚毕业的词必须留住满格，否则记录页当天就掉回未毕业
+    it('fresh_graduate_keeps_score_for_the_rest_of_the_day', 0, () => {
+      const state = createEmptyState();
+      const now = 30 * DAY_MS;
+      const row = addGraduated(state, 'cat', 1, now);
+      row.graduationScore = SCORE_MAX;
+      expect(resetSpotCycleScores(state, USER, ['cat'], now + 60 * 1000)).assertFalse();
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
+      expect(row.lastCheckAt).assertEqual(0);
+    });
+
+    // 毕业当天的满格分数只代表「已毕业」，不能被当成完成一轮抽查而升级
+    it('fresh_graduate_is_not_settled_as_a_check', 0, () => {
+      const state = createEmptyState();
+      const now = 30 * DAY_MS;
+      const row = addGraduated(state, 'cat', 1, now);
+      row.graduateCount = FIRST_GRADUATE_LEVEL;
+      row.graduationScore = SCORE_MAX;
+      row.lastCheckAt = now;
+      expect(settleGraduatedWord(state, USER, 'cat', now)).assertEqual('none');
+      expect(row.graduateCount).assertEqual(FIRST_GRADUATE_LEVEL);
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
     });
 
     // 结算扫描全部毕业词：分数满 100 不依赖当日 day_score

@@ -7,6 +7,7 @@ import { downloadLocalAudio, existingAudioPath, hasLocalAudio, removeLocalAudio,
 import { wordAudioFile } from '../data/WordAudioFiles';
 import { phonemeAudioFile } from '../data/PhonemeData';
 import { TtsVoice } from '../logic/VoiceOrder';
+import { isBasicOnly } from '../logic/RuntimeMode';
 import { clampTtsRate } from '../model/Models';
 
 // 视图层唯一的发声入口：视图不再直接 import TtsService / PhonemeAudio。
@@ -135,13 +136,19 @@ export class AudioFacade {
     return used;
   }
 
-  // 在线查词里的「试听」：直接流式播有道发音，不落盘
+  // 在线查词里的「试听」：直接流式播有道发音，不落盘。仅本地模式下不发网络请求
   static previewWord(word: string, accent: string): void {
+    if (isBasicOnly()) {
+      return;
+    }
     WordAudioPlayer.get().playUrl(youdaoAudioUrl(word, accent), AudioFacade.playbackRate());
   }
 
-  // 下载真人发音到本机，之后这个单词优先用它
+  // 下载真人发音到本机，之后这个单词优先用它。仅本地模式下不下载
   static downloadWord(context: common.Context, word: string, accent: string): Promise<boolean> {
+    if (isBasicOnly()) {
+      return Promise.resolve(false);
+    }
     return downloadLocalAudio(context, word, accent);
   }
 

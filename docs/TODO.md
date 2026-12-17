@@ -49,7 +49,7 @@
 - [x] 修复「练习里出现没学过的词」：根因是缺词（学习词库引用了源词库没有的词条）进了池子 → `markRoundWords` 按 `plan.words` 建了 `item_state` 与当日练次 → `cardFor` 却出不了卡 → 这批幽灵词被当成未毕业词反复排进轮次。四道口子一起堵：① `ensureDailyPool.add()` 恢复 `findEntry` 校验；② `startRound` 只给真正出卡的 `shownWords` 建行/记练次，新词定额也按可出卡的新词计；③ `startPractice` / `startPracticeFromSeed` / `startQuiz` 加 `questionsWithinStudy()` 校验，题目词集必须 ⊆ `lastStudyWords`；④ 新增 `LearningStore.purgeMissingWords()`，每天首次建池前删掉源词库已不存在的 `item_state` 与 `type_score` 行
 - [x] 释义三级回退 + N/A 可点击：`meaningFor` 统一为「中文（开关开）→ 英文 → 中文 → N/A」，占位文本提到 `MEANING_MISSING` 常量与 `meaningMissing()` 判定；学习卡释义区、练习卡题干释义与答后复习卡三处，N/A 都渲染成下划线链接，点击 `onOpenWord(key)` 直接打开该词卡（选项里的 N/A 不可点：那里点击是答题）
 - [x] 题型分配改为两级交叉：`balancedTypes` 先排本轮还没出现过的题型（同档按当日练次升序、平手随机），全部出现过再按练次升序；候选不止一个时避开上一题的题型。修复「当日次数差大时整轮压在同一种题型」
-- [x] 首页三档口径按定义重钉：待学习 = 池内当日练次为 0（**含今天还没抽到的已毕业抽查词**）、待复习 = 当日练过但未掌握、薄弱项 = 学习分数为负（优先级最高）。原来池内已毕业词被整档跳过，现在按「今天还没练」计入待学习
+- [x] ~~首页三档口径按定义重钉：待学习 = 池内当日练次为 0（**含今天还没抽到的已毕业抽查词**）、待复习 = 当日练过但未掌握、薄弱项 = 学习分数为负（优先级最高）。原来池内已毕业词被整档跳过，现在按「今天还没练」计入待学习~~ **已作废（2026-12-16）**：池内已毕业词重新整类排除出三档，否则抽查词会被算进待复习（池满时直接显示成 120）。见 `statusCountsOf` 与 `status_counts_skip_graduated_pool_words`
 - [x] 删除「真实进度」开关：`Settings.realProgress` 从模型、`copySettings`、`StateNormalize` 与设置页移除，首页固定显示三圈圆环；池子为空时仍回退到「未开始」文案
 - [x] 设置新增「重新生成今天的学习池」（数据与工具，走 `pinReset` 门禁）：清空 `poolWords` / `poolPhonemes`、`poolReady = 0`、`newIntroduced = 0`，丢弃当天池里的新词与抽查词后按当前设置重新组池；已作答成绩、未毕业词进度、毕业状态全部保留，当前轮次与快照作废
 - [x] 记录页抽查行满 100 时改显「已完成 · N 天后复查」：满格分数加 100/100 会让人以为「卡在满分不给毕业」，实际等级已 +1、正在 7 天冷却

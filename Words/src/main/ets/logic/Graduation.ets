@@ -85,10 +85,12 @@ export function syncGraduation(
   word.graduatedAt = now;
   word.pendingRecheck = 0;
   word.graduateCount = FIRST_GRADUATE_LEVEL;
-  // 毕业即进入抽查循环：分数从 0 重新累积，满 100 算一次重新毕业
-  word.graduationScore = 0;
+  // 毕业保留满分：记录页「已毕业」按分数判定，清了分数当天就会掉回未毕业。
+  // 清零只发生在抽查词被抽进当天学习池时（resetSpotCycleScores）。
+  word.graduationScore = SCORE_MAX;
   word.checkCount = 0;
-  word.lastCheckAt = 0;
+  // 记成毕业时刻：既让 spotDue 走「次日可抽」的首轮分支，又能挡住毕业当天的重复结算
+  word.lastCheckAt = now;
   word.lastCheckType = '';
   // 毕业会删掉 item_state，先把当日练次搬过来：否则刚刚答对的那一次当场归零
   if (item !== undefined) {
@@ -108,6 +110,20 @@ export function localDayKeyOf(ms: number): string {
   return `${d.getFullYear()}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`;
 }
 
+// 刚毕业、还没完成过抽查循环：checkCount 为 0，且 lastCheckAt 记的是毕业时刻本身。
+// 这类词分数保留满格只是「已毕业」的标记，不能被当成完成了一轮抽查，
+// 也不能拿它去算 7 天冷却——否则毕业当天就会被判升级，或者要等 7 天才重新进池。
+export function isFreshGraduate(word: GraduatedWord): boolean {
+  const checks = word.checkCount === undefined ? 0 : word.checkCount;
+  if (checks > 0) {
+    return false;
+  }
+  if (word.lastCheckAt <= 0) {
+    return false;
+  }
+  return word.lastCheckAt === word.graduatedAt;
+}
+
 // 抽查到期：
 //   首次毕业（等级 2，还没完成过抽查循环）→ **次日**起可抽，当天毕业当天不抽；
 //   二次毕业起（等级 ≥ 3）→ 距上次完成 0 → 100 循环满 7 天；
@@ -119,6 +135,10 @@ export function spotDue(word: GraduatedWord, now: number): boolean {
   const level = word.graduateCount === undefined ? FIRST_GRADUATE_LEVEL : word.graduateCount;
   if (level >= SPOT_RETIRE_LEVEL) {
     return false;
+  }
+  // 首轮毕业（lastCheckAt 记的就是毕业时刻）走「次日可抽」，不能拿毕业时刻去算 7 天冷却
+  if (isFreshGraduate(word)) {
+    return localDayKeyOf(word.graduatedAt) < localDayKeyOf(now);
   }
   if (word.lastCheckAt > 0) {
     return now - word.lastCheckAt >= SPOT_INTERVAL_MS;
@@ -164,10 +184,12 @@ export function sortSpotCandidates(words: GraduatedWord[]): GraduatedWord[] {
 }
 
 // 抽查词被抽进当天学习池时把上一轮已满 100 的进度清掉，开始新一轮 0 → 100 循环。
-// 仍在 7 天冷却期内的词保留满格：它们本来也不会被抽到，清掉只会让用户看不到「已完成」。
+// 冷却期只对「完成过抽查循环」的词生效：首轮毕业的满格词次日进池就该清零，
+// 否则它会一直停在 100，永远进不了抽查。
 export function resetSpotCycleScores(state: AppState, userId: string, poolWords: string[],
   now: number): boolean {
   let changed = false;
+  const today = localDayKeyOf(now);
   for (const key of poolWords) {
     const word = graduatedOf(state, userId, key);
     if (word === undefined || word.graduated !== 1) {
@@ -177,10 +199,17 @@ export function resetSpotCycleScores(state: AppState, userId: string, poolWords:
     if (score < SCORE_MAX) {
       continue;
     }
-    if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
+    // 当天刚毕业的词保留满格：每个轮次开场都会重跑本函数，清早了记录页当天就看不到毕业项
+    if (localDayKeyOf(word.graduatedAt) === today) {
+      continue;
+    }
+    const checks = word.checkCount === undefined ? 0 : word.checkCount;
+    if (checks > 0 && word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
       continue;
     }
     word.graduationScore = 0;
+    // 清零即新一轮开始：lastCheckAt 归零后，满 100 结算才会被认成「再毕业」
+    word.lastCheckAt = 0;
     changed = true;
   }
   return changed;
@@ -328,6 +357,10 @@ export function settleGraduatedWord(state: AppState, userId: string, wordKey: st
   if (level >= SPOT_RETIRE_LEVEL) {
     return 'none';
   }
+  // 首轮毕业、还没被抽进学习池清零：满格只代表「已毕业」，不代表完成了一轮抽查
+  if (isFreshGraduate(word)) {
+    return 'none';
+  }
   // 已升级但分数还满格、仍在冷却期：不要再判一次，否则每次结算都会再升一级
   if (word.lastCheckAt > 0 && now - word.lastCheckAt < SPOT_INTERVAL_MS) {
     return 'none';
@@ -390,7 +423,7 @@ export function settleAndGraduate(
     if (word.userId !== userId || word.graduated !== 1) {
       continue;
     }
-    // 本次刚毕业的词分数已归零，不需要再判
+    // 本次刚毕业的词由 syncGraduation 处理，不再重复结算
     if (graduated.includes(word.wordKey)) {
       continue;
     }

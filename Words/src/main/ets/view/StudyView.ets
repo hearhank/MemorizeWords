@@ -2,7 +2,8 @@ import { AppStore } from '../data/AppStore';
 import { ItemKind, accentOf, accentTagOf, hasIpaFor, ipaAccentOf, ipaReadings, meaningMissing, normWord,
   recallSecondsOf, todayKey } from '../model/Models';
 import { canPlayPhoneme, phonemeTypeColorFor } from '../data/PhonemeData';
-import { studyWordKindOf } from '../logic/Score';
+import { graduatedOf, graduationScoreOf, itemStateOf, nearingProgressOf, studyWordKindOf } from '../logic/Score';
+import { ScoreRing } from './ScoreRing';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
 import { display } from '@kit.ArkUI';
@@ -335,6 +336,8 @@ export struct StudyView {
       Column() {
         IpaLine({
           ipa: this.accentIpa(accent),
+          symbols: phonemesForWord(this.cardWord, this.accentIpa(accent),
+            ipaSourceOf(this.store.state), accentOf(accent) === 'us'),
           accentLabel: this.accentLabel(accent),
           usStyle: accentOf(accent) === 'us',
           readingIndex: accent === 'uk' ? this.ukReading : this.usReading,
@@ -596,6 +599,28 @@ export struct StudyView {
     return this.t(`${left}% to go`, `还差 ${left}%`);
   }
 
+  // 学习卡的毕业分圆环：只有单词卡、且分数达到「即将毕业」阈值时才显示，-1 表示不显示。
+  // 音标不参与毕业，分数再高也不画圆环。
+  private ringScore(): number {
+    // 卡片示例不写 state，画真实分数会误导
+    if (!this.isWordCard || this.store.demo) {
+      return -1;
+    }
+    const user = this.store.activeUser();
+    if (!user) {
+      return -1;
+    }
+    const graduated = graduatedOf(this.store.state, user.id, this.cardKey);
+    let score = 0;
+    if (graduated !== undefined && graduated.graduated === 1) {
+      score = graduationScoreOf(graduated);
+    } else {
+      const row = itemStateOf(this.store.state, user.id, this.cardKey);
+      score = row === undefined ? 0 : graduationScoreOf(row);
+    }
+    return score >= nearingProgressOf(this.store.settings()) ? score : -1;
+  }
+
   @Builder
   studyView() {
     Column({ space: 14 }) {
@@ -611,11 +636,8 @@ export struct StudyView {
         Text(this.t('  Close', '  关闭'))
           .fontSize(13)
           .fontColor(Palette.primary)
-          .onClick(() => {
-            this.store.clearSession();
-            this.onChange();
-            this.onExit();
-          })
+          // 中途关闭交给宿主页统一确认：确认后保留本轮进度，下次进入可以从这张卡继续
+          .onClick(() => this.onExit())
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 12, bottom: 4 })
@@ -662,6 +684,10 @@ export struct StudyView {
                   .margin({ left: 6 })
                 }
                 Blank()
+                // 分数过了「即将毕业」阈值：右上角挂圆环，随时看到离毕业还差多少
+                if (this.ringScore() >= 0) {
+                  ScoreRing({ score: this.ringScore() })
+                }
                 // 单词卡的喇叭在音标行里（英式、美式各一个），这里只给音标卡
                 if (!this.isWordCard) {
                   SpeakerButton({

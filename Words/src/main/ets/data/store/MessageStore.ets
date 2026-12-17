@@ -1,4 +1,4 @@
-import { AppMessage, AppState, ConsolidationChain, UserProfile } from '../../model/Models';
+import { AppMessage, ConsolidationChain, UserProfile } from '../../model/Models';
 import {
   NoticeSpec,
   appendMessage,
@@ -7,17 +7,12 @@ import {
   sortedMessages,
   upsertNotice as upsertNoticeEntry
 } from '../MessageCenter';
-import { ungraduatedCount, needsBackupReminder, dayKeyOf } from '../../logic/Scheduler';
+import { needsBackupReminder, dayKeyOf } from '../../logic/Scheduler';
 import { statusCountsOf } from '../../logic/TodayPool';
-import { CONSOLIDATION_KIND, ConsolidationRef, PROMPT_NONE, chainRoundOf, chainsOf,
-  consolidationBody, consolidationKindOf, parseConsolidationKind, promptStateOf,
+import { CONSOLIDATION_KIND, ConsolidationRef, ConsolidationStats, PROMPT_NONE, chainRoundOf, chainsOf,
+  consolidationBody, consolidationKindOf, consolidationStatsOf, parseConsolidationKind, promptStateOf,
   promptTitleOf } from '../../logic/Consolidation';
 import { StoreHost } from './StoreHost';
-
-// 今天还没碰过的未毕业词：提醒文案用，与首页「待学习」同一口径
-function todoTotalOf(state: AppState, userId: string, now: number): number {
-  return statusCountsOf(state, userId, dayKeyOf(now)).todo;
-}
 
 // 通知相关错误单独一种 kind：只有它点开应该去系统通知设置。
 // 数据库/音频/未知错误是纯告知，不能把人往通知设置里送。
@@ -127,6 +122,16 @@ export class MessageStore {
     return list;
   }
 
+  // 消息页顶部三数：完成 / 过期 / 待完成，三者互不重叠
+  consolidationStats(): ConsolidationStats {
+    const user = this.activeUser();
+    if (!user) {
+      return { done: 0, expired: 0, pending: 0 };
+    }
+    const now = Date.now();
+    return consolidationStatsOf(this.host.state, user.id, dayKeyOf(now), now);
+  }
+
   private activeUser(): UserProfile | undefined {
     return this.host.state.users.find((c: UserProfile) => c.id === this.host.state.activeUserId);
   }
@@ -140,8 +145,10 @@ export class MessageStore {
     if (!user) {
       return;
     }
-    const words = ungraduatedCount(this.host.state, user.id);
-    const pending = todoTotalOf(this.host.state, user.id, now);
+    // 与首页/记录页同一口径：未毕业 = 今日池内未练 + 练过但未满 100
+    const counts = statusCountsOf(this.host.state, user.id, dayKeyOf(now));
+    const words = counts.todo + counts.review;
+    const pending = counts.todo;
     // 「完成第 N 轮」这类进度消息已从消息中心下线：清掉历史行，
     // 否则红点会为一条看不见的消息常亮
     if (dropNotice(this.host.state, PROGRESS_KIND, user.id)) {
@@ -152,8 +159,8 @@ export class MessageStore {
       userId: user.id,
       active: words + pending > 0,
       title: zh ? '该复习了' : 'Time to review',
-      body: zh ? `${words} 个词未毕业，今天还有 ${pending} 个还没碰。`
-        : `${words} words in progress, ${pending} not touched today.`,
+      body: zh ? `${words} 项未毕业，今天还有 ${pending} 项还没碰。`
+        : `${words} items in progress, ${pending} not touched today.`,
       doneTitle: zh ? '复习已完成' : 'Review done',
       doneBody: zh ? '当前没有待学习的词。' : 'Nothing is waiting right now.'
     })) {

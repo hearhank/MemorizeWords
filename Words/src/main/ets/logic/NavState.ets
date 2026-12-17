@@ -2,7 +2,7 @@
 import {
   ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_PIN, ROUTE_PRACTICE,
-  ROUTE_REPORT, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE, ROUTE_STUDY,
+  ROUTE_REPORT, ROUTE_REPORT_ISSUE, ROUTE_PRIVACY, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE, ROUTE_STUDY,
   ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY, ROUTE_PHONETICS_GUIDE
 } from './Routes';
 
@@ -91,6 +91,14 @@ export function resolveBack(route: string, backTo: string, ctx: BackContext): Ba
     return command(BackKind.POP, backTo.length > 0 ? backTo : ROUTE_MAIN);
   }
   if (route === ROUTE_REPORT) {
+    return command(BackKind.POP, backTo.length > 0 ? backTo : ROUTE_SETTINGS);
+  }
+  if (route === ROUTE_REPORT_ISSUE) {
+    // 举报与投诉从设置页进入，返回时弹回设置页
+    return command(BackKind.POP, backTo.length > 0 ? backTo : ROUTE_SETTINGS);
+  }
+  if (route === ROUTE_PRIVACY) {
+    // 隐私政策全文从设置的隐私分区进入，返回时退回设置页
     return command(BackKind.POP, backTo.length > 0 ? backTo : ROUTE_SETTINGS);
   }
   if (route === ROUTE_SETTINGS) {

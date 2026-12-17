@@ -29,7 +29,8 @@ import {
   installPhonemeIndex,
   parsePhonemeIndexAsset
 } from '../logic/PhonemeIndex';
-import { ConsolidationRef, consolidationDoneCount } from '../logic/Consolidation';
+import { ConsolidationRef, ConsolidationStats, consolidationDoneCount } from '../logic/Consolidation';
+import { PRIVACY_VERSION } from '../logic/PrivacyPolicy';
 import { AppDatabase } from './AppDatabase';
 import { setErrorSink } from '../common/ErrorReporter';
 import { notificationManager } from '@kit.NotificationKit';
@@ -736,6 +737,38 @@ export class AppStore implements StoreHost, ReminderContext {
     return copySettings(this.state.settings);
   }
 
+  // 隐私政策同意状态：已同意版本达到当前版本才算同意
+  privacyAccepted(): boolean {
+    const version = this.state.settings.privacyConsentVersion;
+    return version !== undefined && version >= PRIVACY_VERSION;
+  }
+
+  // 是否需要在启动时弹同意门：从未选择过，或同意的版本落后于当前版本。
+  // 明确选过「仅用本地功能」（0）就不再反复弹，用户可在设置里重新同意
+  privacyNeedsPrompt(): boolean {
+    const version = this.state.settings.privacyConsentVersion;
+    if (version === undefined) {
+      return true;
+    }
+    return version > 0 && version < PRIVACY_VERSION;
+  }
+
+  // 同意：写入当前政策版本并立即落盘
+  acceptPrivacy(): void {
+    const next = this.settings();
+    next.privacyConsentVersion = PRIVACY_VERSION;
+    this.state.settings = next;
+    this.saveNow();
+  }
+
+  // 不同意 / 撤回：记 0，只保留本地基本功能，之后启动不再弹门
+  declinePrivacy(): void {
+    const next = this.settings();
+    next.privacyConsentVersion = 0;
+    this.state.settings = next;
+    this.saveNow();
+  }
+
   async updateSettings(next: Settings): Promise<void> {
     const before = this.state.settings;
     const reminderChanged = before.reminderEnabled !== next.reminderEnabled ||
@@ -840,6 +873,11 @@ export class AppStore implements StoreHost, ReminderContext {
   // 消息页顶部统计：到点还没完成的短时巩固（最近轮次在前）
   pendingConsolidationRefs(): ConsolidationRef[] {
     return this.messageStore.pendingConsolidationRefs();
+  }
+
+  // 消息页顶部三数：完成 / 过期 / 待完成（互斥）
+  consolidationStats(): ConsolidationStats {
+    return this.messageStore.consolidationStats();
   }
 
   todayMessages(): AppMessage[] {

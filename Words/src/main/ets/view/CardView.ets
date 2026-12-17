@@ -676,6 +676,8 @@ export struct CardView {
       Column() {
         IpaLine({
           ipa: this.accentIpa(accent),
+          symbols: phonemesForWord(this.wordTitle(), this.accentIpa(accent),
+            ipaSourceOf(this.store.state), accentOf(accent) === 'us'),
           accentLabel: accentTagOf(accent),
           usStyle: accentOf(accent) === 'us',
           readingIndex: accent === 'uk' ? this.ukReading : this.usReading,

@@ -27,6 +27,10 @@ export const ROUTE_LIBRARY_MANAGE: string = 'library-manage';
 export const ROUTE_UNIT: string = 'unit';
 export const ROUTE_DICTIONARY: string = 'dictionary';
 export const ROUTE_REPORT: string = 'report';
+// 举报与投诉：从设置页进入，内容参考「未成年人权益」等合规举报场景
+export const ROUTE_REPORT_ISSUE: string = 'report-issue';
+// 隐私政策：从设置 → 隐私设置进入的全文页
+export const ROUTE_PRIVACY: string = 'privacy';
 
 export const ROUTE_SETTINGS: string = 'settings';
 export const ROUTE_PIN: string = 'pin';
