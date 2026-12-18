@@ -1,12 +1,28 @@
 import { AppMessage, AppState, newId } from '../model/Models';
+import { CONSOLIDATION_DONE_KEEP_MS, CONSOLIDATION_DONE_KIND } from '../logic/Consolidation';
 
 // 消息不按时间失效：提醒只有「解决」才会被删掉，跨天也照旧保留。
 // 只留条数上限兜底，防止长年累积把 state 撑大（500 条约等于一个月的量）
 export const MESSAGE_KEEP_LIMIT: number = 500;
 
 export function pruneMessages(state: AppState): boolean {
+  // 短时巩固的完成记录只留 24 小时：消息页的「已完成」就是数这些消息，
+  // 记录过期，次数同步过期
+  const now = Date.now();
+  const kept: AppMessage[] = [];
+  for (const message of state.messages) {
+    const expired = message.kind === CONSOLIDATION_DONE_KIND &&
+      now - message.createdAt > CONSOLIDATION_DONE_KEEP_MS;
+    if (!expired) {
+      kept.push(message);
+    }
+  }
+  let changed = kept.length !== state.messages.length;
+  if (changed) {
+    state.messages = kept;
+  }
   if (state.messages.length <= MESSAGE_KEEP_LIMIT) {
-    return false;
+    return changed;
   }
   const ordered = state.messages.slice();
   ordered.sort((a: AppMessage, b: AppMessage) => a.createdAt - b.createdAt);

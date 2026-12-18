@@ -18,6 +18,7 @@ import { ShadowPracticeDialog } from './ShadowPracticeDialog';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { isQueued } from '../logic/SpecQueue';
 import { phonemesForWord } from '../logic/PhonemeSplit';
+import { coveredOwners } from '../logic/PhonemeAlign';
 import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
 import { GateDialog } from './GateDialog';
 import { firstMeaning, inlineMeanings, splitMeanings } from '../logic/MeaningList';
@@ -30,6 +31,7 @@ export struct StudyView {
   store: AppStore = AppStore.get();
   // 在线查词是否可用：关闭时不显示「编辑此词条」入口
   private readonly online: boolean = OnlineLookup.available();
+  phonics: boolean = false;
   @State revealed: boolean = false;
   // 打散：音标与单词（含短语）一起拆成色块着色；默认值由设置决定
   @State expanded: boolean = false;
@@ -162,7 +164,7 @@ export struct StudyView {
   }
 
   private shadowAvailable(): boolean {
-    if (this.store.settings().shadowEnabled === false || this.empty || this.cardKey.length === 0) {
+    if (this.phonics || this.store.settings().shadowEnabled === false || this.empty || this.cardKey.length === 0) {
       return false;
     }
     // 单词与音标卡都能跟读；单字母词（a / I）也是词，不能按字母卡排除
@@ -338,6 +340,10 @@ export struct StudyView {
           ipa: this.accentIpa(accent),
           symbols: phonemesForWord(this.cardWord, this.accentIpa(accent),
             ipaSourceOf(this.store.state), accentOf(accent) === 'us'),
+          // x → /ɡz/ 这类「一个字母顶两个音标」的第二个音标，画虚线标出来
+          covered: coveredOwners(this.cardWord, this.accentIpa(accent),
+            phonemesForWord(this.cardWord, this.accentIpa(accent),
+              ipaSourceOf(this.store.state), accentOf(accent) === 'us')),
           accentLabel: this.accentLabel(accent),
           usStyle: accentOf(accent) === 'us',
           readingIndex: accent === 'uk' ? this.ukReading : this.usReading,
@@ -441,7 +447,7 @@ export struct StudyView {
     this.meaningOverflow = false;
     this.cardExample = '';
     this.expanded = this.store.settings().studyIpaExpanded === true;
-    const session = this.store.session;
+    const session = this.phonics ? this.store.phonicsSession : this.store.session;
     if (!session) {
       this.finished = true;
       this.empty = true;
@@ -478,13 +484,21 @@ export struct StudyView {
   }
 
   private reveal(): void {
-    this.store.revealCard();
+    if (this.phonics) {
+      this.store.revealPhonicsCard();
+    } else {
+      this.store.revealCard();
+    }
     this.revealed = true;
     this.onChange();
   }
 
   private hideReveal(): void {
-    this.store.unrevealCard();
+    if (this.phonics) {
+      this.store.unrevealPhonicsCard();
+    } else {
+      this.store.unrevealCard();
+    }
     this.revealed = false;
     this.onChange();
   }
@@ -510,11 +524,11 @@ export struct StudyView {
     if (this.empty || this.recalling || this.audioBusy) {
       return;
     }
-    const session = this.store.session;
+    const session = this.phonics ? this.store.phonicsSession : this.store.session;
     // 弱项学习、到期复习与卡片示例不做闭眼回想，直接进入练习
-    const skipRecall = session !== null &&
-      (session.mode === 'weak' || session.mode === 'review' || session.mode === 'demo');
-    const done = await this.store.advanceCard();
+    const skipRecall = this.phonics || (session !== null &&
+      (session.mode === 'weak' || session.mode === 'review' || session.mode === 'demo'));
+    const done = this.phonics ? this.store.advancePhonicsCard() : await this.store.advanceCard();
     this.onChange();
     if (!done) {
       this.syncFromStore();
@@ -523,7 +537,11 @@ export struct StudyView {
       }
       return;
     }
-    this.store.clearSession();
+    if (this.phonics) {
+      this.store.clearPhonicsSession();
+    } else {
+      this.store.clearSession();
+    }
     if (skipRecall) {
       this.onDone();
       return;
@@ -566,7 +584,11 @@ export struct StudyView {
   }
 
   private finish(): void {
-    this.store.clearSession();
+    if (this.phonics) {
+      this.store.clearPhonicsSession();
+    } else {
+      this.store.clearSession();
+    }
     this.onChange();
     this.onExit();
   }
@@ -658,7 +680,17 @@ export struct StudyView {
                     .backgroundColor(Palette.chipBg)
                     .borderRadius(6)
                 }
-                if (this.sourceBadge().length > 0) {
+                if (this.phonics) {
+                  Text(this.t('P', '自'))
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(6)
+                    .margin({ left: this.cardPos.length > 0 ? 6 : 0 })
+                }
+                if (!this.phonics && this.sourceBadge().length > 0) {
                   Text(this.sourceBadge())
                     .fontSize(10)
                     .fontWeight(FontWeight.Medium)
@@ -668,16 +700,18 @@ export struct StudyView {
                     .borderRadius(6)
                     .margin({ left: this.cardPos.length > 0 ? 6 : 0 })
                 }
-                Text(this.practiceLabel())
-                  .fontSize(10)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(Palette.primary)
-                  .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                  .backgroundColor(Palette.primarySoft)
-                  .borderRadius(6)
-                  .margin({ left: 6 })
+                if (!this.phonics) {
+                  Text(this.practiceLabel())
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Palette.primary)
+                    .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                    .backgroundColor(Palette.primarySoft)
+                    .borderRadius(6)
+                    .margin({ left: 6 })
+                }
                 // 词类型标签（新 / 复 / 抽 / 补）跟着顶部这一行，不再单独占单词上方一行
-                if (this.wordKind().length > 0) {
+                if (!this.phonics && this.wordKind().length > 0) {
                   Row() {
                     WordKindTag({ kinds: [this.wordKind()], zh: this.store.settings().uiLanguage === 'zh' })
                   }
@@ -685,7 +719,7 @@ export struct StudyView {
                 }
                 Blank()
                 // 分数过了「即将毕业」阈值：右上角挂圆环，随时看到离毕业还差多少
-                if (this.ringScore() >= 0) {
+                if (!this.phonics && this.ringScore() >= 0) {
                   ScoreRing({ score: this.ringScore() })
                 }
                 // 单词卡的喇叭在音标行里（英式、美式各一个），这里只给音标卡

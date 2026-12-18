@@ -8,6 +8,7 @@ import { UserProfile, DictEntry, GraduatedWord, ItemKind, Library, SessionCard, 
   cardShowsChinese, hasIpaFor, ipaReadings, ipaAccentOf, meaningFor, normWord, todayKey } from '../model/Models';
 import { findEntry, ipaSourceOf } from '../logic/Scheduler';
 import { phonemesForWord } from '../logic/PhonemeSplit';
+import { coveredOwners } from '../logic/PhonemeAlign';
 import { graduatedOf, itemStateOf, studyWordKindOf } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
@@ -678,6 +679,9 @@ export struct CardView {
           ipa: this.accentIpa(accent),
           symbols: phonemesForWord(this.wordTitle(), this.accentIpa(accent),
             ipaSourceOf(this.store.state), accentOf(accent) === 'us'),
+          covered: coveredOwners(this.wordTitle(), this.accentIpa(accent),
+            phonemesForWord(this.wordTitle(), this.accentIpa(accent),
+              ipaSourceOf(this.store.state), accentOf(accent) === 'us')),
           accentLabel: accentTagOf(accent),
           usStyle: accentOf(accent) === 'us',
           readingIndex: accent === 'uk' ? this.ukReading : this.usReading,

@@ -1,8 +1,8 @@
-import { relationalStore } from '@kit.ArkData';
+﻿import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import {
   AppMessage, AppState, UserProfile, CardTarget, ConsolidationChain, Cursor, DayScore, DayState, DictEntry,
-  GraduatedWord, ItemKind, ItemState, Library, PhonemeState, RoundLog, Settings, TypeScore, Unit
+  GraduatedWord, ItemKind, ItemState, Library, PhonemeState, PhonicsScore, RoundLog, Settings, TypeScore, Unit
 } from '../model/Models';
 import { defaultSettings, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
@@ -615,7 +615,8 @@ export class AppDatabase {
       practiceSnapshot: text(meta.get('practice_snapshot')),
       disabledQuizTypes: csvList(meta.get('disabledQuizTypes')),
       quizPoints: this.parseQuizPoints(meta.get('quiz_points')),
-      countedRounds: jsonStringList(meta.get('countedRounds'))
+      countedRounds: jsonStringList(meta.get('countedRounds')),
+      phonicsScores: this.parsePhonicsScores(meta.get('phonics_scores'))
     };
     this.rebuildSnapshots(state);
     return state;
@@ -927,6 +928,7 @@ export class AppDatabase {
     meta.set('disabledQuizTypes', state.disabledQuizTypes.join(','));
     meta.set('quiz_points', JSON.stringify(state.quizPoints));
     meta.set('countedRounds', JSON.stringify(state.countedRounds));
+    meta.set('phonics_scores', JSON.stringify(state.phonicsScores));
     // 巩固链按用户各存一个 meta 键，跨用户互不覆盖
     for (const chain of state.consolidation) {
       meta.set(`consolidation:${chain.userId}`, JSON.stringify(chain));
@@ -2095,6 +2097,31 @@ export class AppDatabase {
       // 损坏就全部回退默认值
     }
     return table;
+  }
+
+  // 自然拼读分数：数组较小，整段 JSON 存在 meta；解析时夹回 -100 ~ 100，坏数据直接丢弃
+  private parsePhonicsScores(raw: string | undefined): PhonicsScore[] {
+    const rows: PhonicsScore[] = [];
+    if (raw === undefined || raw.length === 0) {
+      return rows;
+    }
+    try {
+      const parsed = JSON.parse(raw) as PhonicsScore[];
+      for (const row of parsed) {
+        if (typeof row.userId !== 'string' || typeof row.wordKey !== 'string' || typeof row.score !== 'number') {
+          continue;
+        }
+        rows.push({
+          userId: row.userId,
+          wordKey: row.wordKey,
+          score: Math.max(-100, Math.min(100, Math.floor(row.score))),
+          updatedAt: typeof row.updatedAt === 'number' ? row.updatedAt : 0
+        });
+      }
+    } catch (error) {
+      // 损坏就当作没有拼读记录
+    }
+    return rows;
   }
 
   private parseSettings(raw: string | undefined): Settings {

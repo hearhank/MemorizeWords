@@ -17,6 +17,9 @@ export struct IpaLine {
   @Prop readingIndex: number = 0;
   @Prop readingTotal: number = 1;
   @Prop expanded: boolean = false;
+  // 由前一个字母块顺带覆盖的音标，形如 "j|ə"（左：承担它的音标，右：要画虚线的音标）。
+  // 这些格子用虚线描出来，并染成承担者同色，提示「不是漏了对应字母」
+  @Prop covered: string[] = [];
   onToggle: (expanded: boolean) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
   onCycleReading: () => void = () => {};
@@ -46,6 +49,35 @@ export struct IpaLine {
     return ipaSegments(this.ipa, this.usStyle, this.symbols);
   }
 
+  // 虚线音标归属的主音标（形如 "j|ə" 取 "j"）；没有归属返回空串
+  private ownerOf(symbol: string): string {
+    if (symbol.length === 0) {
+      return '';
+    }
+    for (const entry of this.covered) {
+      const parts: string[] = entry.split('|');
+      if (parts.length === 2 && parts[1] === symbol) {
+        return parts[0];
+      }
+    }
+    return '';
+  }
+
+  private isCovered(symbol: string): boolean {
+    return this.ownerOf(symbol).length > 0;
+  }
+
+  // 虚线格与承担它的字母块同色，看起来是同一个音被一个字母发出来
+  private chipColor(symbol: string): string {
+    const owner: string = this.ownerOf(symbol);
+    return owner.length > 0 ? phonemeTypeColorFor(owner) : phonemeTypeColorFor(symbol);
+  }
+
+  private chipBg(symbol: string): string {
+    const owner: string = this.ownerOf(symbol);
+    return owner.length > 0 ? phonemeTypeBgFor(owner) : phonemeTypeBgFor(symbol);
+  }
+
   // 固定高度 + 双向居中：不靠基线对齐，长短音标块才能齐平
   @Builder
   chip(text: string, symbol: string) {
@@ -53,7 +85,7 @@ export struct IpaLine {
       Text(text)
         .fontSize(20)
         .fontWeight(FontWeight.Medium)
-        .fontColor(phonemeTypeColorFor(symbol))
+        .fontColor(this.chipColor(symbol))
         .textAlign(TextAlign.Center)
     }
     .height(40)
@@ -61,7 +93,10 @@ export struct IpaLine {
     .padding({ left: 6, right: 6 })
     .margin({ left: 2, right: 2, top: 2, bottom: 2 })
     .borderRadius(10)
-    .backgroundColor(phonemeTypeBgFor(symbol))
+    .backgroundColor(this.chipBg(symbol))
+    .borderWidth(this.isCovered(symbol) ? 1 : 0)
+    .borderStyle(BorderStyle.Dashed)
+    .borderColor(this.chipColor(symbol))
     .justifyContent(FlexAlign.Center)
     .onClick(() => this.onOpenPhoneme(symbol))
   }
@@ -101,7 +136,17 @@ export struct IpaLine {
           Text() {
             ForEach(this.segments(), (segment: IpaSegment, index: number) => {
               Span(segment.text)
-                .fontColor(segment.symbol.length > 0 ? phonemeTypeColorFor(segment.symbol) : Palette.sub)
+                .fontColor(segment.symbol.length > 0
+                  ? this.chipColor(segment.symbol)
+                  : Palette.sub)
+                // 被前一个字母顺带覆盖的音标：点线标一下，颜色跟随承担它的字母块
+                .decoration(this.isCovered(segment.symbol)
+                  ? {
+                    type: TextDecorationType.Underline,
+                    color: this.chipColor(segment.symbol),
+                    style: TextDecorationStyle.DOTTED
+                  }
+                  : { type: TextDecorationType.None, color: Palette.sub, style: TextDecorationStyle.SOLID })
             }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
           }
           .fontSize(20)

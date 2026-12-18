@@ -333,33 +333,46 @@ export function consolidationDoneCount(state: AppState, userId: string, day: str
   return count;
 }
 
-// 消息页顶部三数，互不重叠：
-//   完成 = 今天完成的巩固次数（计数据键按链所属日期归档）
-//   待完成 = 今天的链已到点、还没做
-//   过期 = 日期早于今天且仍未完成的链（跨天视为错过窗口，仍可补做）
+// 消息页顶部三数，互不重叠，全部按「消息中心里还留着的记录」来数：
+//   完成 = 24 小时内写下的 completion 消息（consolidation-done），消息过期次数就过期
+//   待完成 = 今天的巩固提醒行（到点未做）
+//   过期 = 日期早于今天、仍留着的巩固提醒行（跨天错过窗口，仍可补做）
 export interface ConsolidationStats {
   done: number;
   expired: number;
   pending: number;
 }
 
+// 完成记录在消息中心最多留 24 小时：统计与列表用同一个窗口，避免两边对不上
+export const CONSOLIDATION_DONE_KIND: string = 'consolidation-done';
+export const CONSOLIDATION_DONE_KEEP_MS: number = 24 * 60 * 60 * 1000;
+
 export function consolidationStatsOf(state: AppState, userId: string, day: string,
   now: number): ConsolidationStats {
   const stats: ConsolidationStats = {
-    done: consolidationDoneCount(state, userId, day),
+    done: 0,
     expired: 0,
     pending: 0
   };
-  for (const chain of chainsOf(state, userId)) {
-    if (!chainActionable(chain)) {
+  for (const message of state.messages) {
+    if (message.userId !== userId) {
       continue;
     }
-    if (chain.day !== day) {
-      stats.expired += 1;
+    if (message.kind === CONSOLIDATION_DONE_KIND) {
+      // 过期消息会被 pruneMessages 清掉，这里再兜一层窗口判断
+      if (now - message.createdAt <= CONSOLIDATION_DONE_KEEP_MS) {
+        stats.done += 1;
+      }
       continue;
     }
-    if (promptStateOf(chain, now) !== PROMPT_NONE) {
+    const ref = parseConsolidationKind(message.kind);
+    if (ref === undefined) {
+      continue;
+    }
+    if (ref.day === day) {
       stats.pending += 1;
+    } else {
+      stats.expired += 1;
     }
   }
   return stats;

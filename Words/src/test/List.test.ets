@@ -56,6 +56,7 @@ import phoneticsGuideTest from './PhoneticsGuide.test';
 import noticeProbeTest from './ConsolidationNotice.test';
 import reminderQuotaTest from './ReminderQuota.test';
 import dailyResetTest from './DailyReset.test';
+import phonicsTest from './Phonics.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -116,4 +117,5 @@ export default function testsuite() {
   noticeProbeTest();
   reminderQuotaTest();
   dailyResetTest();
+  phonicsTest();
 }

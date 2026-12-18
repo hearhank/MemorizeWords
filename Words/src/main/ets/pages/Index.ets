@@ -12,6 +12,7 @@ import { AppButton, Palette, applyTheme } from './../common/Ui';
 import { TodayView } from './../view/TodayView';
 import { SoundsView } from './../view/SoundsView';
 import { PhoneticsGuideView } from './../view/PhoneticsGuideView';
+import { PhonicsView } from './../view/PhonicsView';
 import { RecordsView } from './../view/RecordsView';
 import { UserView } from './../view/UserView';
 import { FavoritesView } from './../view/FavoritesView';
@@ -46,7 +47,7 @@ import {
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_ONBOARDING, ROUTE_PIN,
   ROUTE_PRACTICE, ROUTE_REPORT, ROUTE_REPORT_ISSUE, ROUTE_PRIVACY, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE,
   ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
-  ROUTE_PHONETICS_GUIDE
+  ROUTE_PHONETICS_GUIDE, ROUTE_PHONICS
 } from './../logic/Routes';
 import { GATE_NONE, GATE_PIN, gateMode } from './../logic/PinGate';
 import { GateDialog } from './../view/GateDialog';
@@ -1178,6 +1179,15 @@ struct Index {
             this.startCard(ItemKind.WORD, normWord(word), ROUTE_PHONETICS_GUIDE)
         })
           .transition(PAGE_FADE)
+      } else if (this.route === ROUTE_PHONICS) {
+        PhonicsView({
+          onBack: () => this.back(),
+          onEditWord: (word: string) => this.openDictionaryEdit(word, ROUTE_PHONICS),
+          // 复用卡片栈：整批筛选结果一次压栈，逐张翻看
+          onOpenCards: (items: CardTarget[], index: number) =>
+            this.openCardList(items, index, ROUTE_PHONICS)
+        })
+          .transition(PAGE_FADE)
       } else if (this.route === ROUTE_FAVORITES) {
         FavoritesView({
           onBack: () => this.back(),
@@ -1600,6 +1610,11 @@ struct Index {
             onOpenGuide: () => {
               this.nav.enter(ROUTE_PHONETICS_GUIDE, ROUTE_MAIN, 0);
               this.route = ROUTE_PHONETICS_GUIDE;
+              this.bump();
+            },
+            onOpenPhonics: () => {
+              this.nav.enter(ROUTE_PHONICS, ROUTE_MAIN, 0);
+              this.route = ROUTE_PHONICS;
               this.bump();
             },
             onChange: () => this.bump()

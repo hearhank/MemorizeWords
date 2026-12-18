@@ -22,6 +22,8 @@ export struct SoundsView {
   onOpenSound: (symbol: string) => void = () => {};
   onOpenLetter: (letter: string) => void = () => {};
   onOpenGuide: () => void = () => {};
+  // 自然拼读页：从音标标签进入，页面自己拉取学练、不占轮次
+  onOpenPhonics: () => void = () => {};
   onChange: () => void = () => {};
 
   aboutToAppear(): void {
@@ -216,6 +218,18 @@ export struct SoundsView {
             .backgroundColor(Palette.primarySoft)
             .borderRadius(10)
             .onClick(() => this.onOpenGuide())
+            Row({ space: 4 }) {
+              Text(this.t('Phonics', '自然拼读'))
+                .fontSize(13)
+                .fontColor(Palette.primary)
+              Text('\u203a')
+                .fontSize(13)
+                .fontColor(Palette.primary)
+            }
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+            .backgroundColor(Palette.primarySoft)
+            .borderRadius(10)
+            .onClick(() => this.onOpenPhonics())
           }
           .width('100%')
         }

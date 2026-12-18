@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AppState, ConsolidationChain, ConsolidationItem, ItemKind, createEmptyState } from '../main/ets/model/Models';
+import { AppMessage, AppState, ConsolidationChain, ConsolidationItem, ItemKind, createEmptyState } from '../main/ets/model/Models';
 import { itemStateOf, settleDay, tallyAttempt, typeScoreOf } from '../main/ets/logic/Score';
 import {
   STAGE_DONE,
@@ -13,6 +13,7 @@ import {
   completeSecond,
   consolidationKindOf,
   consolidationDoneCount,
+  CONSOLIDATION_DONE_KIND,
   consolidationPack,
   consolidationStatsOf,
   firstPromptDue,
@@ -57,6 +58,20 @@ function mustChain(chain: ConsolidationChain | null): ConsolidationChain {
   return chain;
 }
 
+// 消息中心的一行：提醒 kind 或完成记录 kind
+function addMessage(state: AppState, kind: string, createdAt: number): void {
+  const message: AppMessage = {
+    id: `m${state.messages.length}`,
+    kind: kind,
+    userId: USER,
+    title: 't',
+    body: 'b',
+    createdAt: createdAt,
+    read: false
+  };
+  state.messages.push(message);
+}
+
 export default function consolidationTest() {
   describe('Consolidation', () => {
     it('first_round_creates_waiting5_chain', 0, () => {
@@ -83,14 +98,20 @@ export default function consolidationTest() {
       expect(chainForRound(state, USER, DAY, 2) === second).assertTrue();
     });
 
-    // 消息页顶部三数互斥：今天到点未做算待完成、跨天未做算过期、今天完成的计入完成
+    // 消息页顶部三数互斥，且全部按消息中心现存的记录来数：
+    // 完成 = 24 小时内的 completion 消息（过期即不计）；今天到点未做算待完成；跨天未做算过期
     it('stats_split_done_expired_pending', 0, () => {
       const state = createEmptyState();
       const now = 10 * MIN;
       start(state, 1, 0, 0, DAY);            // 今天、已到点
       start(state, 2, now, 0, DAY);          // 今天、还没到点（再过 5 分钟才提示）
       start(state, 1, 0, 0, '2025-12-31');   // 跨天未完成，仍可补做
-      state.countedRounds.push(`${USER}|${DAY}#1#consolidation#done`);
+      // 到点的链在消息中心留一行提醒；完成的留一行 completion 记录
+      addMessage(state, consolidationKindOf(DAY, 1), now);
+      addMessage(state, consolidationKindOf('2025-12-31', 1), now);
+      addMessage(state, CONSOLIDATION_DONE_KIND, now - MIN);
+      // 超过 24 小时的完成记录不再计数（消息本身也会被 pruneMessages 清掉）
+      addMessage(state, CONSOLIDATION_DONE_KIND, now - 25 * 60 * MIN);
       const stats = consolidationStatsOf(state, USER, DAY, now);
       expect(stats.done).assertEqual(1);
       expect(stats.pending).assertEqual(1);

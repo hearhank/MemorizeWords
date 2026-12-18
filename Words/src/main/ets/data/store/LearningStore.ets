@@ -106,6 +106,7 @@ import {
   chainsOf,
   completeFirst,
   completeSecond,
+  CONSOLIDATION_DONE_KIND,
   consolidationBody,
   consolidationTitle,
   markFirstStarted,
@@ -2017,7 +2018,7 @@ export class LearningStore {
       ? `第${round}轮 · 巩固练习${step}完成`
       : `Round ${round} · consolidation ${step} done`;
     const body = zh ? '按时完成巩固，记忆会更牢。' : 'Consolidation finished. That helps the words stick.';
-    this.host.logMessage('consolidation-done', title, body);
+    this.host.logMessage(CONSOLIDATION_DONE_KIND, title, body);
   }
 
   // 点击巩固提示后开始巩固练习：题型沿用链里冻结的值。

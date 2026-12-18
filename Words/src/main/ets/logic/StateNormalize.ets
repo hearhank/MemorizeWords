@@ -206,6 +206,10 @@ export function normalizeState(raw: AppState): AppState {
   if (!state.countedRounds) {
     state.countedRounds = [];
   }
+  // 旧存档没有拼读分数表：补空数组，避免页面读取 undefined
+  if (!state.phonicsScores) {
+    state.phonicsScores = [];
+  }
   if (!state.activeUserId && state.users.length > 0) {
     state.activeUserId = state.users[0].id;
   }

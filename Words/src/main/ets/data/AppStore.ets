@@ -94,6 +94,7 @@ export class AppStore implements StoreHost, ReminderContext {
 
   state: AppState = createEmptyState();
   session: Session | null = null;
+  phonicsSession: Session | null = null;
   quiz: QuizSession | null = null;
   // 卡片示例：进入时暂存真实的会话与练习，退出时原样还原
   demo: boolean = false;
@@ -975,6 +976,49 @@ export class AppStore implements StoreHost, ReminderContext {
   // 收藏夹学习：从选中单词开始的一段词，学完再由页面接练习
   startPinnedStudy(userId: string, keys: string[]): number {
     return this.learningStore.startPinnedStudy(userId, keys);
+  }
+
+  startPhonicsStudy(userId: string, cards: SessionCard[]): number {
+    if (cards.length === 0) {
+      return 0;
+    }
+    this.phonicsSession = {
+      userId: userId,
+      mode: 'phonics',
+      cards: cards,
+      index: 0,
+      revealed: false,
+      results: [],
+      startedAt: Date.now()
+    };
+    return cards.length;
+  }
+
+  revealPhonicsCard(): void {
+    if (this.phonicsSession) {
+      this.phonicsSession.revealed = true;
+    }
+  }
+
+  unrevealPhonicsCard(): void {
+    if (this.phonicsSession) {
+      this.phonicsSession.revealed = false;
+    }
+  }
+
+  advancePhonicsCard(): boolean {
+    const session = this.phonicsSession;
+    if (!session || session.index >= session.cards.length) {
+      return true;
+    }
+    session.results.push(1);
+    session.index += 1;
+    session.revealed = false;
+    return session.index >= session.cards.length;
+  }
+
+  clearPhonicsSession(): void {
+    this.phonicsSession = null;
   }
 
   streak(userId: string): number {

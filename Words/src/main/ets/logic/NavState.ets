@@ -3,7 +3,7 @@ import {
   ROUTE_CARD, ROUTE_CARD_CONFIG, ROUTE_CARD_DEMO, ROUTE_DICTIONARY, ROUTE_FAVORITES,
   ROUTE_LIBRARY, ROUTE_LIBRARY_MANAGE, ROUTE_MAIN, ROUTE_MESSAGES, ROUTE_PIN, ROUTE_PRACTICE,
   ROUTE_REPORT, ROUTE_REPORT_ISSUE, ROUTE_PRIVACY, ROUTE_ROUND_WORDS, ROUTE_SETTINGS, ROUTE_SOUND_PRACTICE, ROUTE_STUDY,
-  ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY, ROUTE_PHONETICS_GUIDE
+  ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY, ROUTE_PHONETICS_GUIDE, ROUTE_PHONICS
 } from './Routes';
 
 export enum BackKind {
@@ -49,6 +49,10 @@ export function resolveBack(route: string, backTo: string, ctx: BackContext): Ba
   }
   if (route === ROUTE_PHONETICS_GUIDE) {
     // 易混音与常见问题从音标 tab 进入，返回时回到音标 tab
+    return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 0);
+  }
+  if (route === ROUTE_PHONICS) {
+    // 自然拼读同样挂在音标 tab 下，返回落回音标 tab
     return command(BackKind.EXIT_MAIN, ROUTE_MAIN, 0);
   }
   if (route === ROUTE_CARD_DEMO) {

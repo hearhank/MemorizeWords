@@ -1,14 +1,19 @@
-import { PHONEMES, ipaPhonemes } from '../data/PhonemeData';
+import { PHONEMES, PhonemeInfo, ipaPhonemes } from '../data/PhonemeData';
 
 // 一个字母块：symbol 为空串表示这串字母不发音
 export interface WordPiece {
   text: string;
   symbol: string;
   silent: boolean;
+  // 这个字母块顺带承担的其它音标：没有字母可对应的音标会挂到前一块上，
+  // 例如 executive 的 /z/ 与 /ə/、sexual 的 /ʃ/
+  extras?: string[];
 }
 
 const NEG_SCORE: number = -1000000;
 const MAX_SYMBOLS: number = 24;
+// 主分数放大倍数：低位留给「同分时的偏好」，两者一起存进同一个分数格子
+const SCORE_UNIT: number = 1000;
 
 function isLowerLetters(text: string): boolean {
   if (text.length === 0) {
@@ -71,12 +76,27 @@ function appendUnique(list: string[], value: string): void {
 }
 
 function lookupSpellings(symbol: string): string[] {
+  const info: PhonemeInfo | undefined = phonemeInfoOf(symbol);
+  return info === undefined ? [] : info.spellings;
+}
+
+function phonemeInfoOf(symbol: string): PhonemeInfo | undefined {
   for (const info of PHONEMES) {
-    if (info.symbol === symbol) {
-      return info.spellings;
+    if (info.symbol === symbol || (info.symbolUs !== undefined && info.symbolUs === symbol)) {
+      return info;
     }
   }
-  return [];
+  return undefined;
+}
+
+// 元音（单元音、双元音）才会「读出」词尾 e；辅音结尾才会把 e 当拼写附属
+function isVowelSymbol(symbol: string): boolean {
+  const info: PhonemeInfo | undefined = phonemeInfoOf(symbol);
+  if (info === undefined) {
+    return false;
+  }
+  return info.type === 'Long Vowels' || info.type === 'Short Vowels' ||
+    info.type === 'Closing Diphthongs' || info.type === 'Centring Diphthongs';
 }
 
 // 音标 → 可对齐的字母拼写，长的优先；单字母额外接受双写形式（accurate 的 cc = /k/）
@@ -102,6 +122,53 @@ function allSilent(pieces: WordPiece[]): boolean {
     }
   }
   return true;
+}
+
+// 同分时的偏好分：拼写表越短（这个音标越「专一」）分越高。
+// 否则 /ə/ 这种万能拼写会抢走 u，executive 的 /j/ 就一个字母都分不到
+function specificityBonus(spellingCount: number): number {
+  const left: number = 12 - spellingCount;
+  return left > 0 ? left : 0;
+}
+
+// 拼读规则的加权提示（单位与 specificityBonus 同量级，远小于一次字母匹配的 1000）。
+// 只在同分时决定胜负，因此不会压过拼写证据：sceptic、cello、get 这类例外仍按词典音标走
+const HINT: number = 300;
+
+function contextHint(lower: string, index: number, symbol: string): number {
+  const letter: string = lower.charAt(index);
+  const next: string = index + 1 < lower.length ? lower.charAt(index + 1) : '';
+  const soft: boolean = next === 'e' || next === 'i' || next === 'y';
+  if (letter === 'c') {
+    // c 后接 e/i/y 发软音 /s/，其余发硬音 /k/
+    if (soft) {
+      return symbol === 's' ? HINT : (symbol === 'k' ? -HINT : 0);
+    }
+    return symbol === 'k' ? HINT : (symbol === 's' ? -HINT : 0);
+  }
+  if (letter === 'g') {
+    // g 同理发 /dʒ/ 或 /ɡ/；get、give 是常见例外，罚分轻一些让词典数据能翻盘
+    if (soft) {
+      return symbol === 'dʒ' ? HINT : (symbol === 'ɡ' ? -HINT / 3 : 0);
+    }
+    return symbol === 'ɡ' ? HINT : (symbol === 'dʒ' ? -HINT / 3 : 0);
+  }
+  if (letter === 'x') {
+    // 词首 x 发 /z/（xylophone），词中词尾发 /ks/、/ɡz/
+    if (index === 0) {
+      return symbol === 'z' ? HINT : (symbol === 'k' || symbol === 'ɡ' ? -HINT : 0);
+    }
+    return symbol === 'k' || symbol === 'ɡ' ? HINT / 2 : (symbol === 'z' ? -HINT / 2 : 0);
+  }
+  if (letter === 'y') {
+    // 词首 y 是辅音 /j/，词中词尾是元音 /aɪ/、/iː/、/ɪ/
+    const vowel: boolean = symbol === 'aɪ' || symbol === 'iː' || symbol === 'ɪ';
+    if (index === 0) {
+      return symbol === 'j' ? HINT : (vowel ? -HINT : 0);
+    }
+    return vowel ? HINT / 2 : (symbol === 'j' ? -HINT : 0);
+  }
+  return 0;
 }
 
 // 把单词切成「音标 ↔ 字母块」，按音标顺序对齐；对不上的字母单独成块并标记不发音。
@@ -137,6 +204,98 @@ export function wordPieces(word: string, ipa: string, preSplit?: string[]): Word
     return alignWord(source, ipaParts[0], preSplit, true);
   }
   return alignWord(source, ipa, preSplit, false);
+}
+
+// 被同一个字母块顺带覆盖的音标（executive 的 /z/、/ə/，sexual 的 /ʃ/）：音标行据此标出来，
+// 否则那些格子看起来像「没有对应字母」
+export function coveredSymbols(word: string, ipa: string, preSplit?: string[]): string[] {
+  const out: string[] = [];
+  for (const piece of wordPieces(word, ipa, preSplit)) {
+    const extras: string[] | undefined = piece.extras;
+    if (extras === undefined) {
+      continue;
+    }
+    for (const symbol of extras) {
+      if (symbol.length > 0 && !out.includes(symbol)) {
+        out.push(symbol);
+      }
+    }
+  }
+  return out;
+}
+
+// 虚线音标的「归属」：形如 主音标|被承担的音频，例如 ɡ|z、j|ə。
+// 音标行用它把虚线格染色成前面那个字母块的颜色，视觉上连成一体
+export function coveredOwners(word: string, ipa: string, preSplit?: string[]): string[] {
+  const out: string[] = [];
+  for (const piece of wordPieces(word, ipa, preSplit)) {
+    const extras: string[] | undefined = piece.extras;
+    if (extras === undefined) {
+      continue;
+    }
+    for (const symbol of extras) {
+      if (symbol.length > 0) {
+        out.push(`${piece.symbol}|${symbol}`);
+      }
+    }
+  }
+  return out;
+}
+
+// 统一规则：某个音标在所有字母里都找不到对应字母时，把它并到前面最近的字母块上。
+// executive 的 /z/（x 发 /ɡz/）、/ə/（u 发 /jə/），sexual 的 /ʃ/（x 发 /kʃ/）都靠这条，
+// 不再为某个字母单独写特例。连续几个孤立音标会依次并入同一块
+function attachOrphanSymbols(pieces: WordPiece[], pieceSymbol: number[], symbols: string[]): void {
+  for (let k = 0; k < symbols.length; k++) {
+    if (pieceSymbol.includes(k)) {
+      continue;
+    }
+    let cursor: number = k - 1;
+    let target: number = -1;
+    while (cursor >= 0) {
+      const index: number = pieceSymbol.indexOf(cursor);
+      if (index >= 0) {
+        target = index;
+        break;
+      }
+      cursor -= 1;
+    }
+    // 第一个音标就没有字母可挂：保持原样，不硬塞给谁
+    if (target < 0) {
+      continue;
+    }
+    const piece: WordPiece = pieces[target];
+    if (piece.extras === undefined) {
+      piece.extras = [];
+    }
+    piece.extras.push(symbols[k]);
+  }
+}
+
+// 词尾 e 跟在辅音后一律算不发音：ve / se / ce / ge 这些拼写会把 e 并进辅音块，
+// 不拆出来的话 have、orange、use 的词尾 e 会跟着辅音一起着色，看不出它是 silent e。
+// e 自己发音的词（be、cafe、recipe）最后一个音标是元音，不受影响
+function demoteSilentTailE(pieces: WordPiece[]): void {
+  if (pieces.length === 0) {
+    return;
+  }
+  const last: WordPiece = pieces[pieces.length - 1];
+  if (last.silent) {
+    return;
+  }
+  const text: string = last.text;
+  if (text.length < 2) {
+    return;
+  }
+  const tail: string = text.charAt(text.length - 1);
+  if (tail !== 'e' && tail !== 'E') {
+    return;
+  }
+  if (isVowelSymbol(last.symbol)) {
+    return;
+  }
+  last.text = text.substring(0, text.length - 1);
+  pieces.push({ text: tail, symbol: '', silent: true });
 }
 
 // 整词对齐的动规主体；allowSpace 为 true 时词间空格只能当作不发音的空隙
@@ -200,19 +359,8 @@ function alignWord(source: string, ipa: string, preSplit: string[] | undefined,
           continue;
         }
         const target: number = (i + spelling.length) * width + j + 1;
-        const value: number = base + spelling.length * 2 + 3;
-        if (value > score[target]) {
-          score[target] = value;
-          fromI[target] = i;
-          fromJ[target] = j;
-          fromSymbol[target] = j;
-        }
-      }
-      // x 一个字母对应 /ks/、/gz/ 两个音标，颜色跟第一个音标走
-      if (i < letters && lower.charAt(i) === 'x' && j + 1 < count &&
-        (symbols[j] === 'k' || symbols[j] === 'ɡ') && (symbols[j + 1] === 's' || symbols[j + 1] === 'z')) {
-        const target: number = (i + 1) * width + j + 2;
-        const value: number = base + 5;
+        const value: number = base + (spelling.length * 2 + 3) * SCORE_UNIT +
+          specificityBonus(tables[j].length) + contextHint(lower, i, symbols[j]);
         if (value > score[target]) {
           score[target] = value;
           fromI[target] = i;
@@ -247,6 +395,8 @@ function alignWord(source: string, ipa: string, preSplit: string[] | undefined,
     i = prevI;
   }
   const pieces: WordPiece[] = [];
+  // 与 pieces 一一对应：每块承担的音标下标，-1 表示这块字母不发音
+  const pieceSymbol: number[] = [];
   let start: number = 0;
   for (let k = 1; k <= letters; k++) {
     if (k === letters || owner[k] !== owner[start]) {
@@ -256,9 +406,12 @@ function alignWord(source: string, ipa: string, preSplit: string[] | undefined,
         symbol: symbol >= 0 ? symbols[symbol] : '',
         silent: symbol < 0
       });
+      pieceSymbol.push(symbol);
       start = k;
     }
   }
+  attachOrphanSymbols(pieces, pieceSymbol, symbols);
+  demoteSilentTailE(pieces);
   // 撇号、连字符不发音也不加删除线：保留原样，用正文色
   for (const piece of pieces) {
     if (piece.silent && !isAsciiLetterText(piece.text)) {

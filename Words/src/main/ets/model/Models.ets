@@ -1,4 +1,4 @@
-import { ipaHasUnrecognized } from '../data/PhonemeData';
+﻿import { ipaHasUnrecognized } from '../data/PhonemeData';
 
 export enum ItemKind {
   WORD = 'word',
@@ -471,6 +471,15 @@ export interface AppMessage {
   read: boolean;
 }
 
+// 自然拼读的独立分数：不参与毕业、不进今日池，只服务拼读页的进度条与练习
+// 答对 +10、答错 -10，夹在 -100 ~ 100 之间
+export interface PhonicsScore {
+  userId: string;
+  wordKey: string;
+  score: number;
+  updatedAt: number;
+}
+
 export interface AppState {
   version: number;
   users: UserProfile[];
@@ -525,6 +534,8 @@ export interface AppState {
   quizPoints: Record<string, number>;
   // 当天已计数的轮次键（含用户与日期前缀），跨日自动清理
   countedRounds: string[];
+  // 自然拼读的独立分数（不参与毕业）
+  phonicsScores: PhonicsScore[];
 }
 
 export interface SessionCard {
@@ -739,7 +750,8 @@ export function createEmptyState(): AppState {
     practiceSnapshot: '',
     disabledQuizTypes: [],
     quizPoints: {},
-    countedRounds: []
+    countedRounds: [],
+    phonicsScores: []
   };
 }
 
