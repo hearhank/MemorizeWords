@@ -39,7 +39,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'ɪ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['i', 'y', 'e', 'u', 'o', 'a', 'ui'], displaySpellings: ['i', 'y', 'e', 'ey'], description: 'as in fish', fallback: ['fish', 'milk', 'big'] },
   { symbol: 'e', symbolUs: 'ɛ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['e', 'ea', 'a', 'ai'], displaySpellings: ['e', 'ea'], description: 'as in pen', fallback: ['pen', 'red', 'desk'] },
   { symbol: 'æ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a'], displaySpellings: ['a'], description: 'as in cat', fallback: ['cat', 'bag', 'hand'] },
-  { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
+  { symbol: 'ə', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['a', 'e', 'o', 'u', 'i', 'er', 'or', 'ar'], displaySpellings: ['a', 'e', 'o', 'u', 'er', 'or', 'ar'], description: 'as in about', fallback: ['about', 'banana', 'sofa'] },
   { symbol: 'ʌ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['u', 'o', 'ou', 'oo', 'a'], displaySpellings: ['u', 'o', 'ou', 'oo', 'a'], description: 'as in sun', fallback: ['sun', 'bus', 'run'] },
   { symbol: 'ɒ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['o', 'a', 'ou'], displaySpellings: ['o', 'a', 'ou'], description: 'as in hot', fallback: ['hot', 'dog', 'box'] },
   { symbol: 'ʊ', group: 'Short Vowels', type: 'Short Vowels', typeCn: '短单元音', spellings: ['oo', 'u', 'o', 'ou'], displaySpellings: ['oo', 'u', 'ou'], description: 'as in book', fallback: ['book', 'foot', 'good'] },
@@ -53,8 +53,8 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'aʊ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['ou', 'ow'], displaySpellings: ['ou', 'ow'], description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
 
   // ── 集中双元音 3 ──
-  { symbol: 'ɪə', symbolUs: 'ɪr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['eer', 'ere', 'ear', 'ier', 'eir'], displaySpellings: ['ear', 'eer', 'ere'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
-  { symbol: 'eə', symbolUs: 'ɛr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['air', 'are', 'ear', 'eir'], displaySpellings: ['air', 'ear', 'are', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
+  { symbol: 'ɪə', symbolUs: 'ɪr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['eer', 'ere', 'ear', 'ier', 'eir', 'iar'], displaySpellings: ['ear', 'eer', 'ere'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
+  { symbol: 'eə', symbolUs: 'ɛr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['air', 'are', 'ear', 'eir', 'ar'], displaySpellings: ['air', 'ear', 'are', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
   { symbol: 'ʊə', symbolUs: 'ʊr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['oor', 'our', 'ure'], displaySpellings: ['our', 'oor', 'ure'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
 
 

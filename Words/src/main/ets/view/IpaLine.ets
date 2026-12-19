@@ -1,6 +1,13 @@
 import { IpaSegment, ipaSegments, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
 import { Palette } from '../common/Ui';
 
+// 一个音标段：slot 是它在音标行里的下标，重音与斜杠这类记号是 -1
+interface SlotSegment {
+  text: string;
+  symbol: string;
+  slot: number;
+}
+
 // 音标行：默认整行按音标着色，点击后拆成独立音标块，点块进入音标信息卡；点空白处收回
 @Preview
 @Component
@@ -17,8 +24,9 @@ export struct IpaLine {
   @Prop readingIndex: number = 0;
   @Prop readingTotal: number = 1;
   @Prop expanded: boolean = false;
-  // 由前一个字母块顺带覆盖的音标，形如 "j|ə"（左：承担它的音标，右：要画虚线的音标）。
-  // 这些格子用虚线描出来，并染成承担者同色，提示「不是漏了对应字母」
+  // 由前一个字母块顺带覆盖的音标，形如 "j|6"（左：承担它的音标，右：该音标在音标行里的下标）。
+  // 这些格子用虚线描出来，并染成承担者同色，提示「不是漏了对应字母」。
+  // 必须按下标定位：同一个音标在词里出现多次时，只有一个真的没有字母
   @Prop covered: string[] = [];
   onToggle: (expanded: boolean) => void = () => {};
   onOpenPhoneme: (symbol: string) => void = () => {};
@@ -49,43 +57,59 @@ export struct IpaLine {
     return ipaSegments(this.ipa, this.usStyle, this.symbols);
   }
 
-  // 虚线音标归属的主音标（形如 "j|ə" 取 "j"）；没有归属返回空串
-  private ownerOf(symbol: string): string {
-    if (symbol.length === 0) {
+  // 音标段 + 它在音标行里的下标：重音、斜杠这些记号不占下标
+  private slots(): SlotSegment[] {
+    const out: SlotSegment[] = [];
+    let slot: number = 0;
+    for (const segment of this.segments()) {
+      if (segment.symbol.length > 0) {
+        out.push({ text: segment.text, symbol: segment.symbol, slot: slot });
+        slot += 1;
+      } else {
+        out.push({ text: segment.text, symbol: '', slot: -1 });
+      }
+    }
+    return out;
+  }
+
+  // 虚线音标归属的主音标（形如 "j|6" 取 "j"）；没有归属返回空串
+  private ownerAt(slot: number): string {
+    if (slot < 0) {
       return '';
     }
+    const wanted: string = `${slot}`;
     for (const entry of this.covered) {
       const parts: string[] = entry.split('|');
-      if (parts.length === 2 && parts[1] === symbol) {
+      if (parts.length === 2 && parts[1] === wanted) {
         return parts[0];
       }
     }
     return '';
   }
 
-  private isCovered(symbol: string): boolean {
-    return this.ownerOf(symbol).length > 0;
+  private isCoveredAt(slot: number): boolean {
+    return this.ownerAt(slot).length > 0;
   }
 
   // 虚线格与承担它的字母块同色，看起来是同一个音被一个字母发出来
-  private chipColor(symbol: string): string {
-    const owner: string = this.ownerOf(symbol);
+  private colorAt(slot: number, symbol: string): string {
+    const owner: string = this.ownerAt(slot);
     return owner.length > 0 ? phonemeTypeColorFor(owner) : phonemeTypeColorFor(symbol);
   }
 
-  private chipBg(symbol: string): string {
-    const owner: string = this.ownerOf(symbol);
+  private bgAt(slot: number, symbol: string): string {
+    const owner: string = this.ownerAt(slot);
     return owner.length > 0 ? phonemeTypeBgFor(owner) : phonemeTypeBgFor(symbol);
   }
 
   // 固定高度 + 双向居中：不靠基线对齐，长短音标块才能齐平
   @Builder
-  chip(text: string, symbol: string) {
+  chip(text: string, symbol: string, slot: number) {
     Column() {
       Text(text)
         .fontSize(20)
         .fontWeight(FontWeight.Medium)
-        .fontColor(this.chipColor(symbol))
+        .fontColor(this.colorAt(slot, symbol))
         .textAlign(TextAlign.Center)
     }
     .height(40)
@@ -93,10 +117,10 @@ export struct IpaLine {
     .padding({ left: 6, right: 6 })
     .margin({ left: 2, right: 2, top: 2, bottom: 2 })
     .borderRadius(10)
-    .backgroundColor(this.chipBg(symbol))
-    .borderWidth(this.isCovered(symbol) ? 1 : 0)
+    .backgroundColor(this.bgAt(slot, symbol))
+    .borderWidth(this.isCoveredAt(slot) ? 1 : 0)
     .borderStyle(BorderStyle.Dashed)
-    .borderColor(this.chipColor(symbol))
+    .borderColor(this.colorAt(slot, symbol))
     .justifyContent(FlexAlign.Center)
     .onClick(() => this.onOpenPhoneme(symbol))
   }
@@ -118,13 +142,13 @@ export struct IpaLine {
     Column() {
       if (this.expanded) {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
-          ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+          ForEach(this.slots(), (segment: SlotSegment, index: number) => {
             if (segment.symbol.length > 0) {
-              this.chip(segment.text, segment.symbol)
+              this.chip(segment.text, segment.symbol, segment.slot)
             } else {
               this.mark(segment.text)
             }
-          }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+          }, (segment: SlotSegment, index: number) => `${index}_${segment.text}`)
           if (this.accentLabel.length > 0) {
             this.accentTag()
           }
@@ -134,20 +158,20 @@ export struct IpaLine {
       } else {
         Row({ space: 4 }) {
           Text() {
-            ForEach(this.segments(), (segment: IpaSegment, index: number) => {
+            ForEach(this.slots(), (segment: SlotSegment, index: number) => {
               Span(segment.text)
                 .fontColor(segment.symbol.length > 0
-                  ? this.chipColor(segment.symbol)
+                  ? this.colorAt(segment.slot, segment.symbol)
                   : Palette.sub)
                 // 被前一个字母顺带覆盖的音标：点线标一下，颜色跟随承担它的字母块
-                .decoration(this.isCovered(segment.symbol)
+                .decoration(this.isCoveredAt(segment.slot)
                   ? {
                     type: TextDecorationType.Underline,
-                    color: this.chipColor(segment.symbol),
+                    color: this.colorAt(segment.slot, segment.symbol),
                     style: TextDecorationStyle.DOTTED
                   }
                   : { type: TextDecorationType.None, color: Palette.sub, style: TextDecorationStyle.SOLID })
-            }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+            }, (segment: SlotSegment, index: number) => `${index}_${segment.text}`)
           }
           .fontSize(20)
           .textAlign(TextAlign.Center)

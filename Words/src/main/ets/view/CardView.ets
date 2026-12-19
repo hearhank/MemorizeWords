@@ -43,7 +43,8 @@ export struct CardView {
   // 卡片示例里不写数据，练习入口也就无意义（点了也不会计分），直接不渲染
   demo: boolean = false;
   @StorageProp('audioBusy') audioBusy: boolean = false;
-  // 音标默认整段显示，点击后拆成独立音标块逐个查看
+  // 音标默认整段显示，点击后拆成独立音标块逐个查看；
+  // 设置里打开「学习卡默认拆成色块」时一进卡片就是拆开状态
   @State ipaExpanded: boolean = false;
   // 同一口音有多个读音时的展示序号，点注脚切换
   @State ipaReading: number = 0;
@@ -215,6 +216,7 @@ export struct CardView {
 
   aboutToAppear(): void {
     AudioFacade.ensure();
+    this.ipaExpanded = this.defaultIpaExpanded();
     this.refreshMeaningOverflow();
     if (this.isSoundCard()) {
       this.autoSpeak();
@@ -224,8 +226,13 @@ export struct CardView {
     }
   }
 
+  // 与学习卡同一个设置项：关闭时卡片先整段显示，点击才拆成字母块与音标块
+  private defaultIpaExpanded(): boolean {
+    return this.store.settings().studyIpaExpanded === true;
+  }
+
   private onCardChanged(): void {
-    this.ipaExpanded = false;
+    this.ipaExpanded = this.defaultIpaExpanded();
     this.ipaReading = 0;
     this.ukReading = 0;
     this.usReading = 0;

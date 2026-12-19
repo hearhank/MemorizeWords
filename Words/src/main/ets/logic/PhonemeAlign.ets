@@ -5,9 +5,13 @@ export interface WordPiece {
   text: string;
   symbol: string;
   silent: boolean;
+  // 这块字母在音标序列里的下标；不发音的块为 -1
+  slot?: number;
   // 这个字母块顺带承担的其它音标：没有字母可对应的音标会挂到前一块上，
   // 例如 executive 的 /z/ 与 /ə/、sexual 的 /ʃ/
   extras?: string[];
+  // extras 在音标序列里的下标，与 extras 一一对应
+  extraSlots?: number[];
 }
 
 const NEG_SCORE: number = -1000000;
@@ -171,12 +175,37 @@ function contextHint(lower: string, index: number, symbol: string): number {
   return 0;
 }
 
+// 对齐结果缓存：卡片每帧都要问好几次（字母块、虚线圈、点线各一次），
+// 而同一个 word + 音标 + 分词序列的对齐结果是确定的，按这三者缓存。
+// 只缓存已经算完的最终结果，map 里的块对象调用方一律只读
+const PIECE_CACHE_LIMIT: number = 2000;
+const pieceCache: Map<string, WordPiece[]> = new Map<string, WordPiece[]>();
+
+function pieceCacheKey(word: string, ipa: string, preSplit?: string[]): string {
+  const split: string = preSplit === undefined ? '' : preSplit.join(' ');
+  return `${word}\u0001${ipa}\u0001${split}`;
+}
+
 // 把单词切成「音标 ↔ 字母块」，按音标顺序对齐；对不上的字母单独成块并标记不发音。
 // 多词短语按空格拆开逐词对齐，词间插入一个空格块；音标被连读写成一段时整句一起对齐，
 // 空格只作屏障——单个音标块不会跨词吃掉字母。其余分段数量对不上的情况返回空数组。
 // preSplit 是已按词素边界拆好的音素序列（phonemesForWord），用于把 bedroom 的 dr
 // 拆成 d + r；不传时按整条音标串最长匹配
 export function wordPieces(word: string, ipa: string, preSplit?: string[]): WordPiece[] {
+  const key: string = pieceCacheKey(word, ipa, preSplit);
+  const cached: WordPiece[] | undefined = pieceCache.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const computed: WordPiece[] = computePieces(word, ipa, preSplit);
+  if (pieceCache.size >= PIECE_CACHE_LIMIT) {
+    pieceCache.clear();
+  }
+  pieceCache.set(key, computed);
+  return computed;
+}
+
+function computePieces(word: string, ipa: string, preSplit?: string[]): WordPiece[] {
   const source: string = word.trim();
   const parts: string[] = source.split(/\s+/);
   if (parts.length > 1) {
@@ -224,19 +253,18 @@ export function coveredSymbols(word: string, ipa: string, preSplit?: string[]): 
   return out;
 }
 
-// 虚线音标的「归属」：形如 主音标|被承担的音频，例如 ɡ|z、j|ə。
-// 音标行用它把虚线格染色成前面那个字母块的颜色，视觉上连成一体
+// 虚线音标的「归属」：形如 主音标|音标下标，例如 j|6、ɡ|1。
+// 音标行靠下标只给真的没有字母的那一格画虚线：同一个音标在词里出现多次时，
+// 不能因为其中一个没有字母就把整列都标上（particular 的两个 ar 都是 ə）
 export function coveredOwners(word: string, ipa: string, preSplit?: string[]): string[] {
   const out: string[] = [];
   for (const piece of wordPieces(word, ipa, preSplit)) {
-    const extras: string[] | undefined = piece.extras;
-    if (extras === undefined) {
+    const slots: number[] | undefined = piece.extraSlots;
+    if (slots === undefined) {
       continue;
     }
-    for (const symbol of extras) {
-      if (symbol.length > 0) {
-        out.push(`${piece.symbol}|${symbol}`);
-      }
+    for (const slot of slots) {
+      out.push(`${piece.symbol}|${slot}`);
     }
   }
   return out;
@@ -269,6 +297,10 @@ function attachOrphanSymbols(pieces: WordPiece[], pieceSymbol: number[], symbols
       piece.extras = [];
     }
     piece.extras.push(symbols[k]);
+    if (piece.extraSlots === undefined) {
+      piece.extraSlots = [];
+    }
+    piece.extraSlots.push(k);
   }
 }
 
@@ -404,7 +436,8 @@ function alignWord(source: string, ipa: string, preSplit: string[] | undefined,
       pieces.push({
         text: source.substring(start, k),
         symbol: symbol >= 0 ? symbols[symbol] : '',
-        silent: symbol < 0
+        silent: symbol < 0,
+        slot: symbol
       });
       pieceSymbol.push(symbol);
       start = k;

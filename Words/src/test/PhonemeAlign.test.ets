@@ -61,8 +61,11 @@ export default function phonemeAlignTest() {
     it('one_letter_can_cover_two_symbols', 0, () => {
       expect(render('executive', '/ɪɡˈzekjətɪv/')).assertEqual('e:ɪ x:ɡ e:e c:k u:j t:t i:ɪ v:v [e]');
       expect(render('cute', '/kjuːt/')).assertEqual('c:k u:j t:t [e]');
-      // 虚线格染成承担它的音标色：ɡ|z 表示 /z/ 跟 x 的 /ɡ/ 同色，j|ə 表示 /ə/ 跟 u 的 /j/ 同色
-      expect(coveredOwners('executive', '/ɪɡˈzekjətɪv/').join(',')).assertEqual('ɡ|z,j|ə');
+      // 虚线格染成承担它的音标色：ɡ|2 表示 /z/ 跟 x 的 /ɡ/ 同色，j|6 表示 /ə/ 跟 u 的 /j/ 同色。
+      // 右半是音标行里的下标，不是音标本身：同一个音标出现多次时只标真正被承担的那一格
+      expect(coveredOwners('executive', '/ɪɡˈzekjətɪv/').join(',')).assertEqual('ɡ|2,j|6');
+      // particular 的两个 ar 都发 /ə/，只有 u 那个 /ə/ 是 /j/ 顺带发的，不能整列画虚线
+      expect(coveredOwners('particular', '/pəˈtɪkjələ/').join(',')).assertEqual('j|6');
     });
 
     // 词尾 e 被 ve / se / ce / ge 吃进辅音块时，仍旧拆出来标不发音；

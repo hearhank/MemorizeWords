@@ -1,8 +1,9 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AppState, DayState, GraduatedWord, ItemKind, ItemState, QuizItem, TypeScore,
-  UNAVAILABLE_TYPE, createEmptyState } from '../main/ets/model/Models';
+  createEmptyState } from '../main/ets/model/Models';
 import {
   RoundAttempts,
+  UNAVAILABLE_TYPE,
   WORD_QUIZ_TYPES,
   WORD_SHADOW_TYPE,
   PHONEME_SHADOW_TYPE,
