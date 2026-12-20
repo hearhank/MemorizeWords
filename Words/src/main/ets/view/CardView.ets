@@ -22,7 +22,7 @@ import { wordArtOf } from '../common/WordArt';
 import { IpaLine } from './IpaLine';
 import { WordLine } from './WordLine';
 import { GateDialog } from './GateDialog';
-import { GATE_NONE, GATE_PIN, gateMode } from '../logic/PinGate';
+import { GATE_PIN, gateMode } from '../logic/PinGate';
 import { isQueued } from '../logic/SpecQueue';
 import { firstMeaning, splitMeanings } from '../logic/MeaningList';
 import { MeaningDialog } from './MeaningDialog';
@@ -1390,7 +1390,8 @@ export struct CardView {
     }
     const settings = this.store.settings();
     const mode = gateMode(settings.pinSettings, settings.pinDisabled);
-    if (mode === GATE_NONE) {
+    // 有密码就验密码，没密码直接进；编辑词条不再额外弹确认框
+    if (mode !== GATE_PIN) {
       this.onEditWord(this.cardKey);
       return;
     }
@@ -1399,7 +1400,7 @@ export struct CardView {
         title: this.t('Edit this entry', '编辑此词条'),
         message: this.t('Editing changes the shared dictionary. Enter your PIN to continue.',
           '编辑会修改共享词典，请输入密码后继续。'),
-        needPin: mode === GATE_PIN,
+        needPin: true,
         onDone: () => this.onEditWord(this.cardKey),
         onClosed: () => {
           if (this.gateDialog !== null) {

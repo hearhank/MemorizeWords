@@ -426,10 +426,12 @@ export struct SettingsView {
     this.saveSettings(next);
   }
 
-  // 三处门禁共用的入口：总开关 → 单项开关 → 直接放行 / 操作确认框 / 密码框
-  private runGate(scopeEnabled: boolean, title: string, message: string, action: () => void): void {
+  // 三处门禁共用的入口：总开关 → 单项开关 → 直接放行 / 操作确认框 / 密码框。
+  // alwaysConfirm 用于不可逆操作：即使关闭了密码保护，也仍然弹一次确认框
+  private runGate(scopeEnabled: boolean, title: string, message: string, action: () => void,
+    alwaysConfirm?: boolean): void {
     const mode = gateMode(scopeEnabled, this.store.settings().pinDisabled);
-    if (mode === GATE_NONE) {
+    if (mode === GATE_NONE && alwaysConfirm !== true) {
       action();
       return;
     }
@@ -461,7 +463,7 @@ export struct SettingsView {
       this.t('Rebuild today\'s pool', '重新生成今天的学习池'),
       this.t('This drops today\'s new words and spot words from the pool and rebuilds it. Your answers are kept.',
         '这会丢弃今天池里的新词与抽查词并重新组池，已作答的成绩保留。'),
-      () => this.rebuildPool());
+      () => this.rebuildPool(), true);
   }
 
   private async rebuildPool(): Promise<void> {
@@ -495,7 +497,7 @@ export struct SettingsView {
         : this.t('This clears the current learner\'s progress and keeps other accounts.',
           '这会清空当前学习者的学习进度，其它账号不受影响。');
     this.runGate(this.store.settings().pinReset, title, message,
-      () => this.executeCleanup(today, userProgress, all));
+      () => this.executeCleanup(today, userProgress, all), true);
   }
 
   private async executeCleanup(today: boolean, userProgress: boolean, all: boolean): Promise<void> {
@@ -1750,8 +1752,8 @@ export struct SettingsView {
             this.pinScopeRow(this.t('Deleting a word library', '删除词库'), 'delete')
             this.pinScopeRow(this.t('Resetting progress', '重置进度'), 'reset')
             Text(this.pinDisabled
-              ? this.t('PIN protection is off, so the three options above are inactive.',
-                '密码保护已关闭，上面三项不再生效。')
+              ? this.t('PIN protection is off, so the three options above are inactive. Clearing data and rebuilding today\'s pool still ask for a confirmation.',
+                '密码保护已关闭，上面三项不再生效。清理数据与重新生成今天的学习池仍会弹一次确认框。')
               : this.t('Without a PIN, the same action still asks for a confirmation.',
                 '不需要密码时，操作前仍会弹一次确认框。'))
               .fontSize(11)

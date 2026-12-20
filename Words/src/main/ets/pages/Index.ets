@@ -49,8 +49,7 @@ import {
   ROUTE_STUDY, ROUTE_UNIT, ROUTE_USER, ROUTE_USER_LIBRARIES, ROUTE_WEAK_STUDY,
   ROUTE_PHONETICS_GUIDE, ROUTE_PHONICS
 } from './../logic/Routes';
-import { GATE_NONE, GATE_PIN, gateMode } from './../logic/PinGate';
-import { GateDialog } from './../view/GateDialog';
+import { GATE_PIN, gateMode } from './../logic/PinGate';
 import {
   DEMO_SOUND_CARD,
   DEMO_SOUND_VIEW_CARD,
@@ -121,8 +120,6 @@ struct Index {
   private practiceExitDialog: CustomDialogController | null = null;
   private studyExitDialog: CustomDialogController | null = null;
   private importDialog: CustomDialogController | null = null;
-  // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
-  private gateDialog: CustomDialogController | null = null;
   // 卡片示例：当前示例类型，以及词卡示例的随机词表
   @State demoType: string = '';
   @State demoWordKeys: string[] = [];
@@ -555,54 +552,28 @@ struct Index {
     this.applyOutcome(this.actions.openDictionary(backRoute));
   }
 
-  // 进设置页：三态门禁（总开关放行 / 要密码 / 只要一次确认），分区入口留给调用方
+  // 进设置页：有密码就验密码，没有密码直接进。
+  // 进入设置不是不可逆操作，不再额外弹「确认进入」框
   private openSettings(section: string = ''): void {
     this.pinThenSpec = '';
     const settings = this.store.settings();
     const mode = gateMode(settings.pinSettings, settings.pinDisabled);
-    if (mode === GATE_NONE) {
-      this.enterSettings(section, ROUTE_SETTINGS);
-      return;
-    }
     if (mode === GATE_PIN) {
       // 解锁页本来就有确认按钮，按原来的整页走
       this.enterSettings(section, ROUTE_PIN);
       return;
     }
-    // 必须在组件方法里 new：模块级工厂拿不到 this，弹窗会静默不出来
-    const dialog = new CustomDialogController({
-      builder: GateDialog({
-        title: this.t('Open settings', '打开设置'),
-        message: this.t('Settings are not PIN-protected. Continue into settings?',
-          '设置没有密码保护，确认进入设置？'),
-        needPin: false,
-        onDone: () => this.enterSettings(section, ROUTE_SETTINGS),
-        onClosed: () => {
-          if (this.gateDialog !== null) {
-            this.gateDialog.close();
-            this.gateDialog = null;
-          }
-        }
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      customStyle: true
-    });
-    this.gateDialog = dialog;
-    dialog.open();
+    this.enterSettings(section, ROUTE_SETTINGS);
   }
 
   // 从用户信息页跳「词条规范」：与设置 › 数据 › 词条规范同一道 PIN 门，
   // 解锁后直接落到词条规范页（不再停在设置 data 分区）。
   // word 为空串时进入词条规范列表；非空时进入并预填该词。
+  // 有密码就验密码，没有密码直接进，不再弹确认框
   private openSpecFromUser(word: string = ''): void {
     this.pinThenSpec = word.length > 0 ? word : 'spec';
     const settings = this.store.settings();
     const mode = gateMode(settings.pinSettings, settings.pinDisabled);
-    if (mode === GATE_NONE) {
-      this.enterSpecFromUser(word, ROUTE_USER);
-      return;
-    }
     if (mode === GATE_PIN) {
       // 进 PIN 解锁页：解锁后走 PinView.onSuccess 的分支，落到词条规范
       this.nav.enter(ROUTE_PIN, ROUTE_USER);
@@ -610,26 +581,7 @@ struct Index {
       this.bump();
       return;
     }
-    const dialog = new CustomDialogController({
-      builder: GateDialog({
-        title: this.t('Normalize entries', '词条规范'),
-        message: this.t('Settings are not PIN-protected. Continue?',
-          '设置没有密码保护，确认进入？'),
-        needPin: false,
-        onDone: () => this.enterSpecFromUser(word, ROUTE_USER),
-        onClosed: () => {
-          if (this.gateDialog !== null) {
-            this.gateDialog.close();
-            this.gateDialog = null;
-          }
-        }
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      customStyle: true
-    });
-    this.gateDialog = dialog;
-    dialog.open();
+    this.enterSpecFromUser(word, ROUTE_USER);
   }
 
   private enterSpecFromUser(word: string, backRoute: string): void {

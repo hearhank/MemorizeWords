@@ -819,6 +819,21 @@ export struct PracticeView {
     }
   }
 
+  // 三种听音题共用一块题干布局：audio 听音选义、listen-spell 听音拼词、listen-word 听音选词
+  private isListenQuestion(): boolean {
+    return this.qType === 'audio' || this.qType === 'listen-spell' || this.qType === 'listen-word';
+  }
+
+  // 听音题作答后展示的词条音标：按当前显示口音取第 hintReading 条读音
+  private promptIpaText(): string {
+    const readings = this.hintReadings();
+    if (readings.length === 0) {
+      return '';
+    }
+    return displayIpaByAccent(readings[Math.min(this.hintReading, readings.length - 1)],
+      this.accentShownFor(this.qKey));
+  }
+
   // 口音注脚与读音序号，点击切换下一个读音
   @Builder
   hintAccentTag() {
@@ -1204,10 +1219,21 @@ export struct PracticeView {
             }
             .width('100%')
 
-            Text(this.promptTitle())
-              .fontSize(12)
-              .fontColor(Palette.sub)
-              .width('100%')
+            Row() {
+              Text(this.promptTitle())
+                .fontSize(12)
+                .fontColor(Palette.sub)
+              Blank()
+              // 听音题作答后单词才露出来，把「点单词看卡片」的提示挪到题型这一行
+              if (this.qAnswered && this.isListenQuestion()) {
+                Text(this.t('Tap the word for its card', '点击单词查看卡片'))
+                  .fontSize(11)
+                  .fontColor(Palette.sub)
+                  .maxLines(1)
+              }
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
 
             // 跟读卡的卡片单独渲染在这层下方：塞进来会被多套一层内边距，
             // 两侧按钮就会比学习卡弹层窄一圈
@@ -1322,13 +1348,19 @@ export struct PracticeView {
                   .width('100%')
                   .maxLines(1)
                   .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
-                Text(this.t('Tap the word for its card', '点击单词查看卡片'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-                  .textAlign(TextAlign.Center)
-                  .width('100%')
-                  .maxLines(1)
-                  .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
+                // 作答后这一行换成词条音标，按当前口音逐音着色；缺音标时留空占位保持高度
+                Row({ space: 4 }) {
+                  if (this.promptIpaText().length > 0) {
+                    this.ipaLine(this.promptIpaText(), 15, this.accentUsFor(this.qKey))
+                    Text(this.accentLabelFor(this.qKey))
+                      .fontSize(10)
+                      .fontColor(Palette.sub)
+                  }
+                }
+                .width('100%')
+                .height(20)
+                .justifyContent(FlexAlign.Center)
+                .visibility(this.qAnswered ? Visibility.Visible : Visibility.Hidden)
               }
               .width('100%')
             } else if (this.qType === 'sound') {
