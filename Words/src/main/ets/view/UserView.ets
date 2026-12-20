@@ -5,6 +5,7 @@ import { AudioFacade } from '../service/AudioFacade';
 import { Chip, Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 import { ReminderCard } from './ReminderCard';
+import { StudyDefaultsCard } from './StudyDefaultsCard';
 
 const RECALL_OPTIONS: number[] = [0, 10, 20, 30, 45, 60];
 // 用户信息页只展示最近几条用户自己加的词条，没有就不显示整块列表
@@ -242,6 +243,11 @@ export struct UserView {
               .width('100%')
           }
           .width('100%')
+
+          // 学习卡打开时的默认状态：从设置页搬到这里，与朗读速度同属个人偏好
+          StudyDefaultsCard({
+            onChange: () => this.onChange()
+          })
 
           // 学习池构成：新词 / 旧词 / 抽查词
           Column({ space: 8 }) {

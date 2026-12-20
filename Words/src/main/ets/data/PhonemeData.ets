@@ -53,7 +53,7 @@ export const PHONEMES: PhonemeInfo[] = [
   { symbol: 'aʊ', group: 'Closing Diphthongs', type: 'Closing Diphthongs', typeCn: '合口双元音', spellings: ['ou', 'ow'], displaySpellings: ['ou', 'ow'], description: 'as in house', fallback: ['house', 'mouth', 'flower'] },
 
   // ── 集中双元音 3 ──
-  { symbol: 'ɪə', symbolUs: 'ɪr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['eer', 'ere', 'ear', 'ier', 'eir', 'iar'], displaySpellings: ['ear', 'eer', 'ere'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
+  { symbol: 'ɪə', symbolUs: 'ɪr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['eer', 'ere', 'ear', 'ier', 'eir', 'iar', 'io'], displaySpellings: ['ear', 'eer', 'ere'], description: 'as in ear', fallback: ['ear', 'near', 'idea'] },
   { symbol: 'eə', symbolUs: 'ɛr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['air', 'are', 'ear', 'eir', 'ar'], displaySpellings: ['air', 'ear', 'are', 'ere'], description: 'as in chair', fallback: ['chair', 'pear', 'bear'] },
   { symbol: 'ʊə', symbolUs: 'ʊr', group: 'Centring Diphthongs', type: 'Centring Diphthongs', typeCn: '集中双元音', spellings: ['oor', 'our', 'ure'], displaySpellings: ['our', 'oor', 'ure'], description: 'as in tour', fallback: ['tour', 'sure', 'poor'] },
 

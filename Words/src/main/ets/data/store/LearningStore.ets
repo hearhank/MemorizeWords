@@ -573,6 +573,7 @@ export class LearningStore {
     this.host.session = sessionFromContent(content, Date.now());
     if (this.host.session !== null) {
       this.shuffleCards(this.host.session.cards);
+      this.host.session.revealed = this.defaultRevealed();
     }
     this.host.lastStudyWords = content.words.slice();
     this.host.lastStudySounds = content.sounds.slice();
@@ -834,7 +835,7 @@ export class LearningStore {
       mode: 'weak',
       cards: cards,
       index: 0,
-      revealed: false,
+      revealed: this.defaultRevealed(),
       results: [],
       startedAt: Date.now()
     };
@@ -1033,7 +1034,7 @@ export class LearningStore {
       mode: mode,
       cards: cards,
       index: 0,
-      revealed: false,
+      revealed: this.defaultRevealed(),
       results: [],
       startedAt: now
     };
@@ -1073,6 +1074,11 @@ export class LearningStore {
     return this.startRound(userId, 'study', false);
   }
 
+  // 打开一张学习卡时释义是否已经展开，由「学习卡打开时默认显示释义」决定
+  private defaultRevealed(): boolean {
+    return this.host.state.settings.studyMeaningExpanded === true;
+  }
+
   revealCard(): void {
     if (this.host.session) {
       this.host.session.revealed = true;
@@ -1094,7 +1100,7 @@ export class LearningStore {
     }
     session.results.push(1);
     session.index += 1;
-    session.revealed = false;
+    session.revealed = this.defaultRevealed();
     const done = session.index >= session.cards.length;
     if (done) {
       // 学习完成不等于整轮完成：学习内容快照保留到练习结束，避免中途退出后换词

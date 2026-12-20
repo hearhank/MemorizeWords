@@ -125,6 +125,10 @@ export function normalizeState(raw: AppState): AppState {
     if (state.settings.autoSpeakOnCard === undefined) {
       state.settings.autoSpeakOnCard = true;
     }
+    // 旧数据没有这个字段：释义默认收起，与加入开关之前的学习流程一致
+    if (state.settings.studyMeaningExpanded === undefined) {
+      state.settings.studyMeaningExpanded = false;
+    }
     if (state.settings.shadowEnabled === undefined) {
       state.settings.shadowEnabled = true;
     }

@@ -413,6 +413,8 @@ export interface Settings {
   cardFollowUiLanguage?: boolean;
   // 学习卡打开时音标与单词（含短语）默认拆成色块；关闭时点击才打散
   studyIpaExpanded?: boolean;
+  // 学习卡打开时默认展开释义；关闭时释义区显示占位提示，点一下才展开
+  studyMeaningExpanded?: boolean;
   // 学习池容量 = 每轮词数 × 倍率（3–12）
   poolMultiplier?: number;
   // 「即将毕业」的毕业分阈值（50–99）：达到这个百分比的词组卡时优先回收
@@ -660,6 +662,7 @@ export function defaultSettings(): Settings {
     showMeaningCn: true,
     cardFollowUiLanguage: true,
     studyIpaExpanded: false,
+    studyMeaningExpanded: false,
     poolMultiplier: 10,
     nearingProgress: 80,
     refillSpotPercent: 60,
@@ -693,6 +696,7 @@ export function copySettings(source: Settings): Settings {
     showMeaningCn: source.showMeaningCn,
     cardFollowUiLanguage: source.cardFollowUiLanguage !== false,
     studyIpaExpanded: source.studyIpaExpanded === true,
+    studyMeaningExpanded: source.studyMeaningExpanded === true,
     poolMultiplier: source.poolMultiplier,
     refillSpotPercent: source.refillSpotPercent,
     refillPreference: source.refillPreference,

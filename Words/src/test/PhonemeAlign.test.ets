@@ -28,6 +28,9 @@ export default function phonemeAlignTest() {
       expect(render('permission', '/pəˈmɪʃ(ə)n/')).assertEqual('p:p er:ə m:m i:ɪ ssi:ʃ o:ə n:n');
       expect(render('antique', '/ænˈtiːk/')).assertEqual('a:æ n:n t:t i:iː qu:k [e]');
       expect(render('ice', '/aɪs/')).assertEqual('i:aɪ c:s [e]');
+      // -ious 的 ɪə 由 io 承担，末尾 u 不发音（previous、curious、glorious）
+      expect(render('previous', '/ˈpriːvɪəs/')).assertEqual('p:p r:r e:iː v:v io:ɪə [u] s:s');
+      expect(render('glorious', '/ˈɡlɔːrɪəs/')).assertEqual('g:ɡ l:l o:ɔː r:r io:ɪə [u] s:s');
     });
 
     // 元音字母组合若对不上，后面的辅音会被误标成不发音（people 的第二个 p）

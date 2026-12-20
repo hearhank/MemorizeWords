@@ -889,9 +889,10 @@ export struct StudyView {
                 this.toggleReveal();
               })
 
-              // 揭示释义后再显示例句；没有例句时不占位
-              if (this.revealed && this.cardExample.length > 0) {
+              // 例句区收起时保留布局但不绘制：卡片高度不随显示/隐藏变化，避免下方按钮跳动
+              if (this.cardExample.length > 0) {
                 Divider().color(Palette.line)
+                  .visibility(this.revealed ? Visibility.Visible : Visibility.Hidden)
                 Column({ space: 6 }) {
                   Text(this.t('Example', '例句'))
                     .fontSize(11)
@@ -904,6 +905,7 @@ export struct StudyView {
                   })
                 }
                 .width('100%')
+                .visibility(this.revealed ? Visibility.Visible : Visibility.Hidden)
               }
             }
             .width('100%')

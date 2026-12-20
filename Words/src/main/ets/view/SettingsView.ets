@@ -97,10 +97,7 @@ export struct SettingsView {
   // 朗读声音：只列系统已装的音色
   @State ttsVoices: TtsVoice[] = [];
   @State ttsPersonValue: number = 0;
-  @State showMeaningCn: boolean = false;
   @State cardFollowUiLanguage: boolean = true;
-  @State studyIpaExpanded: boolean = false;
-  @State autoSpeak: boolean = true;
   // 口音：uk 英式 / us 美式，决定卡片音标、朗读与自动发声的口音
   @State ipaAccent: string = 'us';
   // 点「编辑此词条」直接开搜索弹窗；关着时只把词排进词条规范
@@ -152,7 +149,6 @@ export struct SettingsView {
     this.pinDelete = settings.pinDelete;
     this.pinReset = settings.pinReset;
     this.pinDisabled = settings.pinDisabled;
-    this.studyIpaExpanded = settings.studyIpaExpanded === true;
     this.ipaAccent = accentOf(settings.ipaAccent);
     this.refreshLists();
     this.loadVoices();
@@ -177,9 +173,7 @@ export struct SettingsView {
     this.activeUserId = this.store.state.activeUserId;
     this.libraryList = this.libraries();
     this.studyMode = this.store.settings().studyMode;
-    this.showMeaningCn = this.store.settings().showMeaningCn;
     this.cardFollowUiLanguage = this.store.settings().cardFollowUiLanguage !== false;
-    this.autoSpeak = this.store.settings().autoSpeakOnCard !== false;
     this.ipaAccent = accentOf(this.store.settings().ipaAccent);
     this.editEntrySearch = this.store.settings().editEntrySearch === true;
     this.syncRoundSettings();
@@ -265,36 +259,11 @@ export struct SettingsView {
     return parts.length > 0 ? `${tag} · ${parts.join('  ·  ')}` : '';
   }
 
-  // 开启后卡片释义优先显示中文；关闭时全部保持英文
-  private setShowMeaningCn(enabled: boolean): void {
-    this.showMeaningCn = enabled;
-    const next = this.store.settings();
-    next.showMeaningCn = enabled;
-    this.saveSettings(next);
-  }
-
   // 卡片上的标签、按钮与提示是否跟随界面语言，不影响释义语言
   private setCardFollowUiLanguage(enabled: boolean): void {
     this.cardFollowUiLanguage = enabled;
     const next = this.store.settings();
     next.cardFollowUiLanguage = enabled;
-    this.saveSettings(next);
-  }
-
-
-  // 学习卡打开时音标是否默认拆成独立色块
-  private setStudyIpaExpanded(enabled: boolean): void {
-    this.studyIpaExpanded = enabled;
-    const next = this.store.settings();
-    next.studyIpaExpanded = enabled;
-    this.saveSettings(next);
-  }
-
-  // 打开学习卡时是否自动发声
-  private setAutoSpeak(enabled: boolean): void {
-    this.autoSpeak = enabled;
-    const next = this.store.settings();
-    next.autoSpeakOnCard = enabled;
     this.saveSettings(next);
   }
 
@@ -1119,28 +1088,6 @@ export struct SettingsView {
           Column({ space: 10 }) {
             Row({ space: 12 }) {
               Column({ space: 3 }) {
-                Text(this.t('Card meanings in Chinese', '卡片释义显示中文'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('Off: card meanings stay in English. On: Chinese shows only when the app language is Chinese.',
-                  '关闭时卡片释义全部显示英文；开启后仅在界面语言为中文时才显示中文。'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.showMeaningCn })
-                .onChange((isOn: boolean) => {
-                  this.setShowMeaningCn(isOn);
-                })
-            }
-            .width('100%')
-            .padding(14)
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
-
-            Row({ space: 12 }) {
-              Column({ space: 3 }) {
                 Text(this.t('Card labels follow the app language', '卡片文字跟随界面语言'))
                   .fontSize(14)
                   .fontColor(Palette.ink)
@@ -1154,32 +1101,6 @@ export struct SettingsView {
               Toggle({ type: ToggleType.Switch, isOn: this.cardFollowUiLanguage })
                 .onChange((isOn: boolean) => {
                   this.setCardFollowUiLanguage(isOn);
-                })
-            }
-            .width('100%')
-            .padding(14)
-            .backgroundColor(Palette.surface)
-            .borderRadius(14)
-          }
-          .width('100%')
-          .visibility(this.shown('general'))
-
-          Column({ space: 10 }) {
-            Row({ space: 12 }) {
-              Column({ space: 3 }) {
-                Text(this.t('Expand by default', '学习卡默认打散'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('On: cards open with the IPA and the word split into coloured blocks. Off: they stay whole until tapped.',
-                  '开启后学习卡一打开就把音标和单词（含短语）拆成色块；关闭时保持整行，点击才打散。'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.studyIpaExpanded })
-                .onChange((isOn: boolean) => {
-                  this.setStudyIpaExpanded(isOn);
                 })
             }
             .width('100%')
@@ -1750,29 +1671,6 @@ export struct SettingsView {
               .fontColor(Palette.sub)
               .lineHeight(16)
               .width('100%')
-          }
-          .width('100%')
-          .visibility(this.shown('general'))
-
-          Column({ space: 10 }) {
-            SectionTitle({ title: this.t('Card autoplay', '卡片自动发声') })
-            Row() {
-              Column({ space: 3 }) {
-                Text(this.t('Speak when a card opens', '打开学习卡时自动发声'))
-                  .fontSize(14)
-                  .fontColor(Palette.ink)
-                Text(this.t('Swiping to the next card speaks it too.', '左右滑动到下一张也会朗读。'))
-                  .fontSize(11)
-                  .fontColor(Palette.sub)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.autoSpeak })
-                .onChange((isOn: boolean) => {
-                  this.setAutoSpeak(isOn);
-                })
-            }
-            .width('100%')
           }
           .width('100%')
           .visibility(this.shown('general'))
