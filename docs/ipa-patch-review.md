@@ -18,13 +18,13 @@
 
 | 文件 | 性质 |
 | --- | --- |
-| [app.json5](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/AppScope/app.json5#L4-L5) | 版本 0.2.2/1006 → 0.2.4/1008 |
-| [AppStore.ets](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/AppStore.ets#L186-L191) | 启动编排新增 `applyIpaPatch` |
-| [DictionaryStore.ets](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L411-L478) | 新增 `applyIpaPatch()` / `copyWithIpa()` |
-| [DictionaryView.ets](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/view/DictionaryView.ets#L285-L300) | `allEntries()` 排序重写 |
+| [app.json5](AppScope/app.json5#L4-L5) | 版本 0.2.2/1006 → 0.2.4/1008 |
+| [AppStore.ets](Words/src/main/ets/data/AppStore.ets#L186-L191) | 启动编排新增 `applyIpaPatch` |
+| [DictionaryStore.ets](Words/src/main/ets/data/store/DictionaryStore.ets#L411-L478) | 新增 `applyIpaPatch()` / `copyWithIpa()` |
+| [DictionaryView.ets](Words/src/main/ets/view/DictionaryView.ets#L285-L300) | `allEntries()` 排序重写 |
 | `Words/src/main/resources/rawfile/ipa_patch.json` | 3636 条，381,314 B（新增） |
 | `tools/ipa-normalize.js` 等 + `docs/ipa-*.md`、`ipa-fix-list.csv` | 生成器与配套报告（新增） |
-| [release-process.md](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/docs/release-process.md#L14-L14) | 版本号同步（仅部分） |
+| [release-process.md](docs/release-process.md#L14-L14) | 版本号同步（仅部分） |
 
 ## 1. 结论
 
@@ -54,7 +54,7 @@
 
 ### P1 阻断｜补丁副本击穿「音标待规范 / 词条规范」语义
 
-证据（[DictionaryView.ets](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/view/DictionaryView.ets#L278-L283)）：
+证据（[DictionaryView.ets](Words/src/main/ets/view/DictionaryView.ets#L278-L283)）：
 
 ```ts
 private specEntryMatches(entry: DictEntry): boolean {
@@ -72,18 +72,18 @@ if (entry.builtin && replaced.has(normWord(entry.word))) {
 }
 ```
 
-而 [DictionaryMerge.ets](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/logic/DictionaryMerge.ets#L52-L59) 会用副本整条替换系统词条（`effective = edit`），于是补丁命中的词全部变成 `builtin === false`。
+而 [DictionaryMerge.ets](Words/src/main/ets/logic/DictionaryMerge.ets#L52-L59) 会用副本整条替换系统词条（`effective = edit`），于是补丁命中的词全部变成 `builtin === false`。
 
 影响：
 - 「待规范」列表：约 239 条中约 225 条被补丁覆盖，列表剩约 14 条（A、B 第 3 轮已统一为「239 → 约 14」，B 原先的「清空」表述已撤回）。
-- 「已规范」计数：[reloadSpec](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/view/DictionaryView.ets#L591-L602) 按 `!entry.builtin` 计 done，计数从个位数跳到 3636，语义反转。
+- 「已规范」计数：[reloadSpec](Words/src/main/ets/view/DictionaryView.ets#L591-L602) 按 `!entry.builtin` 计 done，计数从个位数跳到 3636，语义反转。
 - 结果：本该人工看的词（补丁没修干净的）反而从待办里消失，而修好的词进了「已规范」——同一行标签与所在 tab 自相矛盾。
 
 建议：给补丁副本加显式来源标记（如 `patchVersion`），判定改为「用户手工编辑过的副本」而非 `!builtin`；或把补丁做成运行时音标覆盖层，不写 `dictionaryEdits`。
 
 ### P2 严重｜121 条专名/缩写显示被强制小写
 
-证据（[DictionaryStore.ets:465-477](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L465-L477)）：
+证据（[DictionaryStore.ets:465-477](Words/src/main/ets/data/store/DictionaryStore.ets#L465-L477)）：
 
 ```ts
 const copy: DictEntry = {
@@ -93,19 +93,19 @@ const copy: DictEntry = {
 };
 ```
 
-列表直接渲染 `Text(entry.word)`（[DictionaryView.ets:1249](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/view/DictionaryView.ets#L1249-L1249)），而 `mergeDictionaryEntries` 用副本替换原词条，因此显示值即副本的 `word`。
+列表直接渲染 `Text(entry.word)`（[DictionaryView.ets:1249](Words/src/main/ets/view/DictionaryView.ets#L1249-L1249)），而 `mergeDictionaryEntries` 用副本替换原词条，因此显示值即副本的 `word`。
 
 主审复核（只读统计）：补丁 3636 条中，`normWord(word) !== word` 的有 **121 条**，例如 `A level → a level`、`CD-ROM → cd-rom`、`Alzheimer's Disease → alzheimer's disease`、`Antarctica`、`B.C.`、`Buddhism`。
 
-附带影响：`origin === normWord(word)` 后，[DictionaryView.ets:1307](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/view/DictionaryView.ets#L1307-L1307) 的「替代原词条」提示对这 121 条不再出现（A 提出，主审认为属预期副作用，不计为独立缺陷）。
+附带影响：`origin === normWord(word)` 后，[DictionaryView.ets:1307](Words/src/main/ets/view/DictionaryView.ets#L1307-L1307) 的「替代原词条」提示对这 121 条不再出现（A 提出，主审认为属预期副作用，不计为独立缺陷）。
 
-**已排除的加重项**：主审额外核查了发音链路，[WordAudioFiles.ets:40-47](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/WordAudioFiles.ets#L40-L47) 用 `map.get(normWord(word))` 取音频，大小写不敏感，因此这 121 条**不会**导致发音失效。问题限于显示与搜索展示。
+**已排除的加重项**：主审额外核查了发音链路，[WordAudioFiles.ets:40-47](Words/src/main/ets/data/WordAudioFiles.ets#L40-L47) 用 `map.get(normWord(word))` 取音频，大小写不敏感，因此这 121 条**不会**导致发音失效。问题限于显示与搜索展示。
 
 建议：`word: entry.word`，仅 `origin` 用归一化键。
 
 ### P3 严重｜补丁不可撤销、不可升级
 
-证据（[DictionaryStore.ets:442-450](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L442-L450)）：
+证据（[DictionaryStore.ets:442-450](Words/src/main/ets/data/store/DictionaryStore.ets#L442-L450)）：
 
 ```ts
 if (item.ipa !== undefined && item.ipaBefore !== undefined && entry.ipa === item.ipaBefore) {
@@ -113,7 +113,7 @@ if (item.ipa !== undefined && item.ipaBefore !== undefined && entry.ipa === item
 }
 ```
 
-以及 [deleteWord:535-543](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L535-L543) 删除副本时只从 `dictionaryEdits` 移除记录。
+以及 [deleteWord:535-543](Words/src/main/ets/data/store/DictionaryStore.ets#L535-L543) 删除副本时只从 `dictionaryEdits` 移除记录。
 
 影响：
 - 用户删掉某条副本「恢复系统音标」，下次启动 `before` 又匹配（此时是系统原值）→ 副本被重建，撤销无效。
@@ -124,8 +124,8 @@ if (item.ipa !== undefined && item.ipaBefore !== undefined && entry.ipa === item
 ### P4 严重｜首启 O(n²) upsert + 二次解析 6.3 MB 词典
 
 证据：
-- [upsertDictionaryEdit:312-321](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L312-L321) 每条都线性扫 `dictionaryEdits`，且比较键走 `editOriginOf → normWord`（含正则）。3636 条累计约 660 万次比较。
-- [mergeBundledFromDisk:78-89](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L78-L89) 合并后立即 `releaseBundled()`；`applyIpaPatch` 结尾调 `mergeBundledDictionary()`（`:458`），经 [bundledEntries:110-117](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L110-L117) 重新 `getRawFileContentSync` + `JSON.parse` 一次 `pep_dictionary.json`（6,352,518 B）。
+- [upsertDictionaryEdit:312-321](Words/src/main/ets/data/store/DictionaryStore.ets#L312-L321) 每条都线性扫 `dictionaryEdits`，且比较键走 `editOriginOf → normWord`（含正则）。3636 条累计约 660 万次比较。
+- [mergeBundledFromDisk:78-89](Words/src/main/ets/data/store/DictionaryStore.ets#L78-L89) 合并后立即 `releaseBundled()`；`applyIpaPatch` 结尾调 `mergeBundledDictionary()`（`:458`），经 [bundledEntries:110-117](Words/src/main/ets/data/store/DictionaryStore.ets#L110-L117) 重新 `getRawFileContentSync` + `JSON.parse` 一次 `pep_dictionary.json`（6,352,518 B）。
 
 双方独立测得同一量级：桌面同构循环约 396 ms（B），设备主线程估 1–3 s（A/B 一致）。且补丁之后每次启动仍会读 381,314 B、解析并遍历 3636 条（幂等只保证不写库，不保证不做功）。
 
@@ -134,28 +134,28 @@ if (item.ipa !== undefined && item.ipaBefore !== undefined && entry.ipa === item
 ### P5 一般｜分类桶排序未同步 + 「已修改」标签误标
 
 证据：
-- [DictionaryView.ets:536-550](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/view/DictionaryView.ets#L536-L550) 字母分类分支仍是 `return custom.concat(builtin);`，未纳入本次 `allEntries()` 的新判定 → 选任意字母时 3636 条副本又挤到该桶最前，字母序错乱。本次改动只修好了「全部」页。
-- [:1288-1289](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/view/DictionaryView.ets#L1288-L1289) 只要 `origin` 非空就打 `Tag('已修改')` → 3636 条用户从未编辑过的词全部被标成「已修改」。
+- [DictionaryView.ets:536-550](Words/src/main/ets/view/DictionaryView.ets#L536-L550) 字母分类分支仍是 `return custom.concat(builtin);`，未纳入本次 `allEntries()` 的新判定 → 选任意字母时 3636 条副本又挤到该桶最前，字母序错乱。本次改动只修好了「全部」页。
+- [:1288-1289](Words/src/main/ets/view/DictionaryView.ets#L1288-L1289) 只要 `origin` 非空就打 `Tag('已修改')` → 3636 条用户从未编辑过的词全部被标成「已修改」。
 
 建议：抽出统一的 `isPatchedCopy(entry)` / `isSystemLike(entry)` 供两处复用；补丁副本另用「音标已规范化」标签。
 
 ### P6 一般｜用户词库备份膨胀
 
-证据（[BackupBundle.ets:163-177](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/logic/BackupBundle.ets#L163-L177)）：`entries: state.dictionary.filter(!builtin)` 与 `edits: state.dictionaryEdits.slice()` 各含 3636 条。
+证据（[BackupBundle.ets:163-177](Words/src/main/ets/logic/BackupBundle.ets#L163-L177)）：`entries: state.dictionary.filter(!builtin)` 与 `edits: state.dictionaryEdits.slice()` 各含 3636 条。
 
-影响：导出「用户词库」凭空多 3636 条自动生成副本，两份合计约 3.0–3.7 MB（A 估算 3 MB，B 实测单份序列化 1,949,314 B）。恢复路径本身自洽（[applyUserWords:217](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/logic/BackupBundle.ets#L217-L217)），故定级一般而非严重。
+影响：导出「用户词库」凭空多 3636 条自动生成副本，两份合计约 3.0–3.7 MB（A 估算 3 MB，B 实测单份序列化 1,949,314 B）。恢复路径本身自洽（[applyUserWords:217](Words/src/main/ets/logic/BackupBundle.ets#L217-L217)），故定级一般而非严重。
 
 建议：导出时剔除补丁副本，或改存补丁版本号由 App 再生。
 
 ### P7 一般｜版本号与报告数字半更新
 
-- [release-process.md:14](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/docs/release-process.md#L14-L14) 已改 0.2.4/1008，但 [:50-51](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/docs/release-process.md#L50-L51) 仍写 `1006`、`0.2.2` —— 成立，已修。
+- [release-process.md:14](docs/release-process.md#L14-L14) 已改 0.2.4/1008，但 [:50-51](docs/release-process.md#L50-L51) 仍写 `1006`、`0.2.2` —— 成立，已修。
 - `docs/ipa-report-uk.md`、`ipa-report-us.md` 仍是补丁 3500 条时的快照且未标时点 —— 成立，已补口径说明。
 - **`docs/ipa-user-dict-report.md:171/180` 的「数字错误」不成立**：主审用 `tools/ipa-online.json` 复算，216 条中「英式缺、美式有」8 条、「英式有、美式缺」109 条、「两栏都缺」99 条（这 99 条在该文件里英、美两栏均已填值，正是整条替换项），可信度 high 193 / medium 21 / none 2。报告写 109/99 与「218 条核对记录、low 1、none 3」是**两个口径**（218 条核对记录扣掉 2 条 apply=no 后为 216 条，low 1 被剔除、none 3→2），数字自洽。两位审核员都按「同一文件同一口径」比对，因而误判为错数据。
 
 ### P8 建议｜副本丢 `level` 字段
 
-`copyWithIpa` 未复制 `level`（[Models.ets:76](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/model/Models.ets#L76-L76)），3636 条被补丁词全部带 level、副本全部丢失。当前仅备份回写消费（[BackupBundle.ets:415](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/logic/BackupBundle.ets#L415-L415)），且 `updateWord` 早有同样遗漏，属既有缺陷被放量。建议补 `level: entry.level` 并顺手修 `updateWord`。
+`copyWithIpa` 未复制 `level`（[Models.ets:76](Words/src/main/ets/model/Models.ets#L76-L76)），3636 条被补丁词全部带 level、副本全部丢失。当前仅备份回写消费（[BackupBundle.ets:415](Words/src/main/ets/logic/BackupBundle.ets#L415-L415)），且 `updateWord` 早有同样遗漏，属既有缺陷被放量。建议补 `level: entry.level` 并顺手修 `updateWord`。
 
 ### P9 建议｜文件体量超红线
 
@@ -167,7 +167,7 @@ if (item.ipa !== undefined && item.ipaBefore !== undefined && entry.ipa === item
 
 ### P11 提示（主审新增）｜`dict_edit` 表新增 3636 行
 
-`dictionaryEdits` 会落库（[AppDatabase.ets:638](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/AppDatabase.ets#L638-L638)、[:682](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/AppDatabase.ets#L682-L682) 走 `syncDictionary('dict_edit', ...)`）。升级后该表新增 3636 行、含完整释义与例句文本，且每次启动 `syncDictionary` 需逐行 diff；同时内存里 `state.dictionary` 与 `state.dictionaryEdits` 各存一份同内容副本。两位审核员都未量化这一项。
+`dictionaryEdits` 会落库（[AppDatabase.ets:638](Words/src/main/ets/data/AppDatabase.ets#L638-L638)、[:682](Words/src/main/ets/data/AppDatabase.ets#L682-L682) 走 `syncDictionary('dict_edit', ...)`）。升级后该表新增 3636 行、含完整释义与例句文本，且每次启动 `syncDictionary` 需逐行 diff；同时内存里 `state.dictionary` 与 `state.dictionaryEdits` 各存一份同内容副本。两位审核员都未量化这一项。
 
 ## 3. 双方一致确认「无问题」的部分
 
@@ -180,7 +180,7 @@ if (item.ipa !== undefined && item.ipaBefore !== undefined && entry.ipa === item
 5. **ArkTS 红线**：新增代码无 `any/unknown/as any`、无解构、`catch (error)` 未标类型、无动态属性访问、无 `@ohos.*`；`JSON.parse(text) as IpaPatchFile` 与既有 `DictionaryStore.ets:101` 写法一致；未混用 V2 状态管理。
 6. **分层**：读写都在 Model 层（`data/store`），`AppStore` 只做启动编排，View 仅改排序，无 View 直调 DAO。
 7. **`allEntries()` 新实现正确**：own/rest 为完整分区，无丢词、无重复。
-8. **幂等与用户保护成立**：二次启动 `applied = 0` 不写库；用户改过音标的副本因 `before` 不等被跳过；用户自建同名词被 [:439](file:///c:/Users/Hank/DevEcoStudioProjects/Memorize/Words/src/main/ets/data/store/DictionaryStore.ets#L439-L439) 显式跳过；`host.demo` 提前返回 0。
+8. **幂等与用户保护成立**：二次启动 `applied = 0` 不写库；用户改过音标的副本因 `before` 不等被跳过；用户自建同名词被 [:439](Words/src/main/ets/data/store/DictionaryStore.ets#L439-L439) 显式跳过；`host.demo` 提前返回 0。
 
 ## 4. 残留分歧记录
 

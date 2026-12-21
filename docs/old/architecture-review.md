@@ -1,6 +1,6 @@
 # Memorize 鸿蒙应用架构评估报告
 
-评估对象：`c:\Users\Hank\DevEcoStudioProjects\Memorize`（entry 模块 `Words`）
+评估对象：`仓库根目录`（entry 模块 `Words`）
 评估时间：2026-11-23
 评估方式：静态代码审查 + 构建 + 单元测试；**未做真机验证**（`hdc list targets` 无设备）
 代码状态：卡片功能（4 张卡、卡片设置页、按卡绑定用户）已实现但**未提交**
