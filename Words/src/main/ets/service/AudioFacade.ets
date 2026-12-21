@@ -241,6 +241,11 @@ export class AudioFacade {
     return TtsService.englishVoices();
   }
 
+  // 该语言是否有已安装的语音包：缺英式音色时设置页提前给出提示
+  static voiceInstalled(language: string): Promise<boolean> {
+    return TtsService.voiceInstalled(language);
+  }
+
   // 设备缺当前口音的语音包时，用实际语言与目标语言不一致来暴露
   static accentMismatch(): boolean {
     return TtsService.get().accentMismatch();

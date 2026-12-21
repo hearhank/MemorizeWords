@@ -198,6 +198,24 @@ export class TtsService {
     return this.createLanguage.length > 0 ? this.createLanguage : this.requestedLanguage;
   }
 
+  // 目标语言是否已装可用语音包：设置页据此在切到英式时提前提示，
+  // 不用等 createEngine 报 1002300002 才知道设备缺英式音色
+  static voiceInstalled(language: string): Promise<boolean> {
+    const target = language.toLowerCase();
+    return textToSpeech.listVoices({
+      requestId: `memorize-voices-${Date.now()}`,
+      online: 1
+    }).then((voices: textToSpeech.VoiceInfo[]): boolean => {
+      for (const voice of voices) {
+        const lang = typeof voice.language === 'string' ? voice.language.toLowerCase() : '';
+        if (lang.startsWith(target) && voice.status === 'INSTALLED') {
+          return true;
+        }
+      }
+      return false;
+    }).catch((): boolean => false);
+  }
+
   // 供设置页展示可选音色；只要可用或可下载的英文音色，并按 person 去重
   static async englishVoices(): Promise<TtsVoice[]> {
     try {
@@ -373,7 +391,9 @@ export class TtsService {
         }
         this.cancelCreateTimer();
         this.creating = false;
-        diagLog(TAG, `createEngine failed ${error.code} ${error.message}`);
+        // 回退链上的中间失败：只留 hilog，不写诊断记录，避免看起来像故障。
+        // 真正的「没声音」由 abandon() 统一写一条
+        hilog.info(DOMAIN, TAG, 'createEngine failed %{public}d %{public}s', error.code, error.message);
         // 先记下原因，等回退全部试完仍然没成功时由 abandon() 统一上报：
         // 英式缺包 → 美式重试成功是正常路径，不该在消息中心留一条「音频播放失败」
         this.lastFailure = `${error.code} ${error.message}`;

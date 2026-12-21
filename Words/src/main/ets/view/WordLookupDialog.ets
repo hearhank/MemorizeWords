@@ -27,12 +27,13 @@ export struct WordLookupDialog {
   onClosed: () => void = () => {};
   onToast: (message: string) => void = () => {};
 
-  @State query: string = '';
+  // 词变了就重算本地音源：在线编辑回填、手改表单、换查询词都要跟上
+  @State @Watch('onTargetWordChanged') query: string = '';
   @State busy: boolean = false;
   @State found: boolean = false;
   @State targetExists: boolean = false;
   @State status: string = '';
-  @State formWord: string = '';
+  @State @Watch('onTargetWordChanged') formWord: string = '';
   @State formIpa: string = '';
   @State formIpaUs: string = '';
   @State formPos: string = '';
@@ -143,12 +144,8 @@ export struct WordLookupDialog {
     this.audioSavedUs = word.length > 0 && AudioFacade.hasWordRecording(ctx, word, 'us');
   }
 
-  private savedFor(accent: string): boolean {
-    return accent === 'uk' ? this.audioSavedUk : this.audioSavedUs;
-  }
-
-  private savingFor(accent: string): boolean {
-    return this.savingAccent === accent;
+  private onTargetWordChanged(): void {
+    this.refreshAudioSaved();
   }
 
   // 试听在线发音：按传入口音取源，与保存的是同一个来源
@@ -450,11 +447,12 @@ export struct WordLookupDialog {
     this.onSaved();
   }
 
-  // 一个口音一行：在线试听喇叭（UK 金环 / US 橙环）、本地 TTS 喇叭，再跟保存/播放/删除
+  // 一个口音一行：在线试听喇叭（UK 金环 / US 橙环）、本地 TTS 喇叭，再跟保存/播放/删除。
+  // 不能带参数调用：@Builder 按值传参时状态变化不会刷新，按钮会一直停在初始状态
   @Builder
-  audioRow(accent: string) {
+  audioBlock() {
     Row({ space: 8 }) {
-      Text(accent === 'uk' ? this.t('UK audio', '英式发音') : this.t('US audio', '美式发音'))
+      Text(this.t('UK audio', '英式发音'))
         .fontSize(11)
         .fontColor(Palette.sub)
         .maxLines(1)
@@ -462,9 +460,9 @@ export struct WordLookupDialog {
       SpeakerButton({
         canPlay: !this.audioBusy,
         source: '',
-        accent: accent,
+        accent: 'uk',
         diameter: 32,
-        onTap: () => this.previewFor(accent)
+        onTap: () => this.previewFor('uk')
       })
       SpeakerButton({
         canPlay: !this.audioBusy,
@@ -472,30 +470,82 @@ export struct WordLookupDialog {
         diameter: 32,
         onTap: () => this.previewLocalTts()
       })
-      if (this.savedFor(accent)) {
-        this.audioAction(this.t('Play', '播放'), Palette.primary, Palette.surface,
-          () => this.playSavedFor(accent))
-        this.audioAction(this.t('Delete', '删除'), Palette.danger, Palette.dangerSoft,
-          () => this.removeAudioFor(accent))
+      if (this.audioSavedUk) {
+        Text(this.t('Play', '播放'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor(Palette.surface)
+          .borderRadius(8)
+          .onClick(() => this.playSavedFor('uk'))
+        Text(this.t('Delete', '删除'))
+          .fontSize(12)
+          .fontColor(Palette.danger)
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor(Palette.dangerSoft)
+          .borderRadius(8)
+          .onClick(() => this.removeAudioFor('uk'))
       } else {
-        this.audioAction(this.savingFor(accent) ? this.t('Saving…', '保存中…') : this.t('Save audio', '保存发音'),
-          Palette.primary, Palette.surface, () => {
-            this.saveAudioFor(accent);
+        Text(this.savingAccent === 'uk' ? this.t('Saving…', '保存中…') : this.t('Save audio', '保存发音'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor(Palette.surface)
+          .borderRadius(8)
+          .onClick(() => {
+            this.saveAudioFor('uk');
           })
       }
     }
     .width('100%')
-  }
 
-  @Builder
-  audioAction(label: string, fg: string, bg: string, action: () => void) {
-    Text(label)
-      .fontSize(12)
-      .fontColor(fg)
-      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-      .backgroundColor(bg)
-      .borderRadius(8)
-      .onClick(() => action())
+    Row({ space: 8 }) {
+      Text(this.t('US audio', '美式发音'))
+        .fontSize(11)
+        .fontColor(Palette.sub)
+        .maxLines(1)
+      Blank()
+      SpeakerButton({
+        canPlay: !this.audioBusy,
+        source: '',
+        accent: 'us',
+        diameter: 32,
+        onTap: () => this.previewFor('us')
+      })
+      SpeakerButton({
+        canPlay: !this.audioBusy,
+        source: 'tts',
+        diameter: 32,
+        onTap: () => this.previewLocalTts()
+      })
+      if (this.audioSavedUs) {
+        Text(this.t('Play', '播放'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor(Palette.surface)
+          .borderRadius(8)
+          .onClick(() => this.playSavedFor('us'))
+        Text(this.t('Delete', '删除'))
+          .fontSize(12)
+          .fontColor(Palette.danger)
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor(Palette.dangerSoft)
+          .borderRadius(8)
+          .onClick(() => this.removeAudioFor('us'))
+      } else {
+        Text(this.savingAccent === 'us' ? this.t('Saving…', '保存中…') : this.t('Save audio', '保存发音'))
+          .fontSize(12)
+          .fontColor(Palette.primary)
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .backgroundColor(Palette.surface)
+          .borderRadius(8)
+          .onClick(() => {
+            this.saveAudioFor('us');
+          })
+      }
+    }
+    .width('100%')
   }
 
   build() {
@@ -574,10 +624,13 @@ export struct WordLookupDialog {
 
       if (this.targetWord().length > 0) {
         Column({ space: 6 }) {
-          this.audioRow('uk')
-          this.audioRow('us')
+          this.audioBlock()
         }
         .width('100%')
+        .onAppear(() => {
+          // 挂到 UI 上之后再算一次：在线编辑进来时 formWord 可能刚被回填
+          this.refreshAudioSaved();
+        })
       }
 
       // 编辑模式：查到在线结果后进入双栏对比，逐字段选择

@@ -96,6 +96,8 @@ export struct SettingsView {
   @StorageProp('audioBusy') audioBusy: boolean = false;
   // 朗读声音：只列系统已装的音色
   @State ttsVoices: TtsVoice[] = [];
+  // 设备未安装英式语音包：选英式时提示会用美式顶替
+  @State ukVoiceMissing: boolean = false;
   @State ttsPersonValue: number = 0;
   @State cardFollowUiLanguage: boolean = true;
   // 口音：uk 英式 / us 美式，决定卡片音标、朗读与自动发声的口音
@@ -184,6 +186,10 @@ export struct SettingsView {
   private loadVoices(): void {
     AudioFacade.englishVoices().then((voices: TtsVoice[]) => {
       this.ttsVoices = sortVoices(voices);
+    }).catch((): void => {});
+    // 设备有没有英式语音包：选英式时提前提示，不等到朗读失败
+    AudioFacade.voiceInstalled('en-GB').then((ok: boolean) => {
+      this.ukVoiceMissing = !ok;
     }).catch((): void => {});
   }
 
@@ -1626,11 +1632,20 @@ export struct SettingsView {
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
-            Text(this.t('British speech needs an English (UK) voice pack. Without it the system reads US English.',
-              '英式朗读需要设备装有英式语音包，没有时系统会回退到美式。'))
-              .fontSize(11)
-              .fontColor(Palette.sub)
-              .width('100%')
+            if (this.ipaAccent === 'uk' && this.ukVoiceMissing) {
+              Text(this.t('No English (UK) voice pack is installed on this device, so words are read in US English. Install one in System Settings › Text-to-speech to hear British English.',
+                '这台设备没有安装英式语音包，朗读会暂时用美式音色。可到「系统设置 › 文字转语音」里下载英式语音包。'))
+                .fontSize(11)
+                .fontColor(Palette.danger)
+                .lineHeight(16)
+                .width('100%')
+            } else {
+              Text(this.t('British speech needs an English (UK) voice pack. Without it the system reads US English.',
+                '英式朗读需要设备装有英式语音包，没有时系统会回退到美式。'))
+                .fontSize(11)
+                .fontColor(Palette.sub)
+                .width('100%')
+            }
 
             Row() {
               Text(this.t('Reading voice', '朗读声音'))

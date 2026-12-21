@@ -183,6 +183,7 @@ export struct PhonicsView {
       }
       .scrollable(ScrollDirection.Horizontal)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .width('100%')
     }
     .width('100%')

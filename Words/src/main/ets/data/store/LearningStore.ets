@@ -107,6 +107,7 @@ import {
   completeFirst,
   completeSecond,
   CONSOLIDATION_DONE_KIND,
+  CONSOLIDATION_SAMPLE,
   consolidationBody,
   consolidationTitle,
   markFirstStarted,
@@ -383,26 +384,41 @@ export class LearningStore {
     return question;
   }
 
-  // 题型分配留痕：一行一条巩固链，按冻结的目标题型聚合。
-  // 诊断页据此判断「这一轮为什么集中在一个题型」；真的凑不出素材才会另写 fallback 日志
-  private logChainAssignment(chain: ConsolidationChain): void {
+  // 题型分配留痕：只在**真的有单词没进巩固包**时写诊断，正常轮次什么都不记。
+  // 抽查模式（每轮只取 N 个）按设置丢词，属于预期，同样不记。
+  // 真的凑不出素材的卡另写 fallback 日志，这里只管「有没有丢词」。
+  private logChainAssignment(chain: ConsolidationChain, cards: CardTarget[]): void {
     const counts: Map<string, number> = new Map<string, number>();
+    const packed: Set<string> = new Set<string>();
     let total = 0;
     for (const item of chain.pack) {
       if (item.kind !== ItemKind.WORD) {
         continue;
       }
       counts.set(item.type, (counts.get(item.type) || 0) + 1);
+      packed.add(item.key);
       total += 1;
     }
-    if (total === 0) {
+    const missing: string[] = [];
+    for (const card of cards) {
+      if (card.kind === ItemKind.WORD && !packed.has(card.key)) {
+        missing.push(card.key);
+      }
+    }
+    if (missing.length === 0) {
+      return;
+    }
+    if (dailySettings(this.host.state, chain.userId).consolidationMode === CONSOLIDATION_SAMPLE) {
       return;
     }
     let summary = '';
     counts.forEach((count: number, type: string) => {
       summary = summary.length > 0 ? `${summary} ${type}:${count}` : `${type}:${count}`;
     });
-    diagLog(TAG_ASSIGN, `assign round=${chainRoundOf(chain)} words=${total} types=${summary}`);
+    const head = missing.slice(0, 5).join(' ');
+    const tail = missing.length > 5 ? ` …+${missing.length - 5}` : '';
+    diagLog(TAG_ASSIGN, `assign round=${chainRoundOf(chain)} words=${total} dropped=${missing.length} ` +
+      `missing=${head}${tail} types=${summary}`);
   }
 
   // 整轮降级顺序：本轮出现次数少的题型排前面，次数相同按固定题型顺序。
@@ -1813,7 +1829,7 @@ export class LearningStore {
         this.quizPhonemeType(quiz));
       await this.dropOrphanReminders(quiz.userId, before);
       if (chain !== null) {
-        this.logChainAssignment(chain);
+        this.logChainAssignment(chain, this.roundCardsOf(quiz));
         this.scheduleChainReminder(chain, 1, chain.roundEndAt + FIRST_PROMPT_DELAY_MS);
       }
     }

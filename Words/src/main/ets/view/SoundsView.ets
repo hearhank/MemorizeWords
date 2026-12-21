@@ -273,6 +273,7 @@ export struct SoundsView {
             .height(this.groupGridHeight(group))
             .width('100%')
             .scrollBar(BarState.Off)
+            .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
           }
           .width('100%')
         })
@@ -319,6 +320,7 @@ export struct SoundsView {
           .height(this.letterGridHeight())
           .width('100%')
           .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         }
         .width('100%')
 

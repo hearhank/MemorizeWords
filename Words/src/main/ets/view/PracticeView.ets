@@ -1348,10 +1348,23 @@ export struct PracticeView {
                   .width('100%')
                   .maxLines(1)
                   .visibility(this.qAnswered ? Visibility.Hidden : Visibility.Visible)
-                // 作答后这一行换成词条音标，按当前口音逐音着色；缺音标时留空占位保持高度
+                // 作答后这一行换成词条音标，按当前口音逐音着色；缺音标时留空占位保持高度。
+                // 这里不用 ipaLine：@Builder 按值传参不会随状态刷新，换题后会停留在上一题的音标
                 Row({ space: 4 }) {
                   if (this.promptIpaText().length > 0) {
-                    this.ipaLine(this.promptIpaText(), 15, this.accentUsFor(this.qKey))
+                    Text() {
+                      ForEach(ipaSegments(this.promptIpaText(), this.accentUsFor(this.qKey)),
+                        (segment: IpaSegment, index: number) => {
+                          Span(segment.text)
+                            .fontColor(segment.symbol.length > 0
+                              ? phonemeColorFor(segment.symbol)
+                              : Palette.sub)
+                        },
+                        (segment: IpaSegment, index: number) => `${this.qKey}_${index}_${segment.text}`)
+                    }
+                    .fontSize(15)
+                    .maxLines(1)
+                    .textAlign(TextAlign.Center)
                     Text(this.accentLabelFor(this.qKey))
                       .fontSize(10)
                       .fontColor(Palette.sub)
