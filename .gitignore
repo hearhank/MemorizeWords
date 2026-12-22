@@ -15,6 +15,7 @@
 .cache/
 .tmp-wordart/
 .codebase-memory/
+.archify/
 dictionary_cleanup/cmudict.dict
 dictionary_cleanup/ecdict-head.csv
 dictionary_cleanup/youdao_audio/
