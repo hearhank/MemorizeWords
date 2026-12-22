@@ -34,7 +34,20 @@ const DB_VERSION: number = 11;
 const USER_EXTRA_COLUMNS: string[] = [
   'new_words_per_day INTEGER NOT NULL DEFAULT -1',
   'phoneme_enabled INTEGER NOT NULL DEFAULT -1',
-  'phonemes_per_day INTEGER NOT NULL DEFAULT -1'
+  'phonemes_per_day INTEGER NOT NULL DEFAULT -1',
+  // 学习卡默认状态：从全局设置搬到按用户存，-1 表示未设置（读取时回退设备级默认）
+  'study_meaning_expanded INTEGER NOT NULL DEFAULT -1',
+  'study_ipa_expanded INTEGER NOT NULL DEFAULT -1',
+  'auto_speak_on_card INTEGER NOT NULL DEFAULT -1',
+  'show_meaning_cn INTEGER NOT NULL DEFAULT -1',
+  // 学习策略五项：从全局设置搬到按用户存，'' / -1 表示未设置（读取时回退设备级默认）
+  `consolidation_mode TEXT NOT NULL DEFAULT ''`,
+  'consolidation_size INTEGER NOT NULL DEFAULT -1',
+  'pool_multiplier INTEGER NOT NULL DEFAULT -1',
+  'nearing_progress INTEGER NOT NULL DEFAULT -1',
+  'refill_spot_percent INTEGER NOT NULL DEFAULT -1',
+  // 隐藏题型：从全局 app_meta 搬一份到按用户存，'' 表示未设置（读取时回退设备级默认）
+  `disabled_quiz_types TEXT NOT NULL DEFAULT ''`
 ];
 
 // 记录页重构新增列：与 RowShape 的列清单、TableDdl 的建表语句三方同源
@@ -1521,6 +1534,16 @@ export class AppDatabase {
       const iNewWords = rs.getColumnIndex('new_words_per_day');
       const iPhonemeOn = rs.getColumnIndex('phoneme_enabled');
       const iPhonemes = rs.getColumnIndex('phonemes_per_day');
+      const iStudyMeaning = rs.getColumnIndex('study_meaning_expanded');
+      const iStudyIpa = rs.getColumnIndex('study_ipa_expanded');
+      const iAutoSpeak = rs.getColumnIndex('auto_speak_on_card');
+      const iShowCn = rs.getColumnIndex('show_meaning_cn');
+      const iConsolidationMode = rs.getColumnIndex('consolidation_mode');
+      const iConsolidationSize = rs.getColumnIndex('consolidation_size');
+      const iPoolMultiplier = rs.getColumnIndex('pool_multiplier');
+      const iNearingProgress = rs.getColumnIndex('nearing_progress');
+      const iRefillSpot = rs.getColumnIndex('refill_spot_percent');
+      const iDisabledTypes = rs.getColumnIndex('disabled_quiz_types');
       while (rs.goToNextRow()) {
         const user: UserProfile = {
           id: rs.getString(iId),
@@ -1562,6 +1585,52 @@ export class AppDatabase {
         const phonemes = rs.getLong(iPhonemes);
         if (phonemes >= 0) {
           user.phonemesPerDay = phonemes;
+        }
+        // 学习卡默认状态：-1 表示未设置，保持 undefined 以便回退设备级默认
+        const studyMeaning = rs.getLong(iStudyMeaning);
+        if (studyMeaning >= 0) {
+          user.studyMeaningExpanded = studyMeaning === 1;
+        }
+        const studyIpa = rs.getLong(iStudyIpa);
+        if (studyIpa >= 0) {
+          user.studyIpaExpanded = studyIpa === 1;
+        }
+        const autoSpeak = rs.getLong(iAutoSpeak);
+        if (autoSpeak >= 0) {
+          user.autoSpeakOnCard = autoSpeak === 1;
+        }
+        const showCn = rs.getLong(iShowCn);
+        if (showCn >= 0) {
+          user.showMeaningCn = showCn === 1;
+        }
+        // 学习策略五项：'' / -1 表示未设置，保持 undefined 以便回退设备级默认
+        const consolidationMode = rs.isColumnNull(iConsolidationMode) ? '' : rs.getString(iConsolidationMode);
+        if (consolidationMode.length > 0) {
+          user.consolidationMode = consolidationMode;
+        }
+        const consolidationSize = rs.getLong(iConsolidationSize);
+        if (consolidationSize >= 0) {
+          user.consolidationSize = consolidationSize;
+        }
+        const poolMultiplier = rs.getLong(iPoolMultiplier);
+        if (poolMultiplier >= 0) {
+          user.poolMultiplier = poolMultiplier;
+        }
+        const nearingProgress = rs.getLong(iNearingProgress);
+        if (nearingProgress >= 0) {
+          user.nearingProgress = nearingProgress;
+        }
+        const refillSpot = rs.getLong(iRefillSpot);
+        if (refillSpot >= 0) {
+          user.refillSpotPercent = refillSpot;
+        }
+        // 隐藏题型：'' 表示未设置（保持 undefined 以便回退设备级默认），
+        // '-' 表示用户显式「全部启用」，其余按逗号切分
+        const disabledTypes = rs.isColumnNull(iDisabledTypes) ? '' : rs.getString(iDisabledTypes);
+        if (disabledTypes === '-') {
+          user.disabledQuizTypes = [];
+        } else if (disabledTypes.trim().length > 0) {
+          user.disabledQuizTypes = csvList(disabledTypes);
         }
         const words2 = pinned.get(user.id);
         if (words2 !== undefined && words2.length > 0) {

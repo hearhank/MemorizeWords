@@ -20,9 +20,12 @@ import {
   SessionCard,
   TypeScore,
   cardShowsChinese,
+  disabledQuizTypesOf,
   ipaFor,
   meaningFor,
   normWord,
+  showMeaningCnOf,
+  studyMeaningExpandedOf,
   todayKey
 } from '../../model/Models';
 import { PHONEMES, PhonemeInfo, displayIpaByAccent, exampleAccentFor, exampleMatchesUk, exampleMatchesUs } from '../../data/PhonemeData';
@@ -39,6 +42,7 @@ import {
   dailySettings,
   dayKeyOf,
   findEntry,
+  findUnit,
   getDayState,
   newWordCandidates,
   nextRoundIndex,
@@ -199,7 +203,9 @@ export class LearningStore {
   }
 
   private disabledTypes(): string[] {
-    return withShadowDisabled(this.host.state.disabledQuizTypes, this.host.state.settings.shadowEnabled);
+    // 隐藏题型按用户存：用当前学习者解析，未设置时回退设备级默认
+    return withShadowDisabled(disabledQuizTypesOf(this.host.state, this.host.state.activeUserId),
+      this.host.state.settings.shadowEnabled);
   }
 
   // 音标题型：整卡一种，按当天各题型出现过的次数升序，平手随机
@@ -1070,6 +1076,47 @@ export class LearningStore {
   }
 
   // allowResume=false 用于用户显式从某个单元进入：此时不应恢复上一轮的学习快照
+  // 从某个单元直接进入学习：当天池若是别的词库/单元建的（与这个单元没有任何交集），
+  // 就地重建，让「学习这个单元」真的只学这个单元。已作答成绩、进度与毕业状态都保留。
+  prepareUnitStudy(userId: string, libraryId: string, unitId: string): void {
+    if (this.host.demo) {
+      return;
+    }
+    const dayState = getDayState(this.host.state, userId, todayKey());
+    if (dayState.poolReady !== 1) {
+      return;
+    }
+    const unit = findUnit(this.host.state, userId, libraryId, unitId);
+    if (unit === undefined || unit.words.length === 0) {
+      return;
+    }
+    const pool: Set<string> = new Set<string>();
+    if (dayState.poolWords !== undefined) {
+      for (const key of dayState.poolWords) {
+        pool.add(key);
+      }
+    }
+    for (const spelling of unit.words) {
+      if (pool.has(normWord(spelling))) {
+        return;
+      }
+    }
+    // 池里一个本单元的词都没有：按新焦点重新组池，下次开轮时自动重建
+    dayState.poolWords = [];
+    dayState.poolPhonemes = [];
+    dayState.poolReady = 0;
+    // 新词名额一并回退：否则重建后新词定额已用完，池里不会再有新词
+    dayState.newIntroduced = 0;
+    this.host.markRoundsDirty();
+    if (this.host.session && this.host.session.userId === userId) {
+      this.host.session = null;
+    }
+    if (this.host.quiz && this.host.quiz.userId === userId) {
+      this.host.quiz = null;
+    }
+    this.host.dropSnapshotsOf(userId);
+  }
+
   startStudy(userId: string, allowResume: boolean = true): PlanResult {
     if (!allowResume) {
       // 即使新计划为空，也作废旧快照，避免之后从 Today 恢复上一单元内容
@@ -1090,9 +1137,9 @@ export class LearningStore {
     return this.startRound(userId, 'study', false);
   }
 
-  // 打开一张学习卡时释义是否已经展开，由「学习卡打开时默认显示释义」决定
+  // 打开一张学习卡时释义是否已经展开，由「学习卡打开时默认显示释义」决定（按用户解析）
   private defaultRevealed(): boolean {
-    return this.host.state.settings.studyMeaningExpanded === true;
+    return studyMeaningExpandedOf(this.host.state, this.host.state.activeUserId);
   }
 
   revealCard(): void {
@@ -2407,7 +2454,8 @@ export class LearningStore {
       word: entry.word,
       ipa: displayIpaByAccent(ipaFor(entry, accent), accent),
       pos: entry.pos,
-      meaning: meaningFor(entry, cardShowsChinese(this.host.state.settings.showMeaningCn,
+      meaning: meaningFor(entry, cardShowsChinese(
+        showMeaningCnOf(this.host.state, this.host.state.activeUserId),
         this.host.state.settings.uiLanguage))
     };
   }

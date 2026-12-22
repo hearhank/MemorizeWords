@@ -1,10 +1,10 @@
-import { Settings, copySettings } from '../model/Models';
 import { AppStore } from '../data/AppStore';
 import { Palette } from '../common/Ui';
 import { tr } from '../common/I18n';
 
 // 学习卡打开时的默认状态：释义、释义语言、音标打散、自动朗读。
-// 从设置页搬到用户信息页；单独成分量与 ReminderCard 同理，避免用户页继续变长
+// 从设置页搬到用户信息页；单独成分量与 ReminderCard 同理，避免用户页继续变长。
+// 四项按用户存（UserProfile），用户没设置过时读设备级默认（Settings）
 @Component
 export struct StudyDefaultsCard {
   store: AppStore = AppStore.get();
@@ -28,15 +28,17 @@ export struct StudyDefaultsCard {
   }
 
   private sync(): void {
-    const settings = this.store.settings();
-    this.meaningExpanded = settings.studyMeaningExpanded === true;
-    this.meaningCn = settings.showMeaningCn;
-    this.ipaExpanded = settings.studyIpaExpanded === true;
-    this.autoSpeak = settings.autoSpeakOnCard !== false;
+    // 读当前用户的解析值：用户自己设置过就用用户值，否则回退设备级默认
+    this.meaningExpanded = this.store.studyMeaningExpanded();
+    this.meaningCn = this.store.showMeaningCn();
+    this.ipaExpanded = this.store.studyIpaExpanded();
+    this.autoSpeak = this.store.autoSpeakOnCard();
   }
 
-  private save(next: Settings): void {
-    this.store.updateSettings(copySettings(next)).then(() => this.onChange());
+  private save(): void {
+    this.store.setStudyDefaults(this.store.state.activeUserId, this.meaningExpanded,
+      this.ipaExpanded, this.autoSpeak, this.meaningCn);
+    this.onChange();
   }
 
   build() {
@@ -60,9 +62,7 @@ export struct StudyDefaultsCard {
         Toggle({ type: ToggleType.Switch, isOn: this.meaningExpanded })
           .onChange((isOn: boolean) => {
             this.meaningExpanded = isOn;
-            const next: Settings = copySettings(this.store.settings());
-            next.studyMeaningExpanded = isOn;
-            this.save(next);
+            this.save();
           })
       }
       .width('100%')
@@ -85,9 +85,7 @@ export struct StudyDefaultsCard {
         Toggle({ type: ToggleType.Switch, isOn: this.meaningCn })
           .onChange((isOn: boolean) => {
             this.meaningCn = isOn;
-            const next: Settings = copySettings(this.store.settings());
-            next.showMeaningCn = isOn;
-            this.save(next);
+            this.save();
           })
       }
       .width('100%')
@@ -109,9 +107,7 @@ export struct StudyDefaultsCard {
         Toggle({ type: ToggleType.Switch, isOn: this.ipaExpanded })
           .onChange((isOn: boolean) => {
             this.ipaExpanded = isOn;
-            const next: Settings = copySettings(this.store.settings());
-            next.studyIpaExpanded = isOn;
-            this.save(next);
+            this.save();
           })
       }
       .width('100%')
@@ -133,9 +129,7 @@ export struct StudyDefaultsCard {
         Toggle({ type: ToggleType.Switch, isOn: this.autoSpeak })
           .onChange((isOn: boolean) => {
             this.autoSpeak = isOn;
-            const next: Settings = copySettings(this.store.settings());
-            next.autoSpeakOnCard = isOn;
-            this.save(next);
+            this.save();
           })
       }
       .width('100%')

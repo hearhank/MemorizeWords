@@ -1,5 +1,5 @@
 import { AppState, RoundLog, accentOf, defaultSettings, normWord } from '../model/Models';
-import { PHONEME_SHADOW_TYPE, WORD_SHADOW_TYPE } from './Score';
+import { ALL_QUIZ_TYPES, PHONEME_SHADOW_TYPE, WORD_SHADOW_TYPE } from './Score';
 
 export const STATE_VERSION: number = 5;
 
@@ -198,6 +198,20 @@ export function normalizeState(raw: AppState): AppState {
   }
   if (!state.disabledQuizTypes) {
     state.disabledQuizTypes = [];
+  }
+  // 隐藏题型另外按用户存：旧存档没有这个字段时保持 undefined（回退设备级默认），
+  // 有值时只保留合法题型，防止旧数据或手改存档里的未知题型让出题逻辑判空
+  for (const user of state.users) {
+    const userTypes = user.disabledQuizTypes;
+    if (userTypes !== undefined) {
+      const cleanTypes: string[] = [];
+      for (const type of ALL_QUIZ_TYPES) {
+        if (userTypes.includes(type)) {
+          cleanTypes.push(type);
+        }
+      }
+      user.disabledQuizTypes = cleanTypes;
+    }
   }
   // v3 新增两个跟读题型：默认关闭，避免旧用户的毕业条件被突然加题
   if (oldVersion < 4) {

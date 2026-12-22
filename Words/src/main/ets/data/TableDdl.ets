@@ -6,7 +6,17 @@ export const USER_DDL: string = `CREATE TABLE IF NOT EXISTS user (
   recall_seconds INTEGER, tts_rate REAL, tts_person INTEGER,
   new_words_per_day INTEGER NOT NULL DEFAULT -1,
   phoneme_enabled INTEGER NOT NULL DEFAULT -1,
-  phonemes_per_day INTEGER NOT NULL DEFAULT -1, PRIMARY KEY (id))`;
+  phonemes_per_day INTEGER NOT NULL DEFAULT -1,
+  study_meaning_expanded INTEGER NOT NULL DEFAULT -1,
+  study_ipa_expanded INTEGER NOT NULL DEFAULT -1,
+  auto_speak_on_card INTEGER NOT NULL DEFAULT -1,
+  show_meaning_cn INTEGER NOT NULL DEFAULT -1,
+  consolidation_mode TEXT NOT NULL DEFAULT '',
+  consolidation_size INTEGER NOT NULL DEFAULT -1,
+  pool_multiplier INTEGER NOT NULL DEFAULT -1,
+  nearing_progress INTEGER NOT NULL DEFAULT -1,
+  refill_spot_percent INTEGER NOT NULL DEFAULT -1,
+  disabled_quiz_types TEXT NOT NULL DEFAULT '', PRIMARY KEY (id))`;
 
 export const PINNED_DDL: string = `CREATE TABLE IF NOT EXISTS pinned (
   user_id TEXT, word TEXT, ord INTEGER, PRIMARY KEY (user_id, ord))`;

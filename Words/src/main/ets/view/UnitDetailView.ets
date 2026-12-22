@@ -85,6 +85,8 @@ export struct UnitDetailView {
       return;
     }
     this.store.focusUnit(user.id, this.libraryId, this.unitId);
+    // 今天已建好的池若是别的词库/单元建的，先按这个单元重建，否则会学到池里的旧内容
+    this.store.prepareUnitStudy(user.id, this.libraryId, this.unitId);
     this.onChange();
     this.onStudy();
   }

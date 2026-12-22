@@ -25,8 +25,26 @@ export interface UserProfile {
   // TTS 朗读速度，默认 1.0；ttsPerson 为 0 表示自动选择系统英文音色
   ttsRate?: number;
   ttsPerson?: number;
+  // 学习卡默认状态的四项：undefined 表示未设置（落库为 -1），读取时回退设备级默认（Settings 里的同名字段）
+  studyMeaningExpanded?: boolean;
+  studyIpaExpanded?: boolean;
+  autoSpeakOnCard?: boolean;
+  showMeaningCn?: boolean;
+  // 学习策略五项：undefined 表示未设置（落库为哨兵值），读取时回退设备级默认（Settings 里的同名字段）
+  // 巩固范围：'full' 整轮全量 / 'sample' 抽查固定数量
+  consolidationMode?: string;
+  // 巩固抽查数量，3–20
+  consolidationSize?: number;
+  // 学习池容量倍率（3–12）
+  poolMultiplier?: number;
+  // 「即将毕业」的毕业分阈值（50–99）
+  nearingProgress?: number;
+  // 卡位不足时池子补位的抽查占比（10–90）
+  refillSpotPercent?: number;
   // 固定到首页的错词，按添加顺序保存
   pinnedWords?: string[];
+  // 管理模式隐藏的题型：undefined 表示未设置（落库为空串），读取时回退设备级默认
+  disabledQuizTypes?: string[];
 }
 
 export const DEFAULT_RECALL_SECONDS: number = 30;
@@ -184,6 +202,132 @@ export function cardShowsChinese(showMeaningCn: boolean, uiLanguage: string): bo
 // 卡片上的标签、按钮与提示是否用中文：与释义语言拆开，只管文案是否跟随界面语言
 export function cardLabelsInChinese(followUiLanguage: boolean, uiLanguage: string): boolean {
   return followUiLanguage && uiLanguage === 'zh';
+}
+
+function userOf(state: AppState, userId: string): UserProfile | undefined {
+  return state.users.find((u: UserProfile) => u.id === userId);
+}
+
+// 学习卡默认状态的四项按用户存：用户自己设置过就用用户值，
+// 未设置（undefined，落库为 -1）时回退 state.settings 里的同名字段作为设备级默认。
+// 这样同一台设备上多个学习者不会互相覆盖。
+export function studyMeaningExpandedOf(state: AppState, userId: string): boolean {
+  const user = userOf(state, userId);
+  if (user && user.studyMeaningExpanded !== undefined) {
+    return user.studyMeaningExpanded;
+  }
+  return state.settings.studyMeaningExpanded === true;
+}
+
+export function studyIpaExpandedOf(state: AppState, userId: string): boolean {
+  const user = userOf(state, userId);
+  if (user && user.studyIpaExpanded !== undefined) {
+    return user.studyIpaExpanded;
+  }
+  return state.settings.studyIpaExpanded === true;
+}
+
+// 自动朗读的默认语义是「开」：只有显式关闭（false）才不朗读
+export function autoSpeakOnCardOf(state: AppState, userId: string): boolean {
+  const user = userOf(state, userId);
+  if (user && user.autoSpeakOnCard !== undefined) {
+    return user.autoSpeakOnCard;
+  }
+  return state.settings.autoSpeakOnCard !== false;
+}
+
+export function showMeaningCnOf(state: AppState, userId: string): boolean {
+  const user = userOf(state, userId);
+  if (user && user.showMeaningCn !== undefined) {
+    return user.showMeaningCn;
+  }
+  return state.settings.showMeaningCn === true;
+}
+
+// ── 学习策略五项按用户存 ──────────────────────────────────────
+// 规则与上面四项一致：用户自己设置过就用用户值，未设置（undefined，落库为哨兵值）时
+// 回退 state.settings 里的同名字段作为设备级默认，多个学习者不会互相覆盖。
+// 上下界在这里写成常量：logic/Scheduler、logic/Score、logic/RoundPlanner 都依赖本文件，
+// 反向导入它们的常量会形成循环依赖，改动边界时必须与那三处同步。
+const USER_CONSOLIDATION_SIZE_MIN: number = 3;
+const USER_CONSOLIDATION_SIZE_MAX: number = 20;
+const USER_POOL_MULTIPLIER_MIN: number = 3;
+const USER_POOL_MULTIPLIER_MAX: number = 12;
+const USER_POOL_MULTIPLIER_DEFAULT: number = 10;
+const USER_NEARING_PROGRESS_MIN: number = 50;
+const USER_NEARING_PROGRESS_MAX: number = 99;
+const USER_NEARING_PROGRESS_DEFAULT: number = 80;
+const USER_REFILL_SPOT_MIN: number = 10;
+const USER_REFILL_SPOT_MAX: number = 90;
+const USER_REFILL_SPOT_DEFAULT: number = 70;
+
+function clampInt(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
+// 巩固范围：除 'sample' 之外的取值一律按 'full'，与 dailySettings 的既有口径一致
+export function consolidationModeOfUser(state: AppState, userId: string): string {
+  const user = userOf(state, userId);
+  const raw = user !== undefined && user.consolidationMode !== undefined
+    ? user.consolidationMode : state.settings.consolidationMode;
+  return raw === 'sample' ? 'sample' : 'full';
+}
+
+export function consolidationSizeOfUser(state: AppState, userId: string): number {
+  const user = userOf(state, userId);
+  const value = user !== undefined && user.consolidationSize !== undefined
+    ? user.consolidationSize : state.settings.consolidationSize;
+  return clampInt(value, USER_CONSOLIDATION_SIZE_MIN, USER_CONSOLIDATION_SIZE_MAX);
+}
+
+export function poolMultiplierOfUser(state: AppState, userId: string): number {
+  const user = userOf(state, userId);
+  const value = user !== undefined && user.poolMultiplier !== undefined
+    ? user.poolMultiplier : state.settings.poolMultiplier;
+  if (value === undefined) {
+    return USER_POOL_MULTIPLIER_DEFAULT;
+  }
+  return clampInt(value, USER_POOL_MULTIPLIER_MIN, USER_POOL_MULTIPLIER_MAX);
+}
+
+// 「即将毕业」阈值：与 logic/Score 的 clampNearingProgress 同口径，越界夹到 50–99
+export function nearingProgressOfUser(state: AppState, userId: string): number {
+  const user = userOf(state, userId);
+  const value = user !== undefined && user.nearingProgress !== undefined
+    ? user.nearingProgress : state.settings.nearingProgress;
+  if (value === undefined) {
+    return USER_NEARING_PROGRESS_DEFAULT;
+  }
+  if (!(value >= USER_NEARING_PROGRESS_MIN)) {
+    return USER_NEARING_PROGRESS_MIN;
+  }
+  if (value > USER_NEARING_PROGRESS_MAX) {
+    return USER_NEARING_PROGRESS_MAX;
+  }
+  return Math.floor(value);
+}
+
+export function refillSpotPercentOfUser(state: AppState, userId: string): number {
+  const user = userOf(state, userId);
+  const value = user !== undefined && user.refillSpotPercent !== undefined
+    ? user.refillSpotPercent : state.settings.refillSpotPercent;
+  if (value === undefined) {
+    return USER_REFILL_SPOT_DEFAULT;
+  }
+  return clampInt(value, USER_REFILL_SPOT_MIN, USER_REFILL_SPOT_MAX);
+}
+
+// ── 隐藏题型按用户存 ──────────────────────────────────────
+// 用户自己设过（数组，允许空数组表示一个都没隐藏）就用用户值，
+// 未设置（undefined，落库为空串）时回退 state.disabledQuizTypes 作为设备级默认。
+// 两种分支都返回副本：调用方常把结果当可变数组用（如 withShadowDisabled 的追加），
+// 返回内部引用会让隐藏题型被就地改坏。
+export function disabledQuizTypesOf(state: AppState, userId: string): string[] {
+  const user = userOf(state, userId);
+  if (user !== undefined && user.disabledQuizTypes !== undefined) {
+    return user.disabledQuizTypes.slice();
+  }
+  return state.disabledQuizTypes.slice();
 }
 
 export interface Unit {

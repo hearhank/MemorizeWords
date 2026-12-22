@@ -139,7 +139,9 @@ export struct ReportView {
 
   private enabledTypes(): string[] {
     const result: string[] = [];
-    const disabled = effectiveDisabledTypes(this.store.state);
+    // 隐藏题型按用户存：用当前学习者解析，未设置时回退设备级默认
+    const current = this.user();
+    const disabled = effectiveDisabledTypes(this.store.state, current === undefined ? '' : current.id);
     for (const type of WORD_QUIZ_TYPES) {
       if (!disabled.includes(type)) {
         result.push(type);

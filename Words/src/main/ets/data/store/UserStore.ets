@@ -157,20 +157,22 @@ export class UserStore {
     this.host.publishCard();
   }
 
-  // 管理模式隐藏/恢复题型；只接受合法题型，顺序固定
-  async updateDisabledQuizTypes(types: string[]): Promise<void> {
+  // 隐藏题型按用户存：只接受合法题型，顺序固定，写完立刻落库；
+  // 空数组表示「一个都没隐藏」，与 undefined（未设置，回退设备级默认）区分开
+  setDisabledQuizTypes(userId: string, types: string[]): void {
+    const user = this.host.state.users.find((c: UserProfile) => c.id === userId);
+    if (!user) {
+      return;
+    }
     const clean: string[] = [];
     for (const type of ALL_QUIZ_TYPES) {
       if (types.includes(type)) {
         clean.push(type);
       }
     }
-    this.host.state.disabledQuizTypes = clean;
+    user.disabledQuizTypes = clean;
     this.host.markCardDirty();
     this.host.save();
-    if (this.host.cardConfigChanged()) {
-      this.host.publishCard();
-    }
   }
 
   // 题型单次分值：只接受合法题型，值夹在 1–99（满分 100 至少需要两次答对）
@@ -216,6 +218,40 @@ export class UserStore {
     user.ttsRate = clampTtsRate(rate);
     user.ttsPerson = person > 0 ? person : 0;
     await this.host.persist();
+  }
+
+  // 学习卡默认状态：四项按用户各存一份，避免同一设备上多个学习者互相覆盖。
+  // 写完立刻落库；不清成 undefined，用户显式选过的值优先于设备级默认
+  setStudyDefaults(userId: string, meaningExpanded: boolean, ipaExpanded: boolean,
+    autoSpeak: boolean, showMeaningCn: boolean): void {
+    const user = this.host.state.users.find((c: UserProfile) => c.id === userId);
+    if (!user) {
+      return;
+    }
+    user.studyMeaningExpanded = meaningExpanded;
+    user.studyIpaExpanded = ipaExpanded;
+    user.autoSpeakOnCard = autoSpeak;
+    user.showMeaningCn = showMeaningCn;
+    this.host.markCardDirty();
+    this.host.save();
+  }
+
+  // 学习策略五项按用户各存一份：巩固范围与数量、池容量倍率、即将毕业阈值、补位抽查占比。
+  // 写完立刻落库；不清成 undefined，用户显式选过的值优先于设备级默认
+  setLearningStrategy(userId: string, consolidationMode: string, consolidationSize: number,
+    poolMultiplier: number, nearingProgress: number, refillSpotPercent: number): void {
+    const user = this.host.state.users.find((c: UserProfile) => c.id === userId);
+    if (!user) {
+      return;
+    }
+    // 巩固范围只有 full / sample 两种合法取值，其余一律按 full 落库
+    user.consolidationMode = consolidationMode === 'sample' ? 'sample' : 'full';
+    user.consolidationSize = consolidationSize;
+    user.poolMultiplier = poolMultiplier;
+    user.nearingProgress = nearingProgress;
+    user.refillSpotPercent = refillSpotPercent;
+    this.host.markCardDirty();
+    this.host.save();
   }
 
   // 清掉某用户在五张新表与巩固链里的行，避免删档后同步时被重新写回
@@ -296,6 +332,10 @@ export class UserStore {
   }
 
   async resetAllData(): Promise<void> {
+    // 隐藏题型既存设备级默认，也存在每个用户档案里：两处一起清，避免旧值残留
+    for (const user of this.host.state.users) {
+      user.disabledQuizTypes = undefined;
+    }
     this.host.state.users = [];
     this.host.state.libraries = [];
     this.host.markLibrariesDirty();

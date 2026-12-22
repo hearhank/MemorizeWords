@@ -350,6 +350,39 @@ function copyUser(user: UserProfile, id: string): UserProfile {
   if (user.ttsPerson !== undefined) {
     copy.ttsPerson = user.ttsPerson;
   }
+  // 学习卡默认状态四项：undefined 表示未设置，导出/导入都要原样保留
+  if (user.studyMeaningExpanded !== undefined) {
+    copy.studyMeaningExpanded = user.studyMeaningExpanded;
+  }
+  if (user.studyIpaExpanded !== undefined) {
+    copy.studyIpaExpanded = user.studyIpaExpanded;
+  }
+  if (user.autoSpeakOnCard !== undefined) {
+    copy.autoSpeakOnCard = user.autoSpeakOnCard;
+  }
+  if (user.showMeaningCn !== undefined) {
+    copy.showMeaningCn = user.showMeaningCn;
+  }
+  // 学习策略五项：undefined 表示未设置，导出/导入都要原样保留
+  if (user.consolidationMode !== undefined) {
+    copy.consolidationMode = user.consolidationMode;
+  }
+  if (user.consolidationSize !== undefined) {
+    copy.consolidationSize = user.consolidationSize;
+  }
+  if (user.poolMultiplier !== undefined) {
+    copy.poolMultiplier = user.poolMultiplier;
+  }
+  if (user.nearingProgress !== undefined) {
+    copy.nearingProgress = user.nearingProgress;
+  }
+  if (user.refillSpotPercent !== undefined) {
+    copy.refillSpotPercent = user.refillSpotPercent;
+  }
+  // 隐藏题型按用户存：undefined 表示未设置，导出/导入都要原样保留
+  if (user.disabledQuizTypes !== undefined) {
+    copy.disabledQuizTypes = user.disabledQuizTypes.slice();
+  }
   if (user.pinnedWords !== undefined) {
     copy.pinnedWords = user.pinnedWords.slice();
   }

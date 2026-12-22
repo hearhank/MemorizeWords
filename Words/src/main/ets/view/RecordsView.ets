@@ -154,7 +154,7 @@ export struct RecordsView {
       return;
     }
     const entries = poolEntries(this.store.state, id, this.dayPhonemes(), dayStart, dayEnd,
-      effectiveDisabledTypes(this.store.state));
+      effectiveDisabledTypes(this.store.state, id));
     // 角标用全量算，不能用 poolCache（它已经是当前过滤后的子集）
     this.otherTotal = filterEntries(entries, MODE_OTHER).length;
     this.weakTotal = filterEntries(entries, MODE_ERROR).length;

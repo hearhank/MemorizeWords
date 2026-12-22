@@ -1,4 +1,4 @@
-import { UserProfile, todayKey } from '../../model/Models';
+import { UserProfile, disabledQuizTypesOf, todayKey } from '../../model/Models';
 import { buildCardSnapshot, buildCardSnapshotFor } from '../../logic/CardData';
 import { dailySettings, effectiveSettings } from '../../logic/Scheduler';
 import { CardService } from '../../service/CardService';
@@ -82,7 +82,8 @@ export class CardStore {
     this.publishedNewWords = daily.newWordsPerDay;
     this.publishedPhonemeEnabled = daily.phonemeEnabled;
     this.publishedPhonemesPerDay = daily.phonemesPerDay;
-    this.publishedDisabledTypes = this.host.state.disabledQuizTypes.join(',');
+    // 隐藏题型按用户存：卡片展示的是这个学习者，判断口径也跟着他走（未设置时回退设备级默认）
+    this.publishedDisabledTypes = disabledQuizTypesOf(this.host.state, user.id).join(',');
   }
 
   // 只有影响卡片内容的设置变化才需要推送
@@ -99,7 +100,7 @@ export class CardStore {
       daily.newWordsPerDay !== this.publishedNewWords ||
       daily.phonemeEnabled !== this.publishedPhonemeEnabled ||
       daily.phonemesPerDay !== this.publishedPhonemesPerDay ||
-      this.host.state.disabledQuizTypes.join(',') !== this.publishedDisabledTypes;
+      disabledQuizTypesOf(this.host.state, user.id).join(',') !== this.publishedDisabledTypes;
   }
 
   async bindCardUser(formId: string, userId: string): Promise<void> {

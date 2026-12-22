@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
-import { UserProfile, Library, Settings, accentOf, accentTagOf, ipaFor, ttsLanguageForAccent,
-  ttsPersonOf, ttsRateOf } from '../model/Models';
+import { UserProfile, Library, Settings, accentOf, accentTagOf, consolidationModeOfUser,
+  consolidationSizeOfUser, disabledQuizTypesOf, ipaFor, nearingProgressOfUser, poolMultiplierOfUser,
+  refillSpotPercentOfUser, ttsLanguageForAccent, ttsPersonOf, ttsRateOf } from '../model/Models';
 import { displayIpaByAccent } from '../data/PhonemeData';
 import { AudioFacade } from '../service/AudioFacade';
 import { common } from '@kit.AbilityKit';
@@ -13,11 +14,11 @@ import {
 import { dailySettings, findEntry, CONSOLIDATION_SIZE_MAX, CONSOLIDATION_SIZE_MIN, NEW_WORDS_PER_DAY_MAX,
   NEW_WORDS_PER_DAY_MIN, PHONEMES_PER_DAY_MAX, PHONEMES_PER_DAY_MIN, SESSIONS_PER_DAY_MAX,
   SESSIONS_PER_DAY_MIN, WORDS_PER_SESSION_MAX, WORDS_PER_SESSION_MIN } from '../logic/Scheduler';
-import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN, poolMultiplierOf } from '../logic/RoundPlanner';
+import { POOL_MULTIPLIER_MAX, POOL_MULTIPLIER_MIN } from '../logic/RoundPlanner';
 import { PRIVACY_UPDATED, PRIVACY_VERSION } from '../logic/PrivacyPolicy';
 import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE } from '../logic/Consolidation';
 import { ALL_QUIZ_TYPES, WORD_QUIZ_TYPES, PHONEME_QUIZ_TYPES, PHONEME_SOUND_TYPE, isShadowType,
-  clampNearingProgress, nearingProgressOf, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
+  clampNearingProgress, quizTypeLabelEn, quizTypeLabelZh } from '../logic/Score';
 import { DemoCardInfo, DEMO_CARDS, DEMO_QUIZ_SHADOW, DEMO_QUIZ_SOUND_SHADOW, DEMO_SOUND_CARD } from '../logic/CardDemo';
 import { TtsVoice, sortVoices } from '../logic/VoiceOrder';
 import { LibraryPackMeta } from '../logic/LibraryPacks';
@@ -324,13 +325,14 @@ export struct SettingsView {
     this.newWordsPerDay = cfg.newWordsPerDay;
     this.phonemeEnabled = cfg.phonemeEnabled;
     this.phonemesPerDay = cfg.phonemesPerDay;
-    this.poolMultiplier = poolMultiplierOf(this.store.state.settings);
-    this.nearingProgress = nearingProgressOf(this.store.state.settings);
-    this.refillSpot = this.store.state.settings.refillSpotPercent === undefined
-      ? 70 : this.store.state.settings.refillSpotPercent;
-    this.consolidationMode = cfg.consolidationMode;
-    this.consolidationSize = cfg.consolidationSize;
-    this.disabledTypes = this.store.state.disabledQuizTypes.slice();
+    // 学习策略五项按用户存：读解析函数，用户没设置过才回退设备级默认
+    const userId = user ? user.id : '';
+    this.poolMultiplier = poolMultiplierOfUser(this.store.state, userId);
+    this.nearingProgress = nearingProgressOfUser(this.store.state, userId);
+    this.refillSpot = refillSpotPercentOfUser(this.store.state, userId);
+    this.consolidationMode = consolidationModeOfUser(this.store.state, userId);
+    this.consolidationSize = consolidationSizeOfUser(this.store.state, userId);
+    this.disabledTypes = disabledQuizTypesOf(this.store.state, userId);
     this.quizPointMap = this.quizPointsSnapshot();
     this.shadowEnabled = this.store.settings().shadowEnabled !== false;
   }
@@ -658,20 +660,35 @@ export struct SettingsView {
     }
   }
 
+  // 学习策略五项按用户存：一次写全五项，调用方只改自己那一项，其余沿用当前解析值，
+  // 避免「改倍率把阈值顺手覆盖成默认值」这类互相踩踏
+  private saveLearningStrategy(mode: string, size: number, multiplier: number,
+    nearing: number, refill: number): void {
+    this.store.setLearningStrategy(this.store.state.activeUserId, mode, size, multiplier, nearing, refill);
+    this.consolidationMode = mode;
+    this.consolidationSize = size;
+    this.poolMultiplier = multiplier;
+    this.nearingProgress = nearing;
+    this.refillSpot = refill;
+    this.onChange();
+  }
+
   // 学习池容量倍率：每轮词数 × N
   private savePoolMultiplier(value: number): void {
-    this.poolMultiplier = value;
-    const next = this.store.settings();
-    next.poolMultiplier = value;
-    this.saveSettings(next);
+    const state = this.store.state;
+    const userId = state.activeUserId;
+    this.saveLearningStrategy(consolidationModeOfUser(state, userId),
+      consolidationSizeOfUser(state, userId), value,
+      nearingProgressOfUser(state, userId), refillSpotPercentOfUser(state, userId));
   }
 
   // 「即将毕业」阈值：毕业分达到这个百分比就优先回收
   private saveNearingProgress(value: number): void {
-    this.nearingProgress = value;
-    const next = this.store.settings();
-    next.nearingProgress = value;
-    this.saveSettings(next);
+    const state = this.store.state;
+    const userId = state.activeUserId;
+    this.saveLearningStrategy(consolidationModeOfUser(state, userId),
+      consolidationSizeOfUser(state, userId), poolMultiplierOfUser(state, userId), value,
+      refillSpotPercentOfUser(state, userId));
   }
 
   // 补位抽查占比：滑块只有 10–90 九档，拖动时只更新显示，松手才落库
@@ -681,20 +698,20 @@ export struct SettingsView {
       this.refillSpot = percent;
     }
     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      const next = this.store.settings();
-      next.refillSpotPercent = percent;
-      this.saveSettings(next);
+      const state = this.store.state;
+      const userId = state.activeUserId;
+      this.saveLearningStrategy(consolidationModeOfUser(state, userId),
+        consolidationSizeOfUser(state, userId), poolMultiplierOfUser(state, userId),
+        nearingProgressOfUser(state, userId), percent);
     }
   }
 
-  // 巩固范围是全局设置，对所有学习者生效
+  // 巩固范围与数量：按用户存，只改这两项
   private saveConsolidationMode(mode: string, size: number): void {
-    this.consolidationMode = mode;
-    this.consolidationSize = size;
-    const next = this.store.settings();
-    next.consolidationMode = mode;
-    next.consolidationSize = size;
-    this.saveSettings(next);
+    const state = this.store.state;
+    const userId = state.activeUserId;
+    this.saveLearningStrategy(mode, size, poolMultiplierOfUser(state, userId),
+      nearingProgressOfUser(state, userId), refillSpotPercentOfUser(state, userId));
   }
 
   private togglePhoneme(enabled: boolean): void {
@@ -716,7 +733,12 @@ export struct SettingsView {
     if (isShadowType(type) && !this.shadowEnabled) {
       return;
     }
-    const next = this.store.state.disabledQuizTypes.slice();
+    const user = this.store.activeUser();
+    if (!user) {
+      return;
+    }
+    // 隐藏题型按用户存：读当前用户的解析值（未设置时回退设备级默认），写回同一用户
+    const next = disabledQuizTypesOf(this.store.state, user.id);
     const at = next.indexOf(type);
     if (enabled && at >= 0) {
       next.splice(at, 1);
@@ -745,7 +767,7 @@ export struct SettingsView {
       return;
     }
     this.disabledTypes = next;
-    this.store.updateDisabledQuizTypes(next);
+    this.store.setDisabledQuizTypes(user.id, next);
     this.onChange();
   }
 
@@ -1468,7 +1490,7 @@ export struct SettingsView {
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
-            Text(this.t('Applies to every learner.', '这个选择对所有学习者生效。'))
+            Text(this.t('Applies to this learner only.', '这个选择只对当前学习者生效。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
@@ -1515,7 +1537,7 @@ export struct SettingsView {
             .padding(14)
             .backgroundColor(Palette.surface)
             .borderRadius(14)
-            Text(this.t('Applies to every learner.', '这个选择对所有学习者生效。'))
+            Text(this.t('Applies to this learner only.', '这个选择只对当前学习者生效。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')

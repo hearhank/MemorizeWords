@@ -1,7 +1,8 @@
-import { AppState, GraduatedWord, ItemState, PhonemeState, Settings, TypeScore } from '../model/Models';
+import { AppState, GraduatedWord, ItemState, PhonemeState, Settings, TypeScore,
+  nearingProgressOfUser, poolMultiplierOfUser, refillSpotPercentOfUser } from '../model/Models';
 import { dailySettings, dayEndOf, dayKeyOf, dayStartOf, findEntry, getDayState, newWordCandidates } from './Scheduler';
 import { DAILY_PRACTICE_LIMIT, DAILY_PRACTICE_LIMIT_TAIL, dayRoundsOf, graduationScoreOf, graduatedOf,
-  itemStateOf, materializeWord, nearingProgressOf, practiceCountToday, requiredTypes } from './Score';
+  itemStateOf, materializeWord, practiceCountToday, requiredTypes } from './Score';
 import { phonemeStateOf, ensurePhonemeState } from './PhonemePlan';
 import { frozenKeys } from './SpecMark';
 import {
@@ -278,7 +279,7 @@ export function holdNewAndSpot(state: AppState, userId: string, now: number): bo
     }
   }
   const phonemeRoom = cfg.phonemeEnabled ? Math.max(0, Math.floor(cfg.phonemesPerDay)) : 0;
-  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOf(state.settings)) - phonemeRoom);
+  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOfUser(state, userId)) - phonemeRoom);
   return unfinished >= target;
 }
 
@@ -303,7 +304,7 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   const phonemes = cfg.phonemeEnabled
     ? dayState.phonemes.slice(0, Math.max(0, Math.floor(cfg.phonemesPerDay)))
     : [];
-  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOf(state.settings)) - phonemes.length);
+  const target = Math.max(0, learningPoolSize(cfg.wordsPerSession, poolMultiplierOfUser(state, userId)) - phonemes.length);
   const frozen = frozenKeys(state);
   const picked: string[] = [];
   const seen: Set<string> = new Set<string>();
@@ -403,8 +404,7 @@ export function ensureDailyPool(state: AppState, userId: string, day: string, no
   //    任一侧候选不足，余额转给另一侧，不留空；两侧都取尽才留空。
   const remaining = target - picked.length;
   if (remaining > 0) {
-    const percent = state.settings.refillSpotPercent === undefined
-      ? 70 : Math.min(90, Math.max(10, state.settings.refillSpotPercent));
+    const percent = refillSpotPercentOfUser(state, userId);
     const spotBudget = Math.round(remaining * percent / 100);
     const newBudget = remaining - spotBudget;
     const newUsed = addNewWords(newBudget, newPicked + newBudget);
@@ -629,7 +629,7 @@ export function buildRound(ctx: RoundContext): RoundPlan {
   const lowReserve = Math.ceil(wordSlots * LOW_PRACTICE_SHARE);
   const bonusCap = Math.max(0, wordSlots - lowReserve);
   let bonusUsed = 0;
-  const nearingProgress = nearingProgressOf(state.settings);
+  const nearingProgress = nearingProgressOfUser(state, ctx.userId);
   if (ctx.roundIndex > 1) {
     let nearingQuota = NEARING_PER_ROUND;
     for (const item of orderByNearGraduation(items, nearingProgress)) {

@@ -16,8 +16,12 @@ import {
   SessionCard,
   Settings,
   Unit,
+  autoSpeakOnCardOf,
   createEmptyState,
   copySettings,
+  showMeaningCnOf,
+  studyIpaExpandedOf,
+  studyMeaningExpandedOf,
   todayKey
 } from '../model/Models';
 import { seedDictionary } from '../data/SeedData';
@@ -645,6 +649,11 @@ export class AppStore implements StoreHost, ReminderContext {
     this.save();
   }
 
+  // 从单元进入学习前：当天的池若与这个单元无关，就地重建（用户明确指定内容时，池子按所选单元重来）
+  prepareUnitStudy(userId: string, libraryId: string, unitId: string): void {
+    this.learningStore.prepareUnitStudy(userId, libraryId, unitId);
+  }
+
   todaySessions(userId: string): number {
     const day = getDayState(this.state, userId, todayKey());
     return day.sessions;
@@ -673,7 +682,7 @@ export class AppStore implements StoreHost, ReminderContext {
 
   // 状态栏的进度分布与「将毕业」数共一次扫描，口径与记录页进度条一致
   progressSpread(userId: string): ProgressSpread {
-    return pendingProgressSpread(this.state, userId, effectiveDisabledTypes(this.state), todayKey());
+    return pendingProgressSpread(this.state, userId, effectiveDisabledTypes(this.state, userId), todayKey());
   }
 
   spotDueTotal(userId: string): number {
@@ -705,7 +714,7 @@ export class AppStore implements StoreHost, ReminderContext {
 
   // 薄弱项：整轮做砸过且毕业进度不到 50% 的词
   weakTotal(userId: string): number {
-    return weakCount(this.state, userId, effectiveDisabledTypes(this.state));
+    return weakCount(this.state, userId, effectiveDisabledTypes(this.state, userId));
   }
 
   // 首页三档：未毕业词的待学习 / 待复习 / 薄弱项
@@ -801,9 +810,9 @@ export class AppStore implements StoreHost, ReminderContext {
       newWordsPerDay, phonemeEnabled, phonemesPerDay);
   }
 
-  // 管理模式隐藏/恢复题型
-  async updateDisabledQuizTypes(types: string[]): Promise<void> {
-    return this.userStore.updateDisabledQuizTypes(types);
+  // 隐藏题型按用户存（管理模式隐藏/恢复题型），未设置时回退设备级默认
+  setDisabledQuizTypes(userId: string, types: string[]): void {
+    this.userStore.setDisabledQuizTypes(userId, types);
   }
 
   // 题型单次分值（1–99）；未设置时用默认值
@@ -833,6 +842,36 @@ export class AppStore implements StoreHost, ReminderContext {
 
   async updateTtsSettings(userId: string, rate: number, person: number): Promise<void> {
     return this.userStore.updateTtsSettings(userId, rate, person);
+  }
+
+  // 学习卡默认状态：按当前用户解析，未设置时回退设备级默认（state.settings）
+  studyMeaningExpanded(): boolean {
+    return studyMeaningExpandedOf(this.state, this.state.activeUserId);
+  }
+
+  studyIpaExpanded(): boolean {
+    return studyIpaExpandedOf(this.state, this.state.activeUserId);
+  }
+
+  autoSpeakOnCard(): boolean {
+    return autoSpeakOnCardOf(this.state, this.state.activeUserId);
+  }
+
+  showMeaningCn(): boolean {
+    return showMeaningCnOf(this.state, this.state.activeUserId);
+  }
+
+  // 写入当前用户（或指定用户）的四项学习卡默认状态
+  setStudyDefaults(userId: string, meaningExpanded: boolean, ipaExpanded: boolean,
+    autoSpeak: boolean, showMeaningCn: boolean): void {
+    this.userStore.setStudyDefaults(userId, meaningExpanded, ipaExpanded, autoSpeak, showMeaningCn);
+  }
+
+  // 写入指定用户的学习策略五项（巩固范围 / 巩固数量 / 池容量倍率 / 即将毕业阈值 / 补位抽查占比）
+  setLearningStrategy(userId: string, consolidationMode: string, consolidationSize: number,
+    poolMultiplier: number, nearingProgress: number, refillSpotPercent: number): void {
+    this.userStore.setLearningStrategy(userId, consolidationMode, consolidationSize,
+      poolMultiplier, nearingProgress, refillSpotPercent);
   }
 
   async resetUserProgress(userId: string): Promise<void> {

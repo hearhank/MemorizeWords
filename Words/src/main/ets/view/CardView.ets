@@ -226,9 +226,9 @@ export struct CardView {
     }
   }
 
-  // 与学习卡同一个设置项：关闭时卡片先整段显示，点击才拆成字母块与音标块
+  // 与学习卡同一个设置项：关闭时卡片先整段显示，点击才拆成字母块与音标块（按用户解析）
   private defaultIpaExpanded(): boolean {
-    return this.store.settings().studyIpaExpanded === true;
+    return this.store.studyIpaExpanded();
   }
 
   private onCardChanged(): void {
@@ -260,7 +260,7 @@ export struct CardView {
 
   // 打开或切卡时自动发声：音标走录音，单词/短语/字母走 TTS
   private autoSpeak(): void {
-    if (this.store.settings().autoSpeakOnCard === false) {
+    if (!this.store.autoSpeakOnCard()) {
       return;
     }
     // aboutToAppear 与 onCardChanged 会各调一次，同一张卡只读一次
@@ -351,7 +351,7 @@ export struct CardView {
   // 在线结果也遵守卡片语言门控：只有开启中文释义且界面为中文时才显示中文
   private onlineMeaningText(): string {
     const settings = this.store.settings();
-    if (cardShowsChinese(settings.showMeaningCn, settings.uiLanguage) && this.onlineMeaningCn.trim().length > 0) {
+    if (cardShowsChinese(this.store.showMeaningCn(), settings.uiLanguage) && this.onlineMeaningCn.trim().length > 0) {
       return this.onlineMeaningCn;
     }
     return this.onlineMeaning;
@@ -1443,7 +1443,7 @@ export struct CardView {
   private entryMeaning(): string {
     const entry = this.entry();
     const settings = this.store.settings();
-    return entry ? meaningFor(entry, cardShowsChinese(settings.showMeaningCn, settings.uiLanguage)) : '';
+    return entry ? meaningFor(entry, cardShowsChinese(this.store.showMeaningCn(), settings.uiLanguage)) : '';
   }
 
   // 卡片默认只显示第一条释义，其余条目在 more 弹窗里查看

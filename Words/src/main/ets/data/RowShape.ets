@@ -11,7 +11,10 @@ function symbolListText(list: string[]): string {
 export const USER_COLUMNS: string[] = [
   'id', 'name', 'color', 'created_at', 'words_per_session', 'max_sessions_per_day',
   'pause_new_ratio', 'recall_seconds', 'tts_rate', 'tts_person', 'new_words_per_day',
-  'phoneme_enabled', 'phonemes_per_day'
+  'phoneme_enabled', 'phonemes_per_day', 'study_meaning_expanded', 'study_ipa_expanded',
+  'auto_speak_on_card', 'show_meaning_cn',
+  'consolidation_mode', 'consolidation_size', 'pool_multiplier', 'nearing_progress',
+  'refill_spot_percent', 'disabled_quiz_types'
 ];
 
 export function userRow(u: UserProfile): Record<string, string | number> {
@@ -29,7 +32,22 @@ export function userRow(u: UserProfile): Record<string, string | number> {
     'tts_person': u.ttsPerson === undefined ? 0 : u.ttsPerson,
     'new_words_per_day': u.newWordsPerDay === undefined ? -1 : u.newWordsPerDay,
     'phoneme_enabled': u.phonemeEnabled === undefined ? -1 : (u.phonemeEnabled ? 1 : 0),
-    'phonemes_per_day': u.phonemesPerDay === undefined ? -1 : u.phonemesPerDay
+    'phonemes_per_day': u.phonemesPerDay === undefined ? -1 : u.phonemesPerDay,
+    // 学习卡默认状态：-1 表示未设置（读取时回退设备级默认），0/1 表示用户自己的取值
+    'study_meaning_expanded': u.studyMeaningExpanded === undefined ? -1 : (u.studyMeaningExpanded ? 1 : 0),
+    'study_ipa_expanded': u.studyIpaExpanded === undefined ? -1 : (u.studyIpaExpanded ? 1 : 0),
+    'auto_speak_on_card': u.autoSpeakOnCard === undefined ? -1 : (u.autoSpeakOnCard ? 1 : 0),
+    'show_meaning_cn': u.showMeaningCn === undefined ? -1 : (u.showMeaningCn ? 1 : 0),
+    // 学习策略五项：'' / -1 表示未设置（读取时回退设备级默认）
+    'consolidation_mode': u.consolidationMode === undefined ? '' : u.consolidationMode,
+    'consolidation_size': u.consolidationSize === undefined ? -1 : u.consolidationSize,
+    'pool_multiplier': u.poolMultiplier === undefined ? -1 : u.poolMultiplier,
+    'nearing_progress': u.nearingProgress === undefined ? -1 : u.nearingProgress,
+    'refill_spot_percent': u.refillSpotPercent === undefined ? -1 : u.refillSpotPercent,
+    // 隐藏题型：'' 表示未设置（读取时回退设备级默认），非空为逗号分隔的题型列表
+    // '' = 未设置（回退设备级默认）；'-' = 用户显式「全部启用」；其余为逗号分隔的隐藏题型
+    'disabled_quiz_types': u.disabledQuizTypes === undefined ? ''
+      : (u.disabledQuizTypes.length === 0 ? '-' : u.disabledQuizTypes.join(','))
   };
 }
 

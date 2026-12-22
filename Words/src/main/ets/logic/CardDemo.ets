@@ -10,7 +10,8 @@ import {
   cardShowsChinese,
   ipaFor,
   meaningFor,
-  normWord
+  normWord,
+  showMeaningCnOf
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo } from '../data/PhonemeData';
 import { buildPhonemeQuestionOfType, buildWordQuestionOfType, phonemeCard } from './Scheduler';
@@ -280,7 +281,7 @@ export function demoStudyCards(state: AppState, kind: string): SessionCard[] {
     }
     return cards;
   }
-  const showCn = cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage);
+  const showCn = cardShowsChinese(showMeaningCnOf(state, state.activeUserId), state.settings.uiLanguage);
   for (const entry of demoPickEntries(state, DEMO_STUDY_COUNT, true, true)) {
     cards.push({
       kind: ItemKind.WORD,

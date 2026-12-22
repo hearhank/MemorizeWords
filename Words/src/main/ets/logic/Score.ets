@@ -1,4 +1,5 @@
-import { AppState, DayScore, GraduatedWord, ItemState, QuizItem, Settings, TypeScore } from '../model/Models';
+import { AppState, DayScore, GraduatedWord, ItemState, QuizItem, Settings, TypeScore,
+  disabledQuizTypesOf } from '../model/Models';
 
 // 七个词题型及其固定顺序，分数并列时按此顺序取舍。
 // 音标辨词（sound）与音标跟读（sound-shadow）只用于音标卡，不进单词的题型与毕业判定
@@ -292,8 +293,11 @@ export function withShadowDisabled(disabled: string[], shadowEnabled: boolean | 
   return result;
 }
 
-export function effectiveDisabledTypes(state: AppState): string[] {
-  return withShadowDisabled(state.disabledQuizTypes, state.settings.shadowEnabled);
+// 当前生效的隐藏题型：先按用户解析（未设置时回退设备级默认），再叠加跟读总开关。
+// 不传 userId 时用当前学习者，保证「看不见的题型」与界面上的开关同一个人。
+export function effectiveDisabledTypes(state: AppState, userId?: string): string[] {
+  const id = userId === undefined ? state.activeUserId : userId;
+  return withShadowDisabled(disabledQuizTypesOf(state, id), state.settings.shadowEnabled);
 }
 
 // ⚠️ 无引用（pre-dead）：现有调用方都用 enabledTypes() + includes()，此函数暂未使用

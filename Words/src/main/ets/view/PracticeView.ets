@@ -3,9 +3,10 @@ import { AudioFacade } from '../service/AudioFacade';
 
 import { IpaSegment, canPlayPhoneme, displayIpaByAccent, displayPhoneme, ipaSegments, phonemeAccentTag, phonemeColorFor,
   phonemeFontSize, phonemeSymbolFor, phonemeTypeBgFor, phonemeTypeColorFor } from '../data/PhonemeData';
-import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord, todayKey } from '../model/Models';
+import { ItemKind, accentOf, accentTagOf, ipaAccentOf, ipaFor, ipaReadings, meaningMissing, normWord,
+  nearingProgressOfUser, todayKey } from '../model/Models';
 import { findEntry, restoreFillTiles } from '../logic/Scheduler';
-import { DayTypeVolume, graduatedOf, graduationScoreOf, itemStateOf, nearingProgressOf,
+import { DayTypeVolume, graduatedOf, graduationScoreOf, itemStateOf,
   quizTypeLabelEn, quizTypeLabelZh, studyWordKindsOf, UNAVAILABLE_TYPE } from '../logic/Score';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { common } from '@kit.AbilityKit';
@@ -656,7 +657,8 @@ export struct PracticeView {
       return -1;
     }
     const score = this.shadowScore();
-    return score >= nearingProgressOf(this.store.settings()) ? score : -1;
+    // 「即将毕业」阈值按用户存：用户没设置过就回退设备级默认
+    return score >= nearingProgressOfUser(this.store.state, this.store.state.activeUserId) ? score : -1;
   }
 
   // 答题落库是异步的：promise 结束后再刷一次圆环，避免右上角停在答题前的数字

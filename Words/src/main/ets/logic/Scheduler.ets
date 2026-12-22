@@ -20,10 +20,13 @@ import {
   SessionCard,
   Unit,
   cardShowsChinese,
+  consolidationModeOfUser,
+  consolidationSizeOfUser,
   ipaFor,
   meaningFor,
   meaningMissing,
-  normWord
+  normWord,
+  showMeaningCnOf
 } from '../model/Models';
 import { PHONEMES, PhonemeInfo, containsPhoneme, displayPhoneme, exampleMatchesUk, exampleMatchesUs, ipaPhonemes } from '../data/PhonemeData';
 import { needsUsIpaReview } from '../data/IpaUsReview';
@@ -35,7 +38,7 @@ import { derivedEntryFor, resolveBaseForm } from './WordForms';
 import { enabledTypes, graduatedOf, itemStateOf, pickRoundType, pickType, typeScoresOf,
   PHONEME_SHADOW_TYPE, PHONEME_SOUND_TYPE, UNAVAILABLE_TYPE, WORD_QUIZ_TYPES, WORD_SHADOW_TYPE } from './Score';
 import { spotCandidates } from './Graduation';
-import { CONSOLIDATION_FULL, CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
+import { CONSOLIDATION_SAMPLE, startConsolidation } from './Consolidation';
 import { IpaSource, phonemesForWord } from './PhonemeSplit';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -881,7 +884,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
   }
   if (type === 'audio') {
     // 选项用释义：跟随「卡片释义显示中文」开关，中文缺失时自动退回英文
-    const showCn = cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage);
+    const showCn = cardShowsChinese(showMeaningCnOf(state, state.activeUserId), state.settings.uiLanguage);
     const correctText = meaningFor(entry, showCn);
     if (!meaningMissing(correctText)) {
       const extras = sampleMeaningDistractors(state.dictionary, correctText, 3, showCn);
@@ -912,7 +915,7 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
   }
   if (type === 'form') {
     // 看形选义：直接给出单词拼写与音标，选项跟随开关显示中文释义
-    const showCn = cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage);
+    const showCn = cardShowsChinese(showMeaningCnOf(state, state.activeUserId), state.settings.uiLanguage);
     const correctText = meaningFor(entry, showCn);
     if (!meaningMissing(correctText)) {
       const extras = sampleMeaningDistractors(state.dictionary, correctText, 3, showCn);
@@ -958,7 +961,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       kind: ItemKind.WORD,
       type: 'meaning',
       key: key,
-      prompt: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage)),
+      prompt: meaningFor(entry, cardShowsChinese(showMeaningCnOf(state, state.activeUserId),
+        state.settings.uiLanguage)),
       hint: entry.pos,
       options: options,
       correctIndex: correct
@@ -1048,7 +1052,8 @@ function wordQuestionOfType(state: AppState, entry: DictEntry, type: string): Qu
       kind: ItemKind.WORD,
       type: 'spelling',
       key: key,
-      prompt: meaningFor(entry, cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage)),
+      prompt: meaningFor(entry, cardShowsChinese(showMeaningCnOf(state, state.activeUserId),
+        state.settings.uiLanguage)),
       // 拼词题的标题不给整词音标：那等于把要拼的词念出来
       hint: '',
       options: fill.options,
@@ -1115,7 +1120,7 @@ export function unbuildableReason(state: AppState, entry: DictEntry, type: strin
     return 'fill-plan';
   }
   if (type === 'audio' || type === 'form') {
-    const showCn = cardShowsChinese(state.settings.showMeaningCn, state.settings.uiLanguage);
+    const showCn = cardShowsChinese(showMeaningCnOf(state, state.activeUserId), state.settings.uiLanguage);
     return meaningMissing(meaningFor(entry, showCn)) ? 'no-meaning' : 'no-distractor';
   }
   if (type === 'meaning' || type === 'listen-word') {
@@ -1522,9 +1527,9 @@ export function dailySettings(state: AppState, userId: string): DailySettings {
       phonemes = clampSetting(user.phonemesPerDay, PHONEMES_PER_DAY_MIN, PHONEMES_PER_DAY_MAX);
     }
   }
-  const mode = state.settings.consolidationMode === CONSOLIDATION_SAMPLE
-    ? CONSOLIDATION_SAMPLE : CONSOLIDATION_FULL;
-  const size = clampSetting(state.settings.consolidationSize, CONSOLIDATION_SIZE_MIN, CONSOLIDATION_SIZE_MAX);
+  // 巩固范围与数量按用户存：用户没设置过就回退 state.settings 的设备级默认
+  const mode = consolidationModeOfUser(state, userId);
+  const size = consolidationSizeOfUser(state, userId);
   return {
     wordsPerSession: words,
     maxSessionsPerDay: rounds,

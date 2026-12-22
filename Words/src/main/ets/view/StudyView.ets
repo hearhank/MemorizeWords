@@ -1,8 +1,8 @@
 import { AppStore } from '../data/AppStore';
 import { ItemKind, accentOf, accentTagOf, hasIpaFor, ipaAccentOf, ipaReadings, meaningMissing, normWord,
-  recallSecondsOf, todayKey } from '../model/Models';
+  recallSecondsOf, todayKey, nearingProgressOfUser } from '../model/Models';
 import { canPlayPhoneme, phonemeTypeColorFor } from '../data/PhonemeData';
-import { graduatedOf, graduationScoreOf, itemStateOf, nearingProgressOf, studyWordKindOf } from '../logic/Score';
+import { graduatedOf, graduationScoreOf, itemStateOf, studyWordKindOf } from '../logic/Score';
 import { ScoreRing } from './ScoreRing';
 import { PHONEME_MAX_SCORE, phonemeStateOf } from '../logic/PhonemePlan';
 import { AudioFacade } from '../service/AudioFacade';
@@ -447,7 +447,7 @@ export struct StudyView {
   private syncFromStore(): void {
     this.meaningOverflow = false;
     this.cardExample = '';
-    this.expanded = this.store.settings().studyIpaExpanded === true;
+    this.expanded = this.store.studyIpaExpanded();
     const session = this.phonics ? this.store.phonicsSession : this.store.session;
     if (!session) {
       this.finished = true;
@@ -641,7 +641,8 @@ export struct StudyView {
       const row = itemStateOf(this.store.state, user.id, this.cardKey);
       score = row === undefined ? 0 : graduationScoreOf(row);
     }
-    return score >= nearingProgressOf(this.store.settings()) ? score : -1;
+    // 「即将毕业」阈值按用户存：用户没设置过就回退设备级默认
+    return score >= nearingProgressOfUser(this.store.state, this.store.state.activeUserId) ? score : -1;
   }
 
   @Builder
