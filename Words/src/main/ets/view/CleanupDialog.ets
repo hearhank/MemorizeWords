@@ -44,31 +44,6 @@ export struct CleanupDialog {
     this.onConfirm(this.today, this.userProgress, this.all);
   }
 
-  @Builder
-  optionRow(title: string, desc: string, checked: boolean, danger: boolean, onTap: () => void) {
-    Row({ space: 10 }) {
-      Text(checked ? '☑' : '☐')
-        .fontSize(18)
-        .fontColor(checked ? (danger ? Palette.danger : Palette.primary) : Palette.sub)
-      Column({ space: 3 }) {
-        Text(title)
-          .fontSize(14)
-          .fontColor(danger ? Palette.danger : Palette.ink)
-        Text(desc)
-          .fontSize(11)
-          .fontColor(Palette.sub)
-          .lineHeight(15)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-    }
-    .width('100%')
-    .padding({ top: 10, bottom: 10, left: 12, right: 12 })
-    .backgroundColor(Palette.surface)
-    .borderRadius(12)
-    .onClick(onTap)
-  }
-
   build() {
     Column({ space: 10 }) {
       Row() {
@@ -85,34 +60,41 @@ export struct CleanupDialog {
       }
       .width('100%')
 
-      this.optionRow(
-        this.t("Today's plan", '当日学习计划'),
-        this.t('Clears today\'s ungraduated progress, rounds and records, then rebuilds today\'s pool. Graduated words are kept.',
+      CleanupOptionRow({
+        title: this.t("Today's plan", '当日学习计划'),
+        desc: this.t('Clears today\'s ungraduated progress, rounds and records, then rebuilds today\'s pool. Graduated words are kept.',
           '清零当天未毕业词的学习状态，还原当天轮次与记录，再按条件重新拉取词组。毕业词不受影响。'),
-        this.today, false, () => {
+        checked: this.today,
+        onTap: () => {
           this.today = !this.today;
           this.error = '';
-        })
+        }
+      })
 
-      this.optionRow(
-        this.t(`${this.learnerName.length > 0 ? this.learnerName : 'This learner'}'s progress`,
+      CleanupOptionRow({
+        title: this.t(`${this.learnerName.length > 0 ? this.learnerName : 'This learner'}'s progress`,
           `${this.learnerName.length > 0 ? this.learnerName : '当前学习者'}的学习进度`),
-        this.t('Clears this learner\'s progress and keeps other accounts.',
+        desc: this.t('Clears this learner\'s progress and keeps other accounts.',
           '清空这位学习者的全部学习进度，其它账号不受影响。'),
-        this.userProgress, false, () => {
+        checked: this.userProgress,
+        onTap: () => {
           this.userProgress = !this.userProgress;
           this.error = '';
-        })
+        }
+      })
 
-      this.optionRow(
-        this.t('Everything', '清空全部数据'),
-        this.t('Removes all learners, libraries, progress and settings. This cannot be undone.',
+      CleanupOptionRow({
+        title: this.t('Everything', '清空全部数据'),
+        desc: this.t('Removes all learners, libraries, progress and settings. This cannot be undone.',
           '删除全部学习者、词库、进度与设置，无法恢复。'),
-        this.all, true, () => {
+        checked: this.all,
+        danger: true,
+        onTap: () => {
           this.all = !this.all;
           this.confirmText = '';
           this.error = '';
-        })
+        }
+      })
 
       if (this.all) {
         Text(this.t('Type DELETE to confirm', '输入 DELETE 确认清空全部'))
@@ -153,5 +135,40 @@ export struct CleanupDialog {
     .padding(16)
     .backgroundColor(Palette.bg)
     .borderRadius(16)
+  }
+}
+
+// 选项行单独成组件：@Builder 按值传参时状态变化不会刷新内部 UI，
+// 勾选符号与颜色会停在首次渲染，表现为「点了没打勾」
+@Component
+struct CleanupOptionRow {
+  title: string = '';
+  desc: string = '';
+  danger: boolean = false;
+  onTap: () => void = () => {};
+  @Prop checked: boolean = false;
+
+  build() {
+    Row({ space: 10 }) {
+      Text(this.checked ? '☑' : '☐')
+        .fontSize(18)
+        .fontColor(this.checked ? (this.danger ? Palette.danger : Palette.primary) : Palette.sub)
+      Column({ space: 3 }) {
+        Text(this.title)
+          .fontSize(14)
+          .fontColor(this.danger ? Palette.danger : Palette.ink)
+        Text(this.desc)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .lineHeight(15)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .padding({ top: 10, bottom: 10, left: 12, right: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => this.onTap())
   }
 }
