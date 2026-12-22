@@ -46,6 +46,8 @@ export class FileService {
   // 把沙箱里的文件（如打包好的 zip）写到用户选择的位置
   static async saveBinary(context: common.UIAbilityContext, fileName: string,
     srcPath: string): Promise<SaveResult> {
+    let src: fs.File | null = null;
+    let dst: fs.File | null = null;
     try {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSaveOptions = {
@@ -55,16 +57,18 @@ export class FileService {
       if (uris.length === 0) {
         return SaveResult.CANCELLED;
       }
-      const src = fs.openSync(srcPath, fs.OpenMode.READ_ONLY);
-      const dst = fs.openSync(uris[0], fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      src = fs.openSync(srcPath, fs.OpenMode.READ_ONLY);
+      dst = fs.openSync(uris[0], fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
       fs.copyFileSync(src.fd, dst.fd);
-      fs.closeSync(src);
-      fs.closeSync(dst);
       return SaveResult.SAVED;
     } catch (error) {
       const err = error as BusinessError;
       hilog.error(DOMAIN, TAG, 'saveBinary failed: %{public}d %{public}s', err.code, err.message);
       return SaveResult.FAILED;
+    } finally {
+      // 拷贝失败时也必须释放句柄，否则反复导出会累积 fd 泄漏
+      FileService.closeQuietly(dst);
+      FileService.closeQuietly(src);
     }
   }
 
@@ -104,6 +108,7 @@ export class FileService {
   }
 
   static async saveText(context: common.UIAbilityContext, fileName: string, content: string): Promise<SaveResult> {
+    let file: fs.File | null = null;
     try {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSaveOptions = {
@@ -113,14 +118,26 @@ export class FileService {
       if (uris.length === 0) {
         return SaveResult.CANCELLED;
       }
-      const file = fs.openSync(uris[0], fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      file = fs.openSync(uris[0], fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       fs.writeSync(file.fd, content);
-      fs.closeSync(file);
       return SaveResult.SAVED;
     } catch (error) {
       const err = error as BusinessError;
       hilog.error(DOMAIN, TAG, 'saveText failed: %{public}d %{public}s', err.code, err.message);
       return SaveResult.FAILED;
+    } finally {
+      FileService.closeQuietly(file);
+    }
+  }
+
+  // 关闭句柄失败不影响导出结果：这里只保证异常路径也会尝试释放
+  private static closeQuietly(file: fs.File | null): void {
+    if (file === null) {
+      return;
+    }
+    try {
+      fs.closeSync(file);
+    } catch (error) {
     }
   }
 

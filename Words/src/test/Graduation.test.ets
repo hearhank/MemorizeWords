@@ -13,6 +13,7 @@ import {
   daysBetweenDays,
   degradeStaleWords,
   downgradeToNewWord,
+  localDayKeyOf,
   resetSpotCycleScores,
   settleAndGraduate,
   settleGraduatedWord,
@@ -530,6 +531,9 @@ export default function graduationTest() {
       const row = addGraduated(state, 'cat', 1, 1000);
       row.graduateCount = 2;
       row.graduationScore = SCORE_MAX;
+      // 升级要由当天真实作答产生：先记一条当天的练次
+      row.dayPracticeDay = localDayKeyOf(5000);
+      row.dayPracticeCount = 1;
       expect(settleGraduatedWord(state, USER, 'cat', 5000)).assertEqual('regraduated');
       expect(row.graduateCount).assertEqual(3);
       expect(row.checkCount).assertEqual(1);
@@ -539,6 +543,21 @@ export default function graduationTest() {
       // 冷却期内不再抽到，满 7 天后重新进入候选
       expect(spotCandidates(state, USER, 5000 + SPOT_INTERVAL_MS - 1).length).assertEqual(0);
       expect(spotCandidates(state, USER, 5000 + SPOT_INTERVAL_MS).length).assertEqual(1);
+    });
+
+    // 满 100 但当天一次都没作答（词没被抽进池）：不能凭空升级
+    it('full_score_without_practice_today_keeps_level', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 1000);
+      row.graduateCount = 2;
+      row.checkCount = 1;
+      row.lastCheckAt = 1000;
+      row.graduationScore = SCORE_MAX;
+      const now = 1000 + SPOT_INTERVAL_MS;
+      expect(settleGraduatedWord(state, USER, 'cat', now)).assertEqual('none');
+      expect(row.graduateCount).assertEqual(2);
+      expect(row.lastCheckAt).assertEqual(1000);
+      expect(row.graduationScore).assertEqual(SCORE_MAX);
     });
 
     // 满 100 保留满格，等下次被抽进学习池才清零；冷却期内的词不清
@@ -590,6 +609,8 @@ export default function graduationTest() {
       const state = createEmptyState();
       const row = addGraduated(state, 'cat', 1, 1000);
       row.graduationScore = SCORE_MAX;
+      row.dayPracticeDay = localDayKeyOf(6000);
+      row.dayPracticeCount = 1;
       const outcome = settleAndGraduate(state, USER, DAY, 6000, []);
       expect(row.graduateCount).assertEqual(3);
       expect(row.graduationScore).assertEqual(SCORE_MAX);
@@ -605,6 +626,8 @@ export default function graduationTest() {
       const row = addGraduated(state, 'cat', 1, 1000);
       row.graduateCount = SPOT_RETIRE_LEVEL - 1;
       row.graduationScore = SCORE_MAX;
+      row.dayPracticeDay = localDayKeyOf(5000);
+      row.dayPracticeCount = 1;
       expect(settleGraduatedWord(state, USER, 'cat', 5000)).assertEqual('regraduated');
       expect(row.graduateCount).assertEqual(SPOT_RETIRE_LEVEL);
       expect(row.checkCount).assertEqual(SPOT_RETIRE_LEVEL - 2);
@@ -629,6 +652,18 @@ export default function graduationTest() {
       addGraduated(state, 'other', 1, 1000, 2000, 0);
       addGraduated(state, 'dropped', 0, 1000, 2000, 0);
       expect(checksToday(state, USER, 1500, 2500)).assertEqual(2);
+    });
+
+    // 当天刚毕业的词只算「今天毕业」，不算「今天抽查过一次」
+    it('checks_today_skips_fresh_graduate', 0, () => {
+      const state = createEmptyState();
+      const row = addGraduated(state, 'cat', 1, 2000);
+      row.checkCount = 0;
+      row.lastCheckAt = 2000;
+      expect(checksToday(state, USER, 1500, 2500)).assertEqual(0);
+      // 完成过一轮抽查循环的词照常计入
+      row.checkCount = 1;
+      expect(checksToday(state, USER, 1500, 2500)).assertEqual(1);
     });
 
     // 等级减到 0 退回旧词：答题数据清零，created_day 保留

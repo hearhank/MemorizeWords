@@ -522,6 +522,9 @@ export default function schedulerFlowTest() {
         spotRow.lastCheckAt = 0;
         // 新一轮答满 100 → 再毕业，等级 +1，分数仍保留满格
         spotRow.graduationScore = SCORE_MAX;
+        // 升级要由当天真实作答产生：补一条当天的练次
+        spotRow.dayPracticeDay = day;
+        spotRow.dayPracticeCount = 1;
         settleAndGraduate(state, USER, day, now + 2000, []);
         expect(spotRow.graduateCount).assertEqual(3);
         expect(spotRow.graduationScore).assertEqual(SCORE_MAX);

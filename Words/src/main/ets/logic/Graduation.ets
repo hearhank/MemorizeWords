@@ -1,6 +1,6 @@
 import { AppState, GraduatedWord, ItemState } from '../model/Models';
-import { allTypesNA, ensureItemState, graduationScoreOf, graduatedOf, itemStateOf,
-  SCORE_MAX, SCORE_MIN, settleDay, typeScoresOf } from './Score';
+import { allTypesNA, ensureItemState, graduationScoreOf, graduatedOf, graduatedPracticeCountToday,
+  itemStateOf, SCORE_MAX, SCORE_MIN, settleDay, typeScoresOf } from './Score';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -367,6 +367,11 @@ export function settleGraduatedWord(state: AppState, userId: string, wordKey: st
   }
   const score = graduationScoreOf(word);
   if (score >= SCORE_MAX) {
+    // 升级必须由当天的真实作答产生：完成一轮后分数保留满格，
+    // 只按分数判定的话，没被抽进池的词每过一个冷却窗口就会凭空再升一级（无需作答直至退役）
+    if (graduatedPracticeCountToday(word, localDayKeyOf(now)) === 0) {
+      return 'none';
+    }
     const next = level + 1;
     word.graduateCount = next;
     // 统计口径：抽查次数 = graduateCount - 2
@@ -445,6 +450,10 @@ export function checksToday(state: AppState, userId: string, dayStart: number, d
       continue;
     }
     if (word.graduated !== 1) {
+      continue;
+    }
+    // 首轮毕业也把 lastCheckAt 记成毕业时刻：那是「今天毕业」，不是「今天抽查过一次」
+    if (isFreshGraduate(word)) {
       continue;
     }
     if (word.lastCheckAt >= dayStart && word.lastCheckAt < dayEnd) {
