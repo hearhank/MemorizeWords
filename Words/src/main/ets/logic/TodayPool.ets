@@ -362,7 +362,7 @@ export function realProgressOf(state: AppState, userId: string, day: string): Re
   };
 }
 
-// 首页状态栏：一次扫描同时给出四档分布与「将毕业」数，口径与记录页进度条一致
+// 首页状态栏：四档分布与三档一样，只统计池内未满分项
 // 待掌握进度分布：范围是当天池子（词 + 池内音标），按各项的「当前分数」分档，
 // 满 100 分的项（已掌握）不进分布，所以分母就是「分数低于 100 的池内项」。
 // 注意：已毕业词在抽查循环里同样有 0–100 的分数（可能 80 分），不能整类排除，
@@ -374,7 +374,7 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
   const dayState = getDayState(state, userId, targetDay);
   const pool = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
   // 池子还没建时退回「已引入词」口径，避免整张图空白（这里不排除满分项，只把分数夹到 100 便于分档）
-  if (pool.length === 0) {
+  if (dayState.poolReady !== 1 || dayState.poolWords === undefined) {
     for (const item of state.itemStates) {
       if (item.userId !== userId) {
         continue;
@@ -400,7 +400,7 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
     spread.buckets[scoreBucketIndex(score)] += 1;
     spread.total += 1;
   }
-  // 音标同样是池子容量的一部分，且不毕业：全部分进四档，否则四档之和会对不上三档
+  // 音标同样按当前分数分档；满分音标已经掌握，与三档一样不进分布
   const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
   for (const symbol of phonemes) {
     if (symbol.length === 0) {
@@ -408,15 +408,18 @@ export function pendingProgressSpread(state: AppState, userId: string, disabled:
     }
     const current = phonemeStateOf(state, userId, symbol);
     const score = current === undefined ? 0 : current.score;
+    if (score >= PHONEME_MAX_SCORE) {
+      continue;
+    }
     spread.buckets[scoreBucketIndex(score)] += 1;
     spread.total += 1;
   }
   return spread;
 }
 
-// 三档：当天未答=待学习，已答且分数不为负=待复习，分数为负=薄弱项。
+// 三档互斥：分数为负=薄弱项，否则今天答过=待复习，没答过=待学习。
 // 池子容量是「词 + 音标」合起来算的，所以音标也要计进来，
-// 否则首页三档之和会比记录页少掉当天那几个音标。已毕业（含已掌握音标）不进三档。
+// 否则首页三档之和会漏掉当天音标。满分词与满分音标都不进三档。
 export interface WordStatusCounts {
   todo: number;
   review: number;
@@ -428,8 +431,8 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
   const dayState = getDayState(state, userId, day);
   const pool = dayState.poolReady === 1 && dayState.poolWords !== undefined ? dayState.poolWords : [];
   // 池子还没建（刚跨天、还没进过学习页）时退回「已引入词」口径，
-  // 否则首页会在建池前显示三个 0
-  if (pool.length === 0) {
+  // 否则首页会在建池前显示三个 0；已建池但词池为空时仍要继续统计音标
+  if (dayState.poolReady !== 1 || dayState.poolWords === undefined) {
     for (const item of state.itemStates) {
       if (item.userId !== userId) {
         continue;
@@ -438,8 +441,10 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
       if (score >= SCORE_MAX) {
         continue;
       }
+      // 每项只落一档：薄弱项优先级最高，命中就不再计入待学习/待复习
       if (score < 0) {
         counts.weak += 1;
+        continue;
       }
       if (practiceCountToday(item, day) > 0) {
         counts.review += 1;
@@ -449,11 +454,11 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
     return counts;
   }
-  // 三档口径：未毕业 = 池内项 − 满 100 分的项（按分数判，不看毕业标记）。
-  //   待学习 = 未毕业 且 今天没练过
-  //   待复习 = 未毕业 且 今天练过至少 1 次
-  //   薄弱项 = 未毕业 且 分数为负，与待学习/待复习重叠，所以三数之和 ≥ 未毕业
-  // 抽查词分数会清零，未重新满 100 之前同样算未毕业。
+  // 三档互斥：每项只落一档，薄弱项优先级最高。
+  //   待学习 = 池内未满分 且 今天没练过
+  //   待复习 = 池内未满分 且 今天练过至少 1 次
+  //   薄弱项 = 池内未满分 且 分数为负；命中薄弱项即不再计入待学习/待复习
+  // 三数之和 = 池内未满分项数。抽查词分数会清零，未重新满 100 之前同样算未满分。
   for (const key of pool) {
     let score = 0;
     let practiced = false;
@@ -473,6 +478,7 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
     }
     if (score < 0) {
       counts.weak += 1;
+      continue;
     }
     if (practiced) {
       counts.review += 1;
@@ -480,15 +486,19 @@ export function statusCountsOf(state: AppState, userId: string, day: string): Wo
       counts.todo += 1;
     }
   }
-  // 音标不毕业：始终算未毕业，负分同时算薄弱
+  // 音标不毕业：始终算未毕业；已满分的不进三档，负分的只算薄弱
   const phonemes = dayState.poolPhonemes === undefined ? [] : dayState.poolPhonemes;
   for (const symbol of phonemes) {
     if (symbol.length === 0) {
       continue;
     }
     const current = phonemeStateOf(state, userId, symbol);
+    if (current !== undefined && current.score >= PHONEME_MAX_SCORE) {
+      continue;
+    }
     if (current !== undefined && current.score < 0) {
       counts.weak += 1;
+      continue;
     }
     if (phonemePracticeCountToday(current, day) > 0) {
       counts.review += 1;

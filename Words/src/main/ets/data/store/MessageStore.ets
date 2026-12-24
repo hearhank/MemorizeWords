@@ -145,9 +145,10 @@ export class MessageStore {
     if (!user) {
       return;
     }
-    // 与首页/记录页同一口径：未毕业 = 今日池内未练 + 练过但未满 100
+    // 与首页/记录页同一口径：未毕业 = 今日池内未练 + 练过但未满 100 + 负分薄弱项
+    // 三档互斥后薄弱项不再并入 todo/review，这里必须单独加上，否则提醒会漏掉负分词
     const counts = statusCountsOf(this.host.state, user.id, dayKeyOf(now));
-    const words = counts.todo + counts.review;
+    const words = counts.todo + counts.review + counts.weak;
     const pending = counts.todo;
     // 「完成第 N 轮」这类进度消息已从消息中心下线：清掉历史行，
     // 否则红点会为一条看不见的消息常亮

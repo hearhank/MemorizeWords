@@ -305,7 +305,7 @@ export struct TodayView {
     return Math.round(this.spreadShare(index) * 100);
   }
 
-  // 未毕业词三档：当天未答=待学习，已答且分数不为负=待复习，分数为负=薄弱项
+  // 池内未满分项三档（词 + 音标）：当天未答=待学习，已答且分数不为负=待复习，分数为负=薄弱项
   private statusCounts(): WordStatusCounts {
     const user = this.store.activeUser();
     return user
@@ -323,6 +323,13 @@ export struct TodayView {
 
   private weakCount(): number {
     return this.statusCounts().weak;
+  }
+
+  // 三档已排除满分项；三档都为 0 表示当天池内没有可学项。
+  // 建池前退回「已引入词」口径；这里只看池内容，不看轮次额度。
+  private poolEmptyToday(): boolean {
+    const counts = this.statusCounts();
+    return counts.todo === 0 && counts.review === 0 && counts.weak === 0;
   }
 
   private backupDue(): boolean {
@@ -557,7 +564,7 @@ export struct TodayView {
           // 今日状态：带边框，轮次显示在右下角
           Column() {
             Column() {
-              if (this.realProgress.total > 0) {
+              if (!this.poolEmptyToday() && this.realProgress.total > 0) {
                 Stack({ alignContent: Alignment.Center }) {
                   // Ring 不支持起始角度：整组旋转 180° 让进度从 6 点方向开始，
                   // 中间百分比放在旋转层外面，否则数字会倒过来
@@ -591,6 +598,14 @@ export struct TodayView {
                 }
                 .width('100%')
                 .height(160)
+              } else if (this.poolEmptyToday()) {
+                // 池空态：今天排不出任何可练的项（与开轮时的「今天的词练完了」同一口径）
+                Text(this.t('All done for today', '今天的词都练完了'))
+                  .fontSize(15)
+                  .fontColor(Palette.sub)
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+                  .padding({ left: 16, right: 16 })
               } else {
                 Text(this.statusTitle())
                   .fontSize(60)

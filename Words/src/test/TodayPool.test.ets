@@ -236,13 +236,20 @@ export default function todayPoolTest() {
 
     it('negative_phoneme_counts_as_weak', 0, () => {
       const state = baseState();
-      state.phonemeStates.push(phonemeState('aɪ', -40));
+      const negative = phonemeState('aɪ', -40);
+      negative.dayPracticeDay = dayKeyOf(DAY_START);
+      negative.dayPracticeCount = 1;
+      state.phonemeStates.push(negative);
       const day = getDayState(state, USER, dayKeyOf(DAY_START));
       day.poolReady = 1;
       day.poolWords = [];
       day.poolPhonemes = ['aɪ'];
       const counts = statusCountsOf(state, USER, dayKeyOf(DAY_START));
-      expect(counts.weak >= 1).assertTrue();
+      // 即使今天练过，负分音标也只落薄弱项，不再同时计入待复习
+      expect(counts.weak).assertEqual(1);
+      expect(counts.review).assertEqual(0);
+      expect(counts.todo).assertEqual(0);
+      expect(counts.todo + counts.review + counts.weak).assertEqual(1);
       const entry = poolEntries(state, USER, ['aɪ'], DAY_START, DAY_END)
         .find((row: PoolEntry) => row.key === 'aɪ');
       if (entry) {
@@ -664,7 +671,7 @@ export default function todayPoolTest() {
       expect(sum).assertEqual(spread.total);
     });
 
-    // 薄弱项与待学习/待复习重叠：weak 既算薄弱，也按「今天没练」算待学习
+    // 每项只落一档：分数为负算薄弱项，不再同时计入待学习
     it('status_counts_split_ungraduated_words', 0, () => {
       const state = createEmptyState();
       const weak = item('weak', DAY_START, 0);
@@ -681,8 +688,9 @@ export default function todayPoolTest() {
       const counts = statusCountsOf(state, USER, dayKeyOf(DAY_START));
       expect(counts.weak).assertEqual(1);
       expect(counts.review).assertEqual(1);
-      // weak + todo：薄弱项不挤占待学习
-      expect(counts.todo).assertEqual(2);
+      // 薄弱项不挤占待学习：未毕业三项各落一档，之和 = 3
+      expect(counts.todo).assertEqual(1);
+      expect(counts.todo + counts.review + counts.weak).assertEqual(3);
     });
 
     it('spread_ignores_other_users', 0, () => {
@@ -708,14 +716,15 @@ export default function todayPoolTest() {
       state.itemStates.push(answered);
       // b：引入过但今天没答 → 待学习
       state.itemStates.push(item('b', DAY_START + 10, 0));
-      // c：分数为负 → 薄弱项
+      // c 分数为负：只算薄弱项，不再计入待学习
       state.itemStates.push(item('c', DAY_START + 10, 0, 0, -40));
       // d：池内还没引入 → 待学习
       const counts = statusCountsOf(state, USER, day);
-      // c 既算薄弱也算待学习：待学习 = 未毕业且今天没练
-      expect(counts.todo).assertEqual(3);
+      // 三档互斥：b、d 待学习，a 待复习，c 薄弱项
+      expect(counts.todo).assertEqual(2);
       expect(counts.review).assertEqual(1);
       expect(counts.weak).assertEqual(1);
+      expect(counts.todo + counts.review + counts.weak).assertEqual(4);
     });
 
     it('pool_entries_list_unintroduced_pool_words', 0, () => {
@@ -776,6 +785,29 @@ export default function todayPoolTest() {
       expect(counts.todo + counts.review + counts.weak).assertEqual(2);
     });
 
+    it('status_counts_exclude_full_score_phonemes', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolReady = 1;
+      dayState.poolWords = [];
+      dayState.poolPhonemes = ['aɪ', 'ɔɪ'];
+      const mastered = phonemeState('aɪ', 100);
+      mastered.dayPracticeDay = day;
+      mastered.dayPracticeCount = 1;
+      state.phonemeStates.push(mastered);
+      const review = phonemeState('ɔɪ', 40);
+      review.dayPracticeDay = day;
+      review.dayPracticeCount = 1;
+      state.phonemeStates.push(review);
+      const counts = statusCountsOf(state, USER, day);
+      // 满分音标即使今天练过也不进三档，纯音标池仍正常统计另一项
+      expect(counts.todo).assertEqual(0);
+      expect(counts.review).assertEqual(1);
+      expect(counts.weak).assertEqual(0);
+      expect(counts.todo + counts.review + counts.weak).assertEqual(1);
+    });
+
     it('spread_includes_pool_phonemes', 0, () => {
       const state = createEmptyState();
       const day = dayKeyOf(DAY_START);
@@ -788,6 +820,20 @@ export default function todayPoolTest() {
       expect(spread.total).assertEqual(2);
       expect(spread.buckets[0]).assertEqual(1);
       expect(spread.buckets[3]).assertEqual(1);
+    });
+
+    it('spread_excludes_full_score_phonemes', 0, () => {
+      const state = createEmptyState();
+      const day = dayKeyOf(DAY_START);
+      const dayState = getDayState(state, USER, day);
+      dayState.poolReady = 1;
+      dayState.poolWords = [];
+      dayState.poolPhonemes = ['aɪ', 'ɔɪ'];
+      state.phonemeStates.push(phonemeState('aɪ', 100));
+      state.phonemeStates.push(phonemeState('ɔɪ', 40));
+      const spread = pendingProgressSpread(state, USER, [], day);
+      expect(spread.total).assertEqual(1);
+      expect(spread.buckets[1]).assertEqual(1);
     });
 
     // 已毕业词在抽查循环里仍有 0–100 的分数，必须按分数落到对应区间：
@@ -839,13 +885,13 @@ export default function todayPoolTest() {
       mastered.graduationScore = 100;
       state.graduatedWords.push(mastered);
       const counts = statusCountsOf(state, USER, day);
-      // a、checked 今天练过 → 待复习；done、weak 今天没练 → 待学习；
-      // weak 另计薄弱；mastered 满 100 属毕业项，不计入
-      expect(counts.todo).assertEqual(2);
+      // a、checked 今天练过 → 待复习；done 今天没练 → 待学习；
+      // weak 分数为负只算薄弱，不再计入待学习；mastered 满 100 属毕业项，不计入
+      expect(counts.todo).assertEqual(1);
       expect(counts.review).assertEqual(2);
       expect(counts.weak).assertEqual(1);
-      // 待学习 + 待复习 = 未毕业项数（4 项，mastered 除外）
-      expect(counts.todo + counts.review).assertEqual(4);
+      // 三档互斥：待学习 + 待复习 + 薄弱项 = 未毕业项数（4 项，mastered 除外）
+      expect(counts.todo + counts.review + counts.weak).assertEqual(4);
     });
 
     // 薄弱项计数与弱项练习取词必须同源：已毕业的负分词两边都要有
