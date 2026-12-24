@@ -266,11 +266,17 @@ export struct ReportView {
           .width('100%')
 
           Row() {
-            this.stat(`${this.masteredWords()}/${this.totalWords()}`, this.t('Words graduated', '已毕业单词'))
+            ReportStat({
+              value: `${this.masteredWords()}/${this.totalWords()}`,
+              label: this.t('Words graduated', '已毕业单词')
+            })
             Blank()
-            this.stat(`${this.masteredSounds()}/${PHONEMES.length}`, this.t('Sounds at full score', '音标满分'))
+            ReportStat({
+              value: `${this.masteredSounds()}/${PHONEMES.length}`,
+              label: this.t('Sounds at full score', '音标满分')
+            })
             Blank()
-            this.stat(`${this.streak()}`, this.t('Day streak', '连续天数'))
+            ReportStat({ value: `${this.streak()}`, label: this.t('Day streak', '连续天数') })
           }
           .width('100%')
           .padding(16)
@@ -454,22 +460,28 @@ export struct ReportView {
     .backgroundColor(Palette.bg)
   }
 
-  @Builder
-  stat(value: string, label: string) {
+  private libraries(): Library[] {
+    const user = this.user();
+    return user ? userLibraries(this.store.state, user.id) : [];
+  }
+}
+
+// 一个统计格：值随状态变化，必须走 @Prop 传参（@Builder 按值传参不参与状态订阅）
+@Component
+struct ReportStat {
+  @Prop value: string = '';
+  @Prop label: string = '';
+
+  build() {
     Column({ space: 4 }) {
-      Text(value)
+      Text(this.value)
         .fontSize(18)
         .fontWeight(FontWeight.Bold)
         .fontColor(Palette.ink)
-      Text(label)
+      Text(this.label)
         .fontSize(10)
         .fontColor(Palette.sub)
     }
     .layoutWeight(1)
-  }
-
-  private libraries(): Library[] {
-    const user = this.user();
-    return user ? userLibraries(this.store.state, user.id) : [];
   }
 }

@@ -29,8 +29,11 @@ import { OnlineLookup } from '../service/OnlineLookup';
 @Component
 export struct StudyView {
   store: AppStore = AppStore.get();
-  // 在线查词是否可用：关闭时不显示「编辑此词条」入口
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：关闭时不显示「编辑此词条」入口。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
   phonics: boolean = false;
   @State revealed: boolean = false;
   // 打散：音标与单词（含短语）一起拆成色块着色；默认值由设置决定
@@ -934,7 +937,7 @@ export struct StudyView {
               })
             }
 
-            if (this.online && this.isWordCard && this.cardKey.length > 0) {
+            if (this.onlineAvailable() && this.isWordCard && this.cardKey.length > 0) {
               Text(this.t('Edit this entry', '编辑此词条'))
                 .fontSize(12)
                 .fontColor(this.specQueued() ? Palette.sub : Palette.primary)

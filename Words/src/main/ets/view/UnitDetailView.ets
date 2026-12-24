@@ -11,8 +11,11 @@ import { OnlineLookup } from '../service/OnlineLookup';
 @Component
 export struct UnitDetailView {
   store: AppStore = AppStore.get();
-  // 在线查词是否可用：关闭时不提供「添加词条」入口
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：关闭时不提供「添加词条」入口。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
   @StorageProp('stateRev') revision: number = 0;
   @StorageProp('audioBusy') audioBusy: boolean = false;
   libraryId: string = '';
@@ -151,7 +154,7 @@ export struct UnitDetailView {
                       .fontColor(Palette.warning)
                       .onClick(() => {
                         // 在线查词/编辑关闭时不提供“添加词条”入口
-                        if (this.online) {
+                        if (this.onlineAvailable()) {
                           this.onAddWord(spelling);
                         }
                       })
@@ -185,7 +188,7 @@ export struct UnitDetailView {
                       spelling, this.store.settings().ipaAccent)
                   })
                 } else {
-                  if (this.online) {
+                  if (this.onlineAvailable()) {
                     Text(this.t('Add entry', '添加词条'))
                       .fontSize(12)
                       .fontColor(Palette.warning)

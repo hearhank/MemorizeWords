@@ -54,8 +54,11 @@ export struct WordSearchDialog {
   private timer: number = -1;
   // 每次查询与每次关闭都自增，回包不匹配就丢弃
   private token: number = 0;
-  // 在线查词是否可用：关闭时只查本机词库，结果行也不显示「补全 / 编辑」
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：关闭时只查本机词库，结果行也不显示「补全 / 编辑」。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
 
   aboutToAppear(): void {
     this.reset();
@@ -159,7 +162,7 @@ export struct WordSearchDialog {
     // 先查本机词库（我的词条 + 系统词典），有完全一致的词条就不再联网
     const local = localSearch(this.store.state.dictionary, text, LOCAL_LIMIT);
     this.hits = local;
-    if (this.hasExact(local, text) || !this.online) {
+    if (this.hasExact(local, text) || !this.onlineAvailable()) {
       this.searching = false;
       this.asked = local.length === 0;
       return;
@@ -208,7 +211,7 @@ export struct WordSearchDialog {
   // 本地命中但缺音标或缺释义：补问一次在线并就地替换
   private async complete(hit: SearchHit): Promise<void> {
     // 在线查词关闭时没有补全来源
-    if (!this.online || this.searching) {
+    if (!this.onlineAvailable() || this.searching) {
       return;
     }
     this.token += 1;
@@ -328,7 +331,7 @@ export struct WordSearchDialog {
           }, 100);
         })
 
-      Text(this.online
+      Text(this.onlineAvailable()
         ? this.t('Your words first, then the system dictionary, then online.',
           '先查我的词条，再查系统词典，最后查在线。')
         : this.t('Your words first, then the system dictionary.',
@@ -354,7 +357,7 @@ export struct WordSearchDialog {
           .width('100%')
           .padding({ top: 20, bottom: 20 })
       } else if (this.asked) {
-        Text(this.online
+        Text(this.onlineAvailable()
           ? this.t('Nothing found in your words, the dictionary, or online. If it should exist, check the lookup URL in Settings.',
             '你的词条、系统词典与在线都没有找到；如果应该能查到，请检查设置里的查词地址。')
           : this.t('Nothing found in your words or the built-in dictionary.',
@@ -474,7 +477,7 @@ export struct WordSearchDialog {
       .layoutWeight(1)
       .onClick(() => this.onPick(hit.word))
 
-      if (this.online && needsLookup(hit) && hit.source !== SEARCH_ONLINE) {
+      if (this.onlineAvailable() && needsLookup(hit) && hit.source !== SEARCH_ONLINE) {
         Text(this.t('Fill', '补全'))
           .fontSize(11)
           .fontColor(Palette.primary)
@@ -494,7 +497,7 @@ export struct WordSearchDialog {
         onTap: () => this.speak(hit.word)
       })
       // 只有已在词库里的词才能编辑；在线未入库的结果走右侧的「+」
-      if (this.online && this.alreadyLocal(hit.word)) {
+      if (this.onlineAvailable() && this.alreadyLocal(hit.word)) {
         Text(this.t('Edit', '编辑'))
           .fontSize(11)
           .fontColor(Palette.primary)

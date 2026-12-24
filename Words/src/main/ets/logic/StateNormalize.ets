@@ -1,4 +1,4 @@
-import { AppState, RoundLog, accentOf, defaultSettings, normWord } from '../model/Models';
+import { AppState, DEFAULT_PARENT_PIN, RoundLog, accentOf, defaultSettings, normWord } from '../model/Models';
 import { ALL_QUIZ_TYPES, PHONEME_SHADOW_TYPE, WORD_SHADOW_TYPE } from './Score';
 
 export const STATE_VERSION: number = 5;
@@ -164,7 +164,7 @@ export function normalizeState(raw: AppState): AppState {
     }
   }
   if (!state.parentPin) {
-    state.parentPin = '1234';
+    state.parentPin = DEFAULT_PARENT_PIN;
   }
   if (!state.lastBackupAt) {
     state.lastBackupAt = 0;

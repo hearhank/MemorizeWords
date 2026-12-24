@@ -1987,31 +1987,14 @@ export struct PracticeView {
     .height('100%')
   }
 
-  // 弹层音标与学习卡一致：逐个音标按发音类型着色
-  @Builder
-  ipaLine(ipa: string, size: number, usStyle: boolean) {
-    Text() {
-      ForEach(ipaSegments(ipa, usStyle), (segment: IpaSegment, index: number) => {
-        if (segment.symbol.length > 0) {
-          Span(segment.text)
-            .fontColor(phonemeColorFor(segment.symbol))
-        } else {
-          Span(segment.text)
-            .fontColor(Palette.sub)
-        }
-      }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
-    }
-    .fontSize(size)
-    .textAlign(TextAlign.Center)
-    .maxLines(1)
-  }
-
   // 只有能查到词条的才给打开卡片入口
   private pairOpenable(text: string): boolean {
     return text.length > 0 && findEntry(this.store.state, normWord(text)) !== undefined;
   }
 
-  // 只有能查到词条的才给打开卡片入口
+  // 弹层音标与学习卡一致：逐个音标按发音类型着色。
+  // 这里用 @Component + @Prop，不用 @Builder 按值传参：按值传参不参与状态订阅，
+  // 换题后 builder 内部会停在上一题的音标
   @Builder
   resultOverlay() {
     Column() {
@@ -2069,7 +2052,7 @@ export struct PracticeView {
         }
         if (this.resultIpa().length > 0) {
           Row() {
-            this.ipaLine(this.resultIpa(), 15, this.accentUsFor(this.resultInfo()))
+            ResultIpaLine({ ipa: this.resultIpa(), usStyle: this.accentUsFor(this.resultInfo()) })
             Text(this.accentLabelFor(this.resultInfo()))
               .fontSize(10)
               .fontColor(Palette.sub)
@@ -2139,7 +2122,7 @@ export struct PracticeView {
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.gradWordIpa().length > 0) {
-            this.ipaLine(this.gradWordIpa(), 15, this.accentUsFor(this.gradWord))
+            ResultIpaLine({ ipa: this.gradWordIpa(), usStyle: this.accentUsFor(this.gradWord) })
           }
           Text(this.gradConsolidated
             ? this.t('Check done', '巩固完成')
@@ -2535,5 +2518,30 @@ export struct PracticeView {
     }
     const accent = this.store.settings().ipaAccent;
     return displayIpaByAccent(ipaFor(entry, accent), ipaAccentOf(entry, accent));
+  }
+}
+
+// 弹层里的一行音标：逐个音标按发音类型着色。
+// 必须走 @Prop 传参——@Builder 的按值参数不参与状态订阅，换题后不会刷新
+@Component
+struct ResultIpaLine {
+  @Prop ipa: string = '';
+  @Prop usStyle: boolean = true;
+
+  build() {
+    Text() {
+      ForEach(ipaSegments(this.ipa, this.usStyle), (segment: IpaSegment, index: number) => {
+        if (segment.symbol.length > 0) {
+          Span(segment.text)
+            .fontColor(phonemeColorFor(segment.symbol))
+        } else {
+          Span(segment.text)
+            .fontColor(Palette.sub)
+        }
+      }, (segment: IpaSegment, index: number) => `${index}_${segment.text}`)
+    }
+    .fontSize(15)
+    .textAlign(TextAlign.Center)
+    .maxLines(1)
   }
 }

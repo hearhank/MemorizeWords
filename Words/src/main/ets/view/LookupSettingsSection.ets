@@ -24,8 +24,11 @@ export struct LookupSettingsSection {
   // '' / 'scheme' / 'chars' / 'host'，用于设置页即时校验
   @State lookupError: string = '';
   @State lookupSaved: boolean = false;
-  // 在线查词是否可用：整个分区（连同入口）都由它决定
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：整个分区（连同入口）都由它决定。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
 
   private lookupDialog: CustomDialogController = new CustomDialogController({
     builder: WordLookupDialog({
@@ -182,6 +185,6 @@ export struct LookupSettingsSection {
       })
     }
     .width('100%')
-    .visibility(this.online && this.section === 'lookup' ? Visibility.Visible : Visibility.None)
+    .visibility(this.onlineAvailable() && this.section === 'lookup' ? Visibility.Visible : Visibility.None)
   }
 }

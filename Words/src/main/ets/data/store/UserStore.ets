@@ -11,6 +11,7 @@ import {
   TypeScore,
   RoundLog,
   Settings,
+  DEFAULT_PARENT_PIN,
   clampTtsRate,
   newId,
   recallSecondsOf,
@@ -366,7 +367,7 @@ export class UserStore {
   }
 
   verifyPin(pin: string): boolean {
-    const expected = this.host.state.parentPin.length > 0 ? this.host.state.parentPin : '1234';
+    const expected = this.host.state.parentPin.length > 0 ? this.host.state.parentPin : DEFAULT_PARENT_PIN;
     return pin === expected;
   }
 

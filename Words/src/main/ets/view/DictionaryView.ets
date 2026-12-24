@@ -137,8 +137,11 @@ export struct DictionaryView {
   private searchTimer: number = -1;
   private missingAll: string[] = [];
   private specCache: DictEntry[] = [];
-  // 在线查词是否可用：关闭时只保留本地编辑与离线新增，不联网
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：关闭时只保留本地编辑与离线新增，不联网。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
   private lookupDialog: CustomDialogController | null = null;
   // 英式/美式共用一个音标编辑弹窗：点哪个输入框就先用哪个口音，弹窗内可切换
   private ipaDialog: CustomDialogController | null = null;
@@ -174,7 +177,7 @@ export struct DictionaryView {
     this.specType = SPEC_TYPE_ALL;
     this.reloadAll();
     // 在线查词/编辑关闭时，外部“直达编辑/新增”的入口不生效，只停在词条列表
-    if (!this.online) {
+    if (!this.onlineAvailable()) {
       return;
     }
     if (this.editWord.trim().length > 0) {
@@ -986,7 +989,7 @@ export struct DictionaryView {
       Text(this.specMode
         ? this.t('Entries that need a quick review or were added by you.',
           '需要修订的词条，以及你新增的词条。')
-        : (this.online
+        : (this.onlineAvailable()
           ? this.t('All entries can be edited. Editing a built-in word saves an editable copy that overrides the system entry; delete the copy to restore the original.',
             '所有词条都可以修改。修改内置词条会新增一条可编辑副本覆盖系统词条；删除副本即可恢复原词条。')
           : this.t('Browse entries here. To revise an entry, open Normalize entries and edit it there.',
@@ -1068,7 +1071,7 @@ export struct DictionaryView {
       }
 
       // 离线新增：不查在线，直接打开空白表单手动录入
-      if (!this.online) {
+      if (!this.onlineAvailable()) {
         Row({ space: 8 }) {
           Text(this.t('+ Add a word', '＋ 新增词条'))
             .fontSize(12)
@@ -1100,7 +1103,7 @@ export struct DictionaryView {
               this.reloadRows();
             })
           // 输入词在词典里一个都对不上时才给「添加」：查到后自动排进规范列表最前
-          if (this.online && this.specQuery.trim().length > 0 && !this.hasExactEntry(this.specQuery)) {
+          if (this.onlineAvailable() && this.specQuery.trim().length > 0 && !this.hasExactEntry(this.specQuery)) {
             Text(this.t('Add', '添加'))
               .fontSize(12)
               .fontColor(Palette.onPrimary)
@@ -1369,7 +1372,7 @@ export struct DictionaryView {
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.ink)
         .width('100%')
-      Text(this.online
+      Text(this.onlineAvailable()
         ? this.t('Words in your libraries that the dictionary does not contain. Look them up online and add them here.',
           '词库里出现但词典尚未收录的词。用上面的输入框输入后即可在线查询并加入。')
         : this.t('Words in your libraries that the dictionary does not contain.',
@@ -1399,7 +1402,7 @@ export struct DictionaryView {
                   .fontSize(14)
                   .fontColor(Palette.warning)
                   .layoutWeight(1)
-                if (this.online) {
+                if (this.onlineAvailable()) {
                   Text(this.t('Look up & add', '查询并添加'))
                     .fontSize(12)
                     .fontColor(Palette.primary)
@@ -1466,7 +1469,7 @@ export struct DictionaryView {
             })
           // 查询按钮：编辑既有词条走"对比模式"弹窗（用户选字段后保存副本）；
           // 新增词条走"在线查词弹窗"（查询结果回填表单）。按钮固定窄宽，单词框占满剩余空间。
-          if (this.online) {
+          if (this.onlineAvailable()) {
             AppButton({
               label: this.t('Look up', '查询'),
               bg: Palette.primarySoft,

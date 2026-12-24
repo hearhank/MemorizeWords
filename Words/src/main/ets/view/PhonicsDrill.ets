@@ -53,6 +53,18 @@ export struct PhonicsDrill {
     return this.index < this.words.length ? this.words[this.index] : undefined;
   }
 
+  // 当前词的词形：取不到词时给空串，调用点不再需要 as 断言
+  private currentShape(): string {
+    const word = this.current();
+    return word === undefined ? '' : word.shape;
+  }
+
+  // 当前词的拼写：取不到词时给空串
+  private currentWordText(): string {
+    const word = this.current();
+    return word === undefined ? '' : word.word;
+  }
+
   private userId(): string {
     const user = this.store.activeUser();
     return user === undefined ? '' : user.id;
@@ -442,7 +454,7 @@ export struct PhonicsDrill {
   promptCard() {
     Column({ space: 12 }) {
       Row({ space: 6 }) {
-        Text((this.current() as PhonicsWord).shape)
+        Text(this.currentShape())
           .fontSize(10)
           .fontColor(Palette.primary)
           .padding({ left: 7, right: 7, top: 2, bottom: 2 })
@@ -471,7 +483,7 @@ export struct PhonicsDrill {
               .width('100%')
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .visibility(this.answered ? Visibility.Hidden : Visibility.Visible)
-            Text((this.current() as PhonicsWord).word)
+            Text(this.currentWordText())
               .fontSize(28)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)
@@ -484,7 +496,7 @@ export struct PhonicsDrill {
               .visibility(this.answered ? Visibility.Visible : Visibility.Hidden)
               .onClick(() => {
                 if (this.answered) {
-                  this.speak((this.current() as PhonicsWord).word);
+                  this.speak(this.currentWordText());
                 }
               })
           }
@@ -494,16 +506,16 @@ export struct PhonicsDrill {
           .backgroundColor(this.audioBusy ? Palette.chipBg : Palette.primarySoft)
           .borderRadius(16)
           .opacity(this.audioBusy ? 0.6 : 1)
-          .onClick(() => this.speak((this.current() as PhonicsWord).word))
+          .onClick(() => this.speak(this.currentWordText()))
 
           SpeakerButton({
             canPlay: !this.audioBusy,
             source: AudioFacade.wordAudioSource(this.context(),
-              (this.current() as PhonicsWord).word, this.store.settings().ipaAccent),
+              this.currentWordText(), this.store.settings().ipaAccent),
             accent: accentOf(this.store.settings().ipaAccent),
-            playKey: AudioFacade.playKeyWord((this.current() as PhonicsWord).word,
+            playKey: AudioFacade.playKeyWord(this.currentWordText(),
               this.store.settings().ipaAccent),
-            onTap: () => this.speak((this.current() as PhonicsWord).word)
+            onTap: () => this.speak(this.currentWordText())
           })
         }
         .width('100%')
@@ -695,7 +707,7 @@ export struct PhonicsDrill {
               .padding({ left: 7, right: 7, top: 2, bottom: 2 })
               .backgroundColor(Palette.warningSoft)
               .borderRadius(6)
-            Text((this.current() as PhonicsWord).word)
+            Text(this.currentWordText())
               .fontSize(28)
               .fontWeight(FontWeight.Bold)
               .fontColor(Palette.ink)

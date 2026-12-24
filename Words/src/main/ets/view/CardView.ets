@@ -75,8 +75,11 @@ export struct CardView {
   @State onlineMeaningCn: string = '';
   @State onlineExample: string = '';
   private lookupKey: string = '';
-  // 在线查词是否可用：关闭时不联网、不显示在线结果区入口
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：关闭时不联网、不显示在线结果区入口。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
   // 上一次自动朗读的卡片：同一张卡不重复触发
   private lastAutoKey: string = '';
   private gateDialog: CustomDialogController | null = null;
@@ -297,7 +300,7 @@ export struct CardView {
   // 只有词典里确实没有这个词才联网；同一张卡自动查一次，失败后可手动重试
   private startLookup(force: boolean = false): void {
     // 在线查词总开关关闭时完全不联网，只显示“词典未收录”
-    if (!this.online) {
+    if (!this.onlineAvailable()) {
       return;
     }
     if (!this.isWord() || this.entry() || this.cardKey.length === 0) {
@@ -991,7 +994,7 @@ export struct CardView {
               .textAlign(TextAlign.Center)
               .width('100%')
             Row({ space: 10 }) {
-              if (this.online) {
+              if (this.onlineAvailable()) {
                 Text(this.t('Retry', '重试'))
                   .fontSize(14)
                   .fontColor(Palette.primary)
@@ -1034,7 +1037,7 @@ export struct CardView {
         })
       }
 
-      if (this.online && this.isWord() && !this.isLetterCard()) {
+      if (this.onlineAvailable() && this.isWord() && !this.isLetterCard()) {
         Text(this.t('Edit this entry', '编辑此词条'))
           .fontSize(12)
           .fontColor(this.specQueued() ? Palette.sub : Palette.primary)

@@ -49,6 +49,8 @@ export interface UserProfile {
 
 export const DEFAULT_RECALL_SECONDS: number = 30;
 export const DEFAULT_TTS_RATE: number = 1.0;
+// 家长密码的初始值：界面提示「首次使用默认密码」时按它判断，不要在视图里写死字面量
+export const DEFAULT_PARENT_PIN: string = '1234';
 export const MIN_TTS_RATE: number = 0.5;
 export const MAX_TTS_RATE: number = 2.0;
 
@@ -887,7 +889,7 @@ export function createEmptyState(): AppState {
     cursors: [],
     settings: defaultSettings(),
     activeUserId: '',
-    parentPin: '1234',
+    parentPin: DEFAULT_PARENT_PIN,
     lastBackupAt: 0,
     dirtySinceBackup: false,
     lastSavedAt: 0,

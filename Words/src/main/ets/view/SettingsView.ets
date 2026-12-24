@@ -121,8 +121,11 @@ export struct SettingsView {
   @State pinDisabled: boolean = false;
   // 空串显示分类列表，其余值进入对应二级设置页
   @State section: string = '';
-  // 在线查词是否可用：菜单入口与相关分区都由它决定
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：菜单入口与相关分区都由它决定。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
   // 门禁弹窗每次打开都重建，所以这里只持一个可空引用
   private gateDialog: CustomDialogController | null = null;
   private pasteDialog: CustomDialogController = new CustomDialogController({
@@ -1009,7 +1012,7 @@ export struct SettingsView {
               this.menuRow(this.t('Display & voice', '显示与发音'),
                 this.t('US IPA · Card display', '美式音标 · 卡片显示'),
                 'general')
-              if (this.online) {
+              if (this.onlineAvailable()) {
                 this.menuRow(this.t('Online lookup', '在线查词'),
                   this.t('Lookup URL and allowed domains', '查词地址与允许的域名'),
                   'lookup')
@@ -1389,12 +1392,20 @@ export struct SettingsView {
             })
             if (this.packPickerOpen) {
               Column({ space: 8 }) {
-                this.packRow('starter', this.t('Starter Library', '系统词库'),
-                  this.t('11 units · 123 words', '11 个单元 · 123 词'))
+                PackRow({
+                  packId: 'starter',
+                  title: this.t('Starter Library', '系统词库'),
+                  subtitle: this.t('11 units · 123 words', '11 个单元 · 123 词'),
+                  onTap: (packId: string) => this.addPack(packId)
+                })
                 // 包元数据来自随包清单，不随用户操作变化；重算由 pickPickerOpen 开关整段重建
                 ForEach(this.store.builtinPacks(), (pack: LibraryPackMeta) => {
-                  this.packRow(pack.id, this.zh() ? pack.nameZh : pack.nameEn,
-                    `${pack.units} units · ${pack.words} words`)
+                  PackRow({
+                    packId: pack.id,
+                    title: this.zh() ? pack.nameZh : pack.nameEn,
+                    subtitle: `${pack.units} units · ${pack.words} words`,
+                    onTap: (packId: string) => this.addPack(packId)
+                  })
                 }, (pack: LibraryPackMeta) => pack.id)
               }
               .width('100%')
@@ -1590,7 +1601,7 @@ export struct SettingsView {
             ForEach(PHONEME_QUIZ_TYPES, (type: string) => {
               this.typeRow(type)
             }, (type: string) => type)
-            Text(this.t('This choice applies to every learner.', '这个选择对所有学习者生效。'))
+            Text(this.t('This choice applies to this learner only.', '这个选择只对当前学习者生效。'))
               .fontSize(11)
               .fontColor(Palette.sub)
               .width('100%')
@@ -1857,7 +1868,7 @@ export struct SettingsView {
             .padding({ left: 14, right: 14, top: 12, bottom: 12 })
             .backgroundColor(Palette.surface)
             .borderRadius(12)
-            .visibility(this.online ? this.shown('data') : Visibility.None)
+            .visibility(this.onlineAvailable() ? this.shown('data') : Visibility.None)
           }
           .width('100%')
           .visibility(this.shown('data'))
@@ -1865,9 +1876,13 @@ export struct SettingsView {
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Learning cards', '学习卡') })
             ForEach(DEMO_CARDS.slice(0, 2), (item: DemoCardInfo) => {
-              this.demoRow(this.zh() ? item.labelZh : item.labelEn,
-                this.zh() ? item.noteZh : item.noteEn, item.id,
-                this.zh() ? item.aliasZh : item.aliasEn)
+              DemoRow({
+                title: this.zh() ? item.labelZh : item.labelEn,
+                note: this.zh() ? item.noteZh : item.noteEn,
+                demoId: item.id,
+                alias: this.zh() ? item.aliasZh : item.aliasEn,
+                onOpen: (demoId: string) => this.onOpenCardDemo(demoId)
+              })
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
@@ -1876,9 +1891,13 @@ export struct SettingsView {
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Practice cards', '练习卡') })
             ForEach(this.catalogCards().slice(2, 2 + this.practiceCardCount()), (item: DemoCardInfo) => {
-              this.demoRow(this.zh() ? item.labelZh : item.labelEn,
-                this.zh() ? item.noteZh : item.noteEn, item.id,
-                this.zh() ? item.aliasZh : item.aliasEn)
+              DemoRow({
+                title: this.zh() ? item.labelZh : item.labelEn,
+                note: this.zh() ? item.noteZh : item.noteEn,
+                demoId: item.id,
+                alias: this.zh() ? item.aliasZh : item.aliasEn,
+                onOpen: (demoId: string) => this.onOpenCardDemo(demoId)
+              })
             }, (item: DemoCardInfo) => item.id)
           }
           .width('100%')
@@ -1887,9 +1906,13 @@ export struct SettingsView {
           Column({ space: 10 }) {
             SectionTitle({ title: this.t('Other cards', '其它卡片') })
             ForEach(this.catalogCards().slice(2 + this.practiceCardCount()), (item: DemoCardInfo) => {
-              this.demoRow(this.zh() ? item.labelZh : item.labelEn,
-                this.zh() ? item.noteZh : item.noteEn, item.id,
-                this.zh() ? item.aliasZh : item.aliasEn)
+              DemoRow({
+                title: this.zh() ? item.labelZh : item.labelEn,
+                note: this.zh() ? item.noteZh : item.noteEn,
+                demoId: item.id,
+                alias: this.zh() ? item.aliasZh : item.aliasEn,
+                onOpen: (demoId: string) => this.onOpenCardDemo(demoId)
+              })
             }, (item: DemoCardInfo) => item.id)
             Text(this.t('Nothing you do here is saved. Close the card to return.',
               '示例中的操作不会保存，收起卡片即返回。'))
@@ -1927,31 +1950,6 @@ export struct SettingsView {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.bg)
-  }
-
-  @Builder
-  packRow(packId: string, title: string, subtitle: string) {
-    Row() {
-      Column({ space: 2 }) {
-        Text(title)
-          .fontSize(14)
-          .fontColor(Palette.ink)
-        Text(subtitle)
-          .fontSize(11)
-          .fontColor(Palette.sub)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      Text('+')
-        .fontSize(16)
-        .fontColor(Palette.primary)
-        .padding({ left: 10, right: 10 })
-    }
-    .width('100%')
-    .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-    .backgroundColor(Palette.surface)
-    .borderRadius(12)
-    .onClick(() => this.addPack(packId))
   }
 
   @Builder
@@ -2092,35 +2090,6 @@ export struct SettingsView {
     }
     const info = this.demoOfType(type);
     return info ? (this.zh() ? info.noteZh : info.noteEn) : '';
-  }
-
-  @Builder
-  demoRow(title: string, note: string, demoId: string, alias: string) {
-    Row() {
-      Column({ space: 3 }) {
-        Text(alias.length > 0 ? `${alias}-${title}` : title)
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.ink)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(note)
-          .fontSize(11)
-          .fontColor(Palette.sub)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      Text('›')
-        .fontSize(20)
-        .fontColor(Palette.sub)
-    }
-    .width('100%')
-    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
-    .backgroundColor(Palette.surface)
-    .borderRadius(12)
-    .onClick(() => this.onOpenCardDemo(demoId))
   }
 
   @Builder
@@ -2303,5 +2272,76 @@ export struct SettingsView {
     .width('100%')
     // 总开关打开时这三项没有意义：置淡且不响应点击
     .opacity(this.pinDisabled ? 0.55 : 1)
+  }
+}
+
+// 词库包一行：标题随语言切换，必须走 @Prop 传参（@Builder 按值传参不参与状态订阅）
+@Component
+struct PackRow {
+  @Prop packId: string = '';
+  @Prop title: string = '';
+  @Prop subtitle: string = '';
+  onTap: (packId: string) => void = () => {};
+
+  build() {
+    Row() {
+      Column({ space: 2 }) {
+        Text(this.title)
+          .fontSize(14)
+          .fontColor(Palette.ink)
+        Text(this.subtitle)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('+')
+        .fontSize(16)
+        .fontColor(Palette.primary)
+        .padding({ left: 10, right: 10 })
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => this.onTap(this.packId))
+  }
+}
+
+// 卡片示例一行：标题与说明随语言切换，必须走 @Prop 传参
+@Component
+struct DemoRow {
+  @Prop title: string = '';
+  @Prop note: string = '';
+  @Prop demoId: string = '';
+  @Prop alias: string = '';
+  onOpen: (demoId: string) => void = () => {};
+
+  build() {
+    Row() {
+      Column({ space: 3 }) {
+        Text(this.alias.length > 0 ? `${this.alias}-${this.title}` : this.title)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.note)
+          .fontSize(11)
+          .fontColor(Palette.sub)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('›')
+        .fontSize(20)
+        .fontColor(Palette.sub)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .backgroundColor(Palette.surface)
+    .borderRadius(12)
+    .onClick(() => this.onOpen(this.demoId))
   }
 }

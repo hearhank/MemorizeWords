@@ -8,8 +8,11 @@ import { OnlineLookup } from '../service/OnlineLookup';
 @Component
 export struct LibraryDetailView {
   store: AppStore = AppStore.get();
-  // 在线查词是否可用：关闭时不提供「添加词条」入口
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：关闭时不提供「添加词条」入口。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
   @StorageProp('stateRev') revision: number = 0;
   libraryId: string = '';
   onBack: () => void = () => {};
@@ -157,7 +160,7 @@ export struct LibraryDetailView {
                     .fontSize(12)
                     .fontColor(Palette.primary)
                 } else {
-                  if (this.online) {
+                  if (this.onlineAvailable()) {
                     Text(this.t('Add entry', '添加词条'))
                       .fontSize(12)
                       .fontColor(Palette.warning)
@@ -171,7 +174,7 @@ export struct LibraryDetailView {
               .onClick(() => {
                 if (this.hasEntry(word)) {
                   this.onOpenWord(word);
-                } else if (this.online) {
+                } else if (this.onlineAvailable()) {
                   this.onAddWord(word);
                 }
               })

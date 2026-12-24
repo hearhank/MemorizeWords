@@ -4,7 +4,7 @@ import {
   AppMessage, AppState, UserProfile, CardTarget, ConsolidationChain, Cursor, DayScore, DayState, DictEntry,
   GraduatedWord, ItemKind, ItemState, Library, PhonemeState, PhonicsScore, RoundLog, Settings, TypeScore, Unit
 } from '../model/Models';
-import { defaultSettings, normWord } from '../model/Models';
+import { DEFAULT_PARENT_PIN, defaultSettings, normWord } from '../model/Models';
 import { DirtyFlags } from './DirtyFlags';
 import { DictRow, dictEntryOf, dictRowOf, dictSignature } from './DictRow';
 import { diffRows, RowDiff } from './RowDiff';
@@ -617,7 +617,7 @@ export class AppDatabase {
       cursors: await this.loadCursors(),
       settings: this.parseSettings(meta.get('settings')),
       activeUserId: text(meta.get('active_user_id')),
-      parentPin: text(meta.get('parent_pin')).length > 0 ? text(meta.get('parent_pin')) : '1234',
+      parentPin: text(meta.get('parent_pin')).length > 0 ? text(meta.get('parent_pin')) : DEFAULT_PARENT_PIN,
       lastBackupAt: parseIntSafe(meta.get('last_backup_at'), 0),
       dirtySinceBackup: meta.get('dirty_since_backup') === '1',
       lastSavedAt: parseIntSafe(meta.get('last_saved_at'), 0),

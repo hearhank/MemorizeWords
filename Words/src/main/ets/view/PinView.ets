@@ -1,6 +1,7 @@
 import { AppStore } from '../data/AppStore';
 import { AppButton, Palette } from '../common/Ui';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
+import { DEFAULT_PARENT_PIN } from '../model/Models';
 
 @Component
 export struct PinView {
@@ -79,8 +80,8 @@ export struct PinView {
           fg: Palette.primary,
           onTap: () => this.onBack()
         })
-        if (this.store.state.parentPin === '1234') {
-          Text(this.t('First-time PIN: 1234', '首次使用默认密码：1234'))
+        if (this.store.state.parentPin === DEFAULT_PARENT_PIN) {
+          Text(this.t(`First-time PIN: ${DEFAULT_PARENT_PIN}`, `首次使用默认密码：${DEFAULT_PARENT_PIN}`))
             .fontSize(11)
             .fontColor(Palette.sub)
         }

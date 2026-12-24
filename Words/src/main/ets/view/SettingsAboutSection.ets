@@ -21,8 +21,11 @@ export struct SettingsAboutSection {
   onOpenReport: () => void = () => {};
   t: (en: string, zh: string) => string = (en: string) => en;
   private version: string = readVersionText();
-  // 在线查词是否可用：决定关于页是否提到联网查词
-  private readonly online: boolean = OnlineLookup.available();
+  // 在线查词是否可用：决定关于页是否提到联网查词。
+  // 每次使用时求值，不在首帧固化：切到「仅本地功能」后不必重进页面
+  private onlineAvailable(): boolean {
+    return OnlineLookup.available();
+  }
 
   private shown(section: string): Visibility {
     return this.section === section ? Visibility.Visible : Visibility.None;
@@ -77,7 +80,7 @@ export struct SettingsAboutSection {
           '短时巩固：每轮结束后 5 分钟提醒一次，首次巩固完成后再过 30 分钟提醒一次。'))
         this.aboutLine(this.t('Several learners can share one device, each with a separate local profile.',
           '多学习者：一台设备可建多个本地档案，进度互不干扰。'))
-        if (this.online) {
+        if (this.onlineAvailable()) {
           this.aboutLine(this.t('Learning data stays on this device, and you can export a backup anytime. Only words missing from the built-in dictionary are looked up online.',
             '学习数据只存在本机，可随时导出备份；只有内置词典查不到的词才会联网查词。'))
         } else {

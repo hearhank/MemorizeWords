@@ -71,17 +71,29 @@ export struct ConsolidationSummaryCard {
       .alignItems(VerticalAlign.Center)
 
       Row() {
-        this.metric(this.stats().done, this.t('Done', '已完成'), Palette.success)
+        MetricCell({
+          value: this.stats().done,
+          label: this.t('Done', '已完成'),
+          color: Palette.success
+        })
         Divider()
           .vertical(true)
           .height(26)
           .color(Palette.line)
-        this.metric(this.stats().expired, this.t('Expired', '已过期'), Palette.danger)
+        MetricCell({
+          value: this.stats().expired,
+          label: this.t('Expired', '已过期'),
+          color: Palette.danger
+        })
         Divider()
           .vertical(true)
           .height(26)
           .color(Palette.line)
-        this.metric(this.stats().pending, this.t('Pending', '待完成'), Palette.primary)
+        MetricCell({
+          value: this.stats().pending,
+          label: this.t('Pending', '待完成'),
+          color: Palette.primary
+        })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
@@ -97,15 +109,22 @@ export struct ConsolidationSummaryCard {
     .backgroundColor(Palette.surface)
     .borderRadius(14)
   }
+}
 
-  @Builder
-  metric(value: number, label: string, color: string) {
+// 一个统计格：数值与颜色随状态变化，必须走 @Prop 传参（@Builder 按值传参不参与状态订阅）
+@Component
+struct MetricCell {
+  @Prop value: number = 0;
+  @Prop label: string = '';
+  @Prop color: string = '';
+
+  build() {
     Column({ space: 2 }) {
-      Text(`${value}`)
+      Text(`${this.value}`)
         .fontSize(22)
         .fontWeight(FontWeight.Bold)
-        .fontColor(value > 0 ? color : Palette.sub)
-      Text(label)
+        .fontColor(this.value > 0 ? this.color : Palette.sub)
+      Text(this.label)
         .fontSize(11)
         .fontColor(Palette.sub)
     }
