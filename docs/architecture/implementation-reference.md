@@ -82,7 +82,7 @@ DevEco 预览约定：仅纯展示组件标注 `@Preview`（`ScoreRing`、`WordK
 | 题型均衡 | 单卡选型优先级：`passCount` 最少 → 分数最低 → 本轮已用次数最少 → 随机；学习轮、练习轮、巩固链与旧快照补分配共用 `pickRoundType` | `Score.ets` `pickRoundType`、`Scheduler.ets` `startConsolidationAfterRound`、`LearningStore.practiceTypes` |
 | 每词每日上限 | 3 次练习；尾局（未毕业词 ≤ 卡位）放宽到 5 次，否则剩下的词当天毕不了业 | `Score.ets:712-716` |
 | 巩固 | **每一轮普通练习结束都会建一条链（不是仅第一轮）**：轮结束 +5 分钟发首次提示；**首次巩固完成后再过 30 分钟发第二次提示**；抽样后在包内整链均衡分配并冻结题型（不影响已有链）；链不过期，未完成就一直提醒（跨天也保留），开屏到点即出应用内消息；系统提醒上限 = 当日轮数 × 2，不写死常量 | `Consolidation.ets:15-20, 194-264`、`LearningStore.ets:1474-1523` |
-| 答错重练 | 当轮答错立即弹学习卡，随后把错题插回当轮剩余队列；同一题首次 + 最多再练 2 次（`MAX_ATTEMPTS_PER_ROUND=3`），重试沿用原题型并重洗选项；答错扣毕业分，负分即进入薄弱项 | `Score.ets:232-233`、`LearningStore.ets:1275-1290`、`Score.nextGraduationScore` |
+| 答错重练 | 选择题与拼写题答错后**不自动展开学习卡**，结果层给轻提示与可手动点击的词链接；推进时把错题随机插回当轮后续队列，同一题累计最多作答 3 次（首次 + 最多 2 次重试），重试沿用原题型并重洗选项，第 3 次仍错则结题。计分轮内逐次作答都计分，首答对错只记录一次；跟读评级后直接结题，不重排 | `QuizQueue.ets:4-21`、`LearningStore.ets:1397-1429, 1629-1729, 2254-2320` |
 | 应用内消息 | 不按时间清除：只在解决时删（`removeWhenResolved`），另留 500 条保底 | `MessageCenter.pruneMessages`、`MESSAGE_KEEP_LIMIT` |
 | 一次性提醒 | 到点已过也发（换算成立即），不再因提前量不足静默丢弃；配额自愈只取消「已无链引用」的提醒（`staleReminderIds`） | `ReminderService.scheduleOnce / recoverQuota` |
 | 音标 | 每天 3 个集合，每轮最多 1 个，同一音标每天最多 2 轮；分数 −100..100，100 掌握、负分薄弱，不毕业；旧 0–5 分迁移时 ×20 | `PhonemePlan.ets`、`RoundPlanner.ets:259-268, 403-420`、`StateNormalize.ets` |
